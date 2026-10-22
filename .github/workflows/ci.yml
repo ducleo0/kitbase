@@ -1,0 +1,15 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  repo-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hook giữ vùng file của agent
+        run: bash .claude/hooks/test-hooks.sh
+      # Lint, typecheck, test, e2e: dev thêm ở epic dựng monorepo (Giai đoạn 0)
