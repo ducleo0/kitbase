@@ -1,0 +1,467 @@
+<title>Kiến Trúc Kitbase</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: technical document · sticky table of contents on the left (wide screens) · one reading column, diagrams in framed panels that scroll sideways on phones */
+:root{
+  --bg:#f2f4f1; --paper:#fbfcfa; --ink:#18201c; --muted:#5b665f; --line:#d6ddd7; --accent:#1d6b57; --accent-soft:#dcece5; --code:#e9eee9; --warn:#8a5900;
+  --f-disp:'Bricolage Grotesque','Be Vietnam Pro',system-ui,sans-serif;
+  --f-body:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111513; --paper:#171c19; --ink:#e3e9e4; --muted:#97a39b; --line:#2a322d; --accent:#5cc7a4; --accent-soft:#1b3a31; --code:#141916; --warn:#e2aa45; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#111513; --paper:#171c19; --ink:#e3e9e4; --muted:#97a39b; --line:#2a322d; --accent:#5cc7a4; --accent-soft:#1b3a31; --code:#141916; --warn:#e2aa45; color-scheme:dark;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15.5px;line-height:1.65}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px;max-width:1220px;margin-inline:auto;padding-block:40px 80px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));box-sizing:border-box}
+nav.toc{position:sticky;top:calc(24px + env(safe-area-inset-top,0px));align-self:start;font-size:13px;display:grid;gap:2px;max-height:calc(100vh - 48px);overflow:auto}
+nav.toc b{font-family:var(--f-disp);font-size:15px;margin-bottom:8px}
+nav.toc a{color:var(--muted);text-decoration:none;padding:4px 10px;border-left:2px solid var(--line)}
+nav.toc a:hover{color:var(--ink);border-left-color:var(--accent)}
+nav.toc a.sub{padding-left:22px;font-size:12.5px}
+main{min-width:0;max-width:980px}
+header.doc{display:grid;gap:10px;padding-bottom:28px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.eyebrow{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-disp);font-size:clamp(32px,4.6vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:750;text-wrap:balance}
+.lede{margin:0;color:var(--muted);max-width:62ch;font-size:16.5px}
+h2{font-family:var(--f-disp);font-size:clamp(23px,2.8vw,29px);font-weight:700;letter-spacing:-.015em;margin:56px 0 14px;text-wrap:balance;scroll-margin-top:20px;display:flex;gap:12px;align-items:baseline}
+h2 .n{font-family:var(--f-mono);font-size:13px;color:var(--accent);font-weight:500}
+h3{font-size:17px;font-weight:600;margin:30px 0 8px;scroll-margin-top:20px}
+p{margin:0 0 12px;max-width:68ch}
+ul,ol{margin:0 0 14px;padding-left:22px;max-width:68ch}
+li{margin:3px 0}
+code{font-family:var(--f-mono);font-size:12.5px;background:var(--code);padding:1px 5px;border-radius:4px}
+pre.code{font-family:var(--f-mono);font-size:12.5px;line-height:1.55;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:0 0 16px}
+.tw{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.03em;background:var(--code)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;white-space:nowrap}
+.fig{border:1px solid var(--line);border-radius:12px;background:var(--paper);margin:8px 0 22px;overflow:hidden}
+.fig .cap{display:flex;gap:10px;align-items:baseline;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.fig .cap b{font-weight:600}
+.fig .cap span{color:var(--muted)}
+.fig .dia{overflow-x:auto;padding:18px 12px;display:flex;justify-content:center}
+.fig pre.mermaid{margin:0;background:none;font-size:14px;text-align:center}
+.fig pre.mermaid svg{max-width:none!important;height:auto}
+.fig .dia{justify-content:safe center}
+.rules3{display:grid;gap:10px;margin:0 0 18px;counter-reset:r}
+.rules3 div{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.rules3 div::before{counter-increment:r;content:counter(r);font-family:var(--f-mono);font-size:13px;color:var(--accent);background:var(--accent-soft);border-radius:6px;display:grid;place-items:center;height:24px}
+.note{border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 14px;border-radius:0 8px 8px 0;margin:0 0 16px;font-size:14.5px}
+.comp{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--paper);margin:0 0 18px;overflow:hidden}
+.comp > div{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.comp > div:last-child{border-bottom:0}
+.comp .k{font-weight:600}
+.comp .k small{display:block;font-family:var(--f-mono);font-size:11px;color:var(--muted);font-weight:500;margin-top:2px}
+.comp ul{margin:0;padding-left:18px}
+.comp p{margin:0}
+.check{list-style:none;padding:0}
+.check li{padding-left:24px;position:relative}
+.check li::before{content:"";position:absolute;left:2px;top:7px;width:12px;height:12px;border:1.5px solid var(--muted);border-radius:3px}
+@media (max-width:999px){ .wrap{grid-template-columns:minmax(0,1fr);gap:0} nav.toc{display:none} }
+@media (max-width:640px){ .comp > div{grid-template-columns:minmax(0,1fr);gap:4px} body{font-size:15px} }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <b>Kitbase</b>
+  <a href="#toan-canh">1. Toàn cảnh</a>
+  <a href="#cac-phan">2. Từng phần chứa gì</a>
+  <a class="sub" href="#lop-lenh">Lớp lệnh</a>
+  <a class="sub" href="#manifest">Manifest module</a>
+  <a href="#giao-tiep">3. Giao tiếp</a>
+  <a href="#luong">4. Các luồng chính</a>
+  <a class="sub" href="#luong-agent">Agent đề xuất → duyệt</a>
+  <a class="sub" href="#luong-dat-hang">Khách đặt hàng</a>
+  <a class="sub" href="#luong-ghn">Webhook GHN</a>
+  <a class="sub" href="#luong-luat">Chuỗi luật</a>
+  <a class="sub" href="#luong-cai">Cài module</a>
+  <a class="sub" href="#luong-publish">Publish website</a>
+  <a href="#du-lieu">5. Dữ liệu</a>
+  <a href="#trien-khai">6. Triển khai v1</a>
+  <a href="#doi-chieu">7. Đối chiếu prototype</a>
+  <a href="#phi-chuc-nang">8. Yêu cầu không chức năng</a>
+  <a href="#cau-hoi">9. Câu hỏi còn mở</a>
+</nav>
+
+<main>
+<header class="doc">
+  <span class="eyebrow">Brainstorm · 22/10/2026 · dựa trên prototype v4</span>
+  <h1>Kiến trúc hệ thống Kitbase</h1>
+  <p class="lede">Hệ thống gồm những phần nào, mỗi phần chứa gì, backend chạy và giao tiếp với nhau ra sao. Khái niệm sản phẩm (kit, module, luật, agent) nằm ở tài liệu kiến trúc nền tảng đi kèm.</p>
+</header>
+
+<h2 id="toan-canh"><span class="n">01</span>Toàn cảnh</h2>
+<div class="fig"><div class="cap"><b>Sơ đồ tổng</b><span>mũi tên liền: gọi trực tiếp · mũi tên đứt: đọc cấu hình hoặc xem trang</span></div><div class="dia"><pre class="mermaid">
+flowchart TB
+  subgraph CL["Bề mặt"]
+    ADMIN["Admin web + khung Agent"]
+    STORE["Website bán hàng"]
+    EXT["API, MCP cho bên ngoài"]
+  end
+  GW["API Gateway"]
+  subgraph CORE["Lõi nền tảng"]
+    ID["Danh tính, Workspace"]
+    REG["Kho Module, Kit"]
+    CMD["Lớp lệnh"]
+    QRY["Truy vấn"]
+    LOGIC["Bộ chạy logic"]
+    RULES["Bộ máy luật"]
+  end
+  subgraph ASYNC["Xử lý nền"]
+    BUS[("Hàng đợi sự kiện")]
+    CONN["Connector GHN, ZNS, VietQR"]
+    WORK["Ảnh, kiểm tra web, thông báo, thống kê"]
+  end
+  subgraph AI["Agent"]
+    AGT["Agent service"]
+    LLM["Cổng LLM"]
+  end
+  RENDER["Dựng website + CDN"]
+  DB[("Postgres")]
+  OBJ[("Kho tệp")]
+  ADMIN --> GW
+  EXT --> GW
+  STORE -->|đặt hàng| GW
+  STORE -.->|xem trang| RENDER
+  GW --> CMD
+  GW --> QRY
+  GW --> AGT
+  GW --> ID
+  AGT -->|công cụ đọc| QRY
+  AGT -->|chạy thử| CMD
+  AGT --> LLM
+  CMD --> LOGIC
+  CMD --> DB
+  QRY --> DB
+  CMD -->|sự kiện| BUS
+  BUS --> RULES
+  BUS --> CONN
+  BUS --> WORK
+  BUS --> RENDER
+  RULES -->|lệnh mới| CMD
+  CONN -->|webhook thành lệnh| CMD
+  REG -.-> CMD
+  REG -.-> AGT
+  WORK --> OBJ
+  RENDER --> OBJ
+</pre></div></div>
+
+<p>Ba nguyên tắc giữ cho kiến trúc gọn:</p>
+<div class="rules3">
+  <div><span><b>Mọi thay đổi dữ liệu đều đi qua Lớp lệnh.</b> Agent, admin, website, luật, webhook hay API ngoài đều không ghi thẳng vào database.</span></div>
+  <div><span><b>Mọi thứ xảy ra sau một thay đổi đều đi qua sự kiện.</b> Luật, connector, thông báo, dựng lại website, thống kê đều nghe sự kiện, không gọi chéo nhau.</span></div>
+  <div><span><b>Nền tảng chỉ chạy những gì module khai báo.</b> Mỗi dịch vụ đọc manifest của module để biết phải làm gì, nên thêm module không phải sửa dịch vụ.</span></div>
+</div>
+
+<h2 id="cac-phan"><span class="n">02</span>Từng phần chứa gì</h2>
+<h3>Bề mặt và lối vào</h3>
+<div class="comp">
+  <div><span class="k">Admin web<small>client</small></span><span>Màn hình tự sinh từ manifest (bảng, kanban, form) và màn làm tay (đơn hàng, sản phẩm, luật); khung agent; hiển thị bản nháp. Gửi lệnh và truy vấn qua Gateway, nhận thay đổi theo thời gian thực qua WebSocket hoặc SSE.</span></div>
+  <div><span class="k">Website bán hàng<small>client</small></span><span>Trang dựng sẵn trên CDN. Phần động (giỏ hàng, tồn kho, đặt hàng) gọi API qua Gateway.</span></div>
+  <div><span class="k">API, MCP ngoài<small>client</small></span><span>API key có phạm vi quyền; MCP server cho agent bên ngoài vận hành doanh nghiệp. Vẫn đi qua Lớp lệnh.</span></div>
+  <div><span class="k">API Gateway<small>lối vào</small></span><span>Xác thực (người dùng, API key, khách mua ẩn danh), <b>xác định workspace</b> cho mỗi request, giới hạn tần suất theo gói cước, định tuyến. Từ đây trở đi, mọi lời gọi và mọi sự kiện đều mang <code>workspace_id</code>.</span></div>
+</div>
+
+<h3>Lõi nền tảng</h3>
+<div class="comp">
+  <div><span class="k">Danh tính, Workspace</span><span>Tài khoản, workspace, thành viên, vai trò, quyền theo từng thao tác; gói cước và hạn mức; danh sách module đã cài.</span></div>
+  <div><span class="k">Kho Module, Kit<small>registry</small></span><span>Lưu manifest có phiên bản. Lo cài/gỡ: chạy migration, gắn cấu hình, thêm luật mẫu, phát <code>module.installed</code>. Giữ <b>lớp tuỳ chỉnh của workspace</b> tách khỏi bản gốc kit, nên nâng phiên bản không ghi đè chỉnh sửa của user.</span></div>
+  <div><span class="k">Lớp lệnh<small>command</small></span><span>Nơi duy nhất được ghi dữ liệu. Chi tiết ở sơ đồ bên dưới.</span></div>
+  <div><span class="k">Bộ chạy logic</span><span>Máy trạng thái khai báo trong manifest. Sandbox (V8 isolate hoặc WASM) chạy code của module như tính giá, combo, điểm tích luỹ, có giới hạn thời gian và bộ nhớ, không gọi mạng. Website cũng tính giá qua đây nên giá web và giá trong đơn luôn khớp.</span></div>
+  <div><span class="k">Truy vấn, Tìm kiếm<small>query</small></span><span>Đọc theo quyền, đi qua quan hệ. Read model cho dashboard dựng từ sự kiện. Chỉ mục toàn văn và vector phục vụ công cụ đọc của agent.</span></div>
+  <div><span class="k">Bộ máy luật</span><span>Nghe sự kiện, xét điều kiện, gửi hành động về Lớp lệnh với nguồn <code>rule:id</code>, độ sâu +1, khoá chống trùng. Chặn vòng lặp khi lưu, tối đa 3 tầng khi chạy. Có bộ hẹn giờ cho sự kiện theo lịch. Lưu lịch sử chạy của từng luật.</span></div>
+</div>
+
+<h3>Xử lý nền, agent, website</h3>
+<div class="comp">
+  <div><span class="k">Hàng đợi sự kiện<small>outbox → bus</small></span><span>Sự kiện ghi vào bảng <code>outbox</code> cùng giao dịch với dữ liệu, rồi được chuyển lên bus. Giai đoạn đầu dùng hàng đợi trên Postgres, quy mô lớn chuyển NATS hoặc Kafka. Thứ tự đảm bảo theo từng bản ghi.</span></div>
+  <div><span class="k">Connector</span><span>Mỗi hãng là một adapter: xác thực, hành động gọi ra, webhook gọi vào, bảng quy đổi trạng thái. Gọi ra có thử lại với thời gian chờ tăng dần; gọi vào có kiểm tra chữ ký, lưu bản gốc, chống trùng. Token đối tác mã hoá bằng KMS, không bao giờ vào ngữ cảnh agent.</span></div>
+  <div><span class="k">Agent service</span><span>Hội thoại, bản nháp đang chờ, lịch sử chạy (để tra lại, đo chất lượng, tính chi phí). Ghép ngữ cảnh từ manifest các module đã cài cùng ngữ cảnh màn hình. Vòng gọi công cụ: đọc thì gọi Truy vấn, ghi thì gọi Lớp lệnh ở chế độ chạy thử. Hành động thay cho user đang chat, nên chỉ làm được những gì user đó có quyền.</span></div>
+  <div><span class="k">Cổng LLM</span><span>Adapter cho từng nhà cung cấp; công cụ ở định dạng trung lập, tương thích MCP. Chọn model theo loại việc, dự phòng khi lỗi, đếm token theo workspace, bắt buộc qua eval của kit trước khi đổi model.</span></div>
+  <div><span class="k">Dựng website, CDN</span><span>Dựng từ cấu hình site, token giao diện, section của kit và dữ liệu. Publish tạo bản dựng có phiên bản; quay lại bản cũ chỉ là đổi con trỏ. Nghe sự kiện sản phẩm, khuyến mãi để dựng lại đúng trang bị ảnh hưởng.</span></div>
+  <div><span class="k">Worker khác</span><span>Ảnh (tách nền, cùng tông, đổi kích thước), kiểm tra website lúc render, thông báo (trong app, push, email), thống kê, đo lượng dùng để tính tiền.</span></div>
+</div>
+
+<h3 id="lop-lenh">Bên trong Lớp lệnh</h3>
+<p>Mỗi lần gọi là một <b>lô lệnh</b> (<code>insert</code>, <code>update</code>, <code>delete</code>, <code>action</code>, <code>rule</code>, <code>install</code>…) kèm nguồn, người thực hiện và khoá chống trùng. Toàn bộ chạy trong một giao dịch database.</p>
+<div class="fig"><div class="cap"><b>Một lô lệnh đi qua Lớp lệnh</b><span>cùng đường đi cho chạy thử và áp dụng</span></div><div class="dia"><pre class="mermaid">
+flowchart TD
+  IN["Lô lệnh: nguồn, người làm, khoá chống trùng"] --> P{"Có quyền?"}
+  P -->|không| X["Từ chối, nêu lý do"]
+  P -->|có| V["Kiểm tra kiểu và ràng buộc theo manifest"]
+  V --> L["Máy trạng thái, hàm sandbox"]
+  L --> W["Ghi dữ liệu"]
+  W --> A["Ghi nhật ký trước và sau"]
+  A --> E["Ghi sự kiện vào outbox"]
+  E --> R["Luật nội bộ chạy trong cùng giao dịch"]
+  R --> M{"Chế độ?"}
+  M -->|chạy thử| RB["Huỷ giao dịch, trả diff và hệ quả, lưu bản nháp"]
+  M -->|áp dụng| C["Commit, outbox chuyển sự kiện đi"]
+</pre></div></div>
+<div class="tw"><table>
+  <thead><tr><th>Chế độ</th><th>Dùng khi</th><th>Kết quả</th></tr></thead>
+  <tbody>
+    <tr><td>Chạy thử</td><td>Agent đề xuất; chạy thử luật; xem trước sửa hàng loạt</td><td>Diff + hệ quả, gồm cả luật sẽ chạy và thao tác gọi ra ngoài. Lưu thành bản nháp chờ duyệt</td></tr>
+    <tr><td>Áp dụng</td><td>Duyệt bản nháp; thao tác tay; webhook; luật</td><td>Chạy lại lô lệnh trên dữ liệu mới nhất rồi lưu thật</td></tr>
+  </tbody>
+</table></div>
+<p><b>Hoàn tác</b> dùng lệnh đảo ngược sinh từ nhật ký thay đổi. Thao tác đã gọi ra ngoài (tạo vận đơn, gửi ZNS) không hoàn tác được và được đánh dấu rõ trước khi duyệt.</p>
+
+<h3 id="manifest">Một module mang theo những gì</h3>
+<pre class="code">module: ban-hang@2.3.0
+  data/          bảng, trường, quan hệ, ràng buộc, migration giữa các phiên bản
+  logic/         máy trạng thái (khai báo), hàm sandbox (tính giá…)
+  commands/      thao tác: tên, schema đầu vào, quyền, mức rủi ro, hàm xử lý
+  events/        sự kiện phát ra + schema payload
+  rules/         sự kiện, trường, hành động cho luật + luật mẫu
+  agent/         mô tả dữ liệu, playbook, bộ cung cấp ngữ cảnh, công cụ đọc
+  admin/         cấu hình màn hình tự sinh + component làm tay
+  storefront/    section, token, vùng khoá
+  checks/        luật kiểm tra (design linter, dữ liệu)
+  connectors/    “khe” cần có, ví dụ giao hàng, không gắn hãng cụ thể
+  evals/         câu hỏi mẫu + kết quả mong đợi cho agent</pre>
+<p>Kit là manifest mỏng hơn: danh sách module, cấu hình, luật mẫu, section website, dữ liệu mẫu, câu hỏi onboarding.</p>
+
+<h2 id="giao-tiep"><span class="n">03</span>Các phần giao tiếp thế nào</h2>
+<div class="note">Giữa các phần chỉ có <b>3 loại hợp đồng</b>: <b>lệnh</b> (yêu cầu thay đổi), <b>sự kiện</b> (sự thật đã xảy ra), <b>truy vấn</b> (đọc). Cả ba có schema do module khai báo. Không dịch vụ nào đọc thẳng bảng của dịch vụ khác.</div>
+<div class="tw"><table>
+  <thead><tr><th>Kiểu</th><th>Dùng cho</th><th>Công nghệ gợi ý</th></tr></thead>
+  <tbody>
+    <tr><td>Đồng bộ, từ client</td><td>Lệnh, truy vấn, chat với agent</td><td>REST/JSON cho lô lệnh; REST hoặc GraphQL cho truy vấn; SSE để stream câu trả lời của agent</td></tr>
+    <tr><td>Thời gian thực về client</td><td>Webhook đổi trạng thái đơn, bản nháp mới</td><td>WebSocket hoặc SSE, đẩy từ sự kiện</td></tr>
+    <tr><td>Đồng bộ, nội bộ</td><td>Agent gọi Truy vấn và Lớp lệnh; Lớp lệnh gọi bộ chạy logic</td><td>Gọi hàm cùng tiến trình giai đoạn đầu; gRPC khi tách ra</td></tr>
+    <tr><td>Bất đồng bộ</td><td>Luật, connector, render, thông báo, thống kê</td><td>Outbox → bus; mỗi consumer tự chống trùng theo <code>event_id</code></td></tr>
+    <tr><td>Từ hệ thống ngoài</td><td>Webhook GHN, VietQR</td><td>Endpoint riêng → <code>webhook_inbox</code> → lệnh</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="luong"><span class="n">04</span>Các luồng chính</h2>
+
+<h3 id="luong-agent">Agent đề xuất → chủ shop duyệt</h3>
+<div class="fig"><div class="cap"><b>Agent không bao giờ tự áp dụng</b><span>admin gọi thẳng Lớp lệnh khi bấm duyệt</span></div><div class="dia"><pre class="mermaid">
+sequenceDiagram
+  actor U as Chủ shop
+  participant A as Admin
+  participant AG as Agent service
+  participant L as Cổng LLM
+  participant Q as Truy vấn
+  participant C as Lớp lệnh
+  U->>A: Giảm 20 phần trăm giày cuối tuần
+  A->>AG: tin nhắn + ngữ cảnh màn hình
+  AG->>L: prompt + công cụ từ manifest
+  L->>AG: công cụ đọc: tìm Giày
+  AG->>Q: truy vấn
+  Q-->>AG: c3 Giày
+  L->>AG: đề xuất tạo khuyến mãi
+  AG->>C: chạy thử
+  C-->>AG: diff + hệ quả
+  AG-->>A: thẻ chờ duyệt
+  U->>A: Duyệt
+  A->>C: áp dụng bản nháp
+  C-->>A: OK, promotion.created
+  Note over C: website dựng lại trang giày
+</pre></div></div>
+
+<h3 id="luong-dat-hang">Khách đặt hàng trên website</h3>
+<div class="fig"><div class="cap"><b>Giá tính ở bộ chạy logic</b><span>luật nội bộ chạy cùng giao dịch, ZNS chạy nền</span></div><div class="dia"><pre class="mermaid">
+sequenceDiagram
+  actor K as Khách
+  participant W as Website
+  participant C as Lớp lệnh
+  participant LG as Bộ chạy logic
+  participant B as Hàng đợi
+  participant R as Bộ máy luật
+  participant N as Worker ZNS
+  K->>W: Đặt hàng
+  W->>C: lệnh tạo đơn
+  C->>LG: tính giá, trừ kho
+  C->>C: luật nội bộ: thêm khách mới
+  C->>B: order.created, customer.created
+  C-->>W: mã đơn + tổng tiền
+  B->>R: order.created
+  R->>R: xét các luật còn lại
+  B->>N: ZNS nếu có luật, chạy nền
+</pre></div></div>
+
+<h3 id="luong-ghn">Webhook GHN báo giao thành công</h3>
+<div class="fig"><div class="cap"><b>Connector chỉ dịch, máy trạng thái quyết định</b><span>admin thấy thay đổi ngay</span></div><div class="dia"><pre class="mermaid">
+sequenceDiagram
+  participant G as GHN
+  participant CN as Connector GHN
+  participant C as Lớp lệnh
+  participant B as Hàng đợi
+  participant A as Admin
+  participant N as Worker ZNS
+  G->>CN: POST webhook
+  CN->>CN: chữ ký, inbox, chống trùng
+  CN->>C: lệnh: đã giao
+  C->>C: máy trạng thái: thành công
+  C->>C: luật nội bộ: tạo việc, nâng hạng
+  C->>B: 3 sự kiện mới
+  B->>A: cập nhật màn hình
+  B->>N: gửi ZNS, có thử lại
+</pre></div></div>
+<div class="note"><b>Quyết định về luật:</b> luật chỉ đụng dữ liệu nội bộ (tạo việc, đổi giai đoạn) chạy <b>trong giao dịch</b> của lệnh gốc, nên kết quả nguyên khối và bản nháp xem trước khớp đúng lúc chạy thật. Hành động gọi ra ngoài (ZNS, GHN) <b>luôn chạy nền</b> qua worker.</div>
+
+<h3 id="luong-luat">Chuỗi luật kích hoạt nhau</h3>
+<div class="fig"><div class="cap"><b>Mỗi hành động là một lệnh mới</b><span>lệnh mới có thể phát sự kiện mới, tối đa 3 tầng</span></div><div class="dia"><pre class="mermaid">
+flowchart TD
+  C1["Lệnh: GHN báo đã giao"] --> E1(["order.delivered"])
+  E1 --> R1["Luật: đơn đầu tiên thì tạo việc"]
+  E1 --> R2["Luật: đủ 2 đơn thì Khách quen"]
+  R1 --> C2["Lệnh tạo việc, tầng 1"]
+  R2 --> C3["Lệnh đổi giai đoạn, tầng 1"]
+  C3 --> E2(["customer.stage_changed"])
+  E2 --> R3["Luật: lên VIP thì báo chủ"]
+  R3 --> C4["Lệnh thông báo, tầng 2"]
+  C4 -.-> STOP["Quá 3 tầng thì dừng, luật tự gọi lại chính nó bị chặn khi lưu"]
+</pre></div></div>
+
+<h3 id="luong-cai">Cài module hoặc kit</h3>
+<div class="fig"><div class="cap"><b>Các phần khác tự cập nhật qua sự kiện</b><span>không phần nào phải sửa code</span></div><div class="dia"><pre class="mermaid">
+flowchart TD
+  A["Lệnh install từ admin hoặc agent"] --> B{"Gói cước và module phụ thuộc ổn?"}
+  B -->|không| X["Báo cần nâng gói hoặc cài kèm module"]
+  B -->|có| C["Chạy migration: bảng mới, trường có tiền tố"]
+  C --> D["Thêm luật mẫu, cấu hình kit, dữ liệu mẫu"]
+  D --> E(["module.installed"])
+  E --> F["Agent nạp kỹ năng mới"]
+  E --> G["Admin tải lại menu"]
+  E --> H["Website nạp section mới"]
+  E --> I["Bộ máy luật nạp sự kiện mới"]
+</pre></div></div>
+
+<h3 id="luong-publish">Publish website</h3>
+<div class="fig"><div class="cap"><b>Hai lớp kiểm tra trước khi lên CDN</b><span>quay lại bản cũ chỉ là đổi con trỏ</span></div><div class="dia"><pre class="mermaid">
+flowchart TD
+  A["Sửa cấu hình hoặc dữ liệu"] --> B["Design linter"]
+  B -->|có lỗi| B2["Chặn publish, gợi ý sửa tự động"]
+  B -->|đạt| C["Bản dựng nháp"]
+  C --> D["Worker: chụp màn hình, axe, Lighthouse"]
+  D -->|đạt| E["User bấm Publish"]
+  E --> F["Bản dựng có phiên bản lên CDN"]
+  F --> G(["site.published"])
+</pre></div></div>
+
+<h2 id="du-lieu"><span class="n">05</span>Dữ liệu: lưu ở đâu, chia thế nào</h2>
+<ul>
+  <li><b>Postgres là nguồn sự thật.</b> Nhiều workspace chung một database, mọi bảng có <code>workspace_id</code> và bật Row Level Security.</li>
+  <li><b>Bảng của module là bảng thật</b>, sinh từ migration trong manifest; mọi workspace dùng chung cấu trúc vì kit đã chuẩn hoá.</li>
+  <li><b>Trường tự thêm của workspace</b> nằm trong cột JSONB <code>ext</code>, có index khi cần. Workspace lớn sau này tách database riêng.</li>
+  <li><b>Tệp</b> (ảnh, bản dựng website) ở kho tương thích S3 + CDN; có thể chọn nhà cung cấp trong nước nếu cần lưu dữ liệu tại Việt Nam.</li>
+</ul>
+<div class="tw"><table>
+  <thead><tr><th>Nhóm</th><th>Bảng chính</th></tr></thead>
+  <tbody>
+    <tr><td>Danh tính</td><td><code>account</code>, <code>workspace</code>, <code>member</code>, <code>role</code>, <code>api_key</code></td></tr>
+    <tr><td>Registry</td><td><code>module_version</code>, <code>kit_version</code>, <code>module_install</code>, <code>workspace_overlay</code></td></tr>
+    <tr><td>Nghiệp vụ</td><td>Bảng của từng module: <code>product</code>, <code>variant</code>, <code>order</code>, <code>customer</code>, <code>task</code>…</td></tr>
+    <tr><td>Lớp lệnh</td><td><code>changeset</code> (bản nháp), <code>audit_log</code>, <code>outbox_event</code>, <code>idempotency_key</code></td></tr>
+    <tr><td>Luật</td><td><code>rule</code>, <code>rule_run</code></td></tr>
+    <tr><td>Connector</td><td><code>connector_account</code> (token mã hoá), <code>webhook_inbox</code>, <code>outbound_job</code></td></tr>
+    <tr><td>Agent</td><td><code>conversation</code>, <code>message</code>, <code>agent_run</code> (prompt, công cụ đã gọi, token, chi phí)</td></tr>
+    <tr><td>Website</td><td><code>site_config</code>, <code>site_build</code>, <code>asset</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="trien-khai"><span class="n">06</span>Triển khai v1: modular monolith</h2>
+<p>Không nên tách microservice từ đầu: đội nhỏ, nhiều phần còn thay đổi. V1 gồm 4 khối triển khai; ranh giới module <b>bên trong</b> Core API vẫn giữ như thể chúng là dịch vụ riêng, chỉ giao tiếp qua lệnh, sự kiện, truy vấn.</p>
+<div class="fig"><div class="cap"><b>4 khối triển khai</b><span>Workers và Agent tách riêng vì tải và độ trễ rất khác API</span></div><div class="dia"><pre class="mermaid">
+flowchart TB
+  subgraph V1["Triển khai v1"]
+    API["Core API: lệnh, truy vấn, registry, logic, luật nội bộ"]
+    WK["Workers: outbox, luật nền, connector, ảnh, kiểm tra web"]
+    AG["Agent service + cổng LLM"]
+    RD["Render + CDN"]
+  end
+  PG[("Postgres + RLS")]
+  Q[("Hàng đợi trên Postgres, sau là NATS hoặc Kafka")]
+  S3[("Kho tệp")]
+  API --> PG
+  API --> Q
+  Q --> WK
+  WK -->|lệnh| API
+  AG -->|truy vấn, chạy thử| API
+  RD -->|dữ liệu website| API
+  RD --> S3
+  WK --> S3
+</pre></div></div>
+<div class="tw"><table>
+  <thead><tr><th>Khối</th><th>Lý do tách riêng</th></tr></thead>
+  <tbody>
+    <tr><td>Core API</td><td>Cần giao dịch chung giữa lệnh, logic và luật nội bộ; gọi hàm trực tiếp cho nhanh</td></tr>
+    <tr><td>Workers</td><td>Tải lên xuống thất thường, cần thử lại; lỗi không được làm sập API</td></tr>
+    <tr><td>Agent service</td><td>Request dài từ vài giây đến vài phút, chi phí riêng, thay đổi nhanh</td></tr>
+    <tr><td>Render + CDN</td><td>Tải từ khách mua hàng khác hẳn tải admin; cần chạy ở biên</td></tr>
+  </tbody>
+</table></div>
+<p><b>Công nghệ gợi ý</b> (để bàn): TypeScript monorepo; Postgres; hàng đợi trên Postgres (Graphile Worker hoặc pg-boss) rồi chuyển NATS hoặc Kafka; Redis làm cache; sandbox bằng isolated-vm hoặc QuickJS/WASM; website bằng Next.js hoặc Astro trên CDN; kiểm tra web bằng Playwright, axe, Lighthouse; OpenTelemetry để trace xuyên suốt từ tin nhắn agent tới connector.</p>
+
+<h2 id="doi-chieu"><span class="n">07</span>Đối chiếu prototype với hệ thống thật</h2>
+<div class="tw"><table>
+  <thead><tr><th>Trong prototype</th><th>Trong hệ thống thật</th></tr></thead>
+  <tbody>
+    <tr><td><code>applyOp</code>, <code>buildDraft</code></td><td>Lớp lệnh (chạy thử, áp dụng), bản nháp</td></tr>
+    <tr><td><code>undoStack</code></td><td>Lệnh đảo ngược sinh từ <code>audit_log</code></td></tr>
+    <tr><td><code>state.log</code></td><td><code>audit_log</code> + <code>outbox_event</code> + <code>rule_run</code> + <code>webhook_inbox</code></td></tr>
+    <tr><td><code>emit</code>, <code>dispatch</code>, <code>runAction</code></td><td>Outbox + bộ máy luật (nội bộ trong giao dịch, gọi ngoài qua worker)</td></tr>
+    <tr><td><code>FLOW</code>, <code>setStatus</code></td><td>Máy trạng thái trong manifest, chạy ở bộ chạy logic</td></tr>
+    <tr><td><code>priceCart</code></td><td>Hàm sandbox của module Bán hàng</td></tr>
+    <tr><td><code>processWebhook</code></td><td>Connector GHN: endpoint, inbox, chống trùng, quy đổi thành lệnh</td></tr>
+    <tr><td><code>SCHEMA</code>, <code>APPS</code>, <code>KITS</code>, <code>RECIPES</code></td><td>Registry: manifest có phiên bản</td></tr>
+    <tr><td><code>rulesFor</code>, <code>stateBlock</code></td><td>Bộ ghép ngữ cảnh của Agent service</td></tr>
+    <tr><td><code>sample.json</code></td><td>Vòng gọi công cụ qua cổng LLM, chỉ lấy dữ liệu cần thiết</td></tr>
+    <tr><td><code>lint</code></td><td>Design linter + worker kiểm tra lúc render</td></tr>
+    <tr><td><code>localStorage</code> theo workspace</td><td>Postgres + RLS theo <code>workspace_id</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="phi-chuc-nang"><span class="n">08</span>Yêu cầu không chức năng cần chốt sớm</h2>
+<ul>
+  <li><b>Cô lập workspace:</b> RLS; mọi sự kiện và job mang <code>workspace_id</code>; test tự động bắt rò rỉ dữ liệu giữa workspace.</li>
+  <li><b>Chống trùng ở mọi lối vào:</b> lệnh từ client, webhook, job connector, hành động của luật.</li>
+  <li><b>Thứ tự sự kiện:</b> đảm bảo theo từng bản ghi; consumer chịu được sự kiện đến muộn hoặc lặp lại.</li>
+  <li><b>Quyền của agent:</b> hành động thay cho user đang chat; mức duyệt theo rủi ro và vai trò người duyệt.</li>
+  <li><b>Dữ liệu cá nhân:</b> che trước khi gửi LLM; ghi lại ai đã xem gì; tuân thủ Nghị định 13/2023.</li>
+  <li><b>Chi phí:</b> đếm token agent và tin ZNS theo workspace; giới hạn cứng theo gói cước.</li>
+  <li><b>Quan sát được:</b> trace một yêu cầu xuyên qua agent, lệnh, luật, connector; màn nhật ký cho chủ shop là một góc nhìn của hệ thống này.</li>
+</ul>
+
+<h2 id="cau-hoi"><span class="n">09</span>Câu hỏi còn mở</h2>
+<ul class="check">
+  <li>Luật nội bộ chạy trong giao dịch: giới hạn bao nhiêu hành động để không làm chậm lệnh gốc?</li>
+  <li>Truy vấn cho admin dùng GraphQL hay REST? Agent có cần ngôn ngữ truy vấn riêng an toàn hơn không?</li>
+  <li>Sandbox của module: chỉ đội nền tảng viết, hay mở cho đối tác ngay từ đầu?</li>
+  <li>Website: dựng sẵn hoàn toàn hay dựng ở biên theo request?</li>
+  <li>Nhiều workspace chung database tới mức nào thì tách? Gói doanh nghiệp có cần database riêng không?</li>
+</ul>
+</main>
+</div>
+<script>
+/* keep each rendered diagram at its natural size; the frame scrolls sideways when a diagram is wider than the column */
+(function(){
+  function fit(svg){
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    if (!vb || !vb.width || svg.dataset.fit) return;
+    svg.dataset.fit = '1';
+    var box = svg.closest('.dia'), room = box ? box.clientWidth - 24 : vb.width;
+    var w = vb.width <= room ? vb.width : Math.max(room, vb.width * 0.75);
+    svg.style.maxWidth = 'none';
+    svg.style.width = Math.round(w) + 'px';
+    svg.style.height = 'auto';
+  }
+  function all(){ document.querySelectorAll('.fig .dia svg').forEach(fit); }
+  try { new MutationObserver(all).observe(document.body, { subtree: true, childList: true }); } catch (e) {}
+  all();
+})();
+</script>
