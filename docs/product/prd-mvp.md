@@ -148,7 +148,7 @@ Mức rủi ro: **đọc** thì agent tự chạy; **ghi** thì luôn ra bản n
 | M7 | An toàn | 0 thay đổi áp dụng mà không có người duyệt; 0 lần lộ dữ liệu giữa workspace; 0 đơn sai tiền do hệ thống | Nhật ký, test, báo lỗi |
 | M8 | Độ tin cậy kết nối | ≥ 99% cập nhật GHN và ZNS xử lý đúng (kể cả sau thử lại) | Nhật ký connector |
 | M9 | Giá khớp | 0 đơn có giá khác giá khách thấy trên web | Đối chiếu đơn website |
-| M10 | Chi phí | Chi phí biến đổi (LLM + hạ tầng, chưa tính ZNS và phí GHN) ≤ **100.000đ/shop/tháng** ở mức dùng pilot | Đo lượng dùng E15 |
+| M10 | Chi phí | Chi phí biến đổi (LLM + hạ tầng, chưa tính ZNS và phí GHN) ≤ **100.000đ/shop/tháng** ở mức dùng pilot. Gần như toàn bộ là LLM: khoảng **150đ mỗi tin nhắn** nếu shop nhắn 600 tin/tháng (giả định). Chi phí hạ tầng cố định **không** chia đầu shop; tính riêng, mục tiêu ≤ **2,5 triệu đ/tháng** cho cả pilot (ADR-001, duyệt 23/10/2026) | Đo lượng dùng E15; hạn mức tin nhắn/shop/ngày đo từ E05 |
 | M11 | Sẵn lòng trả tiền | ≥ 50% shop nói sẽ trả ≥ 200.000đ/tháng, hoặc đăng ký tiếp sau pilot | Phỏng vấn cuối pilot |
 | M12 | Việc agent giúp nhiều nhất | Xác định được top 3 loại việc theo số bản nháp được duyệt | Phân loại ChangeSet |
 
@@ -158,11 +158,12 @@ Không đạt M3 hoặc M5 thì không mở rộng phạm vi; quay lại kiểm 
 
 | Ràng buộc | Yêu cầu sản phẩm |
 |---|---|
-| **Dữ liệu cá nhân** (NĐ 13/2023/NĐ-CP; cần luật sư xác nhận có văn bản mới hơn thay thế hay không) | Shop biết Kitbase xử lý dữ liệu khách của họ thế nào; khách có thể yêu cầu xem/xoá; không ghi tên, SĐT, địa chỉ khách vào log; che dữ liệu cá nhân trước khi gửi cho LLM khi không cần; LLM ở nước ngoài thì xem như chuyển dữ liệu ra nước ngoài, cần hồ sơ theo luật. Trách nhiệm giữa shop và Kitbase ghi trong điều khoản. Epic E16 |
+| **Dữ liệu cá nhân** (NĐ 13/2023/NĐ-CP; cần luật sư xác nhận có văn bản mới hơn thay thế hay không) | Shop biết Kitbase xử lý dữ liệu khách của họ thế nào; khách có thể yêu cầu xem/xoá; không ghi tên, SĐT, địa chỉ khách vào log; che dữ liệu cá nhân trước khi gửi cho LLM khi không cần; LLM ở nước ngoài thì xem như chuyển dữ liệu ra nước ngoài, cần hồ sơ theo luật. Tạo đơn từ đoạn chat (PDR-003) buộc phải gửi tên, SĐT, địa chỉ khách cho LLM, nên nằm trong hồ sơ đó. Buổi luật sư (Q7) hỏi thêm: có phải lưu dữ liệu tại Việt Nam theo NĐ 53/2022 không, và Luật Bảo vệ dữ liệu cá nhân 2025 có thay NĐ 13 không (ADR-001). Trách nhiệm giữa shop và Kitbase ghi trong điều khoản. Epic E16 |
 | **Chi phí mỗi shop** | Ngưỡng ở M10; có hạn mức cứng theo workspace và cảnh báo trước khi chạm ngưỡng; tin ZNS và phí GHN hiển thị rõ cho chủ shop trước khi phát sinh |
 | **Chỉ tiếng Việt** | Toàn bộ giao diện admin, website, tin ZNS, câu trả lời của agent bằng tiếng Việt; tiền hiển thị đồng, giờ Việt Nam. Không có tiếng Anh (N29) |
 | **Điện thoại** | Mọi bước trong hành trình §6 làm được trên trình duyệt điện thoại |
 | **Phụ thuộc đối tác** | GHN, PayOS/SePay, Zalo OA/ZNS cần tài khoản và duyệt mẫu tin; bắt đầu từ GĐ0 |
+| **Chuẩn bị trước GĐ1** | Hai tên miền: một cho admin và email đăng nhập, một cho website shop (ADR-001). **Còn mở:** ai đứng tên đăng ký. Một project Google Cloud cho đăng nhập Google; một dịch vụ gửi email (ADR-006) |
 | **Kiến trúc** | Không đổi: mọi thay đổi qua Lớp lệnh, dữ liệu tách theo workspace, một nhà cung cấp LLM [HT, `CLAUDE.md`] |
 
 ## 10. Giả định rủi ro nhất cần pilot kiểm chứng
