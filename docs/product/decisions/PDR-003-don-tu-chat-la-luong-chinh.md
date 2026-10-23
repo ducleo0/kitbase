@@ -1,6 +1,6 @@
 # PDR-003 · Đơn chốt trong chat là luồng chính; website là kênh phụ
 
-> Trạng thái: **đề xuất, chờ duyệt** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Nguồn: **[NT]** `docs/research/kien-truc-nen-tang.md` · **[KH]** `docs/research/ke-hoach-xay-dung.md` · **[PT]** prototype `docs/research/kitbase.html`.
 
 ## Bối cảnh
@@ -31,5 +31,5 @@ Chọn **C**, đưa vào E07. Chống sai bằng: luôn là bản nháp; agent h
 
 ## Khi nào xem lại
 
-- Phỏng vấn GĐ0 cho thấy phần lớn đơn đến từ website/sàn, không qua chat → hạ ưu tiên.
+- Dữ liệu pilot cho thấy phần lớn đơn đến từ website/sàn, không qua chat → hạ ưu tiên.
 - Trong pilot, dán đoạn chat là bước tốn thời gian nhất → xem lại D.

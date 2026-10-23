@@ -1,6 +1,6 @@
 # Roadmap
 
-> Trạng thái: **bản nháp chờ duyệt** · PM · 23/10/2026 · cập nhật sau mỗi epic xong.
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026 · cập nhật sau mỗi epic xong.
 > Gốc: `docs/research/ke-hoach-xay-dung.md` §5 (**[KH]**). Phạm vi chi tiết: `prd-mvp.md`. Không làm: `non-goals.md`.
 > Thời gian là ước lượng thô, phụ thuộc chủ yếu vào tốc độ duyệt và số lần quay vòng lỗi [KH §5].
 
@@ -8,7 +8,7 @@
 
 | | Khi nào | Nội dung |
 |---|---|---|
-| **Now** | Giai đoạn 0–1 (tuần 1–6) | Phỏng vấn 5–10 shop; tài khoản + workspace; Registry, Lớp lệnh, admin tự sinh, agent v0; chuẩn bị tuân thủ dữ liệu cá nhân. Bắt đầu sớm thủ tục GHN, PayOS, Zalo OA/ZNS |
+| **Now** | Giai đoạn 0–1 (tuần 1–6) | Tìm shop pilot; tài khoản + workspace; Registry, Lớp lệnh, admin tự sinh, agent v0; chuẩn bị tuân thủ dữ liệu cá nhân. Bắt đầu sớm thủ tục GHN, PayOS, Zalo OA/ZNS |
 | **Next** | Giai đoạn 2–4 (tuần 6–17) | Kit Bán lẻ: sản phẩm, đơn hàng, giá & khuyến mãi, website, onboarding qua chat; GHN, VietQR/COD, ZNS, tự động hoá mẫu; vận hành pilot và đưa 5–10 shop vào dùng |
 | **Later** | Sau pilot, theo phản hồi | CRM-lite → Công việc → soạn luật tuỳ ý → Zalo Mini App → kit ngành thứ 2 → SDK module cho đối tác [KH §5, `non-goals.md`] |
 
@@ -152,7 +152,7 @@ Cột **Core**: epic có phần lớn story `size:core` (đụng `packages/platf
 
 | GĐ | Thời gian | Xong khi |
 |---|---|---|
-| **0 · Nền móng** | 1–2 tuần | Đăng nhập được, tạo được workspace, CI xanh, ADR lõi đã duyệt. Vision, PRD, non-goals, roadmap đã duyệt. **≥ 5 shop đã phỏng vấn**, giả định rủi ro trong `prd-mvp.md` §10 đã cập nhật. Đã nộp hồ sơ GHN, PayOS, Zalo OA/ZNS. Đã có lịch hỏi luật sư về dữ liệu cá nhân |
+| **0 · Nền móng** | 1–2 tuần | Đăng nhập được, tạo được workspace, CI xanh, ADR lõi đã duyệt. Vision, PRD, non-goals, roadmap đã duyệt. Có danh sách shop pilot dự kiến. Đã nộp hồ sơ GHN, PayOS, Zalo OA/ZNS. Đã có lịch hỏi luật sư về dữ liệu cá nhân |
 | **1 · Lõi nền tảng** | 3–4 tuần | Một module mẫu cài vào workspace; agent đề xuất sửa dữ liệu, người dùng duyệt, hoàn tác được; mọi thay đổi có nhật ký; nhân viên không duyệt được thao tác ngoài quyền; dữ liệu cá nhân được che trước khi gửi LLM |
 | **2 · Kit Bán lẻ** | 4–5 tuần | Từ workspace trống, chat để dựng shop (sản phẩm, website); tạo đơn từ đoạn chat dán vào; khách đặt được đơn trên website; giá trên web khớp giá trong đơn |
 | **3 · Kết nối & tự động hoá** | 3 tuần | Một đơn đi trọn vòng: tạo → thanh toán VietQR hoặc COD → vận đơn GHN → giao → ZNS, mọi bước có nhật ký; hạn mức chi phí bật; kiểm tra pháp lý xong |
@@ -182,7 +182,7 @@ flowchart LR
 
 | Đợt | Chạy song song |
 |---|---|
-| GĐ0 | E01 ‖ phỏng vấn shop ‖ thủ tục GHN/PayOS/ZNS ‖ hỏi pháp lý |
+| GĐ0 | E01 ‖ tìm shop pilot ‖ thủ tục GHN/PayOS/ZNS ‖ hỏi pháp lý |
 | GĐ1 | E02 ‖ E03 → rồi E04 ‖ E05; E16 bắt đầu cùng E05 |
 | GĐ2 | E06 → rồi E07 ‖ E08 ‖ phần giao diện E09 → rồi phần đặt hàng E09 → E14 |
 | GĐ3 | E13 ‖ E10 → rồi E11 ‖ E12; E15 và phần cuối E16 song song |

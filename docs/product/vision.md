@@ -1,8 +1,8 @@
 # Kitbase · Tầm nhìn sản phẩm
 
-> Trạng thái: **bản nháp chờ duyệt** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Nguồn: `docs/research/kien-truc-nen-tang.md` (gọi tắt **[NT]**), `docs/research/ke-hoach-xay-dung.md` (**[KH]**).
-> Chưa phỏng vấn shop thật nào. Mọi nhận định về nhu cầu không có nguồn đều đánh dấu **(giả định)** và phải kiểm chứng ở Giai đoạn 0.
+> Chưa phỏng vấn shop thật nào. Mọi nhận định về nhu cầu không có nguồn đều đánh dấu **(giả định)** và được kiểm chứng trong pilot.
 
 ## 1. Một câu
 

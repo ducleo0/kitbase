@@ -1,6 +1,6 @@
 # PDR-001 · MVP chỉ có kit Bán lẻ, không kèm CRM và Công việc
 
-> Trạng thái: **đề xuất, chờ duyệt** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Nguồn: **[NT]** `docs/research/kien-truc-nen-tang.md` · **[KH]** `docs/research/ke-hoach-xay-dung.md` · **[PT]** prototype `docs/research/kitbase.html`.
 
 ## Bối cảnh
@@ -33,4 +33,4 @@ Ranh giới nền tảng / kit vẫn giữ trong sản phẩm: phần chung khô
 ## Khi nào xem lại
 
 - ≥ 3 shop pilot tự chăm khách quen bằng công cụ riêng → ưu tiên CRM-lite ngay sau pilot.
-- Phỏng vấn GĐ0 cho thấy nhu cầu chăm khách lớn hơn nhu cầu website → cân nhắc đổi E09 lấy CRM-lite trước pilot.
+- Dữ liệu pilot cho thấy nhu cầu chăm khách lớn hơn nhu cầu website → cân nhắc đưa CRM-lite lên trước sau pilot.

@@ -1,6 +1,6 @@
 # Những gì MVP không làm
 
-> Trạng thái: **bản nháp chờ duyệt** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > MVP = Giai đoạn 0–4, hết pilot. Xem `prd-mvp.md`, `roadmap.md`.
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 

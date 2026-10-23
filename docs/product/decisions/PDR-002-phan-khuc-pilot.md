@@ -1,6 +1,6 @@
 # PDR-002 · Phân khúc shop cho pilot
 
-> Trạng thái: **đề xuất, chờ duyệt** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Nguồn: **[NT]** `docs/research/kien-truc-nen-tang.md` · **[KH]** `docs/research/ke-hoach-xay-dung.md` · **[PT]** prototype `docs/research/kitbase.html`.
 
 ## Bối cảnh
@@ -25,11 +25,11 @@ Ngưỡng 30–300 đơn/tháng là **giả định**: dưới 30 thì không đ
 
 ## Hệ quả
 
-- Kịch bản phỏng vấn GĐ0 dùng hồ sơ này để sàng lọc.
+- Dùng hồ sơ này để chọn shop pilot.
 - Luồng đơn từ chat thành luồng chính (PDR-003).
 - Nếu tuyển không đủ, nới theo thứ tự: ngành hàng → địa lý → số đơn. Không nới tiêu chí "bán chủ yếu qua chat" và "dùng được GHN".
 
 ## Khi nào xem lại
 
-- Sau phỏng vấn GĐ0 nếu < 5 shop đủ điều kiện trong 10 shop gặp.
+- Khi tìm shop pilot nếu < 5 shop đủ điều kiện trong 10 shop liên hệ.
 - Sau pilot, khi chọn phân khúc mở bán.

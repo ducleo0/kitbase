@@ -1,6 +1,6 @@
 # PRD · MVP tới pilot (Giai đoạn 0–4)
 
-> Trạng thái: **bản nháp chờ duyệt** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Liên quan: `vision.md`, `roadmap.md`, `non-goals.md`, `decisions/`.
 > Nguồn: **[NT]** `docs/research/kien-truc-nen-tang.md` · **[KH]** `docs/research/ke-hoach-xay-dung.md` · **[HT]** `docs/architecture/overview.md` · **[PT]** prototype `docs/research/kitbase.html`.
 > **Chưa phỏng vấn shop thật nào.** Nhận định về nhu cầu không có nguồn được đánh dấu **(giả định)**. Không có trích dẫn hay số liệu shop nào trong tài liệu này là thật.
@@ -23,7 +23,7 @@ Câu hỏi pilot phải trả lời: **chủ shop có giao việc vận hành h�
 | Phần mềm quản lý hiện có khó học với người không rành kỹ thuật | **(giả định)** |
 | Shop nhỏ chưa chắc cần website | Rủi ro đã nêu [NT §9] |
 
-Dẫn chứng thật sẽ đến từ phỏng vấn 5–10 shop ở Giai đoạn 0. Kết quả ghi vào `docs/research/`, PM cập nhật bảng này.
+Không phỏng vấn riêng trước khi xây (product owner quyết định 23/10/2026). Dẫn chứng thật sẽ đến từ pilot với 5–10 shop; PM cập nhật bảng này theo dữ liệu pilot.
 
 ## 3. Người dùng mục tiêu của pilot
 
@@ -45,7 +45,7 @@ Xem lý do chọn ở `decisions/PDR-002-phan-khuc-pilot.md`.
 
 ## 4. Việc cần làm (jobs-to-be-done)
 
-Tất cả là **(giả định)**, phỏng vấn sẽ xếp lại thứ tự.
+Tất cả là **(giả định)**, dữ liệu pilot sẽ xếp lại thứ tự.
 
 | # | Khi… | Chủ shop muốn… | Để… |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Mức rủi ro: **đọc** thì agent tự chạy; **ghi** thì luôn ra bản n
 
 ## 8. Chỉ số thành công của pilot
 
-Đo trong 2 tuần pilot, trên 5–10 shop. Ngưỡng là mục tiêu ban đầu **(giả định)**, chỉnh sau phỏng vấn.
+Đo trong 2 tuần pilot, trên 5–10 shop. Ngưỡng là mục tiêu ban đầu **(giả định)**, chỉnh khi có dữ liệu pilot.
 
 | # | Chỉ số | Ngưỡng đạt | Cách đo |
 |---|---|---|---|
@@ -165,9 +165,9 @@ Không đạt M3 hoặc M5 thì không mở rộng phạm vi; quay lại kiểm 
 | **Phụ thuộc đối tác** | GHN, PayOS/SePay, Zalo OA/ZNS cần tài khoản và duyệt mẫu tin; bắt đầu từ GĐ0 |
 | **Kiến trúc** | Không đổi: mọi thay đổi qua Lớp lệnh, dữ liệu tách theo workspace, một nhà cung cấp LLM [HT, `CLAUDE.md`] |
 
-## 10. Giả định rủi ro nhất cần phỏng vấn kiểm chứng
+## 10. Giả định rủi ro nhất cần pilot kiểm chứng
 
-Phỏng vấn 5–10 shop ở GĐ0 ưu tiên kiểm G1–G5. Kịch bản phỏng vấn PM soạn riêng.
+Không phỏng vấn ở GĐ0 (product owner quyết định 23/10/2026). G1–G10 được kiểm trong pilot: qua dữ liệu dùng thật (M1–M12) và trao đổi với shop pilot, dùng cột "Hỏi gì / quan sát gì" bên dưới.
 
 | # | Giả định | Nếu sai thì | Hỏi gì / quan sát gì |
 |---|---|---|---|
@@ -186,7 +186,8 @@ Phỏng vấn 5–10 shop ở GĐ0 ưu tiên kiểm G1–G5. Kịch bản phỏn
 
 | Rủi ro | Mức | Cách giảm |
 |---|---|---|
-| Không tuyển đủ 5–10 shop đúng hồ sơ | Cao | Bắt đầu tìm từ GĐ0, cùng lúc phỏng vấn; hồ sơ §3 nới được ngành hàng |
+| Không tuyển đủ 5–10 shop đúng hồ sơ | Cao | Bắt đầu tìm shop pilot từ GĐ0; hồ sơ §3 nới được ngành hàng |
+| Xây 13–17 tuần trên giả định chưa kiểm chứng (không phỏng vấn trước) | Cao | Cho 1–2 shop quen dùng sớm từ cuối GĐ2 (đơn tay, agent soạn đơn từ chat) trước khi có GHN; theo dõi M3, M5 và G1, G3 sớm |
 | Agent soạn sai đơn (sai địa chỉ, sai tiền COD) gây mất tiền | Cao | Nháp/duyệt; hỏi lại khi không chắc; eval có ca chat lộn xộn; M6, M7 |
 | Thủ tục Zalo OA/ZNS, PayOS, GHN chậm | Cao | Nộp từ GĐ0; ZNS là epic nhỏ, có thể ra sau 1 tuần mà không chặn pilot |
 | Yêu cầu pháp lý dữ liệu cá nhân nặng hơn dự kiến (nhất là gửi dữ liệu ra LLM nước ngoài) | Cao | Hỏi luật sư từ GĐ0; che dữ liệu trước khi gửi; E16 |
@@ -198,15 +199,17 @@ Phỏng vấn 5–10 shop ở GĐ0 ưu tiên kiểm G1–G5. Kịch bản phỏn
 
 ## 12. Câu hỏi mở cho người dùng (product owner)
 
-| # | Câu hỏi | Đề xuất của PM |
-|---|---|---|
-| Q1 | Duyệt hồ sơ shop pilot ở §3 và PDR-002? | Duyệt; nới ngành hàng nếu tuyển khó, giữ tiêu chí kênh chat + GHN + 30–300 đơn/tháng |
-| Q2 | Có chạy 5–10 phỏng vấn trước khi viết brief GĐ2 không? | Có, ≥ 5 phỏng vấn trước khi duyệt brief E06–E09. GĐ1 (nền tảng) không chờ |
-| Q3 | Chủ shop đăng nhập bằng gì? | Email (liên kết đăng nhập hoặc Google) cho pilot vì nhanh, rẻ; SĐT + OTP xem lại sau pilot nếu shop thấy khó |
-| Q4 | ZNS gửi từ Zalo OA của từng shop hay một OA chung? | OA của từng shop để khách thấy đúng tên shop; kiểm thủ tục ngay GĐ0; shop chưa có OA thì pilot chạy không ZNS |
-| Q5 | Pilot miễn phí hay thu phí? Ai trả phí tin ZNS? | Miễn phí; Kitbase trả ZNS trong hạn mức; phí GHN shop trả như hiện nay; hỏi giá ở cuối pilot (M11) |
-| Q6 | Chốt ngưỡng chi phí biến đổi mỗi shop/tháng? | 100.000đ (M10) làm mốc tạm, sửa khi có số đo từ E05 |
-| Q7 | Ai lo phần pháp lý dữ liệu cá nhân? | Thuê luật sư tư vấn 1–2 buổi ở GĐ0; PM viết yêu cầu E16 theo kết luận |
-| Q8 | Đồng ý bỏ CRM, Công việc khỏi kit Bán lẻ của MVP (PDR-001)? | Đồng ý |
-| Q9 | Đồng ý đưa tạo đơn từ đoạn chat vào MVP (PDR-003)? | Đồng ý |
-| Q10 | Ai đi tuyển và phỏng vấn shop? | Bạn đi gặp; PM soạn kịch bản và tổng hợp [KH §5] |
+Product owner đã duyệt cả 10 đề xuất ngày 23/10/2026.
+
+| # | Câu hỏi | Đề xuất của PM | Quyết định |
+|---|---|---|---|
+| Q1 | Duyệt hồ sơ shop pilot ở §3 và PDR-002? | Duyệt; nới ngành hàng nếu tuyển khó, giữ tiêu chí kênh chat + GHN + 30–300 đơn/tháng | Duyệt theo đề xuất · 23/10/2026 |
+| Q2 | Có chạy 5–10 phỏng vấn trước khi viết brief GĐ2 không? | Có, ≥ 5 phỏng vấn trước khi duyệt brief E06–E09. GĐ1 (nền tảng) không chờ | **Đổi 23/10/2026:** không phỏng vấn; kiểm giả định trong pilot |
+| Q3 | Chủ shop đăng nhập bằng gì? | Email (liên kết đăng nhập hoặc Google) cho pilot vì nhanh, rẻ; SĐT + OTP xem lại sau pilot nếu shop thấy khó | Duyệt theo đề xuất · 23/10/2026 |
+| Q4 | ZNS gửi từ Zalo OA của từng shop hay một OA chung? | OA của từng shop để khách thấy đúng tên shop; kiểm thủ tục ngay GĐ0; shop chưa có OA thì pilot chạy không ZNS | Duyệt theo đề xuất · 23/10/2026 |
+| Q5 | Pilot miễn phí hay thu phí? Ai trả phí tin ZNS? | Miễn phí; Kitbase trả ZNS trong hạn mức; phí GHN shop trả như hiện nay; hỏi giá ở cuối pilot (M11) | Duyệt theo đề xuất · 23/10/2026 |
+| Q6 | Chốt ngưỡng chi phí biến đổi mỗi shop/tháng? | 100.000đ (M10) làm mốc tạm, sửa khi có số đo từ E05 | Duyệt theo đề xuất · 23/10/2026 |
+| Q7 | Ai lo phần pháp lý dữ liệu cá nhân? | Thuê luật sư tư vấn 1–2 buổi ở GĐ0; PM viết yêu cầu E16 theo kết luận | Duyệt theo đề xuất · 23/10/2026 |
+| Q8 | Đồng ý bỏ CRM, Công việc khỏi kit Bán lẻ của MVP (PDR-001)? | Đồng ý | Duyệt theo đề xuất · 23/10/2026 |
+| Q9 | Đồng ý đưa tạo đơn từ đoạn chat vào MVP (PDR-003)? | Đồng ý | Duyệt theo đề xuất · 23/10/2026 |
+| Q10 | Ai đi tuyển và phỏng vấn shop? | Bạn đi gặp; PM soạn kịch bản và tổng hợp [KH §5] | **Đổi 23/10/2026:** không phỏng vấn; product owner tự tìm shop pilot |
