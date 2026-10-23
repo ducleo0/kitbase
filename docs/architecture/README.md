@@ -2,8 +2,42 @@
 
 | File | Nội dung |
 |---|---|
-| `overview.md` | Kiến trúc hệ thống (bản có sơ đồ: `docs/research/kien-truc-he-thong.html`) |
+| `overview.md` | Kiến trúc hệ thống (bản brainstorm; bản có sơ đồ: `docs/research/kien-truc-he-thong.html`). Chỗ nào ADR đã chốt khác thì ADR thắng |
 | `adr/ADR-NNN-*.md` | Quyết định kiến trúc |
-| `module-manifest.md` | Chuẩn manifest module và kit |
+| `module-manifest.md` | Chuẩn manifest module và kit, kèm ví dụ module `orders` và kit `retail` |
 
-ADR lõi cần có ở Giai đoạn 0: Lớp lệnh, phân tách workspace (RLS), outbox, chuẩn manifest, chọn stack.
+## Danh mục ADR
+
+| Số | Tên | Trạng thái | Quyết định một dòng |
+|---|---|---|---|
+| [ADR-001](adr/ADR-001-stack-va-monorepo.md) | Stack kỹ thuật và cấu trúc monorepo | đề xuất | TypeScript 6 trên Node 24; pnpm 11 workspaces; Hono 4; Kysely 0.29 + SQL migration; zod 4; Postgres 18 là hạ tầng duy nhất (không Redis); admin Vite + React; website Astro 7 SSR; Vitest 4 + testcontainers + Playwright; ESLint + dependency-cruiser; 3 tiến trình (`api`, `workers`, `storefront`); nơi đặt máy chủ chờ luật sư |
+| [ADR-002](adr/ADR-002-lop-lenh.md) | Lớp lệnh: chạy thử, bản nháp, áp dụng, nhật ký, hoàn tác | đề xuất | Mọi ghi đi qua lô lệnh trong một transaction. Trigger Postgres ghi nhật ký và chặn ghi ngoài lệnh. Chạy thử → ChangeSet (ROLLBACK). Áp dụng = chạy lại với ID cũ; lệch dấu vân tay thì bắt duyệt lại. Agent chỉ có `dryRun`. Hoàn tác = lệnh đảo ngược có kiểm xung đột. Lệnh `external` không hoàn tác. Chống trùng bằng khoá trong cùng transaction |
+| [ADR-003](adr/ADR-003-phan-tach-workspace.md) | Phân tách workspace: `workspace_id`, RLS, vai trò | đề xuất | Bảng chung + `workspace_id` + RLS ép buộc. Đặt workspace bằng `set_config(…, true)` trong `withWorkspace`; không đặt thì trả rỗng. Khoá ngoại và unique luôn có `workspace_id`. Role `kitbase_app` / `kitbase_sys`, không role nào `BYPASSRLS`. Vai trò Chủ shop / Nhân viên kiểm ở ứng dụng. CI quét mọi bảng và test rò rỉ A↔B |
+| [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) | Outbox, sự kiện và hàng đợi việc nền trên Postgres | đề xuất | Bảng `outbox_event` ghi cùng transaction; một bộ chuyển phát tạo việc pg-boss 12 cho từng subscriber. Sự kiện có phiên bản và `aggregate_seq`. Consumer chống trùng theo `event_id` và giữ thứ tự theo bản ghi gốc. Gọi ngoài theo 3 bước có khoá chống trùng. Webhook vào `webhook_inbox`. Xem lại khi > 200 sự kiện/giây hoặc độ trễ p95 > 5 giây |
+| [ADR-005](adr/ADR-005-manifest-module-kit.md) | Chuẩn manifest module và kit | đề xuất | Manifest viết bằng TypeScript (`defineModule`, `defineKit`); kit chỉ là dữ liệu tuần tự hoá được. Migration chạy lúc deploy; cài/gỡ module là lệnh ghi dữ liệu; gỡ = ẩn, giữ dữ liệu. Trường mở rộng ở bảng phụ. Không sandbox ở MVP. Ranh giới giữ bằng `exports`, pnpm, dependency-cruiser, kiểu DB theo module, test manifest |
+| [ADR-006](adr/ADR-006-xac-thuc-phien-dang-nhap.md) | Xác thực, phiên đăng nhập và mời nhân viên | đề xuất | Better Auth 1.x tự host trong `api` (schema `auth`): email liên kết + mã 6 số, và Google; không mật khẩu. Phiên lưu Postgres, cookie host-only 30 ngày. Pilot chỉ cho đăng ký theo danh sách. Mời Nhân viên qua lệnh `identity.*` (chỉ Chủ shop, agent không được), hạn 7 ngày, email phải khớp |
+
+## ADR cần viết tiếp
+
+Không tách hay gộp ADR nào trong 6 ADR lõi. ADR-002 dài, nhưng nháp, áp dụng, hoàn tác và chống trùng phụ thuộc chặt vào nhau nên giữ chung.
+
+| Số dự kiến | Tên | Cần trước | Vì sao cần |
+|---|---|---|---|
+| ADR-007 | Cổng LLM và nhà cung cấp LLM | E05 (GĐ1) | M10 chỉ cho khoảng 150đ tiền LLM mỗi tin nhắn (ADR-001), nên phải chọn model theo việc, cache prompt và hạn mức cứng. Một nhà cung cấp (N23) nhưng định dạng công cụ trung lập. Che dữ liệu cá nhân, **nhưng** tạo đơn từ đoạn chat dán vào (PDR-003) buộc phải gửi tên, SĐT, địa chỉ khách cho LLM (`needsPii`). Đây là chuyển dữ liệu ra nước ngoài, cần luật sư. Còn: đếm token theo workspace, eval làm cổng khi đổi model |
+| ADR-008 | Nơi đặt máy chủ, vùng dữ liệu, sao lưu, email, kho tệp, CDN | Sau buổi luật sư (GĐ0); staging trước cuối GĐ1; production trước GĐ3 | Chọn H1 (PaaS Singapore) hay H2 (cloud trong nước) theo kết luận về lưu dữ liệu trong nước. Sao lưu và diễn tập khôi phục (E15). Dịch vụ gửi email (ADR-006). Kho tệp S3. CDN cho website. Quy trình truy cập khẩn cấp vào dữ liệu production |
+| ADR-009 | Lớp truy vấn và tìm kiếm | E04, E05 (GĐ1) | Hình dạng truy vấn REST, lọc và phân trang dùng chung cho admin tự sinh và công cụ đọc của agent. Ghép trường mở rộng (ADR-005 C3). Read model. Tìm kiếm tiếng Việt không dấu bằng Postgres (`unaccent`, `pg_trgm`), không Elasticsearch. Tìm kiếm vector hoãn |
+| ADR-010 | Dựng website, publish có phiên bản, xem trước | E09 (GĐ2) | SSR + cache CDN hay dựng tĩnh. Publish = trỏ tới bản chụp cấu hình có phiên bản; quay lại bản cũ = đổi con trỏ + xoá cache. Xem trước ChangeSet trên website (ADR-002 §4). Design linter; kiểm tra lúc render (Playwright + axe + Lighthouse) trong worker |
+| ADR-011 | Bộ máy luật và tự động hoá mẫu | E13 (GĐ3); phần luật đồng bộ nếu E03 cần sớm hơn | Luật đồng bộ (trong transaction) và bất đồng bộ (qua `platform.rules`). Kiểm vòng lặp tĩnh, giới hạn độ sâu và số lần chạy, `rule_run`. Xem trước hệ quả trên bản nháp |
+| ADR-012 | Quan sát hệ thống và log | Log cơ bản từ GĐ1; đủ trước GĐ3 (E15) | Danh sách trường che trong pino. Dịch vụ theo dõi lỗi (là một bên xử lý dữ liệu, cần làm sạch dữ liệu cá nhân). Báo động độ trễ outbox, hàng việc lỗi, chi phí LLM |
+| ADR-013 | Lưu bí mật của connector | E10 (GĐ3) | Mã hoá token GHN, ZNS, PayOS (KMS của nhà cung cấp hay mã hoá ở ứng dụng với khoá trong biến môi trường), xoay vòng khoá. Không bao giờ đưa vào ngữ cảnh agent |
+
+Ngoài ra: **thư viện component không kiểu dáng** cho `packages/ui` (Radix hay React Aria) chốt cùng UX khi dựng `packages/ui`, ghi bổ sung vào ADR-001.
+
+## Việc cần chủ vùng khác làm sau khi ADR được duyệt
+
+| File | Chủ vùng | Cần đổi |
+|---|---|---|
+| `CLAUDE.md` (mục "Lệnh hay dùng") | Người dùng | Docker compose chạy "Postgres, Mailpit", không có Redis (ADR-001, ADR-004). Thêm cách cài pnpm không cần admin |
+| `infra/README.md` | `dev` | Như trên |
+| `apps/README.md` | `dev` | Agent chạy trong `api` ở pilot (`packages/agent`); chưa có `apps/agent` |
+| `packages/README.md` | `dev` | Thêm `agent/`, `config/`; module là package `@kitbase/mod-<id>` có `exports` giới hạn |

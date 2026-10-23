@@ -2,7 +2,14 @@
 
 > Trạng thái: **brainstorm**, viết ngày 22/10/2026 dựa trên prototype v4.
 > Tài liệu này trả lời: hệ thống gồm những phần nào, mỗi phần chứa gì, backend chạy và giao tiếp với nhau ra sao.
-> Khái niệm sản phẩm (kit, module, luật, agent) xem ở [kien-truc-nen-tang.md](kien-truc-nen-tang.md).
+> Khái niệm sản phẩm (kit, module, luật, agent) xem ở [kien-truc-nen-tang.md](../research/kien-truc-nen-tang.md).
+>
+> **Cập nhật 23/10/2026:** các ADR lõi (đang chờ duyệt, xem [README.md](README.md)) chốt khác bản brainstorm này ở mấy chỗ. ADR thắng:
+> - **Không dùng Redis.** Hàng đợi là pg-boss trên Postgres, sự kiện đi qua bảng outbox và một bộ chuyển phát (ADR-001, ADR-004).
+> - **Agent chạy chung tiến trình `api`** ở pilot; mã nằm trong `packages/agent` (ADR-001).
+> - **Cài module không chạy migration:** bảng tạo lúc deploy, cài chỉ là ghi dữ liệu. Trường của module gắn vào thực thể dùng chung nằm ở bảng phụ của module (ADR-005).
+> - **Sandbox cho code module hoãn** tới khi có code của bên thứ ba (ADR-005).
+> - **API là REST/JSON**, không GraphQL (ADR-001; chi tiết truy vấn ở ADR-009, cần viết tiếp).
 
 ---
 
