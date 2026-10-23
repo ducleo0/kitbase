@@ -2,7 +2,22 @@
 
 SaaS cho shop nhỏ ở Việt Nam: chủ shop chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
 
-> Trạng thái: **Giai đoạn 0 (nền móng)**. Repo mới có khung cho đội agent; chưa có code sản phẩm.
+> Trạng thái: **bản xem trước MVP** chạy được trên máy. Có gì, chưa có gì: [docs/product/mvp-preview.md](docs/product/mvp-preview.md).
+
+## Chạy thử
+
+Cần Node 24, Docker Desktop đang chạy, pnpm 11 (`npm install -g pnpm@11 --prefix ~/.local` nếu chưa có).
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+Mở http://localhost:5173. Muốn agent dùng Claude thật thì điền `ANTHROPIC_API_KEY` trong `.env` rồi chạy lại `pnpm dev`; để trống thì agent chạy chế độ mẫu. Xoá dữ liệu làm lại từ đầu: `pnpm db:reset`.
 
 ## Đội xây dựng
 

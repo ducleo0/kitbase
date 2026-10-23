@@ -1,0 +1,21 @@
+{
+  "name": "@kitbase/mod-orders",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@kitbase/platform": "workspace:*",
+    "kysely": "^0.29.7",
+    "zod": "^4.6.7",
+    "@kitbase/mod-customers": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^6"
+  }
+}
