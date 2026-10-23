@@ -1,6 +1,6 @@
 # ADR-004 · Outbox, sự kiện và hàng đợi việc nền trên Postgres
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-002 (Lớp lệnh), ADR-003 (workspace, role), ADR-005 (manifest khai báo sự kiện và subscriber) · `overview.md` §2.8–2.10, §3, §4.2–4.3, §8 · `CLAUDE.md` luật 3, 5, 6
 
@@ -278,8 +278,10 @@ Dùng `schedule` của pg-boss: hết hạn ChangeSet (mỗi giờ), dọn khoá
 
 1. **Tin ZNS trạng thái đã cũ.** Nếu ZNS lỗi kéo dài và tới lúc gửi được thì đơn đã sang trạng thái sau (ví dụ "đã xác nhận" gửi được khi đơn đã "đang giao"), có còn gửi tin cũ không?
    - *Đề xuất:* không gửi tin của trạng thái đã qua, hoặc tin cũ hơn 24 giờ; báo chủ shop trong nhật ký đơn.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 2. **Thông báo lỗi kết nối cho chủ shop** sau khoảng 2–3 giờ tự thử lại. Có cần báo sớm hơn cho tạo vận đơn không, vì shop chờ để in phiếu?
    - *Đề xuất:* tạo vận đơn báo ngay ở lần lỗi đầu tiên (vẫn tự thử lại); ZNS báo khi hết lượt thử.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 
 ## Khi nào xem lại
 

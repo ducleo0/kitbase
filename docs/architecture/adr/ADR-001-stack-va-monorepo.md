@@ -1,6 +1,6 @@
 # ADR-001 · Stack kỹ thuật và cấu trúc monorepo
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-002 (Lớp lệnh), ADR-003 (workspace), ADR-004 (outbox, hàng đợi), ADR-005 (manifest), ADR-006 (đăng nhập) · `overview.md` §6 · `CLAUDE.md` · `prd-mvp.md` §8–9
 
@@ -228,16 +228,21 @@ So với `overview.md` §6: Agent service **chưa tách** thành khối riêng. 
 
 1. **M10 và chi phí cố định.** M10 ghi "chi phí biến đổi". Xác nhận rằng chi phí hạ tầng cố định của pilot **không** chia đầu shop để so với M10. Chia ra thì với 10 shop, riêng phần cố định đã có thể chiếm phần lớn ngưỡng.
    - *Đề xuất:* tách hai số: (a) cố định, mục tiêu ≤ 2,5 triệu đ/tháng cho toàn pilot (con số mục tiêu, chưa phải báo giá); (b) biến đổi/shop theo M10.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 2. **M10 gần như là ngân sách LLM.** Nếu một shop nhắn khoảng 20 tin/ngày (≈ 600 tin/tháng, giả định), mỗi tin chỉ được tốn khoảng **150đ** tiền LLM, kể cả các lần gọi công cụ. Mức này buộc phần lớn lượt chat phải dùng model nhỏ, cache prompt và hạn mức cứng. Chọn nhà cung cấp và model thuộc ADR-007 (cần viết tiếp).
    - *Đề xuất:* giữ M10, đặt thêm hạn mức tin nhắn/shop/ngày cho pilot, đo từ E05.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 3. **Câu hỏi cho luật sư (Q7) nên hỏi thêm:**
    - (a) Kitbase có thuộc diện phải **lưu dữ liệu người dùng tại Việt Nam** theo NĐ 53/2022 (hướng dẫn Luật An ninh mạng) không?
    - (b) Luật Bảo vệ dữ liệu cá nhân thông qua năm 2025 có thay NĐ 13/2023 không, và hồ sơ chuyển dữ liệu ra nước ngoài (cho LLM, cho máy chủ ở Singapore nếu có) gồm gì?
 
    Kết luận (a) quyết định chọn H1 hay H2. *Đề xuất:* hỏi trong buổi luật sư ở GĐ0. Staging GĐ1 chạy H1 với dữ liệu giả; production chốt bằng ADR-008 trước GĐ3. GĐ3 cần địa chỉ công khai để nhận webhook GHN.
+
+   **Đã duyệt 23/10/2026:** theo đề xuất. Việc tạo đơn từ đoạn chat gửi tên, SĐT, địa chỉ khách sang LLM ở nước ngoài (PDR-003) cũng đưa vào buổi luật sư.
 4. **Tên miền.** Đăng nhập bằng email (ADR-006) và website shop cần tên miền thật trước GĐ1.
    - *Đề xuất:* hai tên miền: một cho admin và email (ví dụ `app.<tên miền chính>`), một cho website shop (`<shop>.<tên miền website>`), để cookie và uy tín email của admin tách khỏi website shop.
    - Ai đứng tên đăng ký (tên miền `.vn` cần giấy tờ người/đơn vị ở Việt Nam)?
+   - **Đã duyệt 23/10/2026:** hai tên miền. **Còn mở:** ai đứng tên đăng ký. Cần xong trước GĐ1, cùng một project Google Cloud (đăng nhập Google) và một dịch vụ gửi email.
 
 ## Khi nào xem lại
 

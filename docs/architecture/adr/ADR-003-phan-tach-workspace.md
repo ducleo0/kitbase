@@ -1,6 +1,6 @@
 # ADR-003 · Phân tách workspace: `workspace_id`, RLS, vai trò
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-001 (Postgres, Kysely), ADR-002 (Lớp lệnh, quyền), ADR-004 (worker), ADR-006 (đăng nhập) · `overview.md` §2.2, §5, §8 · `prd-mvp.md` M7 · E01 · `CLAUDE.md` luật 2
 
@@ -212,6 +212,7 @@ T1–T6 do Dev dựng cùng E01/E03, chạy trong `pnpm test`. T7 do QA dựng t
 1. **"Nhân viên không xem tiền" (J7) gồm những gì?** Kỹ thuật chặn được theo từng truy vấn: báo cáo doanh thu, COD chờ đối soát, tài khoản nhận tiền. Nhân viên vẫn cần thấy tổng tiền từng đơn để thu COD.
    - *Đề xuất:* chặn truy vấn doanh thu/đối soát và cài đặt thanh toán; giữ tổng tiền trên từng đơn.
    - PM liệt kê trong story E01.
+   - **Áp dụng đề xuất từ 23/10/2026**, chưa trình riêng cho product owner; PM nêu lại khi viết story liên quan nếu cần đổi.
 
 ## Khi nào xem lại
 

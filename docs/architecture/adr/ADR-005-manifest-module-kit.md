@@ -1,6 +1,6 @@
 # ADR-005 · Chuẩn manifest module và kit
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-002 (lệnh), ADR-003 (quyền), ADR-004 (sự kiện, subscriber) · Spec chi tiết và ví dụ: [`../module-manifest.md`](../module-manifest.md) · `overview.md` §2.4, §4.4 · `docs/research/kien-truc-nen-tang.md` §4.4, §5 · PDR-001 · `CLAUDE.md` luật 4
 
@@ -245,6 +245,7 @@ Nền tảng nạp module bằng cách đảo phụ thuộc: `apps/api` và `app
 
 1. **Gỡ module trong MVP chỉ là ẩn và giữ dữ liệu** (roadmap E02 ghi "cài, gỡ").
    - *Đề xuất:* đồng ý. MVP chỉ có một kit nên gỡ hiếm khi dùng. Xoá hẳn dữ liệu module để sau pilot.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 2. **Danh sách module MVP** đề xuất trong `module-manifest.md` §5 (`customers`, `catalog`, `pricing`, `orders`, `shipping`, `payments`, `notifications`, `storefront`) khớp PDR-001.
    - PM xác nhận tên gọi hiển thị cho chủ shop trong `copy/vi.md` cùng UX.
 

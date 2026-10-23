@@ -80,7 +80,7 @@ Hỏi chủ vùng, đừng đoán. Comment vào issue với nhãn `question`, n�
 
 ## Lệnh hay dùng
 
-> Dự kiến, sẽ cập nhật khi dựng repo.
+> Dự kiến theo ADR-001, sẽ cập nhật khi dựng repo. Máy dev không cần quyền admin: Node 24 có sẵn, cài pnpm bằng `npm install -g pnpm@11 --prefix ~/.local`.
 
 ```bash
 pnpm install
@@ -88,7 +88,7 @@ pnpm dev            # chạy api + admin + storefront
 pnpm test           # test đơn vị + tích hợp
 pnpm e2e            # Playwright
 pnpm lint && pnpm typecheck
-docker compose -f infra/docker-compose.yml up -d   # Postgres, Redis
+docker compose -f infra/docker-compose.yml up -d   # Postgres 18, Mailpit
 ```
 
 ## Định nghĩa "xong" của một story

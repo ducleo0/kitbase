@@ -1,6 +1,6 @@
 # ADR-002 · Lớp lệnh: chạy thử, bản nháp, áp dụng, nhật ký, hoàn tác
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-003 (workspace, quyền), ADR-004 (outbox), ADR-005 (manifest) · `overview.md` §2.5, §2.11, §4 · `prd-mvp.md` §6–8 · `CLAUDE.md` luật 1, 3, 5
 
@@ -441,13 +441,17 @@ declare function defineCommand<I, O>(def: CommandDef<I, O>): CommandContract<I, 
 1. **Dữ liệu đổi giữa lúc xem và lúc duyệt → bắt duyệt lại** thay vì áp dụng theo dữ liệu mới.
    - *Đề xuất:* giữ như vậy (an toàn hơn nhanh, `vision.md` §7).
    - UX cần một trạng thái "bản nháp đã cũ" trên thẻ duyệt.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 2. **Nhân viên duyệt được bản nháp của chính mình** trong phạm vi quyền của vai trò Nhân viên (trả lời câu hỏi mở NT §10).
    - *Đề xuất:* đồng ý.
    - Tạo vận đơn GHN (tốn phí) nằm trong quyền mặc định của Nhân viên kit Bán lẻ, vì J7 giao xử lý đơn cho nhân viên. Chủ shop tắt được.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 3. **Thời hạn hoàn tác.** Kỹ thuật không giới hạn thời gian: chỉ chặn khi có xung đột.
    - *Đề xuất:* UI chỉ hiện nút hoàn tác trên nhật ký 7 ngày gần nhất, cho đỡ rối.
+   - **Áp dụng đề xuất từ 23/10/2026**, chưa trình riêng cho product owner; PM nêu lại khi viết story liên quan nếu cần đổi.
 4. **Bản nháp hết hạn sau 7 ngày** không duyệt.
    - *Đề xuất:* đồng ý. Agent nhắc lại khi chủ shop hỏi.
+   - **Áp dụng đề xuất từ 23/10/2026**, chưa trình riêng cho product owner; PM nêu lại khi viết story liên quan nếu cần đổi.
 
 ## Khi nào xem lại
 

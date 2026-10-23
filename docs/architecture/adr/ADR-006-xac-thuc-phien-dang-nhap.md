@@ -1,6 +1,6 @@
 # ADR-006 · Xác thực, phiên đăng nhập và mời nhân viên
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-001 (Hono, Postgres), ADR-002 (lệnh), ADR-003 (thành viên, vai trò, role `kitbase_sys`) · `prd-mvp.md` Q3, §5 (E01), §6 bước 1, §7 · `roadmap.md` E01
 
@@ -194,10 +194,13 @@ Mọi bước ghi nhật ký như mọi lệnh khác (ADR-002). Chủ shop thấ
 
 1. **Email đăng nhập có cả liên kết và mã 6 số** (C2)?
    - *Đề xuất:* có. Chủ shop dùng điện thoại là chính (G8), app email thường mở liên kết sai trình duyệt. UX thiết kế màn nhập mã.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 2. **Pilot chỉ cho đăng ký theo danh sách email** do đội Kitbase thêm?
    - *Đề xuất:* có, để giữ M10 và tránh tài khoản rác. Bỏ khi mở bán.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 3. **Phiên 30 ngày** trên mỗi thiết bị?
    - *Đề xuất:* đồng ý. Điện thoại cá nhân của chủ shop; đăng xuất mọi thiết bị khi mất máy.
+   - **Đã duyệt 23/10/2026:** theo đề xuất.
 
 ## Khi nào xem lại
 
