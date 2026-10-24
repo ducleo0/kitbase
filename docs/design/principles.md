@@ -34,6 +34,8 @@ tác dụng: cột tiền, cột số lượng không thẳng hàng theo hàng �
 (đơn hàng, đối soát COD của kit ngành), UX dựng một màn bảng đơn bằng A và C (Plus Jakarta Sans) đặt
 cạnh nhau để người dùng chọn bằng mắt. Không chọn B.
 
+**Người dùng chốt: theo đề xuất** (A ngay; so A với C trước epic đầu tiên có bảng tiền).
+
 ### Q2. Điều hướng chính trên điện thoại
 
 C01 dùng hàng tab ở đầu màn (Trang chính, Thành viên, Cài đặt). Khi có khung chat và các module sinh từ
@@ -45,6 +47,8 @@ manifest, số mục sẽ tăng và chat phải luôn trong tầm một chạm.
 | **Thanh dưới 4–5 mục** (chat là một mục cố định, mục thứ năm là "thêm" mở sheet) (evondevKit `layouts/app.md`, thanh điều hướng dưới) | Trong tầm ngón cái; chat luôn một chạm; khuôn chung của app điện thoại | Tốn ~64px chiều cao; phải chọn mục nào lên thanh |
 
 **Đề xuất: thanh dưới**, áp từ epic có khung chat. C01 giữ tab trên cho tới lúc đó (không sửa demo đã trình).
+
+**Người dùng chốt: theo đề xuất.**
 
 ---
 
@@ -282,6 +286,7 @@ Admin sinh từ manifest, nên đồng nhất không phải chuyện gu: một m
 - **KO3. Menu:** mục cao tối thiểu `--kb-touch`, khung bo `--kb-radius-md` khe 4px, mục bo `--kb-radius-sm`, các mục cách nhau 4px; việc nguy hiểm ở cuối sau đường kẻ, chữ và icon `--kb-danger` hiện sẵn (điện thoại không có rê chuột); gần mép màn thì lật; quá 8 mục thì thêm ô tìm (evondevKit `layouts/overlay.md` Dropdown, I4, có sửa).
 - **KO4. Hộp xác nhận:** tiêu đề là câu hỏi có tên đối tượng; thân nói hậu quả cụ thể, tên đối tượng không bị cắt; nút xác nhận lặp động từ của câu hỏi; nút còn lại là "Để sau"; mở ra thì focus ở nút an toàn; điện thoại hai nút xếp dọc rộng hết, nút xác nhận ở trên (evondevKit `layouts/overlay.md` Hộp xác nhận).
 - **KO5. Việc nguy hiểm là việc trả lời "có" ở một trong ba câu:** mất dữ liệu? kết thúc một thứ đang chạy? cắt quyền của ai đó? "Lấy lại được" không làm việc đó hết nguy hiểm. Ví dụ C01: gỡ thành viên, huỷ lời mời, đăng xuất, đăng xuất mọi thiết bị là nguy hiểm; đổi vai trò, gửi lại lời mời thì không (đổi vai trò làm ngay và báo bằng toast). Việc nguy hiểm dùng nút dạng nguy hiểm (KD5) và hộp xác nhận (evondevKit I4).
+  - **Ngoại lệ đã duyệt: việc nguy hiểm là bước đi tiếp duy nhất của một luồng người dùng tự mở thì dùng nút chính.** Ví dụ C01 màn D3: mở lời mời bằng tài khoản khác, nút "Đăng xuất và đổi tài khoản" là nút chính. Người dùng đã chọn đi tiếp khi bấm link mời; tô đỏ làm họ ngại bước duy nhất đưa họ tới đích. Chỉ áp khi màn không còn việc chính nào khác; đăng xuất trong menu tài khoản vẫn là dạng nguy hiểm.
 - **KO6. Lớp nổi có ô nhập không đóng khi bấm ra ngoài**; lớp chỉ để đọc hay chọn thì đóng được. Luôn còn đường đóng cố ý: nút, Esc, vuốt xuống (evondevKit I20, I21).
 - **KO7. Toast:** điện thoại ở đỉnh màn, máy tính ở đáy giữa, chọn một chỗ dùng suốt; nền `--kb-surface-overlay` (KO2), icon màu theo nghĩa; báo xong việc tự tắt sau khoảng 4 giây, có Hoàn tác thì lâu hơn và dừng đếm khi chạm; toast lỗi không tự tắt, có Thử lại; vùng `aria-live` có sẵn từ lúc tải trang; tối đa 3 toast (evondevKit `layouts/overlay.md` Toast).
 - **KO8. Chuyển động nói vật đến từ đâu** (evondevKit `layouts/overlay.md` Chuyển động):
@@ -349,7 +354,7 @@ Chạy trước khi gắn `status:needs-approval`. Mỗi mục dẫn về luật
 - [ ] Không mã màu, cỡ chữ, khoảng cách, bo góc ngoài token (KM1, KT2, KS1, KS3).
 - [ ] Màu chính chỉ ở bốn việc của KM3; trạng thái đúng tông KM5, có chữ + icon (KM5–KM8).
 - [ ] Viền điều khiển `--kb-line-strong`, viền trang trí `--kb-line`; bóng chỉ ở lớp nổi (KM10, KM11).
-- [ ] Nút thuộc bốn dạng KD5; việc nguy hiểm đúng ba câu KO5.
+- [ ] Nút thuộc bốn dạng KD5; việc nguy hiểm đúng ba câu KO5 (kể cả ngoại lệ bước đi tiếp duy nhất).
 - [ ] Không gradient, không viền đứt ngoài chỗ cho phép, không số âm thiếu lý do (KM12, KS9, KS7).
 
 **Chữ**
