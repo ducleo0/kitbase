@@ -56,19 +56,17 @@ flowchart LR
 
 Kích thước: S ≈ dưới 1 tuần, M ≈ 1–2 tuần, L ≈ 2–3 tuần (ước lượng thô). "UI demo" là thứ bạn sẽ bấm thử ở bước 2.
 
-### C01 · Tài khoản, workspace, thành viên · M · ADR-003, ADR-006 (có) · spec: `epics/C01-tai-khoan-workspace/`
+### C01 · Tài khoản, workspace, thành viên · M · ADR-003, ADR-006 (có)
 
 | Task | Nội dung |
 |---|---|
 | S01 | Đăng nhập bằng email: liên kết + mã 6 số; đăng xuất; phiên 30 ngày |
 | S02 | Đăng nhập bằng Google |
 | S03 | Tạo workspace, đổi tên, chuyển giữa các workspace |
-| S04 | Mời thành viên: gửi, gửi lại, huỷ lời mời |
-| S05 | Nhận lời mời |
-| S06 | Đổi vai trò, gỡ thành viên |
-| S07 | Vai trò Chủ / Nhân viên và khoá quyền dùng chung cho lệnh và truy vấn |
-| S08 | Chỉ cho đăng ký theo danh sách email (giai đoạn thử) |
-| S09 | Test trong CI chứng minh không đọc chéo dữ liệu giữa workspace |
+| S04 | Mời thành viên qua email, nhận lời mời, gỡ thành viên |
+| S05 | Vai trò Chủ / Nhân viên và khoá quyền dùng chung cho lệnh và truy vấn |
+| S06 | Chỉ cho đăng ký theo danh sách email (giai đoạn thử) |
+| S07 | Test trong CI chứng minh không đọc chéo dữ liệu giữa workspace |
 
 UI demo: đăng nhập, nhập mã, tạo workspace, mời và quản lý thành viên.
 
