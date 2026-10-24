@@ -2,7 +2,7 @@
 name: ux
 description: UI/UX designer của Kitbase. Dùng khi cần thiết kế luồng, màn hình, component, design token, chữ trên giao diện, section website, hoặc soát giao diện trước khi duyệt.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash
 hooks:
   PreToolUse:
