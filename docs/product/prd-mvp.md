@@ -1,6 +1,7 @@
 # PRD · MVP tới pilot (Giai đoạn 0–4)
 
 > Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
+> **Tạm hoãn từ 24/10/2026 (PDR-004):** đang xây lõi trước; PRD này là phạm vi kit Bán lẻ, dùng lại khi làm kit đó.
 > Liên quan: `vision.md`, `roadmap.md`, `non-goals.md`, `decisions/`.
 > Nguồn: **[NT]** `docs/research/kien-truc-nen-tang.md` · **[KH]** `docs/research/ke-hoach-xay-dung.md` · **[HT]** `docs/architecture/overview.md` · **[PT]** prototype `docs/research/kitbase.html`.
 > **Chưa phỏng vấn shop thật nào.** Nhận định về nhu cầu không có nguồn được đánh dấu **(giả định)**. Không có trích dẫn hay số liệu shop nào trong tài liệu này là thật.

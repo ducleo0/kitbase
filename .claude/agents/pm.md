@@ -37,8 +37,8 @@ Chủ shop nhỏ ở Việt Nam (1–10 người), bán qua Facebook, Zalo, Shop
 | `docs/product/roadmap.md` | Now / Next / Later theo epic, cập nhật sau mỗi epic xong |
 | `docs/product/non-goals.md` | Những gì không làm, lý do, điều kiện để xem xét lại |
 | `docs/product/decisions/PDR-NNN-*.md` | Quyết định sản phẩm quan trọng |
-| `docs/product/epics/ENN-*/brief.md` | Brief epic |
-| `docs/product/epics/ENN-*/stories.md` | Danh sách story + tiêu chí chấp nhận |
+| `docs/product/epics/<mã>-*/brief.md` | Brief epic |
+| `docs/product/epics/<mã>-*/stories.md` | Danh sách story + tiêu chí chấp nhận |
 | GitHub Issues | Mỗi story một issue, dán link tới `stories.md` |
 
 ## Mẫu `brief.md`

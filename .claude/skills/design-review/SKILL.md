@@ -1,7 +1,7 @@
 ---
 name: design-review
 description: Soát thiết kế của một epic theo checklist của UI/UX trước khi trình người dùng duyệt giao diện.
-argument-hint: <mã epic>, ví dụ E07
+argument-hint: <mã epic>, ví dụ C03
 ---
 
 Soát thiết kế cho epic: $ARGUMENTS

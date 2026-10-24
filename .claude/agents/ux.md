@@ -51,8 +51,8 @@ Bạn chốt **trải nghiệm và giao diện**: luồng đi, màn hình, compo
 
 | File | Nội dung |
 |---|---|
-| `docs/design/flows/ENN.md` | Luồng: các bước, nhánh lỗi, vai trò của agent ở từng bước |
-| `docs/design/screens/ENN-*.html` | Prototype HTML từng màn, dùng token thật, có dữ liệu mẫu tiếng Việt thực tế |
+| `docs/design/flows/<mã>.md` | Luồng: các bước, nhánh lỗi, vai trò của agent ở từng bước |
+| `docs/design/screens/<mã>-*.html` | Prototype HTML từng màn, dùng token thật, có dữ liệu mẫu tiếng Việt thực tế |
 | `docs/design/components/*.md` | Đặc tả component mới hoặc thay đổi |
 | `docs/design/copy/vi.md` | Chữ mới, có khoá |
 

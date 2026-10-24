@@ -1,7 +1,7 @@
 ---
 name: epic
 description: Khởi động một epic - giao cho agent pm viết brief và story có tiêu chí chấp nhận, rồi trình người dùng duyệt phạm vi.
-argument-hint: <mã epic> <mô tả ngắn>, ví dụ E07 Đơn hàng
+argument-hint: <mã epic> <mô tả ngắn>, ví dụ C03 Lớp lệnh
 disable-model-invocation: true
 ---
 

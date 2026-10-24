@@ -1,191 +1,245 @@
-# Roadmap
+# Roadmap · lõi nền tảng
 
-> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026 · cập nhật sau mỗi epic xong.
-> Gốc: `docs/research/ke-hoach-xay-dung.md` §5 (**[KH]**). Phạm vi chi tiết: `prd-mvp.md`. Không làm: `non-goals.md`.
-> Thời gian là ước lượng thô, phụ thuộc chủ yếu vào tốc độ duyệt và số lần quay vòng lỗi [KH §5].
+> Trạng thái: **chờ duyệt** · PM · 24/10/2026 · cập nhật sau mỗi epic xong.
+> Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006. Không làm: `non-goals.md`.
+> Roadmap kit Bán lẻ ngày 23/10 đã thay bằng bản này; nội dung cũ còn trong lịch sử git.
 
-## 1. Now / Next / Later
+## 1. Quy trình mỗi epic
 
-| | Khi nào | Nội dung |
+Theo `CLAUDE.md` mục "Quy trình một epic". Mỗi epic đi qua đủ các cổng, bước sau chỉ bắt đầu khi bước trước đã duyệt:
+
+1. spec (`brief.md`) và task (`stories.md`);
+2. UI demo;
+3. ADR nếu còn thiếu;
+4. code;
+5. bạn test trên máy;
+6. merge;
+7. release.
+
+Task dưới đây là danh sách một dòng để chốt phạm vi; chi tiết và tiêu chí nghiệm thu viết ở bước spec.
+
+## 2. Thứ tự
+
+| Đợt | Epic | Xong đợt thì có gì |
 |---|---|---|
-| **Now** | Giai đoạn 0–1 (tuần 1–6) | Tìm shop pilot; tài khoản + workspace; Registry, Lớp lệnh, admin tự sinh, agent v0; chuẩn bị tuân thủ dữ liệu cá nhân. Bắt đầu sớm thủ tục GHN, PayOS, Zalo OA/ZNS |
-| **Next** | Giai đoạn 2–4 (tuần 6–17) | Kit Bán lẻ: sản phẩm, đơn hàng, giá & khuyến mãi, website, onboarding qua chat; GHN, VietQR/COD, ZNS, tự động hoá mẫu; vận hành pilot và đưa 5–10 shop vào dùng |
-| **Later** | Sau pilot, theo phản hồi | CRM-lite → Công việc → soạn luật tuỳ ý → Zalo Mini App → kit ngành thứ 2 → SDK module cho đối tác [KH §5, `non-goals.md`] |
+| **A · Nền móng** | C01 → C02 ‖ C03 → C04 | Đăng nhập, workspace, thành viên. Một module cài được từ manifest. Mọi thay đổi đi qua Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác. Sự kiện và việc nền chạy |
+| **B · Dùng được** | C05 ‖ C06 → C07 → C08 | Kit mẫu "Khởi đầu" cài vào workspace trống; admin tự sinh; agent đọc dữ liệu và soạn nháp để duyệt. **Chọn kit ngành đầu tiên trong đợt này** |
+| **C · Mở rộng** | C09 ‖ C10 ‖ C13 ‖ C14 | Tự động hoá, khung kết nối, tuân thủ dữ liệu cá nhân, vận hành (staging, sao lưu, theo dõi lỗi) |
+| **D · Theo kit ngành** | C11 ‖ C12 | Bộ dựng website và onboarding qua chat, làm theo nhu cầu của kit ngành đã chọn |
+| Sau lõi | K01… | Kit ngành đầu tiên (brainstorm riêng) |
 
-## 2. Danh sách epic MVP
-
-Cột **Core**: epic có phần lớn story `size:core` (đụng `packages/platform`, tiền, phân quyền, dữ liệu khách).
-
-| Mã | Tên | GĐ | Size | Core |
-|---|---|---|---|---|
-| E01 | Tài khoản, workspace, thành viên | 0 | M | Có |
-| E02 | Registry & manifest module | 1 | M | Có |
-| E03 | Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác | 1 | L | Có |
-| E04 | Admin tự sinh | 1 | M | Một phần (quyền) |
-| E05 | Agent v0 | 1 | L | Có |
-| E16 | Dữ liệu cá nhân & tuân thủ *(mới)* | 1→3 | M | Có |
-| E06 | Sản phẩm, biến thể, tồn kho | 2 | M | Không |
-| E07 | Đơn hàng & khách *(mở rộng)* | 2 | L | Có |
-| E08 | Giá & khuyến mãi đơn giản *(thu hẹp)* | 2 | M | Có |
-| E09 | Website bán hàng | 2 | L | Một phần (đặt hàng) |
-| E14 | Onboarding qua chat | 2 | M | Không |
-| E10 | Kết nối GHN | 3 | M | Có |
-| E11 | Thanh toán VietQR & COD | 3 | M | Có |
-| E12 | Zalo ZNS báo trạng thái đơn | 3 | S | Có |
-| E13 | Tự động hoá mẫu của kit *(thu hẹp)* | 3 | M | Có |
-| E15 | Vận hành pilot | 3→4 | M | Có |
-
-**16 epic.** Size: S ≈ ≤ 1 tuần, M ≈ 1–2 tuần, L ≈ 2–3 tuần công của đội (trước song song).
-
-### Chi tiết từng epic
-
-**E01 · Tài khoản, workspace, thành viên** — *Chủ shop đăng ký, tạo workspace cho shop của mình và mời nhân viên.*
-- Đăng ký, đăng nhập, đăng xuất (cách đăng nhập: câu hỏi Q3 trong `prd-mvp.md`).
-- Tạo workspace trống; dữ liệu tách biệt giữa workspace.
-- Mời thành viên; 2 vai trò cố định: Chủ shop, Nhân viên. Phần mời có thể trượt sang GĐ1.
-- Phụ thuộc: ADR phân tách workspace. GĐ0.
-
-**E02 · Registry & manifest** — *Cài một module vào workspace từ khai báo, không sửa nền tảng.*
-- Nạp module/kit từ manifest có phiên bản; cài, gỡ; phụ thuộc giữa module.
-- Lớp tuỳ chỉnh của workspace tách khỏi bản gốc kit (chỉ phần tối thiểu cho MVP: đổi tên hiển thị trường).
-- Phụ thuộc: E01, ADR manifest. GĐ1.
-
-**E03 · Lớp lệnh** — *Mọi thay đổi đi qua một cửa, có bản nháp, duyệt, nhật ký và hoàn tác.*
-- Chạy thử → bản nháp; áp dụng lại trên dữ liệu mới nhất; từ chối có lý do.
-- Nhật ký "ai, lúc nào, nguồn nào, trước/sau" chủ shop xem được.
-- Hoàn tác; đánh dấu rõ thao tác không hoàn tác được.
-- Phân quyền theo vai trò; chống trùng; sự kiện sau thay đổi.
-- Phụ thuộc: E01; dùng chung manifest với E02 (song song được). GĐ1.
-
-**E04 · Admin tự sinh** — *Có bảng, form, kanban cho dữ liệu module mà không làm tay từng màn.*
-- Danh sách, chi tiết, form tạo/sửa, kanban theo trạng thái, sinh từ manifest.
-- Thấy bản nháp đang chờ ngay trên dữ liệu; cập nhật khi dữ liệu đổi ở nơi khác.
-- Dùng được trên trình duyệt điện thoại.
-- Phụ thuộc: E02, E03. GĐ1.
-
-**E05 · Agent v0** — *Chủ shop hỏi về dữ liệu và nhờ sửa dữ liệu bằng tiếng Việt; mọi sửa đổi thành bản nháp.*
-- Chat; agent tự đọc dữ liệu để trả lời; đề xuất thay đổi thành bản nháp chờ duyệt.
-- Kỹ năng lấy từ manifest các module đã cài; hành động trong quyền của người đang chat.
-- Đếm chi phí theo workspace; bắt đầu bộ eval (mỗi epic sau thêm câu mẫu).
-- Phụ thuộc: E02, E03. GĐ1.
-
-**E16 · Dữ liệu cá nhân & tuân thủ** *(mới)* — *Shop và khách của shop được bảo vệ dữ liệu theo luật Việt Nam.*
-- Kiểm tra pháp lý (NĐ 13/2023 và luật mới hơn nếu có) trước GĐ2; chính sách quyền riêng tư, điều khoản cho shop.
-- Che dữ liệu cá nhân trước khi gửi cho LLM khi không cần; ghi lại ai xem dữ liệu khách.
-- Khách/ shop yêu cầu xem, xoá dữ liệu của mình thì xử lý được (có thể làm tay trong pilot).
-- Phụ thuộc: E05 (phần che dữ liệu), E07 (dữ liệu khách). GĐ1 bắt đầu, xong trước pilot.
-
-**E06 · Sản phẩm, biến thể, tồn kho** — *Chủ shop có danh mục sản phẩm đúng giá, đúng tồn.*
-- Danh mục, sản phẩm, biến thể (size, màu), giá theo biến thể, ảnh tải lên.
-- Một số tồn cho mỗi biến thể; cảnh báo sắp hết.
-- Agent: tạo/sửa sản phẩm, đổi giá hàng loạt (bản nháp).
-- Phụ thuộc: E04, E05. GĐ2.
-
-**E07 · Đơn hàng & khách** *(mở rộng)* — *Mọi đơn, từ chat hay từ website, nằm một chỗ và đi đúng quy trình.*
-- Máy trạng thái chuẩn của kit: Mới → Đã xác nhận → Chờ lấy hàng → Đang giao → Thành công | Hoàn hàng | Đã huỷ (theo prototype).
-- **Tạo đơn tay và qua agent từ đoạn chat dán vào** (luồng chính của shop bán qua chat, PDR-003).
-- Shop tự giao (không qua hãng); trừ/hoàn tồn kho.
-- Khách cơ bản: tự tạo từ đơn, chống trùng theo SĐT, lịch sử đơn, tổng đã mua.
-- Phụ thuộc: E06. GĐ2.
-
-**E08 · Giá & khuyến mãi đơn giản** *(thu hẹp)* — *"Giảm 20% giày cuối tuần" làm được bằng một câu, giá ở mọi nơi khớp nhau.*
-- Một nguồn tính giá dùng chung cho admin, agent, website.
-- Giảm % hoặc số tiền theo sản phẩm/danh mục/toàn shop, có thời gian bắt đầu/kết thúc.
-- Phí giao hàng trong tổng đơn.
-- Phụ thuộc: E06; song song E07. GĐ2.
-
-**E09 · Website bán hàng** — *Shop có website đẹp, khách đặt được đơn, chủ shop không phải thiết kế.*
-- Vài mẫu giao diện của kit; chủ shop/agent chỉ chọn mood, màu nhấn, cặp font, nội dung.
-- Trang chủ, danh mục, sản phẩm, giỏ, đặt hàng (COD hoặc chuyển khoản); vùng khoá.
-- Kiểm tra trước khi publish; publish có phiên bản, quay lại bản cũ.
-- Phụ thuộc: E06, E08; đặt hàng cần E07. GĐ2.
-
-**E14 · Onboarding qua chat** — *Từ workspace trống tới shop chạy được trong một buổi tối.*
-- "Bạn kinh doanh gì?" → đề xuất cài kit Bán lẻ → câu hỏi của kit.
-- Nhập sản phẩm bằng dán văn bản hoặc file bảng tính → bản nháp.
-- Dựng website nháp; danh sách việc còn thiếu (kết nối GHN, tài khoản nhận tiền).
-- Phụ thuộc: E05, E06, E07, E09. GĐ2 (cuối).
-
-**E10 · Kết nối GHN** — *Tạo vận đơn từ đơn hàng; trạng thái giao tự cập nhật.*
-- Chủ shop kết nối tài khoản GHN; tra phí; tạo vận đơn (cảnh báo tốn phí, không hoàn tác); huỷ vận đơn khi còn cho phép.
-- Webhook trạng thái → đơn tự chuyển trạng thái; nhật ký cho chủ shop; xử lý lỗi, gửi lại.
-- Phụ thuộc: E07. GĐ3. Cần tài khoản thử GHN từ GĐ0.
-
-**E11 · Thanh toán VietQR & COD** — *Biết đơn nào đã trả tiền, tiền COD nào đang chờ.*
-- Mã VietQR cho đơn; tiền về tài khoản → đơn tự đánh dấu đã thanh toán.
-- Chủ shop đánh dấu đã nhận tiền bằng tay khi cần.
-- Tổng COD đã thu hộ, chờ GHN chuyển (không đối soát sao kê, N14).
-- Phụ thuộc: E07, E10 (COD). GĐ3.
-
-**E12 · Zalo ZNS** — *Khách tự nhận tin khi đơn được xác nhận, đang giao, giao thành công.*
-- Kết nối OA/ZNS; mẫu tin của kit; gửi theo trạng thái đơn; thử lại khi lỗi; đếm số tin.
-- Phụ thuộc: E07, E13. GĐ3. Thủ tục OA/duyệt mẫu tin bắt đầu từ GĐ0.
-
-**E13 · Tự động hoá mẫu của kit** *(thu hẹp)* — *Việc lặp lại chạy tự động theo mẫu, chủ shop chỉ bật/tắt.*
-- Bộ chạy tự động hoá: khi sự kiện + điều kiện → hành động, đi qua Lớp lệnh, có nhật ký, chặn vòng lặp.
-- Mẫu của kit Bán lẻ, ví dụ: gửi ZNS theo trạng thái; tự tạo vận đơn khi xác nhận (tuỳ chọn); cảnh báo sắp hết hàng.
-- Bật/tắt, sửa tham số; agent bật/tắt được qua bản nháp. Không soạn luật tuỳ ý (N21).
-- Phụ thuộc: E03, E07. GĐ3 (đầu).
-
-**E15 · Vận hành pilot** — *Đội vận hành được 5–10 shop thật an toàn, biết chi phí và chất lượng.*
-- Đo lượng dùng (token, ZNS, đơn) theo workspace; hạn mức cứng; cảnh báo khi gần ngưỡng.
-- Theo dõi lỗi hệ thống, sao lưu và khôi phục đã diễn tập.
-- Bộ eval agent kit Bán lẻ ~50 câu chạy trong CI; đo chỉ số pilot (`prd-mvp.md` §8).
-- Phụ thuộc: tất cả. Bắt đầu GĐ3, xong đầu GĐ4.
-
-## 3. Chỗ lệch so với E01–E15 của [KH] và vì sao
-
-| Thay đổi | Vì sao |
-|---|---|
-| **E01 được đặt tên và có phạm vi** (KH chỉ ghi việc Dev ở GĐ0) | Thêm **thành viên + 2 vai trò** vì kit hứa "nhân viên xác nhận đơn, không sửa giá" [NT §7] và bước duyệt bản nháp phụ thuộc vai trò |
-| **E07 mở rộng**: tạo đơn tay + agent tạo đơn từ đoạn chat; shop tự giao; khách cơ bản | Shop mục tiêu chốt đơn qua Facebook/Zalo **(giả định)**; nếu chỉ có đơn từ website, đơn thật đầu tiên có thể không bao giờ tới. Xem PDR-003 |
-| **E08 thu hẹp**: bỏ combo, mã giảm giá, bậc | Đủ cho ví dụ chuẩn; combo/mã giảm giá vào N12 |
-| **E13 thu hẹp**: chỉ tự động hoá mẫu, không soạn luật tuỳ ý, không chạy thử 7 ngày | Luật mẫu của prototype chủ yếu nối CRM/Công việc, đã cắt (PDR-001). Bớt khoảng 1 tuần |
-| **E16 mới**: dữ liệu cá nhân & tuân thủ | Pilot dùng dữ liệu khách thật và gửi qua LLM (có thể ở nước ngoài). Không ai sở hữu việc này trong KH; là rủi ro chặn pilot |
-| **Kit Bán lẻ không kèm CRM, Công việc** | Prototype gộp `retail + crm + tasks`. Xem PDR-001 |
-| **Eval agent bắt đầu từ E05**, không đợi GĐ4 | Mỗi epic thêm kỹ năng agent thì thêm câu mẫu; GĐ4 chỉ gom và đặt làm cổng CI |
-| **E15 bắt đầu từ GĐ3** | Hạn mức chi phí và sao lưu phải có trước khi shop thật vào |
-| **Thủ tục GHN, PayOS, Zalo OA/ZNS bắt đầu từ GĐ0** | Việc giấy tờ có thời gian chờ ngoài tầm kiểm soát của đội **(giả định)** |
-| Giữ số hiệu cũ | Để đối chiếu với [KH]; E16 lấy số tiếp theo |
-
-## 4. Mốc "xong khi" từng giai đoạn
-
-| GĐ | Thời gian | Xong khi |
-|---|---|---|
-| **0 · Nền móng** | 1–2 tuần | Đăng nhập được, tạo được workspace, CI xanh, ADR lõi đã duyệt. Vision, PRD, non-goals, roadmap đã duyệt. Có danh sách shop pilot dự kiến. Đã nộp hồ sơ GHN, PayOS, Zalo OA/ZNS. Đã có lịch hỏi luật sư về dữ liệu cá nhân |
-| **1 · Lõi nền tảng** | 3–4 tuần | Một module mẫu cài vào workspace; agent đề xuất sửa dữ liệu, người dùng duyệt, hoàn tác được; mọi thay đổi có nhật ký; nhân viên không duyệt được thao tác ngoài quyền; dữ liệu cá nhân được che trước khi gửi LLM |
-| **2 · Kit Bán lẻ** | 4–5 tuần | Từ workspace trống, chat để dựng shop (sản phẩm, website); tạo đơn từ đoạn chat dán vào; khách đặt được đơn trên website; giá trên web khớp giá trong đơn |
-| **3 · Kết nối & tự động hoá** | 3 tuần | Một đơn đi trọn vòng: tạo → thanh toán VietQR hoặc COD → vận đơn GHN → giao → ZNS, mọi bước có nhật ký; hạn mức chi phí bật; kiểm tra pháp lý xong |
-| **4 · Pilot** | 2–3 tuần | 5–10 shop dùng hằng ngày 2 tuần; đo đủ chỉ số `prd-mvp.md` §8; backlog sau pilot đã xếp hạng |
-
-**Tổng đến hết pilot: khoảng 13–17 tuần**, giữ như [KH]: phần thu hẹp E08, E13 bù cho E16 và phần mở rộng E07.
-
-## 5. Thứ tự phụ thuộc và chạy song song
+`→` là phải xong trước, `‖` là chạy song song được.
 
 ```mermaid
 flowchart LR
-  E01 --> E02 & E03
-  E02 --> E04 & E05
-  E03 --> E04 & E05 & E13
-  E05 --> E16
-  E04 --> E06
-  E05 --> E06
-  E06 --> E07 & E08 & E09
-  E08 --> E09
-  E07 --> E09 & E14 & E10 & E11 & E13
-  E09 --> E14
-  E10 --> E11
-  E13 --> E12
-  E07 --> E12
-  E10 & E11 & E12 & E16 --> E15
+  C01 --> C02 & C03
+  C03 --> C04
+  C02 & C03 --> C05 & C06
+  C05 & C06 --> C07 --> C08
+  C04 --> C09 & C10
+  C08 --> C09 & C12
+  C07 --> C13
+  C04 --> C14
+  C05 & C10 --> C11
+  C11 --> C12
 ```
 
-| Đợt | Chạy song song |
-|---|---|
-| GĐ0 | E01 ‖ tìm shop pilot ‖ thủ tục GHN/PayOS/ZNS ‖ hỏi pháp lý |
-| GĐ1 | E02 ‖ E03 → rồi E04 ‖ E05; E16 bắt đầu cùng E05 |
-| GĐ2 | E06 → rồi E07 ‖ E08 ‖ phần giao diện E09 → rồi phần đặt hàng E09 → E14 |
-| GĐ3 | E13 ‖ E10 → rồi E11 ‖ E12; E15 và phần cuối E16 song song |
-| GĐ4 | E15 xong; pilot |
+## 3. Lõi "xong" khi
 
-**Đường găng:** E01 → E03 → E05 → E06 → E07 → E09 → E14, rồi E07 → E10 → E11 → E15. Trễ ở E03 hoặc E07 làm trễ cả pilot.
+- Một kit mới (module + kit) viết thêm được mà **không sửa code lõi**.
+- Từ workspace trống: cài kit, agent tạo và sửa dữ liệu qua bản nháp, người duyệt, hoàn tác được, mọi thay đổi có nhật ký.
+- Nhân viên không làm được việc ngoài quyền, kể cả qua agent.
+- Không đọc được dữ liệu của workspace khác. CI chứng minh điều này.
+- Có staging chạy thật, sao lưu đã diễn tập khôi phục.
+
+## 4. Danh sách epic và task
+
+Kích thước: S ≈ dưới 1 tuần, M ≈ 1–2 tuần, L ≈ 2–3 tuần (ước lượng thô). "UI demo" là thứ bạn sẽ bấm thử ở bước 2.
+
+### C01 · Tài khoản, workspace, thành viên · M · ADR-003, ADR-006 (có)
+
+| Task | Nội dung |
+|---|---|
+| S01 | Đăng nhập bằng email: liên kết + mã 6 số; đăng xuất; phiên 30 ngày |
+| S02 | Đăng nhập bằng Google |
+| S03 | Tạo workspace, đổi tên, chuyển giữa các workspace |
+| S04 | Mời thành viên qua email, nhận lời mời, gỡ thành viên |
+| S05 | Vai trò Chủ / Nhân viên và khoá quyền dùng chung cho lệnh và truy vấn |
+| S06 | Chỉ cho đăng ký theo danh sách email (giai đoạn thử) |
+| S07 | Test trong CI chứng minh không đọc chéo dữ liệu giữa workspace |
+
+UI demo: đăng nhập, nhập mã, tạo workspace, mời và quản lý thành viên.
+
+### C02 · Module, kit và manifest · M · ADR-005 (có)
+
+| Task | Nội dung |
+|---|---|
+| S01 | Khai báo module: bảng, trường, lệnh, truy vấn, sự kiện, khoá quyền |
+| S02 | Khai báo kit: chọn module, cấu hình, dữ liệu mẫu |
+| S03 | Kiểm manifest và ranh giới import trong CI |
+| S04 | Migration theo module, chạy lúc deploy |
+| S05 | Cài / gỡ kit và module cho workspace (là lệnh, có nháp); gỡ = ẩn, giữ dữ liệu |
+| S06 | Phụ thuộc giữa module |
+| S07 | Workspace đổi nhãn hiển thị của trường |
+| S08 | Màn "Ứng dụng": kit và module đã cài, cài thêm, gỡ |
+
+UI demo: màn Ứng dụng, cài/gỡ, đổi nhãn.
+
+### C03 · Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác · L · ADR-002 (có)
+
+| Task | Nội dung |
+|---|---|
+| S01 | Lô lệnh trong một transaction, kiểm quyền, lệnh lồng |
+| S02 | Ghi nhật ký tự động và chặn mọi lối ghi ngoài Lớp lệnh |
+| S03 | Bản nháp: chạy thử, duyệt, bỏ; dữ liệu đã đổi thì bắt duyệt lại |
+| S04 | Chống trùng khi bấm hai lần, mạng chập chờn |
+| S05 | Hoàn tác bằng lệnh đảo, báo khi có xung đột |
+| S06 | Lệnh gọi ra ngoài: cảnh báo không hoàn tác được, chỉ gọi sau khi lưu |
+| S07 | Bản nháp hết hạn sau 7 ngày |
+| S08 | Thẻ duyệt bản nháp và màn Nhật ký (dùng chung cho admin và chat) |
+
+UI demo: thẻ nháp ở mọi trạng thái, nhật ký, hoàn tác, xung đột.
+
+### C04 · Sự kiện và việc nền · M · ADR-004 (có)
+
+| Task | Nội dung |
+|---|---|
+| S01 | Outbox ghi cùng transaction, bộ chuyển phát |
+| S02 | Tiến trình `workers` (pg-boss): subscriber của module, thử lại với khoảng chờ tăng dần |
+| S03 | Việc theo lịch |
+| S04 | Webhook vào qua hộp nhận, chống trùng |
+| S05 | Xem việc nền lỗi và chạy lại tay |
+
+UI demo: sơ đồ luồng thay cho màn hình; một màn nhỏ "Việc nền lỗi".
+
+### C05 · Truy vấn và admin tự sinh · L · cần ADR-009
+
+| Task | Nội dung |
+|---|---|
+| S01 | Lớp truy vấn: lọc, sắp xếp, phân trang, kiểm quyền |
+| S02 | Tìm kiếm tiếng Việt không dấu |
+| S03 | Danh sách tự sinh từ manifest |
+| S04 | Chi tiết và form tạo/sửa tự sinh, kiểm dữ liệu |
+| S05 | Kanban theo trạng thái |
+| S06 | Bản nháp đang chờ hiện ngay trên dữ liệu; tự cập nhật khi dữ liệu đổi |
+| S07 | Khung admin: menu theo module đã cài, dùng được trên điện thoại |
+
+UI demo: khung admin với danh sách, chi tiết, form, kanban của một module mẫu.
+
+### C06 · Module dùng chung: Liên hệ, Công việc, kit "Khởi đầu" · M
+
+| Task | Nội dung |
+|---|---|
+| S01 | Module Liên hệ: người và tổ chức, chống trùng theo SĐT/email, dùng chung cho mọi kit |
+| S02 | Module Công việc: giao việc, hạn, trạng thái, gắn vào bản ghi bất kỳ |
+| S03 | Kit mẫu "Khởi đầu" = Liên hệ + Công việc, có dữ liệu mẫu |
+
+UI demo: dùng khung của C05, thêm màn riêng nếu có.
+
+### C07 · Cổng LLM · M · cần ADR-007
+
+| Task | Nội dung |
+|---|---|
+| S01 | Mọi lượt gọi LLM đi qua một cổng; chọn model theo việc; cache prompt |
+| S02 | Đếm token và chi phí theo workspace; hạn mức cứng, cảnh báo gần ngưỡng |
+| S03 | Che dữ liệu cá nhân trước khi gửi (trường đánh dấu trong manifest) |
+| S04 | Log lượt gọi, không lưu dữ liệu cá nhân |
+
+UI demo: màn "Chi phí AI" của workspace.
+
+### C08 · Agent v0 · L
+
+| Task | Nội dung |
+|---|---|
+| S01 | Khung chat: hội thoại, lịch sử, dùng được trên điện thoại |
+| S02 | Công cụ đọc sinh từ truy vấn của module đã cài |
+| S03 | Đề xuất thay đổi thành bản nháp, trong quyền của người đang chat |
+| S04 | Hỏi lại khi thiếu thông tin, không bịa dữ liệu |
+| S05 | Bộ eval câu mẫu chạy trong CI |
+
+UI demo: chat với thẻ nháp và các ca hỏi lại, thiếu quyền, hết hạn mức.
+
+### C09 · Tự động hoá · M · cần ADR-011
+
+| Task | Nội dung |
+|---|---|
+| S01 | Bộ chạy luật: sự kiện → điều kiện → hành động, đi qua Lớp lệnh |
+| S02 | Chặn vòng lặp, giới hạn độ sâu và số lần chạy |
+| S03 | Luật mẫu do kit khai báo; bật/tắt, sửa tham số |
+| S04 | Lịch sử chạy luật |
+| S05 | Agent bật/tắt luật qua bản nháp |
+
+UI demo: màn Tự động hoá.
+
+### C10 · Khung kết nối · M · cần ADR-013
+
+| Task | Nội dung |
+|---|---|
+| S01 | Khe kết nối (vận chuyển, thanh toán, nhắn tin) và hợp đồng chung |
+| S02 | Lưu bí mật đã mã hoá, xoay khoá |
+| S03 | Gọi ra ngoài có chống trùng và thử lại (dùng C04) |
+| S04 | Webhook vào: kiểm chữ ký, bảng quy đổi trạng thái |
+| S05 | Connector giả lập để test và demo |
+| S06 | Màn Kết nối: kết nối, kiểm tra, ngắt |
+
+UI demo: màn Kết nối.
+
+### C11 · Bộ dựng website · L · cần ADR-010
+
+| Task | Nội dung |
+|---|---|
+| S01 | Dựng trang từ dữ liệu và section do kit khai báo |
+| S02 | Giao diện trong khung: mood, màu nhấn, cặp font |
+| S03 | Xem trước bản nháp trên website |
+| S04 | Publish có phiên bản, quay lại bản cũ |
+| S05 | Kiểm tra trước khi publish (bố cục, tốc độ, truy cập) |
+| S06 | Địa chỉ riêng cho từng workspace |
+
+UI demo: trình chỉnh website và trang mẫu.
+
+### C12 · Onboarding qua chat · M
+
+| Task | Nội dung |
+|---|---|
+| S01 | Workspace trống → "Bạn kinh doanh gì?" → gợi ý kit |
+| S02 | Kit khai báo câu hỏi onboarding; câu trả lời thành bản nháp cấu hình |
+| S03 | Nhập dữ liệu bằng dán văn bản hoặc file bảng tính → bản nháp |
+| S04 | Danh sách việc còn thiếu để chạy được |
+
+UI demo: luồng onboarding.
+
+### C13 · Dữ liệu cá nhân và tuân thủ · M
+
+| Task | Nội dung |
+|---|---|
+| S01 | Đánh dấu trường dữ liệu cá nhân trong manifest |
+| S02 | Nhật ký ai xem dữ liệu cá nhân |
+| S03 | Xuất / xoá dữ liệu của một người theo yêu cầu |
+| S04 | Chính sách quyền riêng tư và điều khoản (cần luật sư, làm trước khi có khách thật) |
+
+UI demo: màn yêu cầu xuất/xoá dữ liệu.
+
+### C14 · Vận hành nền tảng · M · cần ADR-008, ADR-012
+
+| Task | Nội dung |
+|---|---|
+| S01 | Log có cấu trúc, che dữ liệu cá nhân; theo dõi lỗi |
+| S02 | Staging, deploy tự động sau khi merge |
+| S03 | Sao lưu và diễn tập khôi phục |
+| S04 | Màn quản trị nội bộ: workspace, chi phí, việc nền lỗi |
+
+UI demo: màn quản trị nội bộ.
+
+## 5. Kit Bán lẻ (hoãn, không lên lịch)
+
+Sản phẩm và biến thể, đơn hàng và máy trạng thái đơn, giá và khuyến mãi, website bán hàng, kết nối GHN, VietQR/COD, Zalo ZNS, tự động hoá mẫu Bán lẻ. Spec cũ trong `prd-mvp.md` và lịch sử git của file này. Bản xem trước ở PR #5 có code tham khảo cho phần này.
+
+## 6. Câu hỏi cho product owner
+
+| # | Câu hỏi | Đề xuất |
+|---|---|---|
+| R1 | Kiểm lõi bằng gì khi chưa có kit ngành? | Module Liên hệ + Công việc và kit "Khởi đầu" (C06), vì kit ngành nào cũng dùng lại được |
+| R2 | Website (C11) và onboarding (C12) làm bây giờ hay sau khi chọn kit ngành? | Sau, ở đợt D, vì phụ thuộc nhu cầu của ngành |
+| R3 | Tuân thủ (C13) và vận hành (C14) cần khi nào? | Đợt C, trước khi có khách thật đầu tiên |
+| R4 | Brainstorm kit ngành khi nào? | Trong đợt B, để xong lõi là bắt tay vào kit ngay |
+| R5 | Epic nào làm spec + UI demo đầu tiên? | C01, rồi C02 và C03; trình từng epic một |
