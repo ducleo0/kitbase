@@ -1,6 +1,6 @@
 # ADR-002 · Lớp lệnh: chạy thử, bản nháp, áp dụng, nhật ký, hoàn tác
 
-Trạng thái: đã duyệt (23/10/2026)
+Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-014, ADR-015
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-003 (workspace, quyền), ADR-004 (outbox), ADR-005 (manifest) · `overview.md` §2.5, §2.11, §4 · `prd-mvp.md` §6–8 · `CLAUDE.md` luật 1, 3, 5
 

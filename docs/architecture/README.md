@@ -5,6 +5,7 @@
 | `overview.md` | Kiến trúc hệ thống (bản brainstorm; bản có sơ đồ: `docs/research/kien-truc-he-thong.html`). Chỗ nào ADR đã chốt khác thì ADR thắng |
 | `adr/ADR-NNN-*.md` | Quyết định kiến trúc |
 | `module-manifest.md` | Chuẩn manifest module và kit, kèm ví dụ module `orders` và kit `retail` |
+| `epics/<mã>.md` | Task kỹ thuật của từng epic (bước 3): story → ADR, hợp đồng, migration, thứ tự, câu hỏi mở |
 
 ## Danh mục ADR
 
@@ -16,8 +17,12 @@
 | [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) | Outbox, sự kiện và hàng đợi việc nền trên Postgres | đã duyệt | Bảng `outbox_event` ghi cùng transaction; một bộ chuyển phát tạo việc pg-boss 12 cho từng subscriber. Sự kiện có phiên bản và `aggregate_seq`. Consumer chống trùng theo `event_id` và giữ thứ tự theo bản ghi gốc. Gọi ngoài theo 3 bước có khoá chống trùng. Webhook vào `webhook_inbox`. Xem lại khi > 200 sự kiện/giây hoặc độ trễ p95 > 5 giây |
 | [ADR-005](adr/ADR-005-manifest-module-kit.md) | Chuẩn manifest module và kit | đã duyệt | Manifest viết bằng TypeScript (`defineModule`, `defineKit`); kit chỉ là dữ liệu tuần tự hoá được. Migration chạy lúc deploy; cài/gỡ module là lệnh ghi dữ liệu; gỡ = ẩn, giữ dữ liệu. Trường mở rộng ở bảng phụ. Không sandbox ở MVP. Ranh giới giữ bằng `exports`, pnpm, dependency-cruiser, kiểu DB theo module, test manifest |
 | [ADR-006](adr/ADR-006-xac-thuc-phien-dang-nhap.md) | Xác thực, phiên đăng nhập và mời nhân viên | đã duyệt | Better Auth 1.x tự host trong `api` (schema `auth`): email liên kết + mã 6 số, và Google; không mật khẩu. Phiên lưu Postgres, cookie host-only 30 ngày. Pilot chỉ cho đăng ký theo danh sách. Mời Nhân viên qua lệnh `identity.*` (chỉ Chủ shop, agent không được), hạn 7 ngày, email phải khớp |
+| [ADR-014](adr/ADR-014-thao-tac-ngoai-workspace.md) | Thao tác ngoài một workspace: tạo và chọn workspace, lời mời | đã duyệt | Actor và quyền `account` cho hai lệnh nền tảng (tạo workspace, nhận lời mời). Token lời mời ký HMAC + `send_seq`, không lưu token. `kitbase_sys` đọc thêm tên workspace và lời mời; bảng toàn cục `identity.account_state` lưu workspace dùng gần nhất. Email thành viên chép vào `identity.member`. Email gửi thẳng tới khi có C04. Bổ sung ADR-002, 003; thay một phần ADR-006 §3, §4 |
+| [ADR-015](adr/ADR-015-khoa-quyen-loi.md) | Khoá quyền lõi, khoá chỉ dành cho Chủ, cách tính quyền | đã duyệt | Khoá khai thêm `grant`: `owner_only` (kit không cấp được), `all_members` (chỉ nền tảng), `kit` (mặc định). Bốn khoá lõi `identity.*`. Tập khoá tính mỗi request, gắn vào actor; admin nhận danh sách khoá để ẩn chức năng. CI chặn kit cấp khoá `owner_only` |
 
 ## ADR cần viết tiếp
+
+Số 007–013 dưới đây đã được giữ chỗ, và ADR đã duyệt nhắc tới chúng theo số (ví dụ ADR-006 nhắc ADR-008). ADR mới phát sinh trong lúc làm epic lấy số tiếp từ 014 (ADR-014, ADR-015 từ C01).
 
 Không tách hay gộp ADR nào trong 6 ADR lõi. ADR-002 dài, nhưng nháp, áp dụng, hoàn tác và chống trùng phụ thuộc chặt vào nhau nên giữ chung.
 

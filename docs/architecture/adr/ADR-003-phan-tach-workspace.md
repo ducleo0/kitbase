@@ -1,6 +1,6 @@
 # ADR-003 · Phân tách workspace: `workspace_id`, RLS, vai trò
 
-Trạng thái: đã duyệt (23/10/2026)
+Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-014, ADR-015
 Ngày: 2026-10-23
 Liên quan: ADR-001 (Postgres, Kysely), ADR-002 (Lớp lệnh, quyền), ADR-004 (worker), ADR-006 (đăng nhập) · `overview.md` §2.2, §5, §8 · `prd-mvp.md` M7 · E01 · `CLAUDE.md` luật 2
 

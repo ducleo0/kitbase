@@ -1,6 +1,6 @@
 # ADR-006 · Xác thực, phiên đăng nhập và mời nhân viên
 
-Trạng thái: đã duyệt (23/10/2026)
+Trạng thái: đã duyệt (23/10/2026); §3, §4 sửa một phần bởi ADR-014
 Ngày: 2026-10-23
 Liên quan: ADR-001 (Hono, Postgres), ADR-002 (lệnh), ADR-003 (thành viên, vai trò, role `kitbase_sys`) · `prd-mvp.md` Q3, §5 (E01), §6 bước 1, §7 · `roadmap.md` E01
 
