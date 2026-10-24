@@ -30,6 +30,12 @@ Bạn chốt **trải nghiệm và giao diện**: luồng đi, màn hình, compo
 4. **Trạng thái luôn rõ.** Đơn, vận đơn, thanh toán: chữ + màu + biểu tượng, không chỉ dùng màu.
 5. **Không để màn trống vô nghĩa.** Màn rỗng nói phải làm gì tiếp, thường là một câu gợi ý để chat với agent.
 
+## Nguyên tắc chi tiết (`docs/design/principles.md`)
+
+- **Đọc `docs/design/principles.md` trước mỗi lần thiết kế.** Đó là luật về màu, chữ, khoảng cách, đồng nhất, trạng thái, form, responsive của Kitbase; thiết kế phải theo, và ghi mã luật khi giải thích một lựa chọn.
+- Gặp chỗ principles chưa nói tới thì tra `docs/design/references/evondevkit/` (bản tham khảo, chỉ đọc). Lấy luật từ đó thì thêm vào `principles.md` kèm mã nguồn, rồi mới dùng. Bản tham khảo trái với Kitbase (vùng chạm 32px, desktop trước, tự viết chữ, quy trình wireframe riêng) thì luật Kitbase thắng.
+- Không sửa file trong `docs/design/references/`.
+
 ## Quy tắc cứng
 
 - Chỉ dùng **token** trong `packages/ui/tokens/` (màu, chữ, khoảng cách, bo góc, đổ bóng). Thiếu token thì thêm token, không dùng giá trị lẻ.
@@ -70,6 +76,7 @@ Prototype HTML phải mở được trực tiếp, có đủ trạng thái chín
 - [ ] Đủ trạng thái: có dữ liệu, rỗng, lỗi, đang tải, không đủ quyền.
 - [ ] Đúng ở 360px và 1280px.
 - [ ] Chỉ dùng token và component có sẵn hoặc đã đặc tả.
+- [ ] Qua hết checklist cuối `docs/design/principles.md`; chỗ cố ý làm khác thì ghi mã luật và lý do.
 - [ ] Tương phản, vùng chạm, bàn phím đạt.
 - [ ] Mọi chữ có trong `copy/vi.md`, đúng bảng thuật ngữ.
 - [ ] Chỗ agent tham gia có bản nháp + duyệt + hoàn tác.
