@@ -1,6 +1,6 @@
 # PDR-004 · Xây lõi nền tảng trước, kit ngành chọn sau
 
-> Trạng thái: **chờ duyệt** · PM · 24/10/2026
+> Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026
 > Thay một phần: PDR-001 (MVP là kit Bán lẻ), `vision.md` §4 ý 3 và §6 năm 1 ("bắt đầu với kit Bán lẻ"), phạm vi kit Bán lẻ trong `prd-mvp.md`.
 
 ## Bối cảnh
@@ -17,7 +17,7 @@
 | B | **Lõi trước, kiểm bằng module dùng chung** (Liên hệ, Công việc) và kit mẫu trung tính; chọn kit ngành sau | Lõi tách sạch khỏi ngành; kit ngành nào cũng dựng trên cùng một lõi | Chưa có khách thật dùng trong thời gian xây lõi; giả định về nhu cầu chưa được kiểm |
 | C | Lõi trước, kiểm bằng kit thử nội bộ không ai dùng thật | Lõi sạch nhất | Viết module bỏ đi; khó thấy lõi có dùng được không |
 
-## Quyết định (đề xuất)
+## Quyết định
 
 Chọn **B**.
 

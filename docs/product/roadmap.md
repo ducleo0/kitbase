@@ -1,6 +1,6 @@
 # Roadmap · lõi nền tảng
 
-> Trạng thái: **chờ duyệt** · PM · 24/10/2026 · cập nhật sau mỗi epic xong.
+> Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026 · cập nhật sau mỗi epic xong.
 > Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006. Không làm: `non-goals.md`.
 > Roadmap kit Bán lẻ ngày 23/10 đã thay bằng bản này; nội dung cũ còn trong lịch sử git.
 
@@ -234,12 +234,12 @@ UI demo: màn quản trị nội bộ.
 
 Sản phẩm và biến thể, đơn hàng và máy trạng thái đơn, giá và khuyến mãi, website bán hàng, kết nối GHN, VietQR/COD, Zalo ZNS, tự động hoá mẫu Bán lẻ. Spec cũ trong `prd-mvp.md` và lịch sử git của file này. Bản xem trước ở PR #5 có code tham khảo cho phần này.
 
-## 6. Câu hỏi cho product owner
+## 6. Câu hỏi cho product owner (đã trả lời)
 
-| # | Câu hỏi | Đề xuất |
-|---|---|---|
-| R1 | Kiểm lõi bằng gì khi chưa có kit ngành? | Module Liên hệ + Công việc và kit "Khởi đầu" (C06), vì kit ngành nào cũng dùng lại được |
-| R2 | Website (C11) và onboarding (C12) làm bây giờ hay sau khi chọn kit ngành? | Sau, ở đợt D, vì phụ thuộc nhu cầu của ngành |
-| R3 | Tuân thủ (C13) và vận hành (C14) cần khi nào? | Đợt C, trước khi có khách thật đầu tiên |
-| R4 | Brainstorm kit ngành khi nào? | Trong đợt B, để xong lõi là bắt tay vào kit ngay |
-| R5 | Epic nào làm spec + UI demo đầu tiên? | C01, rồi C02 và C03; trình từng epic một |
+| # | Câu hỏi | Đề xuất | Quyết định |
+|---|---|---|---|
+| R1 | Kiểm lõi bằng gì khi chưa có kit ngành? | Module Liên hệ + Công việc và kit "Khởi đầu" (C06), vì kit ngành nào cũng dùng lại được | Duyệt theo đề xuất · 24/10/2026 |
+| R2 | Website (C11) và onboarding (C12) làm bây giờ hay sau khi chọn kit ngành? | Sau, ở đợt D, vì phụ thuộc nhu cầu của ngành | Duyệt theo đề xuất · 24/10/2026 |
+| R3 | Tuân thủ (C13) và vận hành (C14) cần khi nào? | Đợt C, trước khi có khách thật đầu tiên | Duyệt theo đề xuất · 24/10/2026 |
+| R4 | Brainstorm kit ngành khi nào? | Trong đợt B, để xong lõi là bắt tay vào kit ngay | Duyệt theo đề xuất · 24/10/2026 |
+| R5 | Epic nào làm spec + UI demo đầu tiên? | C01, rồi C02 và C03; trình từng epic một | Duyệt theo đề xuất · 24/10/2026 |
