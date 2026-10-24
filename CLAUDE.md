@@ -70,7 +70,7 @@ Những luật này đến từ ADR đã duyệt. Muốn thay đổi thì Tech L
 
 - **Nhánh:** `e07/s03-ten-ngan` (epic/story).
 - **Commit:** Conventional Commits (`feat(orders): …`, `fix(ghn): …`).
-- **Nhãn issue:** `epic:E07`, `role:dev|ux|pm|qa|tech-lead`, `status:draft|needs-approval|ready|in-progress|in-review|done`, `size:routine|core`, `question`, `bug`.
+- **Nhãn issue:** `epic:C01`, `role:dev|ux|pm|qa|tech-lead`, `status:draft|needs-approval|ready|in-progress|in-review|done`, `size:routine|core`, `question`, `bug`.
 - **Theo dõi:** dùng `gh issue` và `gh pr` để đọc, nhận việc, cập nhật trạng thái. Nhận việc thì đổi sang `status:in-progress`, xong thì chuyển trạng thái và comment kết quả.
 
 ## Khi không chắc
@@ -84,19 +84,6 @@ Hỏi chủ vùng, đừng đoán. Comment vào issue với nhãn `question`, n�
 - Commit secret, token, file `.env`.
 - Hạ tiêu chí chấp nhận hoặc sửa test để cho qua.
 - Tắt RLS, lint hay type check để code chạy được.
-
-## Lệnh hay dùng
-
-> Dự kiến theo ADR-001, sẽ cập nhật khi dựng repo. Máy dev không cần quyền admin: Node 24 có sẵn, cài pnpm bằng `npm install -g pnpm@11 --prefix ~/.local`.
-
-```bash
-pnpm install
-pnpm dev            # chạy api + admin + storefront
-pnpm test           # test đơn vị + tích hợp
-pnpm e2e            # Playwright
-pnpm lint && pnpm typecheck
-docker compose -f infra/docker-compose.yml up -d   # Postgres 18, Mailpit
-```
 
 ## Định nghĩa "xong" của một story
 

@@ -44,13 +44,13 @@ Chủ shop nhỏ ở Việt Nam (1–10 người), bán qua Facebook, Zalo, Shop
 ## Mẫu `brief.md`
 
 ```markdown
-# E07 · Đơn hàng
+# C05 · Truy vấn và admin tự sinh
 
 ## Vấn đề
-Chủ shop đang ... (dẫn chứng: shop nào nói gì, số liệu nếu có)
+Chủ doanh nghiệp đang ... (dẫn chứng: ai nói gì, số liệu nếu có)
 
 ## Mục tiêu
-- Chủ shop có thể ... trong vòng ... phút
+- Chủ doanh nghiệp có thể ... trong vòng ... phút
 
 ## Chỉ số thành công
 - ...
@@ -71,17 +71,17 @@ Chủ shop đang ... (dẫn chứng: shop nào nói gì, số liệu nếu có)
 ## Mẫu story trong `stories.md`
 
 ```markdown
-### E07-S03 · Chuyển trạng thái đơn bằng kéo thả
+### C05-S05 · Chuyển trạng thái bản ghi bằng kéo thả
 
-**Là** chủ shop, **tôi muốn** kéo đơn sang cột trạng thái mới **để** cập nhật nhanh khi đóng gói xong.
+**Là** Chủ, **tôi muốn** kéo một bản ghi sang cột trạng thái mới **để** cập nhật nhanh.
 
 **Tiêu chí chấp nhận**
-1. Given đơn ở "Đã xác nhận", When kéo sang "Chờ lấy hàng", Then trạng thái đổi và có dòng nhật ký.
-2. Given đơn ở "Thành công", When kéo sang "Mới", Then không cho thả và báo lý do.
+1. Given bản ghi ở trạng thái A, When kéo sang trạng thái B được phép, Then trạng thái đổi và có dòng nhật ký.
+2. Given chuyển A → C không được phép, When kéo sang C, Then không cho thả và báo lý do.
 3. ...
 
-**Ngoài phạm vi:** kéo nhiều đơn cùng lúc.
-**Phụ thuộc:** E07-S01. **Size:** routine | core.
+**Ngoài phạm vi:** kéo nhiều bản ghi cùng lúc.
+**Phụ thuộc:** C05-S03. **Size:** routine | core.
 ```
 
 ## Quy tắc viết story

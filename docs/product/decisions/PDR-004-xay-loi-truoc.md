@@ -1,6 +1,7 @@
 # PDR-004 · Xây lõi nền tảng trước, kit ngành chọn sau
 
 > Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026
+> Ngày 24/10/2026 đã xoá khỏi repo `prd-mvp.md`, PDR-001–003 (phạm vi kit Bán lẻ); còn trong lịch sử git.
 > Thay một phần: PDR-001 (MVP là kit Bán lẻ), `vision.md` §4 ý 3 và §6 năm 1 ("bắt đầu với kit Bán lẻ"), phạm vi kit Bán lẻ trong `prd-mvp.md`.
 
 ## Bối cảnh
