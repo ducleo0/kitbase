@@ -4,7 +4,7 @@
 
 ## Kitbase là gì
 
-SaaS cho shop nhỏ ở Việt Nam. Chủ shop chat với agent; agent thao tác trên dữ liệu có cấu trúc; admin và website tự sinh từ dữ liệu; App Kit đóng gói kinh nghiệm theo ngành (bắt đầu với kit Bán lẻ).
+SaaS cho doanh nghiệp nhỏ ở Việt Nam. Chủ doanh nghiệp chat với agent; agent thao tác trên dữ liệu có cấu trúc; admin và website tự sinh từ dữ liệu; App Kit đóng gói kinh nghiệm theo ngành. **Đang xây lõi nền tảng trước** (epic mã `C`, PDR-004); kit ngành đầu tiên chọn sau. Lõi không được biết gì về một ngành cụ thể.
 
 Đọc khi cần bối cảnh: `docs/product/vision.md`, `docs/architecture/overview.md`, `docs/product/roadmap.md`.
 
@@ -25,13 +25,20 @@ Vùng ghi được giữ bằng hook trong `.claude/hooks/` (khai báo ở front
 
 ## Quy trình một epic
 
-| Bước | Lệnh | Agent | Cổng duyệt |
+**Không bước nào bắt đầu khi bước trước chưa được người dùng duyệt bằng lời trong chat hoặc trong issue/PR.** Không tự làm trước "cho nhanh", kể cả code thử.
+
+| Bước | Ra gì | Ai làm | Cổng duyệt |
 |---|---|---|---|
-| 1. Brief + story | `/epic E07 <mô tả>` | `pm` | Người dùng duyệt phạm vi |
-| 2. Luồng + màn hình | `/design-review E07` sau khi `ux` thiết kế | `ux` | Người dùng duyệt giao diện |
-| 3. ADR + task kỹ thuật | gọi `tech-lead` cho story `size:core` | `tech-lead` | Người dùng duyệt ADR |
-| 4. Code + test + PR | `/implement E07-S03` | `dev` / `dev-lite` | |
-| 5. Nghiệm thu | `/verify <số PR>` | `qa` | Người dùng merge |
+| 0. Roadmap | `docs/product/roadmap.md`: danh sách epic, thứ tự, task một dòng | `pm` | Người dùng chốt thứ tự và phạm vi |
+| 1. Spec | `docs/product/epics/<mã>-<tên>/brief.md` (spec) + `stories.md` (task, tiêu chí nghiệm thu). Lệnh `/epic C03 <mô tả>` | `pm` | Người dùng duyệt spec |
+| 2. UI demo | `docs/design/flows/<mã>.md` + `docs/design/screens/<mã>-*.html`: trang bấm thử được, dữ liệu giả, có bản điện thoại. `/design-review C03` trước khi trình | `ux` | Người dùng bấm thử và duyệt |
+| 3. Kỹ thuật | ADR cho phần `size:core` chưa có ADR | `tech-lead` | Người dùng duyệt ADR |
+| 4. Code | Mỗi task một nhánh `c03/s02-ten-ngan` và một PR, có test và hướng dẫn chạy thử. `/implement C03-S02`, rồi `/verify <số PR>` | `dev` / `dev-lite`, `qa` | |
+| 5. Test trên máy | Mô tả PR ghi lệnh chạy và danh sách cần kiểm | **Người dùng** | Người dùng báo "đạt" |
+| 6. Merge | Agent **hỏi trước**, chỉ merge khi người dùng nói "merge" (settings còn bật hộp xin phép) | Agent | Người dùng đồng ý |
+| 7. Release | Hết task của epic: tag `v0.<n>.0` + changelog; người dùng test bản release trên máy | Agent | Người dùng chốt release |
+
+Epic không có giao diện (ví dụ hàng đợi sự kiện) thì bước 2 thay bằng sơ đồ luồng trong `docs/design/flows/<mã>.md`.
 
 Agent truyền việc cho nhau qua file trong repo và issue, không qua chat.
 
@@ -80,7 +87,7 @@ Hỏi chủ vùng, đừng đoán. Comment vào issue với nhãn `question`, n�
 
 ## Lệnh hay dùng
 
-> Dự kiến, sẽ cập nhật khi dựng repo.
+> Dự kiến theo ADR-001, sẽ cập nhật khi dựng repo. Máy dev không cần quyền admin: Node 24 có sẵn, cài pnpm bằng `npm install -g pnpm@11 --prefix ~/.local`.
 
 ```bash
 pnpm install
@@ -88,7 +95,7 @@ pnpm dev            # chạy api + admin + storefront
 pnpm test           # test đơn vị + tích hợp
 pnpm e2e            # Playwright
 pnpm lint && pnpm typecheck
-docker compose -f infra/docker-compose.yml up -d   # Postgres, Redis
+docker compose -f infra/docker-compose.yml up -d   # Postgres 18, Mailpit
 ```
 
 ## Định nghĩa "xong" của một story

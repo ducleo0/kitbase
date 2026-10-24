@@ -1,7 +1,7 @@
 ---
 name: implement
 description: Giao một story đã sẵn sàng cho developer - chọn dev hoặc dev-lite theo size, làm trên nhánh riêng tới khi mở PR.
-argument-hint: <mã story hoặc số issue>, ví dụ E07-S03
+argument-hint: <mã story hoặc số issue>, ví dụ C03-S02
 disable-model-invocation: true
 ---
 
