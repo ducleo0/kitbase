@@ -42,6 +42,13 @@ Epic không có giao diện (ví dụ hàng đợi sự kiện) thì bước 2 t
 
 Agent truyền việc cho nhau qua file trong repo và issue, không qua chat.
 
+### Giao việc cho agent (tiết kiệm token)
+
+- **Mỗi bước của epic chạy trong một phiên mới.** Ví dụ: spec, UI demo, ADR, mỗi story code là một phiên riêng. Repo và issue đã giữ đủ bối cảnh, phiên mới không cần lịch sử chat của bước trước. Xong một bước (đã merge) thì đề nghị người dùng mở phiên mới cho bước sau, không làm tiếp trong phiên cũ.
+- **Mỗi việc giao một agent mới, kèm bản giao việc ngắn.** Không giao việc mới nối vào agent đã chạy xong: agent đó mang theo toàn bộ lịch sử cũ, nên mỗi lượt sau đều phải đọc lại tất cả. Bản giao việc nêu mục tiêu, file cần đọc, giới hạn, và việc phải trả về. Không chép lại nội dung file vào bản giao việc.
+- **Chỉ đọc phần cần dùng.** Tài liệu tham khảo dài (ví dụ `docs/design/references/`) thì tra theo mục, không đọc hết mỗi lần.
+- **Effort mặc định:** `tech-lead` và `pm` ở `high`, `ux` ở `medium`. Quyết định lõi khó đảo ngược thì người dùng nâng lên cho từng lần gọi.
+
 ## Repo là nguồn sự thật
 
 - Mọi quyết định, spec, thiết kế, kết quả kiểm thử phải nằm trong file hoặc issue. Thứ chỉ nói trong chat coi như chưa có.
