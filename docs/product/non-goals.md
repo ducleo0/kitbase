@@ -40,3 +40,4 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N28 | **Tuỳ biến website ngoài khung** (sửa vùng khoá: giỏ hàng, checkout, khối giá + nút mua) | Đẹp nhờ giới hạn; vùng khoá do đội thiết kế [NT §5.3] | Không xem xét lại trong năm 1 |
 | N29 | **Giao diện tiếng Anh**, đa ngôn ngữ cho website | Người dùng là shop Việt bán cho khách Việt | Có shop bán cho khách nước ngoài, hoặc mở thị trường khác |
 | N30 | **App di động gốc** (iOS/Android) | Admin và agent phải dùng tốt trên **trình duyệt điện thoại**; app gốc tốn gấp đôi công | Thông báo đẩy/ dùng offline thành lý do bỏ cuộc trong pilot |
+| N32 | **Chặn người vào nhờ lời mời tự tạo workspace** khi danh sách cho phép đang bật (thêm 24/10/2026, C01 quyết định 8) | Ở pilot người được mời do Chủ chọn, rủi ro tài khoản rác nhỏ; chặn thì cần thêm trạng thái màn tạo và chọn workspace | Mở đăng ký rộng, hoặc chi phí LLM theo workspace vượt mức |

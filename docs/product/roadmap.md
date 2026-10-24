@@ -1,7 +1,8 @@
 # Roadmap · lõi nền tảng
 
 > Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026 · cập nhật sau mỗi epic xong.
-> Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006. Không làm: `non-goals.md`.
+> Cập nhật 24/10/2026 theo quyết định ở bước kỹ thuật C01 (PR #12): C01 chia hai đợt quanh C03; bảng sự kiện chờ phát chuyển từ C04 sang C03; thêm ADR-014, 015.
+> Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006, 014, 015. Không làm: `non-goals.md`.
 > Roadmap kit Bán lẻ ngày 23/10 và task chi tiết của các epic chưa tới lượt đã bỏ (dọn repo 24/10); nội dung cũ còn trong lịch sử git.
 
 ## 1. Quy trình mỗi epic
@@ -22,7 +23,7 @@ Spec làm tới đâu viết tới đó: epic chỉ có task khi tới lượt s
 
 | Đợt | Epic | Xong đợt thì có gì |
 |---|---|---|
-| **A · Nền móng** | C01 → C02 ‖ C03 → C04 | Đăng nhập, workspace, thành viên. Một module cài được từ manifest. Mọi thay đổi đi qua Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác. Sự kiện và việc nền chạy |
+| **A · Nền móng** | C01 đợt 1 → C03-S01, S02 → C01 đợt 2 → C02; C03 → C04 | Đăng nhập, workspace, thành viên. Một module cài được từ manifest. Mọi thay đổi đi qua Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác. Sự kiện và việc nền chạy |
 | **B · Dùng được** | C05 ‖ C06 → C07 → C08 | Kit mẫu "Khởi đầu" cài vào workspace trống; admin tự sinh; agent đọc dữ liệu và soạn nháp để duyệt. **Chọn kit ngành đầu tiên trong đợt này** |
 | **C · Mở rộng** | C09 ‖ C10 ‖ C13 ‖ C14 | Tự động hoá, khung kết nối, tuân thủ dữ liệu cá nhân, vận hành (staging, sao lưu, theo dõi lỗi) |
 | **D · Theo kit ngành** | C11 ‖ C12 | Bộ dựng website và onboarding qua chat, làm theo nhu cầu của kit ngành đã chọn |
@@ -30,9 +31,18 @@ Spec làm tới đâu viết tới đó: epic chỉ có task khi tới lượt s
 
 `→` là phải xong trước, `‖` là chạy song song được.
 
+**C01 chia hai đợt** (brief C01, Q5 sửa 24/10/2026). Thay đổi workspace và thành viên phải đi qua Lớp lệnh, nên:
+- **C01 đợt 1:** S00 (nền móng code), S01 (đăng nhập bằng email), S08 (danh sách cho phép). Không cần C03, code được ngay.
+- **C03-S01, S02** (lô lệnh, nhật ký) làm tiếp, nên spec C03 trình trước C02.
+- **C01 đợt 2:** S03, S07, S09, S04, S05, S06, sau khi C03-S01, S02 merge.
+- C02 cần workspace và vai trò nên chờ C01 đợt 2. Phần còn lại của C03 chạy song song với C01 đợt 2 và C02.
+
 ```mermaid
 flowchart LR
-  C01 --> C02 & C03
+  C01a["C01 đợt 1: S00, S01, S08"] --> C03a["C03-S01, S02"]
+  C03a --> C01b["C01 đợt 2: S03–S09"]
+  C03a --> C03["C03 phần còn lại"]
+  C01b --> C02
   C03 --> C04
   C02 & C03 --> C05 & C06
   C05 & C06 --> C07 --> C08
@@ -58,10 +68,10 @@ Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu 
 
 | Mã | Epic | Size | ADR | Mục tiêu | Spec |
 |---|---|---|---|---|---|
-| C01 | Tài khoản, workspace, thành viên | M | 003, 006 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu | `epics/C01-tai-khoan-workspace/` (đã duyệt) |
+| C01 | Tài khoản, workspace, thành viên | M | 003, 006, 014, 015 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu. Hai đợt: S00, S01, S08 trước C03; S03–S07, S09 sau C03-S01, S02 | `epics/C01-tai-khoan-workspace/` (spec, UI demo, ADR đã duyệt) |
 | C02 | Module, kit và manifest | M | 005 | Module và kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi | chưa |
-| C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng | chưa |
-| C04 | Sự kiện và việc nền | M | 004 | Sự kiện sau thay đổi, việc nền có thử lại, việc theo lịch, webhook vào | chưa |
+| C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng. **C01 đợt 2 cần từ C03-S01, S02:** lệnh kiểm quyền theo `actor.permissions` (ADR-015 §4); endpoint lệnh chung từ chối lệnh của actor `account` (ADR-014 §1); `register_business_table` có biến thể cột phân tách `id` (cho `identity.workspace`); ghi nhật ký cả lần bị từ chối vì quyền; bảng `outbox_event` và `ctx.emit` ghi sự kiện cùng transaction | chưa |
+| C04 | Sự kiện và việc nền | M | 004 | Chuyển phát sự kiện từ outbox (bảng outbox làm ở C03), subscriber, việc nền có thử lại, việc theo lịch, webhook vào | chưa |
 | C05 | Truy vấn và admin tự sinh | L | cần 009 | Danh sách, chi tiết, form, kanban sinh từ manifest, dùng được trên điện thoại | chưa |
 | C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi | chưa |
 | C07 | Cổng LLM | M | cần 007 | Mọi lượt gọi LLM qua một cổng, đếm chi phí, hạn mức, che dữ liệu cá nhân | chưa |

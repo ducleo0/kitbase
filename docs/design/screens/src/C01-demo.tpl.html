@@ -102,7 +102,7 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 .auth-card { width: 100%; max-width: var(--kb-w-auth); display: flex; flex-direction: column; gap: var(--kb-space-5); }
 /* Khối đứng một mình: nền surface trên bg, không viền, không bóng (KM11) */
 .desktop .auth-card { background: var(--kb-surface); border-radius: var(--kb-radius-lg); padding: var(--kb-space-8); }
-.title { font-size: var(--kb-text-xl); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; }
+.title { overflow-wrap: anywhere; font-size: var(--kb-text-xl); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; }
 .lead { color: var(--kb-text-muted); font-size: var(--kb-text-md); text-wrap: pretty; }
 .lead strong { color: var(--kb-text); font-weight: var(--kb-weight-medium); }
 .stack { display: flex; flex-direction: column; gap: var(--kb-space-3); }
@@ -297,6 +297,12 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 .desktop .toast-region { justify-content: flex-end; padding: 0 var(--kb-space-4) var(--kb-space-6); }
 .toast { pointer-events: auto; background: var(--kb-surface-overlay); color: var(--kb-text); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-lg); box-shadow: var(--kb-shadow-pop); padding: var(--kb-space-3) var(--kb-space-4); display: flex; gap: var(--kb-space-2); align-items: flex-start; max-width: 100%; font-weight: var(--kb-weight-medium); text-wrap: pretty; overflow-wrap: anywhere; }
 .toast .ic { color: var(--kb-success); }
+.toast.error { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding-right: var(--kb-space-1); padding-bottom: var(--kb-space-1); width: 100%; max-width: var(--kb-w-dialog); }
+.toast.error > .ic { color: var(--kb-danger); margin-top: var(--kb-space-0-5); }
+.toast .msg { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.toast .msg .sub { color: var(--kb-text-muted); font-weight: var(--kb-weight-regular); font-size: var(--kb-text-xs); max-width: 100%; }
+.toast .btn.icon .ic { color: currentColor; }
+.toast .msg .btn.ghost { padding-left: 0; padding-right: 0; justify-content: flex-start; }
 
 /* ---------- Khung xem thử trên điện thoại ---------- */
 @media (max-width: 900px) {
@@ -367,19 +373,26 @@ function t(key, vars = {}) {
 }
 
 /* ---------- Dữ liệu giả ---------- */
-const ME = { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL' };
+/* C01 chưa có tên hiển thị (quyết định 7, docs/architecture/epics/C01.md mục 8):
+   tên = phần trước @ của email, dòng phụ là email đầy đủ; người mời hiện bằng email đầy đủ. */
+const local = (e) => e.slice(0, e.lastIndexOf('@'));
+const wrapEmail = (e) => `${local(e)}<wbr>${e.slice(e.lastIndexOf('@'))}`;
+const person = (email, extra = {}) => ({ email, name: local(email), initials: email[0].toUpperCase(), ...extra });
+const ME = person('lan.nguyen@gmail.com');
 const WS = [
   { name: 'Tiệm Bánh Cô Ba', initials: 'CB', role: 'owner', last: true },
   { name: 'Spa Hoa Sen Quận 3', initials: 'HS', role: 'staff' },
 ];
 const MEMBERS = [
-  { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL', role: 'owner', me: true },
-  { name: 'Trần Minh Khoa', email: 'khoa.tran@gmail.com', initials: 'TK', role: 'staff' },
-  { name: 'Phạm Thu Hà', email: 'thuha.pham@yahoo.com', initials: 'PH', role: 'staff' },
+  person('lan.nguyen@gmail.com', { role: 'owner', me: true }),
+  person('khoa.tran@gmail.com', { role: 'staff' }),
+  person('thuha.pham@yahoo.com', { role: 'staff' }),
 ];
+const NEW_INVITE = { email: 'minh.vo@outlook.com', role: 'staff', expires: '31/10/2026' };
 const PENDING = [{ email: 'duc.le.92@gmail.com', role: 'staff', expires: '31/10/2026' }];
 const ROLE = { owner: t('workspace.role.owner'), staff: t('workspace.role.staff') };
 const WSN = WS[0].name;
+const KHOA = MEMBERS[1];
 
 /* ---------- Biểu tượng: Lucide, nét 2 (KI1) ---------- */
 const P = {
@@ -443,6 +456,10 @@ function menu(inner, anchor, label) {
   return `<div class="scrim ${state.device === 'phone' ? '' : 'clear'}" data-go="${state.back}"></div><div class="menu" role="menu" aria-label="${label}" data-for="${anchor}">${inner}</div>`;
 }
 const toast = (msg) => `<div class="toast">${ic('circleCheck', 'md')}<span>${msg}</span></div>`;
+/* Toast lỗi: không tự tắt, có nút làm lại và nút đóng, role="alert" (KO7) */
+const errorToast = (msg, mail, actionLabel, actionGo, closeGo) => `<div class="toast error" role="alert">${ic('alert', 'md')}
+  <div class="msg"><p>${msg}</p><p class="sub">${email(mail)}</p><button type="button" class="btn ghost" data-go="${actionGo}">${actionLabel}</button></div>
+  <button type="button" class="btn icon" data-go="${closeGo}" aria-label="${t('common.close')}">${ic('x', 'md')}</button></div>`;
 const later = (go) => `<button type="button" class="btn" data-go="${go}" data-autofocus>${t('common.later')}</button>`;
 
 function memberRow(m, i, owner) {
@@ -455,7 +472,8 @@ function membersBody(opts = {}) {
   const owner = state.role === 'owner' && !opts.staff;
   const rows = MEMBERS.map((m, i) => memberRow(m, i, owner)).join('');
   /* Lời mời: tiêu đề nhóm đã nói "đang chờ", dòng không lặp badge (KC7, KV8) */
-  const pendList = opts.noPending ? [] : PENDING;
+  const base = opts.pendingRole ? PENDING.map((p) => ({ ...p, role: opts.pendingRole })) : PENDING;
+  const pendList = opts.noPending ? [] : opts.withNew ? [NEW_INVITE, ...base] : base;
   const pend = pendList.map((p) => `<div class="item"><span class="avatar invite" aria-hidden="true">${ic('mail')}</span>
     <div class="who"><span class="nm">${email(p.email)}</span><span class="sub">${ROLE[p.role]} · ${t('members.pending_expires', { date: p.expires })}</span></div>
     <div class="end">${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for_invite', { email: p.email })}" data-anchor="p0" data-go="C3m">${ic('more', 'md')}</button>` : ''}</div></div>`).join('');
@@ -574,7 +592,7 @@ const SCREENS = [
       <div class="actions">${later('B2')}<button type="button" class="btn danger" data-go="A1">${t('auth.account.logout_all_confirm')}</button></div>`, 'lo-title')) },
 
   // Thành viên
-  { id: 'C1', g: 'Thành viên', t: 'Danh sách thành viên (Chủ)', c: ['S04-1'], n: 'Bấm "…" ở một dòng để xem thao tác. Đổi vai trò ở thanh trên sang Nhân viên để xem bản không có nút.',
+  { id: 'C1', g: 'Thành viên', t: 'Danh sách thành viên (Chủ)', c: ['S04-1', 'S04-8'], n: 'Bấm "…" ở một dòng để xem thao tác. Đổi vai trò ở thanh trên sang Nhân viên để xem bản không có nút.',
     r: () => appShell('members', membersBody()) },
   { id: 'C1k', g: 'Thành viên', t: 'Đang tải danh sách', c: ['S04-1'], n: 'Khung chờ đúng hình dòng thật, chỉ hiện nếu chờ quá 300ms (KTT6).',
     r: () => appShell('members', membersLoading()) },
@@ -585,32 +603,40 @@ const SCREENS = [
   { id: 'C1sent', g: 'Thành viên', t: 'Đã gửi lời mời', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('invite.sent', { email: 'minh.vo@outlook.com' })) },
   { id: 'C2', g: 'Thành viên', t: 'Mời thành viên', c: ['S04-1'], n: 'Điện thoại: tấm trượt từ dưới lên. Máy tính: hộp thoại giữa màn. Có ô nhập nên bấm ra ngoài không đóng (KO6).',
     r: () => withBack('C1', appShell('members', membersBody()) + inviteForm()) },
+  { id: 'C2f', g: 'Thành viên', t: 'Đã lưu lời mời, chưa gửi được email', c: ['S04-1'], n: 'Chưa có hàng đợi (trước C04): gửi email lỗi thì lời mời vẫn được lưu và hiện trong nhóm đang chờ. Toast lỗi không tự tắt, có Gửi lại (ADR-014 §6, KO7).',
+    r: () => appShell('members', membersBody({ withNew: true })) + errorToast(t('invite.email_failed'), NEW_INVITE.email, t('members.resend'), 'C2fs', 'C2fc') },
+  { id: 'C2fs', g: 'Thành viên', t: 'Gửi lại thành công', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody({ withNew: true })) + toast(t('members.resent', { email: NEW_INVITE.email, date: NEW_INVITE.expires })) },
+  { id: 'C2fc', g: 'Thành viên', t: 'Đóng thông báo lỗi', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody({ withNew: true })) },
   { id: 'C2e', g: 'Thành viên', t: 'Mời người đã là thành viên', c: ['S04-2'], r: () => withBack('C1', appShell('members', membersBody()) + inviteForm('member')) },
   { id: 'C2r', g: 'Thành viên', t: 'Mời lại email đang chờ', c: ['S04-3'], n: 'Không tạo lời mời thứ hai: gửi lại lời mời cũ và báo hạn mới.',
     r: () => appShell('members', membersBody()) + toast(t('invite.form.resent_existing', { email: 'duc.le.92@gmail.com', date: '31/10/2026' })) },
+  { id: 'C2v', g: 'Thành viên', t: 'Mời lại email đang chờ, vai trò khác', c: ['S04-3'], n: 'Lời mời cũ đổi sang vai trò mới rồi gửi lại; thông báo nói rõ vai trò mới (quyết định 6).',
+    r: () => appShell('members', membersBody({ pendingRole: 'owner' })) + toast(t('invite.form.resent_role_changed', { email: 'duc.le.92@gmail.com', role: ROLE.owner, date: '31/10/2026' })) },
   { id: 'C3m', g: 'Thành viên', t: 'Thao tác với lời mời', c: ['S04-4', 'S04-5'],
     r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mg"><button type="button" class="mi" role="menuitem" data-go="C3s">${ic('mail')}${t('members.resend')}</button></div>
       <hr><div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C3">${ic('x')}${t('members.revoke')}</button></div>`, 'p0', t('members.actions_for_invite', { email: 'duc.le.92@gmail.com' }))) },
   { id: 'C3s', g: 'Thành viên', t: 'Đã gửi lại lời mời', c: ['S04-4'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.resent', { email: 'duc.le.92@gmail.com', date: '31/10/2026' })) },
+  { id: 'C3f', g: 'Thành viên', t: 'Gửi lại lỗi', c: ['S04-4'], n: 'Gửi lại mà email lỗi: lời mời vẫn còn, bấm Gửi lại lần nữa.',
+    r: () => appShell('members', membersBody()) + errorToast(t('members.resend_failed'), 'duc.le.92@gmail.com', t('members.resend'), 'C3s', 'C1') },
   { id: 'C3', g: 'Thành viên', t: 'Xác nhận huỷ lời mời', c: ['S04-5'],
     r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rv-title">${t('members.revoke_confirm_title', { email: 'duc.le.92@gmail.com' })}</h2>
       <p>${t('members.revoke_confirm_body')}</p></div>
       <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C3d">${t('members.revoke')}</button></div>`, 'rv-title')) },
   { id: 'C3d', g: 'Thành viên', t: 'Đã huỷ lời mời', c: ['S04-5'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.revoked')) },
   { id: 'C4', g: 'Thành viên', t: 'Thao tác với thành viên', c: ['S06-1'],
-    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>Trần Minh Khoa</b>${ROLE.staff}</div><hr>
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>${KHOA.name}</b>${ROLE.staff}</div><hr>
       <div class="mg"><button type="button" class="mi" role="menuitem" data-go="C4v">${ic('swap')}${t('members.change_role')}</button></div><hr>
-      <div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C4c">${ic('userMinus')}${t('members.remove')}</button></div>`, 'm1', t('members.actions_for', { name: 'Trần Minh Khoa' }))) },
+      <div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C4c">${ic('userMinus')}${t('members.remove')}</button></div>`, 'm1', t('members.actions_for', { name: KHOA.name }))) },
   { id: 'C4v', g: 'Thành viên', t: 'Đổi vai trò', c: ['S06-1'], n: 'Chọn vai trò khác là áp dụng ngay và báo bằng thông báo nhỏ. Đổi vai trò đổi lại được nên không cần hộp xác nhận (KO5).',
-    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="cr-title">${t('members.change_role')}</h2><p>Trần Minh Khoa</p></div>
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="cr-title">${t('members.change_role')}</h2><p>${KHOA.email}</p></div>
       <fieldset class="role-pick" aria-labelledby="cr-title">${roleOptions('cr-role', 'staff', 'C4r')}</fieldset>
       <div class="actions">${later('C1')}</div>`, 'cr-title')) },
-  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.role_changed', { name: 'Trần Minh Khoa', role: ROLE.owner })) },
-  { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2'],
-    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rm-title">${t('members.remove_confirm_title', { name: 'Trần Minh Khoa', workspace: WSN })}</h2>
-      <p>${t('members.remove_confirm_body', { name: 'Trần Minh Khoa' })}</p></div>
+  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.role_changed', { name: KHOA.name, role: ROLE.owner })) },
+  { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2', 'S04-8'],
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rm-title">${t('members.remove_confirm_title', { name: KHOA.name, workspace: WSN })}</h2>
+      <p>${t('members.remove_confirm_body', { name: KHOA.name })}</p></div>
       <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C4d">${t('members.remove')}</button></div>`, 'rm-title')) },
-  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.removed', { name: 'Trần Minh Khoa' })) },
+  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.removed', { name: KHOA.name })) },
   { id: 'C4e', g: 'Thành viên', t: 'Không gỡ được Chủ cuối cùng', c: ['S06-3'], n: 'Lan là Chủ duy nhất. Hai thao tác khoá sẵn, lý do nằm ngay dưới trong menu (KTT11), không mở thêm hộp chỉ để báo (KO10).',
     r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>${ME.name}</b>${ROLE.owner}</div><hr>
       <div class="mg"><button type="button" class="mi" role="menuitem" aria-disabled="true" aria-describedby="lo-note">${ic('swap')}${t('members.change_role')}</button>
@@ -618,7 +644,7 @@ const SCREENS = [
       <p class="mnote" id="lo-note">${t('members.error_last_owner')}</p>`, 'm0', t('members.actions_for', { name: ME.name }))) },
   { id: 'C5', g: 'Thành viên', t: 'Nhân viên xem thành viên', c: ['S04-6', 'S06-5', 'S07-5'], n: 'Không có nút mời, gửi lại, huỷ, đổi vai trò hay gỡ.',
     r: () => appShell('members', membersBody({ staff: true })) },
-  { id: 'C6', g: 'Thành viên', t: 'Bị gỡ khi đang dùng', c: ['S06-2', 'S06-4'], n: 'Khoa đang mở Kitbase thì bị gỡ. Request kế tiếp đưa sang màn này. Người dùng không làm sai gì nên không tô đỏ (KP11).',
+  { id: 'C6', g: 'Thành viên', t: 'Bị gỡ, còn doanh nghiệp khác', c: ['S06-2'], n: 'Khoa đang mở Kitbase thì bị gỡ và vẫn còn doanh nghiệp khác: request kế tiếp đưa sang màn này. Người bị gỡ khỏi doanh nghiệp cuối cùng thì mọi phiên bị thu hồi ngay và họ thấy màn đăng nhập A1 (quyết định 4, S06-4). Không tô đỏ vì người dùng không làm sai gì (KP11).',
     r: () => authPage(`${stateIcon('lock')}<div class="stack"><h1 class="title">${t('workspace.removed.title', { name: WSN })}</h1>
       <p class="lead">${t('workspace.removed.body')}</p></div>
       <div class="stack"><button type="button" class="btn primary block" data-go="B3">${t('workspace.removed.switch')}</button><button type="button" class="btn danger block" data-go="A1">${t('auth.account.logout')}</button></div>`) },
@@ -626,16 +652,20 @@ const SCREENS = [
     r: () => appShell('members', stateBlock('shield', t('workspace.forbidden.title'), t('workspace.forbidden.body', { name: WSN }), `<button type="button" class="btn" data-go="B2">${t('workspace.forbidden.home')}</button>`)) },
 
   // Nhận lời mời
-  { id: 'D1', g: 'Nhận lời mời', t: 'Email mời', c: ['S05-1'],
-    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>duc.le.92@gmail.com</span><span>Tiêu đề</span><b>${t('invite.email.subject', { inviter: ME.name, workspace: WSN })}</b></div>
-      <div class="mail">${brand()}<p>${t('invite.email.body', { inviter: ME.name, workspace: WSN, role: `<strong>${ROLE.staff}</strong>`, date: '31/10/2026' })}</p>
+  { id: 'D1', g: 'Nhận lời mời', t: 'Email mời', c: ['S05-1', 'S04-8'],
+    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>duc.le.92@gmail.com</span><span>Tiêu đề</span><b>${t('invite.email.subject', { inviter: wrapEmail(ME.email), workspace: WSN })}</b></div>
+      <div class="mail">${brand()}<p>${t('invite.email.body', { inviter: wrapEmail(ME.email), workspace: WSN, role: `<strong>${ROLE.staff}</strong>`, date: '31/10/2026' })}</p>
       <button type="button" class="btn primary block" data-go="D2">${t('invite.email.button')}</button></div></div>` },
   { id: 'D2', g: 'Nhận lời mời', t: 'Trang lời mời', c: ['S05-1', 'S05-4'], n: 'Email đã điền sẵn và khoá. Người được mời đăng ký được dù không có trong danh sách dùng thử.',
-    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: ME.name, workspace: WSN })}</h1>
+    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: wrapEmail(ME.email), workspace: WSN })}</h1>
       <p class="lead">${t('invite.page.role', { role: `<strong>${ROLE.staff}</strong>` })} ${t('invite.page.login_as', { email: 'duc.le.92@gmail.com' })}</p></div>
       <form class="stack" data-submit="D5" data-loading="${t('auth.login.sending')}"><div class="field"><label for="inv-login">${t('auth.login.email_label')}</label><input class="input" id="inv-login" type="email" value="duc.le.92@gmail.com" readonly><div class="below"></div></div>
       <button type="submit" class="btn primary block">${t('auth.login.submit')}</button></form>
       <p class="fine">${t('invite.page.after_login', { workspace: WSN })}</p>`) },
+  { id: 'D2a', g: 'Nhận lời mời', t: 'Trang lời mời (đã đăng nhập đúng email)', c: ['S05-1'], n: 'Đã đăng nhập bằng đúng email được mời: chỉ cần bấm nhận.',
+    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: wrapEmail(ME.email), workspace: WSN })}</h1>
+      <p class="lead">${t('invite.page.role', { role: `<strong>${ROLE.staff}</strong>` })}</p></div>
+      <button type="button" class="btn primary block" data-go="D5">${t('invite.page.accept')}</button>`) },
   { id: 'D3', g: 'Nhận lời mời', t: 'Đang đăng nhập email khác', c: ['S05-2'], n: 'Đăng xuất ở đây là bước đi tiếp duy nhất mà người dùng đã chọn khi mở lời mời, nên giữ nút chính (xem báo cáo, chỗ cố ý khác principles).',
     r: () => authPage(`${stateIcon('mail', 'warn')}<div class="stack"><h1 class="title">${t('invite.wrong_account.title')}</h1>
       <p class="lead">${t('invite.wrong_account.body', { current: 'duc.work@congty.vn', invited: 'duc.le.92@gmail.com' })}</p></div>
@@ -643,6 +673,8 @@ const SCREENS = [
   { id: 'D4x', g: 'Nhận lời mời', t: 'Lời mời hết hạn', c: ['S05-3'], r: () => invalidInvite('expired') },
   { id: 'D4r', g: 'Nhận lời mời', t: 'Lời mời đã bị huỷ', c: ['S05-3'], r: () => invalidInvite('revoked') },
   { id: 'D4u', g: 'Nhận lời mời', t: 'Lời mời đã dùng', c: ['S05-3'], r: () => invalidInvite('used') },
+  { id: 'D4s', g: 'Nhận lời mời', t: 'Liên kết cũ sau khi gửi lại', c: ['S04-4', 'S05-6'], n: 'Chủ đã bấm Gửi lại nên liên kết trong email cũ hết hiệu lực (ADR-014 §3, quyết định 5).', r: () => invalidInvite('superseded') },
+  { id: 'D4i', g: 'Nhận lời mời', t: 'Liên kết sai', c: ['S05-6'], n: 'Liên kết sai, giả hoặc bị cắt: không hiện tên doanh nghiệp hay người mời (ADR-014 §3).', r: () => invalidInvite('unknown') },
   { id: 'D5', g: 'Nhận lời mời', t: 'Vào doanh nghiệp', c: ['S05-1', 'S05-5'], n: 'Người mới vào với vai trò Nhân viên. Chủ thấy người này trong danh sách thành viên.',
     r: () => { state.role = 'staff'; syncToggles(); return appShell('home', emptyHome()) + toast(t('invite.welcome', { workspace: WSN })); } },
 ];
@@ -670,8 +702,9 @@ function emptyHome(withInvite) {
     ${withInvite && state.role === 'owner' ? `<button type="button" class="btn" data-go="C2">${ic('plus')}${t('members.invite')}</button>` : ''}</div>`;
 }
 function invalidInvite(kind) {
-  const body = t('invite.invalid.' + kind, { date: '31/10/2026', inviter: ME.name, workspace: WSN });
-  return authPage(`${stateIcon('unlink', kind === 'used' ? '' : 'warn')}<div class="stack"><h1 class="title">${t('invite.invalid.title')}</h1><p class="lead">${body}</p></div>
+  const body = t('invite.invalid.' + kind, { date: '31/10/2026', inviter: wrapEmail(ME.email), workspace: WSN });
+  const title = t(kind === 'unknown' ? 'invite.invalid.unknown_title' : 'invite.invalid.title');
+  return authPage(`${stateIcon('unlink', kind === 'used' ? '' : 'warn')}<div class="stack"><h1 class="title">${title}</h1><p class="lead">${body}</p></div>
     <button type="button" class="btn block" data-go="A1">${t('invite.invalid.login')}</button>`);
 }
 function withBack(back, html) { state.back = back; return html; }
@@ -697,7 +730,7 @@ function go(id) {
   const s = SCREEN(id);
   if (!s) return;
   if (id === 'C5' || id === 'C7') state.role = 'staff';
-  if (['C2', 'C2e', 'C3', 'C3m', 'C4', 'C4v', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
+  if (['C2', 'C2e', 'C2f', 'C3', 'C3f', 'C3m', 'C4', 'C4v', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
   if (id === 'C1' && state.role === 'staff') id = 'C5';
   state.id = id;
   render();

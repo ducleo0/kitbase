@@ -287,7 +287,7 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 .auth-card { width: 100%; max-width: var(--kb-w-auth); display: flex; flex-direction: column; gap: var(--kb-space-5); }
 /* Khối đứng một mình: nền surface trên bg, không viền, không bóng (KM11) */
 .desktop .auth-card { background: var(--kb-surface); border-radius: var(--kb-radius-lg); padding: var(--kb-space-8); }
-.title { font-size: var(--kb-text-xl); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; }
+.title { overflow-wrap: anywhere; font-size: var(--kb-text-xl); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; }
 .lead { color: var(--kb-text-muted); font-size: var(--kb-text-md); text-wrap: pretty; }
 .lead strong { color: var(--kb-text); font-weight: var(--kb-weight-medium); }
 .stack { display: flex; flex-direction: column; gap: var(--kb-space-3); }
@@ -482,6 +482,12 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 .desktop .toast-region { justify-content: flex-end; padding: 0 var(--kb-space-4) var(--kb-space-6); }
 .toast { pointer-events: auto; background: var(--kb-surface-overlay); color: var(--kb-text); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-lg); box-shadow: var(--kb-shadow-pop); padding: var(--kb-space-3) var(--kb-space-4); display: flex; gap: var(--kb-space-2); align-items: flex-start; max-width: 100%; font-weight: var(--kb-weight-medium); text-wrap: pretty; overflow-wrap: anywhere; }
 .toast .ic { color: var(--kb-success); }
+.toast.error { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding-right: var(--kb-space-1); padding-bottom: var(--kb-space-1); width: 100%; max-width: var(--kb-w-dialog); }
+.toast.error > .ic { color: var(--kb-danger); margin-top: var(--kb-space-0-5); }
+.toast .msg { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.toast .msg .sub { color: var(--kb-text-muted); font-weight: var(--kb-weight-regular); font-size: var(--kb-text-xs); max-width: 100%; }
+.toast .btn.icon .ic { color: currentColor; }
+.toast .msg .btn.ghost { padding-left: 0; padding-right: 0; justify-content: flex-start; }
 
 /* ---------- Khung xem thử trên điện thoại ---------- */
 @media (max-width: 900px) {
@@ -545,26 +551,33 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 
 <script>
 /* ---------- Chữ trên giao diện: sinh từ docs/design/copy/vi.md, không gõ tay ---------- */
-const T = {"common.later": "Để sau","common.char_count": "{count}/{max}","nav.home": "Trang chính","nav.settings": "Cài đặt","common.loading": "Đang tải…","common.retry": "Thử lại","common.offline": "Mất kết nối mạng.","auth.login.title": "Đăng nhập Kitbase","auth.login.subtitle": "Nhập email, Kitbase gửi mã đăng nhập cho bạn. Không cần mật khẩu.","auth.login.email_label": "Email","auth.login.submit": "Gửi mã đăng nhập","auth.login.sending": "Đang gửi…","auth.login.error_invalid": "Email chưa đúng. Kiểm tra lại giúp mình nhé, ví dụ lan@gmail.com.","auth.login.error_rate_limited": "Bạn đã yêu cầu 5 mã trong một giờ. Thử lại sau {time}.","auth.code.title": "Kiểm tra email","auth.code.subtitle": "Mình vừa gửi mã 6 số tới **{email}**. Gõ mã vào đây, hoặc bấm liên kết trong email.","auth.code.label": "Mã đăng nhập","auth.code.submit": "Đăng nhập","auth.code.resend": "Gửi lại mã","auth.code.resend_wait": "Gửi lại mã sau {seconds} giây","auth.code.change_email": "Đổi email","auth.code.hint_spam": "Không thấy email? Xem thử mục Thư rác hoặc Quảng cáo.","auth.code.error_wrong": "Mã chưa đúng. Bạn còn {n} lần thử.","auth.code.error_locked": "Bạn đã nhập sai 5 lần nên mã này bị khoá. Bấm \"Gửi mã mới\" để nhận mã khác.","auth.code.error_expired": "Mã đã quá 15 phút. Bấm \"Gửi mã mới\" để nhận mã khác.","auth.code.send_new": "Gửi mã mới","auth.link.invalid_title": "Liên kết này không còn dùng được","auth.link.invalid_body": "Liên kết đăng nhập chỉ dùng một lần và có hạn 15 phút. Nhập email để nhận liên kết mới.","auth.link.back": "Nhận liên kết mới","auth.allowlist.title": "Kitbase đang mở cho số ít người dùng","auth.allowlist.body": "Email {email} chưa có trong danh sách dùng thử. Nhắn đội Kitbase để được thêm vào, hoặc nhờ một doanh nghiệp đang dùng Kitbase mời bạn.","auth.email.subject": "Mã đăng nhập Kitbase: {code}","auth.email.body": "Bấm nút dưới để đăng nhập, hoặc gõ mã {code}. Mã và liên kết có hạn 15 phút, chỉ dùng một lần. Nếu bạn không yêu cầu, bỏ qua email này.","auth.email.button": "Đăng nhập Kitbase","auth.account.menu": "Tài khoản","auth.account.logout": "Đăng xuất","auth.account.logout_all": "Đăng xuất mọi thiết bị","auth.account.logout_all_confirm_title": "Đăng xuất mọi thiết bị?","auth.account.logout_all_confirm_body": "Bạn sẽ phải đăng nhập lại trên điện thoại, máy tính và mọi trình duyệt đang dùng Kitbase.","auth.account.logout_all_confirm": "Đăng xuất hết","workspace.create.title": "Tạo doanh nghiệp của bạn","workspace.create.subtitle": "Đặt tên mà nhân viên của bạn nhận ra. Đổi được sau.","workspace.create.name_label": "Tên doanh nghiệp","workspace.create.name_placeholder": "Ví dụ: Tiệm Bánh Cô Ba","workspace.create.submit": "Tạo doanh nghiệp","workspace.create.error_empty": "Bạn chưa nhập tên doanh nghiệp.","workspace.create.error_long": "Tên dài quá 80 ký tự, rút gọn giúp mình nhé.","workspace.name_hint": "Tối đa 80 ký tự.","workspace.home.empty_title": "{name} chưa có ứng dụng nào","workspace.home.empty_body": "Bước tiếp theo là chọn bộ ứng dụng cho ngành của bạn. Phần này sẽ có ở bản sau.","workspace.switcher.label": "Chọn doanh nghiệp","workspace.switcher.create": "Tạo doanh nghiệp mới","workspace.settings.title": "Cài đặt doanh nghiệp","workspace.settings.name_label": "Tên doanh nghiệp","workspace.settings.save": "Lưu tên","workspace.settings.saved": "Đã đổi tên doanh nghiệp","workspace.settings.owner_only": "Chỉ Chủ đổi được tên doanh nghiệp.","workspace.role.owner": "Chủ","workspace.role.staff": "Nhân viên","workspace.role.owner_desc": "Làm được mọi việc, kể cả mời và gỡ thành viên.","workspace.role.staff_desc": "Làm các việc hằng ngày mà bộ ứng dụng cho phép. Không quản lý thành viên.","workspace.removed.title": "Bạn không còn là thành viên của {name}","workspace.removed.body": "Chủ của doanh nghiệp đã gỡ bạn. Nếu nhầm, nhờ họ mời lại.","workspace.removed.switch": "Sang doanh nghiệp khác","workspace.forbidden.title": "Bạn chưa có quyền làm việc này","workspace.forbidden.body": "Việc này cần vai trò Chủ. Nhờ Chủ của {name} làm giúp, hoặc đổi vai trò cho bạn.","workspace.forbidden.home": "Về trang chính","members.title": "Thành viên","members.invite": "Mời thành viên","members.owner_only": "Chỉ Chủ mời, đổi vai trò hay gỡ được thành viên.","members.actions_for": "Thao tác với {name}","members.actions_for_invite": "Thao tác với lời mời gửi {email}","members.section_active": "Đang tham gia","members.section_pending": "Lời mời đang chờ","members.you": "Bạn","members.pending_expires": "Hết hạn {date}","members.resend": "Gửi lại","members.revoke": "Huỷ lời mời","members.revoke_confirm_title": "Huỷ lời mời gửi {email}?","members.revoke_confirm_body": "Liên kết trong email sẽ không dùng được nữa. Mời lại được bất cứ lúc nào.","members.revoked": "Đã huỷ lời mời","members.resent": "Đã gửi lại lời mời tới {email}, hạn mới {date}","members.change_role": "Đổi vai trò","members.remove": "Gỡ khỏi doanh nghiệp","members.remove_confirm_title": "Gỡ {name} khỏi {workspace}?","members.remove_confirm_body": "{name} sẽ mất quyền ngay, kể cả trên thiết bị đang mở. Mời lại được sau.","members.removed": "Đã gỡ {name}","members.role_changed": "{name} giờ là {role}","members.error_last_owner": "Doanh nghiệp cần ít nhất một Chủ. Thêm Chủ khác trước rồi mới đổi được.","members.empty_pending": "Không có lời mời nào đang chờ.","members.load_error": "Chưa tải được danh sách thành viên","invite.form.title": "Mời thành viên","invite.form.email_label": "Email người được mời","invite.form.role_label": "Vai trò","invite.form.submit": "Gửi lời mời","invite.form.note": "Lời mời có hạn 7 ngày. Người được mời phải đăng nhập bằng đúng email này.","invite.form.error_member": "{email} đã là thành viên của doanh nghiệp.","invite.form.resent_existing": "{email} đã có lời mời đang chờ. Mình gửi lại lời mời đó, hạn mới {date}.","invite.sent": "Đã gửi lời mời tới {email}","invite.email.subject": "{inviter} mời bạn vào {workspace} trên Kitbase","invite.email.body": "{inviter} mời bạn tham gia {workspace} với vai trò {role}. Lời mời có hạn tới {date}.","invite.email.button": "Nhận lời mời","invite.page.title": "{inviter} mời bạn vào {workspace}","invite.page.role": "Vai trò của bạn: {role}","invite.page.login_as": "Đăng nhập bằng {email} để nhận lời mời.","invite.page.accept": "Nhận lời mời","invite.page.after_login": "Sau khi nhập mã, bạn vào thẳng {workspace}.","invite.wrong_account.title": "Lời mời này gửi cho địa chỉ khác","invite.wrong_account.body": "Bạn đang đăng nhập bằng {current}. Lời mời gửi cho {invited}. Đăng xuất rồi đăng nhập bằng {invited} để nhận.","invite.wrong_account.logout": "Đăng xuất và đổi tài khoản","invite.invalid.title": "Lời mời không còn dùng được","invite.invalid.expired": "Lời mời đã hết hạn ngày {date}. Nhờ {inviter} gửi lại.","invite.invalid.revoked": "Lời mời đã bị huỷ. Nếu bạn vẫn cần vào, nhờ {inviter} mời lại.","invite.invalid.used": "Lời mời này đã được dùng. Đăng nhập để vào {workspace}.","invite.invalid.login": "Đăng nhập","invite.welcome": "Chào mừng bạn đến {workspace}"};
+const T = {"common.later": "Để sau","common.char_count": "{count}/{max}","nav.home": "Trang chính","nav.settings": "Cài đặt","common.loading": "Đang tải…","common.retry": "Thử lại","common.close": "Đóng","common.offline": "Mất kết nối mạng.","auth.login.title": "Đăng nhập Kitbase","auth.login.subtitle": "Nhập email, Kitbase gửi mã đăng nhập cho bạn. Không cần mật khẩu.","auth.login.email_label": "Email","auth.login.submit": "Gửi mã đăng nhập","auth.login.sending": "Đang gửi…","auth.login.error_invalid": "Email chưa đúng. Kiểm tra lại giúp mình nhé, ví dụ lan@gmail.com.","auth.login.error_rate_limited": "Bạn đã yêu cầu 5 mã trong một giờ. Thử lại sau {time}.","auth.code.title": "Kiểm tra email","auth.code.subtitle": "Mình vừa gửi mã 6 số tới **{email}**. Gõ mã vào đây, hoặc bấm liên kết trong email.","auth.code.label": "Mã đăng nhập","auth.code.submit": "Đăng nhập","auth.code.resend": "Gửi lại mã","auth.code.resend_wait": "Gửi lại mã sau {seconds} giây","auth.code.change_email": "Đổi email","auth.code.hint_spam": "Không thấy email? Xem thử mục Thư rác hoặc Quảng cáo.","auth.code.error_wrong": "Mã chưa đúng. Bạn còn {n} lần thử.","auth.code.error_locked": "Bạn đã nhập sai 5 lần nên mã này bị khoá. Bấm \"Gửi mã mới\" để nhận mã khác.","auth.code.error_expired": "Mã đã quá 15 phút. Bấm \"Gửi mã mới\" để nhận mã khác.","auth.code.send_new": "Gửi mã mới","auth.link.invalid_title": "Liên kết này không còn dùng được","auth.link.invalid_body": "Liên kết đăng nhập chỉ dùng một lần và có hạn 15 phút. Nhập email để nhận liên kết mới.","auth.link.back": "Nhận liên kết mới","auth.allowlist.title": "Kitbase đang mở cho số ít người dùng","auth.allowlist.body": "Email {email} chưa có trong danh sách dùng thử. Nhắn đội Kitbase để được thêm vào, hoặc nhờ một doanh nghiệp đang dùng Kitbase mời bạn.","auth.email.subject": "Mã đăng nhập Kitbase: {code}","auth.email.body": "Bấm nút dưới để đăng nhập, hoặc gõ mã {code}. Mã và liên kết có hạn 15 phút, chỉ dùng một lần. Nếu bạn không yêu cầu, bỏ qua email này.","auth.email.button": "Đăng nhập Kitbase","auth.account.menu": "Tài khoản","auth.account.logout": "Đăng xuất","auth.account.logout_all": "Đăng xuất mọi thiết bị","auth.account.logout_all_confirm_title": "Đăng xuất mọi thiết bị?","auth.account.logout_all_confirm_body": "Bạn sẽ phải đăng nhập lại trên điện thoại, máy tính và mọi trình duyệt đang dùng Kitbase.","auth.account.logout_all_confirm": "Đăng xuất hết","workspace.create.title": "Tạo doanh nghiệp của bạn","workspace.create.subtitle": "Đặt tên mà nhân viên của bạn nhận ra. Đổi được sau.","workspace.create.name_label": "Tên doanh nghiệp","workspace.create.name_placeholder": "Ví dụ: Tiệm Bánh Cô Ba","workspace.create.submit": "Tạo doanh nghiệp","workspace.create.error_empty": "Bạn chưa nhập tên doanh nghiệp.","workspace.create.error_long": "Tên dài quá 80 ký tự, rút gọn giúp mình nhé.","workspace.name_hint": "Tối đa 80 ký tự.","workspace.home.empty_title": "{name} chưa có ứng dụng nào","workspace.home.empty_body": "Bước tiếp theo là chọn bộ ứng dụng cho ngành của bạn. Phần này sẽ có ở bản sau.","workspace.switcher.label": "Chọn doanh nghiệp","workspace.switcher.create": "Tạo doanh nghiệp mới","workspace.settings.title": "Cài đặt doanh nghiệp","workspace.settings.name_label": "Tên doanh nghiệp","workspace.settings.save": "Lưu tên","workspace.settings.saved": "Đã đổi tên doanh nghiệp","workspace.settings.owner_only": "Chỉ Chủ đổi được tên doanh nghiệp.","workspace.role.owner": "Chủ","workspace.role.staff": "Nhân viên","workspace.role.owner_desc": "Làm được mọi việc, kể cả mời và gỡ thành viên.","workspace.role.staff_desc": "Làm các việc hằng ngày mà bộ ứng dụng cho phép. Không quản lý thành viên.","workspace.removed.title": "Bạn không còn là thành viên của {name}","workspace.removed.body": "Chủ của doanh nghiệp đã gỡ bạn. Nếu nhầm, nhờ họ mời lại.","workspace.removed.switch": "Sang doanh nghiệp khác","workspace.forbidden.title": "Bạn chưa có quyền làm việc này","workspace.forbidden.body": "Việc này cần vai trò Chủ. Nhờ Chủ của {name} làm giúp, hoặc đổi vai trò cho bạn.","workspace.forbidden.home": "Về trang chính","members.title": "Thành viên","members.invite": "Mời thành viên","members.owner_only": "Chỉ Chủ mời, đổi vai trò hay gỡ được thành viên.","members.actions_for": "Thao tác với {name}","members.actions_for_invite": "Thao tác với lời mời gửi {email}","members.section_active": "Đang tham gia","members.section_pending": "Lời mời đang chờ","members.you": "Bạn","members.pending_expires": "Hết hạn {date}","members.resend": "Gửi lại","members.revoke": "Huỷ lời mời","members.revoke_confirm_title": "Huỷ lời mời gửi {email}?","members.revoke_confirm_body": "Liên kết trong email sẽ không dùng được nữa. Mời lại được bất cứ lúc nào.","members.revoked": "Đã huỷ lời mời","members.resend_failed": "Chưa gửi lại được email. Lời mời vẫn còn.","members.resent": "Đã gửi lại lời mời tới {email}, hạn mới {date}","members.change_role": "Đổi vai trò","members.remove": "Gỡ khỏi doanh nghiệp","members.remove_confirm_title": "Gỡ {name} khỏi {workspace}?","members.remove_confirm_body": "{name} sẽ mất quyền ngay, kể cả trên thiết bị đang mở. Mời lại được sau.","members.removed": "Đã gỡ {name}","members.role_changed": "{name} giờ là {role}","members.error_last_owner": "Doanh nghiệp cần ít nhất một Chủ. Thêm Chủ khác trước rồi mới đổi được.","members.empty_pending": "Không có lời mời nào đang chờ.","members.load_error": "Chưa tải được danh sách thành viên","invite.form.title": "Mời thành viên","invite.form.email_label": "Email người được mời","invite.form.role_label": "Vai trò","invite.form.submit": "Gửi lời mời","invite.form.note": "Lời mời có hạn 7 ngày. Người được mời phải đăng nhập bằng đúng email này.","invite.form.error_member": "{email} đã là thành viên của doanh nghiệp.","invite.form.resent_existing": "{email} đã có lời mời đang chờ. Mình gửi lại lời mời đó, hạn mới {date}.","invite.form.resent_role_changed": "{email} đã có lời mời đang chờ. Mình gửi lại lời mời đó với vai trò {role}, hạn mới {date}.","invite.email_failed": "Đã lưu lời mời nhưng chưa gửi được email.","invite.sent": "Đã gửi lời mời tới {email}","invite.email.subject": "{inviter} mời bạn vào {workspace} trên Kitbase","invite.email.body": "{inviter} mời bạn tham gia {workspace} với vai trò {role}. Lời mời có hạn tới {date}.","invite.email.button": "Nhận lời mời","invite.page.title": "{inviter} mời bạn vào {workspace}","invite.page.role": "Vai trò của bạn: {role}","invite.page.login_as": "Đăng nhập bằng {email} để nhận lời mời.","invite.page.accept": "Nhận lời mời","invite.page.after_login": "Sau khi nhập mã, bạn vào thẳng {workspace}.","invite.wrong_account.title": "Lời mời này gửi cho địa chỉ khác","invite.wrong_account.body": "Bạn đang đăng nhập bằng {current}. Lời mời gửi cho {invited}. Đăng xuất rồi đăng nhập bằng {invited} để nhận.","invite.wrong_account.logout": "Đăng xuất và đổi tài khoản","invite.invalid.title": "Lời mời không còn dùng được","invite.invalid.expired": "Lời mời đã hết hạn ngày {date}. Nhờ {inviter} gửi lại.","invite.invalid.revoked": "Lời mời đã bị huỷ. Nếu bạn vẫn cần vào, nhờ {inviter} mời lại.","invite.invalid.used": "Lời mời này đã được dùng. Đăng nhập để vào {workspace}.","invite.invalid.superseded": "Lời mời này đã được gửi lại. Mở email mới nhất từ Kitbase.","invite.invalid.unknown_title": "Không mở được lời mời này","invite.invalid.unknown": "Liên kết chưa đúng. Kiểm tra lại liên kết trong email, hoặc nhờ người mời gửi lại.","invite.invalid.login": "Đăng nhập","invite.welcome": "Chào mừng bạn đến {workspace}","identity.inverse.workspace_created": "Chưa hoàn tác được vì Kitbase chưa cho xoá doanh nghiệp.","identity.inverse.invitation_sent": "Email mời đã gửi đi nên không hoàn tác được. Muốn người này không vào được thì huỷ lời mời.","identity.inverse.invite_again": "Không hoàn tác được. Muốn người này vào lại thì mời lại.","identity.inverse.member_joined": "Thành viên đã tự nhận lời mời nên không hoàn tác được. Chủ có thể gỡ người này khỏi doanh nghiệp.","permissions.identity.view_workspace": "Xem thông tin doanh nghiệp","permissions.identity.view_members": "Xem danh sách thành viên","permissions.identity.manage_workspace": "Sửa thông tin doanh nghiệp","permissions.identity.manage_members": "Mời, gỡ và đổi vai trò thành viên"};
 function t(key, vars = {}) {
   if (!(key in T)) throw new Error('Thiếu khoá copy: ' + key);
   return T[key].replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 }
 
 /* ---------- Dữ liệu giả ---------- */
-const ME = { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL' };
+/* C01 chưa có tên hiển thị (quyết định 7, docs/architecture/epics/C01.md mục 8):
+   tên = phần trước @ của email, dòng phụ là email đầy đủ; người mời hiện bằng email đầy đủ. */
+const local = (e) => e.slice(0, e.lastIndexOf('@'));
+const wrapEmail = (e) => `${local(e)}<wbr>${e.slice(e.lastIndexOf('@'))}`;
+const person = (email, extra = {}) => ({ email, name: local(email), initials: email[0].toUpperCase(), ...extra });
+const ME = person('lan.nguyen@gmail.com');
 const WS = [
   { name: 'Tiệm Bánh Cô Ba', initials: 'CB', role: 'owner', last: true },
   { name: 'Spa Hoa Sen Quận 3', initials: 'HS', role: 'staff' },
 ];
 const MEMBERS = [
-  { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL', role: 'owner', me: true },
-  { name: 'Trần Minh Khoa', email: 'khoa.tran@gmail.com', initials: 'TK', role: 'staff' },
-  { name: 'Phạm Thu Hà', email: 'thuha.pham@yahoo.com', initials: 'PH', role: 'staff' },
+  person('lan.nguyen@gmail.com', { role: 'owner', me: true }),
+  person('khoa.tran@gmail.com', { role: 'staff' }),
+  person('thuha.pham@yahoo.com', { role: 'staff' }),
 ];
+const NEW_INVITE = { email: 'minh.vo@outlook.com', role: 'staff', expires: '31/10/2026' };
 const PENDING = [{ email: 'duc.le.92@gmail.com', role: 'staff', expires: '31/10/2026' }];
 const ROLE = { owner: t('workspace.role.owner'), staff: t('workspace.role.staff') };
 const WSN = WS[0].name;
+const KHOA = MEMBERS[1];
 
 /* ---------- Biểu tượng: Lucide, nét 2 (KI1) ---------- */
 const P = {
@@ -628,6 +641,10 @@ function menu(inner, anchor, label) {
   return `<div class="scrim ${state.device === 'phone' ? '' : 'clear'}" data-go="${state.back}"></div><div class="menu" role="menu" aria-label="${label}" data-for="${anchor}">${inner}</div>`;
 }
 const toast = (msg) => `<div class="toast">${ic('circleCheck', 'md')}<span>${msg}</span></div>`;
+/* Toast lỗi: không tự tắt, có nút làm lại và nút đóng, role="alert" (KO7) */
+const errorToast = (msg, mail, actionLabel, actionGo, closeGo) => `<div class="toast error" role="alert">${ic('alert', 'md')}
+  <div class="msg"><p>${msg}</p><p class="sub">${email(mail)}</p><button type="button" class="btn ghost" data-go="${actionGo}">${actionLabel}</button></div>
+  <button type="button" class="btn icon" data-go="${closeGo}" aria-label="${t('common.close')}">${ic('x', 'md')}</button></div>`;
 const later = (go) => `<button type="button" class="btn" data-go="${go}" data-autofocus>${t('common.later')}</button>`;
 
 function memberRow(m, i, owner) {
@@ -640,7 +657,8 @@ function membersBody(opts = {}) {
   const owner = state.role === 'owner' && !opts.staff;
   const rows = MEMBERS.map((m, i) => memberRow(m, i, owner)).join('');
   /* Lời mời: tiêu đề nhóm đã nói "đang chờ", dòng không lặp badge (KC7, KV8) */
-  const pendList = opts.noPending ? [] : PENDING;
+  const base = opts.pendingRole ? PENDING.map((p) => ({ ...p, role: opts.pendingRole })) : PENDING;
+  const pendList = opts.noPending ? [] : opts.withNew ? [NEW_INVITE, ...base] : base;
   const pend = pendList.map((p) => `<div class="item"><span class="avatar invite" aria-hidden="true">${ic('mail')}</span>
     <div class="who"><span class="nm">${email(p.email)}</span><span class="sub">${ROLE[p.role]} · ${t('members.pending_expires', { date: p.expires })}</span></div>
     <div class="end">${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for_invite', { email: p.email })}" data-anchor="p0" data-go="C3m">${ic('more', 'md')}</button>` : ''}</div></div>`).join('');
@@ -759,7 +777,7 @@ const SCREENS = [
       <div class="actions">${later('B2')}<button type="button" class="btn danger" data-go="A1">${t('auth.account.logout_all_confirm')}</button></div>`, 'lo-title')) },
 
   // Thành viên
-  { id: 'C1', g: 'Thành viên', t: 'Danh sách thành viên (Chủ)', c: ['S04-1'], n: 'Bấm "…" ở một dòng để xem thao tác. Đổi vai trò ở thanh trên sang Nhân viên để xem bản không có nút.',
+  { id: 'C1', g: 'Thành viên', t: 'Danh sách thành viên (Chủ)', c: ['S04-1', 'S04-8'], n: 'Bấm "…" ở một dòng để xem thao tác. Đổi vai trò ở thanh trên sang Nhân viên để xem bản không có nút.',
     r: () => appShell('members', membersBody()) },
   { id: 'C1k', g: 'Thành viên', t: 'Đang tải danh sách', c: ['S04-1'], n: 'Khung chờ đúng hình dòng thật, chỉ hiện nếu chờ quá 300ms (KTT6).',
     r: () => appShell('members', membersLoading()) },
@@ -770,32 +788,40 @@ const SCREENS = [
   { id: 'C1sent', g: 'Thành viên', t: 'Đã gửi lời mời', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('invite.sent', { email: 'minh.vo@outlook.com' })) },
   { id: 'C2', g: 'Thành viên', t: 'Mời thành viên', c: ['S04-1'], n: 'Điện thoại: tấm trượt từ dưới lên. Máy tính: hộp thoại giữa màn. Có ô nhập nên bấm ra ngoài không đóng (KO6).',
     r: () => withBack('C1', appShell('members', membersBody()) + inviteForm()) },
+  { id: 'C2f', g: 'Thành viên', t: 'Đã lưu lời mời, chưa gửi được email', c: ['S04-1'], n: 'Chưa có hàng đợi (trước C04): gửi email lỗi thì lời mời vẫn được lưu và hiện trong nhóm đang chờ. Toast lỗi không tự tắt, có Gửi lại (ADR-014 §6, KO7).',
+    r: () => appShell('members', membersBody({ withNew: true })) + errorToast(t('invite.email_failed'), NEW_INVITE.email, t('members.resend'), 'C2fs', 'C2fc') },
+  { id: 'C2fs', g: 'Thành viên', t: 'Gửi lại thành công', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody({ withNew: true })) + toast(t('members.resent', { email: NEW_INVITE.email, date: NEW_INVITE.expires })) },
+  { id: 'C2fc', g: 'Thành viên', t: 'Đóng thông báo lỗi', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody({ withNew: true })) },
   { id: 'C2e', g: 'Thành viên', t: 'Mời người đã là thành viên', c: ['S04-2'], r: () => withBack('C1', appShell('members', membersBody()) + inviteForm('member')) },
   { id: 'C2r', g: 'Thành viên', t: 'Mời lại email đang chờ', c: ['S04-3'], n: 'Không tạo lời mời thứ hai: gửi lại lời mời cũ và báo hạn mới.',
     r: () => appShell('members', membersBody()) + toast(t('invite.form.resent_existing', { email: 'duc.le.92@gmail.com', date: '31/10/2026' })) },
+  { id: 'C2v', g: 'Thành viên', t: 'Mời lại email đang chờ, vai trò khác', c: ['S04-3'], n: 'Lời mời cũ đổi sang vai trò mới rồi gửi lại; thông báo nói rõ vai trò mới (quyết định 6).',
+    r: () => appShell('members', membersBody({ pendingRole: 'owner' })) + toast(t('invite.form.resent_role_changed', { email: 'duc.le.92@gmail.com', role: ROLE.owner, date: '31/10/2026' })) },
   { id: 'C3m', g: 'Thành viên', t: 'Thao tác với lời mời', c: ['S04-4', 'S04-5'],
     r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mg"><button type="button" class="mi" role="menuitem" data-go="C3s">${ic('mail')}${t('members.resend')}</button></div>
       <hr><div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C3">${ic('x')}${t('members.revoke')}</button></div>`, 'p0', t('members.actions_for_invite', { email: 'duc.le.92@gmail.com' }))) },
   { id: 'C3s', g: 'Thành viên', t: 'Đã gửi lại lời mời', c: ['S04-4'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.resent', { email: 'duc.le.92@gmail.com', date: '31/10/2026' })) },
+  { id: 'C3f', g: 'Thành viên', t: 'Gửi lại lỗi', c: ['S04-4'], n: 'Gửi lại mà email lỗi: lời mời vẫn còn, bấm Gửi lại lần nữa.',
+    r: () => appShell('members', membersBody()) + errorToast(t('members.resend_failed'), 'duc.le.92@gmail.com', t('members.resend'), 'C3s', 'C1') },
   { id: 'C3', g: 'Thành viên', t: 'Xác nhận huỷ lời mời', c: ['S04-5'],
     r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rv-title">${t('members.revoke_confirm_title', { email: 'duc.le.92@gmail.com' })}</h2>
       <p>${t('members.revoke_confirm_body')}</p></div>
       <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C3d">${t('members.revoke')}</button></div>`, 'rv-title')) },
   { id: 'C3d', g: 'Thành viên', t: 'Đã huỷ lời mời', c: ['S04-5'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.revoked')) },
   { id: 'C4', g: 'Thành viên', t: 'Thao tác với thành viên', c: ['S06-1'],
-    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>Trần Minh Khoa</b>${ROLE.staff}</div><hr>
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>${KHOA.name}</b>${ROLE.staff}</div><hr>
       <div class="mg"><button type="button" class="mi" role="menuitem" data-go="C4v">${ic('swap')}${t('members.change_role')}</button></div><hr>
-      <div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C4c">${ic('userMinus')}${t('members.remove')}</button></div>`, 'm1', t('members.actions_for', { name: 'Trần Minh Khoa' }))) },
+      <div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C4c">${ic('userMinus')}${t('members.remove')}</button></div>`, 'm1', t('members.actions_for', { name: KHOA.name }))) },
   { id: 'C4v', g: 'Thành viên', t: 'Đổi vai trò', c: ['S06-1'], n: 'Chọn vai trò khác là áp dụng ngay và báo bằng thông báo nhỏ. Đổi vai trò đổi lại được nên không cần hộp xác nhận (KO5).',
-    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="cr-title">${t('members.change_role')}</h2><p>Trần Minh Khoa</p></div>
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="cr-title">${t('members.change_role')}</h2><p>${KHOA.email}</p></div>
       <fieldset class="role-pick" aria-labelledby="cr-title">${roleOptions('cr-role', 'staff', 'C4r')}</fieldset>
       <div class="actions">${later('C1')}</div>`, 'cr-title')) },
-  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.role_changed', { name: 'Trần Minh Khoa', role: ROLE.owner })) },
-  { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2'],
-    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rm-title">${t('members.remove_confirm_title', { name: 'Trần Minh Khoa', workspace: WSN })}</h2>
-      <p>${t('members.remove_confirm_body', { name: 'Trần Minh Khoa' })}</p></div>
+  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.role_changed', { name: KHOA.name, role: ROLE.owner })) },
+  { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2', 'S04-8'],
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rm-title">${t('members.remove_confirm_title', { name: KHOA.name, workspace: WSN })}</h2>
+      <p>${t('members.remove_confirm_body', { name: KHOA.name })}</p></div>
       <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C4d">${t('members.remove')}</button></div>`, 'rm-title')) },
-  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.removed', { name: 'Trần Minh Khoa' })) },
+  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.removed', { name: KHOA.name })) },
   { id: 'C4e', g: 'Thành viên', t: 'Không gỡ được Chủ cuối cùng', c: ['S06-3'], n: 'Lan là Chủ duy nhất. Hai thao tác khoá sẵn, lý do nằm ngay dưới trong menu (KTT11), không mở thêm hộp chỉ để báo (KO10).',
     r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>${ME.name}</b>${ROLE.owner}</div><hr>
       <div class="mg"><button type="button" class="mi" role="menuitem" aria-disabled="true" aria-describedby="lo-note">${ic('swap')}${t('members.change_role')}</button>
@@ -803,7 +829,7 @@ const SCREENS = [
       <p class="mnote" id="lo-note">${t('members.error_last_owner')}</p>`, 'm0', t('members.actions_for', { name: ME.name }))) },
   { id: 'C5', g: 'Thành viên', t: 'Nhân viên xem thành viên', c: ['S04-6', 'S06-5', 'S07-5'], n: 'Không có nút mời, gửi lại, huỷ, đổi vai trò hay gỡ.',
     r: () => appShell('members', membersBody({ staff: true })) },
-  { id: 'C6', g: 'Thành viên', t: 'Bị gỡ khi đang dùng', c: ['S06-2', 'S06-4'], n: 'Khoa đang mở Kitbase thì bị gỡ. Request kế tiếp đưa sang màn này. Người dùng không làm sai gì nên không tô đỏ (KP11).',
+  { id: 'C6', g: 'Thành viên', t: 'Bị gỡ, còn doanh nghiệp khác', c: ['S06-2'], n: 'Khoa đang mở Kitbase thì bị gỡ và vẫn còn doanh nghiệp khác: request kế tiếp đưa sang màn này. Người bị gỡ khỏi doanh nghiệp cuối cùng thì mọi phiên bị thu hồi ngay và họ thấy màn đăng nhập A1 (quyết định 4, S06-4). Không tô đỏ vì người dùng không làm sai gì (KP11).',
     r: () => authPage(`${stateIcon('lock')}<div class="stack"><h1 class="title">${t('workspace.removed.title', { name: WSN })}</h1>
       <p class="lead">${t('workspace.removed.body')}</p></div>
       <div class="stack"><button type="button" class="btn primary block" data-go="B3">${t('workspace.removed.switch')}</button><button type="button" class="btn danger block" data-go="A1">${t('auth.account.logout')}</button></div>`) },
@@ -811,16 +837,20 @@ const SCREENS = [
     r: () => appShell('members', stateBlock('shield', t('workspace.forbidden.title'), t('workspace.forbidden.body', { name: WSN }), `<button type="button" class="btn" data-go="B2">${t('workspace.forbidden.home')}</button>`)) },
 
   // Nhận lời mời
-  { id: 'D1', g: 'Nhận lời mời', t: 'Email mời', c: ['S05-1'],
-    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>duc.le.92@gmail.com</span><span>Tiêu đề</span><b>${t('invite.email.subject', { inviter: ME.name, workspace: WSN })}</b></div>
-      <div class="mail">${brand()}<p>${t('invite.email.body', { inviter: ME.name, workspace: WSN, role: `<strong>${ROLE.staff}</strong>`, date: '31/10/2026' })}</p>
+  { id: 'D1', g: 'Nhận lời mời', t: 'Email mời', c: ['S05-1', 'S04-8'],
+    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>duc.le.92@gmail.com</span><span>Tiêu đề</span><b>${t('invite.email.subject', { inviter: wrapEmail(ME.email), workspace: WSN })}</b></div>
+      <div class="mail">${brand()}<p>${t('invite.email.body', { inviter: wrapEmail(ME.email), workspace: WSN, role: `<strong>${ROLE.staff}</strong>`, date: '31/10/2026' })}</p>
       <button type="button" class="btn primary block" data-go="D2">${t('invite.email.button')}</button></div></div>` },
   { id: 'D2', g: 'Nhận lời mời', t: 'Trang lời mời', c: ['S05-1', 'S05-4'], n: 'Email đã điền sẵn và khoá. Người được mời đăng ký được dù không có trong danh sách dùng thử.',
-    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: ME.name, workspace: WSN })}</h1>
+    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: wrapEmail(ME.email), workspace: WSN })}</h1>
       <p class="lead">${t('invite.page.role', { role: `<strong>${ROLE.staff}</strong>` })} ${t('invite.page.login_as', { email: 'duc.le.92@gmail.com' })}</p></div>
       <form class="stack" data-submit="D5" data-loading="${t('auth.login.sending')}"><div class="field"><label for="inv-login">${t('auth.login.email_label')}</label><input class="input" id="inv-login" type="email" value="duc.le.92@gmail.com" readonly><div class="below"></div></div>
       <button type="submit" class="btn primary block">${t('auth.login.submit')}</button></form>
       <p class="fine">${t('invite.page.after_login', { workspace: WSN })}</p>`) },
+  { id: 'D2a', g: 'Nhận lời mời', t: 'Trang lời mời (đã đăng nhập đúng email)', c: ['S05-1'], n: 'Đã đăng nhập bằng đúng email được mời: chỉ cần bấm nhận.',
+    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: wrapEmail(ME.email), workspace: WSN })}</h1>
+      <p class="lead">${t('invite.page.role', { role: `<strong>${ROLE.staff}</strong>` })}</p></div>
+      <button type="button" class="btn primary block" data-go="D5">${t('invite.page.accept')}</button>`) },
   { id: 'D3', g: 'Nhận lời mời', t: 'Đang đăng nhập email khác', c: ['S05-2'], n: 'Đăng xuất ở đây là bước đi tiếp duy nhất mà người dùng đã chọn khi mở lời mời, nên giữ nút chính (xem báo cáo, chỗ cố ý khác principles).',
     r: () => authPage(`${stateIcon('mail', 'warn')}<div class="stack"><h1 class="title">${t('invite.wrong_account.title')}</h1>
       <p class="lead">${t('invite.wrong_account.body', { current: 'duc.work@congty.vn', invited: 'duc.le.92@gmail.com' })}</p></div>
@@ -828,6 +858,8 @@ const SCREENS = [
   { id: 'D4x', g: 'Nhận lời mời', t: 'Lời mời hết hạn', c: ['S05-3'], r: () => invalidInvite('expired') },
   { id: 'D4r', g: 'Nhận lời mời', t: 'Lời mời đã bị huỷ', c: ['S05-3'], r: () => invalidInvite('revoked') },
   { id: 'D4u', g: 'Nhận lời mời', t: 'Lời mời đã dùng', c: ['S05-3'], r: () => invalidInvite('used') },
+  { id: 'D4s', g: 'Nhận lời mời', t: 'Liên kết cũ sau khi gửi lại', c: ['S04-4', 'S05-6'], n: 'Chủ đã bấm Gửi lại nên liên kết trong email cũ hết hiệu lực (ADR-014 §3, quyết định 5).', r: () => invalidInvite('superseded') },
+  { id: 'D4i', g: 'Nhận lời mời', t: 'Liên kết sai', c: ['S05-6'], n: 'Liên kết sai, giả hoặc bị cắt: không hiện tên doanh nghiệp hay người mời (ADR-014 §3).', r: () => invalidInvite('unknown') },
   { id: 'D5', g: 'Nhận lời mời', t: 'Vào doanh nghiệp', c: ['S05-1', 'S05-5'], n: 'Người mới vào với vai trò Nhân viên. Chủ thấy người này trong danh sách thành viên.',
     r: () => { state.role = 'staff'; syncToggles(); return appShell('home', emptyHome()) + toast(t('invite.welcome', { workspace: WSN })); } },
 ];
@@ -855,8 +887,9 @@ function emptyHome(withInvite) {
     ${withInvite && state.role === 'owner' ? `<button type="button" class="btn" data-go="C2">${ic('plus')}${t('members.invite')}</button>` : ''}</div>`;
 }
 function invalidInvite(kind) {
-  const body = t('invite.invalid.' + kind, { date: '31/10/2026', inviter: ME.name, workspace: WSN });
-  return authPage(`${stateIcon('unlink', kind === 'used' ? '' : 'warn')}<div class="stack"><h1 class="title">${t('invite.invalid.title')}</h1><p class="lead">${body}</p></div>
+  const body = t('invite.invalid.' + kind, { date: '31/10/2026', inviter: wrapEmail(ME.email), workspace: WSN });
+  const title = t(kind === 'unknown' ? 'invite.invalid.unknown_title' : 'invite.invalid.title');
+  return authPage(`${stateIcon('unlink', kind === 'used' ? '' : 'warn')}<div class="stack"><h1 class="title">${title}</h1><p class="lead">${body}</p></div>
     <button type="button" class="btn block" data-go="A1">${t('invite.invalid.login')}</button>`);
 }
 function withBack(back, html) { state.back = back; return html; }
@@ -882,7 +915,7 @@ function go(id) {
   const s = SCREEN(id);
   if (!s) return;
   if (id === 'C5' || id === 'C7') state.role = 'staff';
-  if (['C2', 'C2e', 'C3', 'C3m', 'C4', 'C4v', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
+  if (['C2', 'C2e', 'C2f', 'C3', 'C3f', 'C3m', 'C4', 'C4v', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
   if (id === 'C1' && state.role === 'staff') id = 'C5';
   state.id = id;
   render();
