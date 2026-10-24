@@ -1,0 +1,186 @@
+/*
+ * Token thiết kế Kitbase · vùng của `ux`. Luật dùng token: `docs/design/principles.md`.
+ * Bản đầu: C01 (24/10/2026). Bổ sung theo principles (24/10/2026): viền điều khiển, nền rê/nhấn,
+ * lớp nổi, độ đậm, dòng chữ, chuyển động, lớp chồng, icon, kích thước khung, tỉ lệ ảnh.
+ * Mọi màu, chữ, khoảng cách, bo góc, đổ bóng trên admin lấy từ đây. Thiếu thì thêm token, không dùng giá trị lẻ.
+ * Trung tính ngả xanh lá trà; màu chính là ngọc bích đậm; vàng nghệ chỉ dùng cho dấu thương hiệu.
+ * Tương phản ghi trong ngoặc là tỉ lệ đo bằng công thức WCAG 2.x trên nền nêu kèm.
+ */
+:root {
+  /* ===== Màu: bề mặt và chữ ===== */
+  --kb-bg: #f4f6f2;              /* nền trang */
+  --kb-surface: #ffffff;         /* card, danh sách, ô nhập, thanh trên */
+  --kb-surface-2: #eaede7;       /* khối tô trung tính: badge xám, ô chỉ đọc, hộp lưu ý thông tin */
+  --kb-surface-overlay: #ffffff; /* lớp nổi nhỏ: menu, toast, popover. Nền tối sáng hơn card một bậc (KDM2) */
+  --kb-line: #d8ddd5;            /* viền trang trí: card, đường chia, khung menu */
+  --kb-line-strong: #848e87;     /* viền điều khiển: ô nhập, select, checkbox, radio, nút viền (3.39 trên surface, 3.11 trên bg) */
+  --kb-text: #18201c;            /* chữ chính (16.64 trên surface) */
+  --kb-text-muted: #56615a;      /* chữ phụ (6.46 trên surface, 5.46 trên surface-2) */
+
+  /* ===== Màu: màu chính và trạng thái ===== */
+  --kb-primary: #1f5f55;         /* nút chính, link, control đang bật, dấu đang chọn của điều hướng (7.43 trên surface) */
+  --kb-primary-hover: #184d45;
+  --kb-primary-soft: #dcebe6;    /* nền đang chọn của điều hướng, card chọn đang chọn */
+  --kb-primary-soft-hover: #c8dfd7; /* rê lên mục đang chọn (chữ primary 5.30) */
+  --kb-on-primary: #ffffff;      /* chữ trên nền --kb-primary (7.43) */
+  --kb-brand-mark: #d99a1e;      /* chỉ dấu thương hiệu. Không bao giờ làm màu chữ (2.44, trượt AA) */
+  --kb-success: #23704a;         /* đã xong, đang ổn (5.02 trên success-soft) */
+  --kb-success-soft: #dcefe3;
+  --kb-warning: #8a5800;         /* cần chú ý, chờ người làm (5.11 trên warning-soft) */
+  --kb-warning-soft: #f8ebcf;
+  --kb-danger: #b42318;          /* lỗi, thất bại, việc không lấy lại được (5.37 trên danger-soft) */
+  --kb-danger-soft: #fbe3df;
+  --kb-danger-soft-hover: #f8d7d1; /* rê lên nút nguy hiểm (chữ danger 4.89) */
+  --kb-focus: #1f5f55;           /* vòng focus (7.43 trên surface, 6.83 trên bg) */
+  --kb-scrim: rgb(16 22 19 / 0.45);
+
+  /* ===== Màu: lớp phủ tương tác (phủ theo màu chữ, đúng trên mọi nền) ===== */
+  --kb-hover: rgb(24 32 28 / 0.06);    /* nền rê của dòng, mục menu, nút ghost, nút chỉ biểu tượng */
+  --kb-pressed: rgb(24 32 28 / 0.10);  /* lúc nhấn giữ; ô bấm được nằm trong dòng đang rê */
+  --kb-skeleton: rgb(24 32 28 / 0.06); /* vệt khung chờ */
+
+  /* ===== Chữ (Be Vietnam Pro hiển thị đúng dấu tiếng Việt) ===== */
+  --kb-font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --kb-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; /* mã đơn, mã vận đơn, mã đăng nhập */
+  --kb-text-xs: 0.75rem;   /* 12: nhãn phụ, giờ, chú thích. Cỡ nhỏ nhất được dùng */
+  --kb-text-sm: 0.875rem;  /* 14: chữ mặc định trong admin */
+  --kb-text-md: 1rem;      /* 16: tên thẻ, tin nhắn chat; cỡ tối thiểu của ô nhập trên điện thoại */
+  --kb-text-lg: 1.25rem;   /* 20: tiêu đề khối, tiêu đề hộp, tên bản ghi ở trang chi tiết */
+  --kb-text-xl: 1.5rem;    /* 24: tên màn */
+  --kb-text-2xl: 1.875rem; /* 30: ô mã 6 số; số lớn ở trang trình diễn */
+  --kb-weight-regular: 400;  /* thân chữ */
+  --kb-weight-medium: 500;   /* nhãn ô, nút, tab, giá trị trong khối nhãn–giá trị */
+  --kb-weight-semibold: 600; /* tiêu đề: màn, khối, thẻ, hộp */
+  --kb-weight-bold: 700;     /* chỉ chữ "kitbase" và số lớn ở trang trình diễn */
+  --kb-leading-tight: 1.25;  /* tiêu đề, nhãn nút xuống dòng */
+  --kb-leading: 1.5;         /* mặc định, chữ một dòng trong control */
+  --kb-leading-relaxed: 1.7; /* đoạn chữ 14px chạy từ hai dòng: chừa chỗ cho dấu chồng hai tầng */
+  --kb-tracking-tight: -0.01em; /* chỉ cỡ 2xl trở lên */
+  --kb-tracking-caps: 0.06em;   /* nhãn nhóm viết hoa */
+  --kb-measure: 55ch;           /* bề ngang tối đa của đoạn chữ, khoảng 75 ký tự tiếng Việt */
+
+  /* ===== Khoảng cách: bước 4px, nửa bước chỉ trong control ===== */
+  --kb-space-0-5: 2px;
+  --kb-space-1: 4px;
+  --kb-space-1-5: 6px;
+  --kb-space-2: 8px;
+  --kb-space-3: 12px;
+  --kb-space-4: 16px;
+  --kb-space-5: 20px;
+  --kb-space-6: 24px;
+  --kb-space-8: 32px;
+  --kb-space-10: 40px;
+  --kb-space-12: 48px;
+  --kb-space-16: 64px;
+
+  /* ===== Bo góc, kích thước, đổ bóng ===== */
+  --kb-radius-sm: 6px;    /* phần tử cao dưới 40px; mục trong menu */
+  --kb-radius-md: 10px;   /* control cao từ 40px: nút, ô nhập, khung menu */
+  --kb-radius-lg: 16px;   /* khối: card, danh sách, bảng, sheet, hộp thoại */
+  --kb-radius-full: 999px; /* badge, chip, avatar */
+  --kb-touch: 44px;       /* vùng chạm tối thiểu; chiều cao nút và ô nhập */
+  --kb-focus-width: 2px;
+  --kb-focus-offset: 2px;
+  --kb-icon-sm: 16px;     /* trong nút, badge, dòng chữ 14px */
+  --kb-icon-md: 20px;     /* nút chỉ biểu tượng, thanh điều hướng, toast */
+  --kb-icon-lg: 24px;     /* ô biểu tượng ở màn trạng thái */
+  --kb-avatar-sm: 32px;
+  --kb-avatar-md: 40px;
+  --kb-shadow-pop: 0 8px 28px rgb(16 22 19 / 0.16);    /* menu, popover, toast */
+  --kb-shadow-modal: 0 16px 48px rgb(16 22 19 / 0.22); /* sheet, hộp thoại */
+
+  /* ===== Khung ===== */
+  --kb-w-sidebar: 15rem;  /* 240 */
+  --kb-w-auth: 25rem;     /* 400: khối đăng nhập, màn trạng thái đứng riêng */
+  --kb-w-dialog: 28rem;   /* 448: hộp thoại trên máy tính */
+  --kb-w-form: 35rem;     /* 560: cột form, cột cài đặt */
+  --kb-ratio-product: 1 / 1; /* ảnh sản phẩm */
+  --kb-ratio-cover: 16 / 9;  /* ảnh bìa, banner */
+  /* Điểm ngắt (không dùng được var() trong @media, ghi để tra): 360 thiết kế gốc · 768 · 1280. */
+
+  /* ===== Chuyển động ===== */
+  --kb-duration-fast: 100ms;  /* lớp nổi đóng; tooltip */
+  --kb-duration-base: 150ms;  /* menu, hộp thoại mở; đổi màu khi rê */
+  --kb-duration-slow: 200ms;  /* khối thu gọn mở/đóng; toast đóng */
+  --kb-duration-toast: 300ms; /* toast mở */
+  --kb-duration-sheet-in: 500ms;
+  --kb-duration-sheet-out: 350ms;
+  --kb-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --kb-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --kb-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* ===== Lớp chồng ===== */
+  --kb-z-sticky: 10;   /* đầu bảng dính, hàng tab dính */
+  --kb-z-nav: 20;      /* thanh trên, thanh dưới điện thoại */
+  --kb-z-scrim: 30;
+  --kb-z-modal: 40;    /* sheet, hộp thoại */
+  --kb-z-popover: 50;  /* menu, popover (kể cả mở từ trong sheet) */
+  --kb-z-toast: 60;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --kb-bg: #111513;
+    --kb-surface: #191e1b;
+    --kb-surface-2: #222925;
+    --kb-surface-overlay: #1f2521;
+    --kb-line: #303934;
+    --kb-line-strong: #69756e;
+    --kb-text: #e6ebe7;
+    --kb-text-muted: #9ba69f;
+    --kb-primary: #6cc2b2;
+    --kb-primary-hover: #86d0c2;
+    --kb-primary-soft: #1d3530;
+    --kb-primary-soft-hover: #23403a;
+    --kb-on-primary: #0b1f1b;
+    --kb-brand-mark: #e8b04a;
+    --kb-success: #7fd29e;
+    --kb-success-soft: #1b3226;
+    --kb-warning: #f0b955;
+    --kb-warning-soft: #3a2e15;
+    --kb-danger: #ff8b7c;
+    --kb-danger-soft: #3d1f1b;
+    --kb-danger-soft-hover: #4a2520;
+    --kb-focus: #86d0c2;
+    --kb-scrim: rgb(0 0 0 / 0.6);
+    --kb-hover: rgb(230 235 231 / 0.08);
+    --kb-pressed: rgb(230 235 231 / 0.12);
+    --kb-skeleton: rgb(230 235 231 / 0.08);
+    --kb-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+    --kb-shadow-modal: 0 16px 48px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --kb-bg: #111513;
+  --kb-surface: #191e1b;
+  --kb-surface-2: #222925;
+  --kb-surface-overlay: #1f2521;
+  --kb-line: #303934;
+  --kb-line-strong: #69756e;
+  --kb-text: #e6ebe7;
+  --kb-text-muted: #9ba69f;
+  --kb-primary: #6cc2b2;
+  --kb-primary-hover: #86d0c2;
+  --kb-primary-soft: #1d3530;
+  --kb-primary-soft-hover: #23403a;
+  --kb-on-primary: #0b1f1b;
+  --kb-brand-mark: #e8b04a;
+  --kb-success: #7fd29e;
+  --kb-success-soft: #1b3226;
+  --kb-warning: #f0b955;
+  --kb-warning-soft: #3a2e15;
+  --kb-danger: #ff8b7c;
+  --kb-danger-soft: #3d1f1b;
+  --kb-danger-soft-hover: #4a2520;
+  --kb-focus: #86d0c2;
+  --kb-scrim: rgb(0 0 0 / 0.6);
+  --kb-hover: rgb(230 235 231 / 0.08);
+  --kb-pressed: rgb(230 235 231 / 0.12);
+  --kb-skeleton: rgb(230 235 231 / 0.08);
+  --kb-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+  --kb-shadow-modal: 0 16px 48px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
