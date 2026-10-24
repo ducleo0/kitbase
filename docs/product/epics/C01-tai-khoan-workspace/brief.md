@@ -1,8 +1,8 @@
 # C01 · Tài khoản, workspace, thành viên
 
-> Trạng thái: **chờ duyệt** · PM · 24/10/2026
+> Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026
 > Roadmap: đợt A, epic đầu tiên. Kiến trúc đã duyệt: ADR-003 (workspace, vai trò), ADR-006 (đăng nhập, mời). Task: `stories.md`.
-> Chữ "workspace" trong tài liệu là tên kỹ thuật; tên hiển thị cho người dùng chốt ở câu hỏi Q1.
+> Chữ "workspace" trong tài liệu là tên kỹ thuật. Trên giao diện gọi là **"doanh nghiệp"**, hai vai trò là **"Chủ"** và **"Nhân viên"** (Q1, Q2).
 
 ## Vấn đề
 
@@ -33,7 +33,7 @@ Mọi phần khác của lõi cần biết **ai đang thao tác, trong workspace
 | Task | Nội dung |
 |---|---|
 | S01 | Đăng nhập bằng email: liên kết + mã 6 số; đăng xuất; đăng xuất mọi thiết bị; phiên 30 ngày |
-| S02 | Đăng nhập bằng Google |
+| ~~S02~~ | ~~Đăng nhập bằng Google~~: dời sang đợt C, làm cùng C14 (Q3) |
 | S03 | Tạo workspace, đổi tên, chuyển giữa các workspace |
 | S04 | Mời thành viên: gửi, gửi lại, huỷ lời mời |
 | S05 | Nhận lời mời |
@@ -84,13 +84,13 @@ Roadmap gốc gộp mời, nhận lời mời và quản lý thành viên vào m
 | Cấu hình cookie, origin, giới hạn tần suất sai thì lộ phiên | Tech Lead review phần `size:core`; test cho từng ca ở S01 |
 | Thư viện Better Auth đổi tuỳ chọn so với phác thảo trong ADR | Dev kiểm khi dựng (ADR-006 mục "Cần kiểm khi dựng") |
 
-## Câu hỏi cho product owner
+## Câu hỏi cho product owner (đã trả lời)
 
-| # | Câu hỏi | Đề xuất |
-|---|---|---|
-| Q1 | Gọi "workspace" là gì trên giao diện? | **"Doanh nghiệp"** ở lõi (ví dụ "Tạo doanh nghiệp", "Chuyển doanh nghiệp"); kit đổi được nhãn này thành "shop", "quán", "spa"… (C02-S07) |
-| Q2 | Tên hai vai trò? | **"Chủ"** và **"Nhân viên"** |
-| Q3 | Đăng nhập Google làm trong C01 không? Bạn sẽ cần tạo project Google Cloud để thử trên máy | **Để sau.** C01 làm S01 (email); S02 chuyển sang làm trước khi có người dùng thật (đợt C, cùng C14) |
-| Q4 | Danh sách cho phép đăng ký khi chạy local? | Giữ tính năng, **tắt khi chạy local**, bật trên staging và production |
-| Q5 | Thứ tự code: C01 cần Lớp lệnh (C03) cho phần thành viên | Code S01–S03 trước; rồi C03-S01, S02 (lô lệnh và nhật ký); rồi S04–S09. Trước C04, email gửi thẳng thay vì qua hàng đợi |
-| Q6 | Lời mời hết hạn sau mấy ngày; liên kết đăng nhập sống bao lâu? | Theo ADR-006: **lời mời 7 ngày, liên kết và mã 15 phút** |
+| # | Câu hỏi | Đề xuất | Quyết định |
+|---|---|---|---|
+| Q1 | Gọi "workspace" là gì trên giao diện? | **"Doanh nghiệp"** ở lõi (ví dụ "Tạo doanh nghiệp", "Chuyển doanh nghiệp"); kit đổi được nhãn này thành "shop", "quán", "spa"… (C02-S07) | Duyệt theo đề xuất · 24/10/2026 |
+| Q2 | Tên hai vai trò? | **"Chủ"** và **"Nhân viên"** | Duyệt theo đề xuất · 24/10/2026 |
+| Q3 | Đăng nhập Google làm trong C01 không? Bạn sẽ cần tạo project Google Cloud để thử trên máy | **Để sau.** C01 làm S01 (email); S02 chuyển sang làm trước khi có người dùng thật (đợt C, cùng C14) | Duyệt theo đề xuất · 24/10/2026 |
+| Q4 | Danh sách cho phép đăng ký khi chạy local? | Giữ tính năng, **tắt khi chạy local**, bật trên staging và production | Duyệt theo đề xuất · 24/10/2026 |
+| Q5 | Thứ tự code: C01 cần Lớp lệnh (C03) cho phần thành viên | Code S01–S03 trước; rồi C03-S01, S02 (lô lệnh và nhật ký); rồi S04–S09. Trước C04, email gửi thẳng thay vì qua hàng đợi | Duyệt theo đề xuất · 24/10/2026 |
+| Q6 | Lời mời hết hạn sau mấy ngày; liên kết đăng nhập sống bao lâu? | Theo ADR-006: **lời mời 7 ngày, liên kết và mã 15 phút** | Duyệt theo đề xuất · 24/10/2026 |

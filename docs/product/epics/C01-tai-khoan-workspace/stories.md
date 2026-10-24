@@ -1,7 +1,7 @@
 # C01 · Task và tiêu chí nghiệm thu
 
-> Trạng thái: **chờ duyệt** · PM · 24/10/2026 · Spec: `brief.md`.
-> "Workspace", "Chủ", "Nhân viên" là tên tạm; tên hiển thị theo Q1, Q2 trong `brief.md`.
+> Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026 · Spec: `brief.md`.
+> "Workspace" là tên kỹ thuật; giao diện gọi là "doanh nghiệp". Hai vai trò: "Chủ", "Nhân viên" (Q1, Q2).
 > Email khi chạy local được bắt bởi Mailpit, nên tiêu chí "nhận email" kiểm bằng hộp thư Mailpit.
 
 ---
@@ -27,7 +27,7 @@
 
 ---
 
-### C01-S02 · Đăng nhập bằng Google *(chờ Q3; đề xuất dời sang đợt C)*
+### C01-S02 · Đăng nhập bằng Google *(dời sang đợt C, làm cùng C14 theo Q3; không làm trong C01)*
 
 **Là** người dùng, **tôi muốn** bấm "Đăng nhập bằng Google" **để** vào nhanh mà không cần mở email.
 
