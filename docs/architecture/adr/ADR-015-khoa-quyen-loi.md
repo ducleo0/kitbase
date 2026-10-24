@@ -1,6 +1,6 @@
 # ADR-015 · Khoá quyền lõi, khoá chỉ dành cho Chủ, và cách tính quyền mỗi request
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (24/10/2026)
 Ngày: 2026-10-24
 Liên quan: ADR-002 §1, §3, §6, §7 (quyền của lệnh, nhật ký từ chối), ADR-003 §6 (vai trò), ADR-005 §1, §2, §6 (manifest, kit `roles.staff`, test manifest), ADR-006 §2 (kiểm thành viên mỗi request), ADR-014 (quyền `account`) · C01-S07, S03-5, S04-6, S06-1, S06-5 · màn C5, C7 · task kỹ thuật: `docs/architecture/epics/C01.md`
 

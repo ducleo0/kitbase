@@ -1,6 +1,6 @@
 # ADR-014 · Thao tác ngoài một workspace: tạo và chọn workspace, lời mời
 
-Trạng thái: đề xuất
+Trạng thái: đã duyệt (24/10/2026)
 Ngày: 2026-10-24
 Liên quan: ADR-002 (Lớp lệnh, actor), ADR-003 (RLS, role `kitbase_sys`, lối vào), ADR-004 (subscriber), ADR-006 (đăng nhập, mời), ADR-015 (khoá quyền) · C01 `brief.md`, `stories.md` (S03, S04, S05, S06, S08) · `docs/design/flows/C01.md` · task kỹ thuật: `docs/architecture/epics/C01.md`
 

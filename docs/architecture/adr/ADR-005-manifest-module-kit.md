@@ -1,6 +1,6 @@
 # ADR-005 · Chuẩn manifest module và kit
 
-Trạng thái: đã duyệt (23/10/2026)
+Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-015
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-002 (lệnh), ADR-003 (quyền), ADR-004 (sự kiện, subscriber) · Spec chi tiết và ví dụ: [`../module-manifest.md`](../module-manifest.md) · `overview.md` §2.4, §4.4 · `docs/research/kien-truc-nen-tang.md` §4.4, §5 · PDR-001 · `CLAUDE.md` luật 4
 
