@@ -58,7 +58,7 @@ Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu 
 
 | Mã | Epic | Size | ADR | Mục tiêu | Spec |
 |---|---|---|---|---|---|
-| C01 | Tài khoản, workspace, thành viên | M | 003, 006 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu | `epics/C01-tai-khoan-workspace/` |
+| C01 | Tài khoản, workspace, thành viên | M | 003, 006 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu | `epics/C01-tai-khoan-workspace/` (đã duyệt) |
 | C02 | Module, kit và manifest | M | 005 | Module và kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi | chưa |
 | C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng | chưa |
 | C04 | Sự kiện và việc nền | M | 004 | Sự kiện sau thay đổi, việc nền có thử lại, việc theo lịch, webhook vào | chưa |
@@ -71,7 +71,7 @@ Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu 
 | C11 | Bộ dựng website | L | cần 010 | Website dựng từ dữ liệu và section của kit, publish có phiên bản | chưa |
 | C12 | Onboarding qua chat | M | | Từ workspace trống tới kit chạy được bằng một cuộc trò chuyện | chưa |
 | C13 | Dữ liệu cá nhân và tuân thủ | M | | Đánh dấu dữ liệu cá nhân, nhật ký xem, xuất/xoá theo yêu cầu | chưa |
-| C14 | Vận hành nền tảng | M | cần 008, 012 | Log, theo dõi lỗi, staging, sao lưu và khôi phục | chưa |
+| C14 | Vận hành nền tảng | M | cần 008, 012 | Log, theo dõi lỗi, staging, sao lưu và khôi phục; đăng nhập Google (C01-S02 dời sang) | chưa |
 
 ## 5. Câu hỏi cho product owner (đã trả lời)
 
