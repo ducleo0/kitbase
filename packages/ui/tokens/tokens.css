@@ -1,0 +1,105 @@
+/*
+ * Token thiết kế Kitbase · bản đầu tiên (C01, 24/10/2026) · vùng của `ux`.
+ * Mọi màu, chữ, khoảng cách, bo góc, đổ bóng trên admin lấy từ đây. Thiếu thì thêm token, không dùng giá trị lẻ.
+ * Trung tính ngả xanh lá trà; màu chính là ngọc bích đậm; vàng nghệ chỉ dùng cho dấu thương hiệu.
+ */
+:root {
+  /* Màu */
+  --kb-bg: #f4f6f2;
+  --kb-surface: #ffffff;
+  --kb-surface-2: #eaede7;
+  --kb-line: #d8ddd5;
+  --kb-text: #18201c;
+  --kb-text-muted: #56615a;
+  --kb-primary: #1f5f55;
+  --kb-primary-hover: #184d45;
+  --kb-primary-soft: #dcebe6;
+  --kb-on-primary: #ffffff;
+  --kb-brand-mark: #d99a1e;
+  --kb-success: #23704a;
+  --kb-success-soft: #dcefe3;
+  --kb-warning: #8a5800;
+  --kb-warning-soft: #f8ebcf;
+  --kb-danger: #b42318;
+  --kb-danger-soft: #fbe3df;
+  --kb-focus: #1f5f55;
+  --kb-scrim: rgb(16 22 19 / 0.45);
+
+  /* Chữ (Be Vietnam Pro hiển thị đúng dấu tiếng Việt) */
+  --kb-font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --kb-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --kb-text-xs: 0.75rem;   /* 12 */
+  --kb-text-sm: 0.875rem;  /* 14 */
+  --kb-text-md: 1rem;      /* 16: cỡ tối thiểu của ô nhập trên điện thoại */
+  --kb-text-lg: 1.25rem;   /* 20 */
+  --kb-text-xl: 1.5rem;    /* 24 */
+  --kb-text-2xl: 1.875rem; /* 30 */
+  --kb-leading: 1.5;
+
+  /* Khoảng cách: bước 4px */
+  --kb-space-1: 4px;
+  --kb-space-2: 8px;
+  --kb-space-3: 12px;
+  --kb-space-4: 16px;
+  --kb-space-5: 20px;
+  --kb-space-6: 24px;
+  --kb-space-8: 32px;
+  --kb-space-10: 40px;
+
+  /* Bo góc, kích thước, đổ bóng */
+  --kb-radius-sm: 6px;
+  --kb-radius-md: 10px;
+  --kb-radius-lg: 16px;
+  --kb-radius-full: 999px;
+  --kb-touch: 44px; /* vùng chạm tối thiểu */
+  --kb-shadow-pop: 0 8px 28px rgb(16 22 19 / 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --kb-bg: #111513;
+    --kb-surface: #191e1b;
+    --kb-surface-2: #222925;
+    --kb-line: #303934;
+    --kb-text: #e6ebe7;
+    --kb-text-muted: #9ba69f;
+    --kb-primary: #6cc2b2;
+    --kb-primary-hover: #86d0c2;
+    --kb-primary-soft: #1d3530;
+    --kb-on-primary: #0b1f1b;
+    --kb-brand-mark: #e8b04a;
+    --kb-success: #7fd29e;
+    --kb-success-soft: #1b3226;
+    --kb-warning: #f0b955;
+    --kb-warning-soft: #3a2e15;
+    --kb-danger: #ff8b7c;
+    --kb-danger-soft: #3d1f1b;
+    --kb-focus: #86d0c2;
+    --kb-scrim: rgb(0 0 0 / 0.6);
+    --kb-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --kb-bg: #111513;
+  --kb-surface: #191e1b;
+  --kb-surface-2: #222925;
+  --kb-line: #303934;
+  --kb-text: #e6ebe7;
+  --kb-text-muted: #9ba69f;
+  --kb-primary: #6cc2b2;
+  --kb-primary-hover: #86d0c2;
+  --kb-primary-soft: #1d3530;
+  --kb-on-primary: #0b1f1b;
+  --kb-brand-mark: #e8b04a;
+  --kb-success: #7fd29e;
+  --kb-success-soft: #1b3226;
+  --kb-warning: #f0b955;
+  --kb-warning-soft: #3a2e15;
+  --kb-danger: #ff8b7c;
+  --kb-danger-soft: #3d1f1b;
+  --kb-focus: #86d0c2;
+  --kb-scrim: rgb(0 0 0 / 0.6);
+  --kb-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}

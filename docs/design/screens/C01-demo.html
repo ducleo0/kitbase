@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kitbase C01 UI demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/*
+ * Bố cục: khung xem thử = danh sách màn (trái) + sân khấu chứa khung thiết bị (phải).
+ * Token màn hình chép từ packages/ui/tokens/tokens.css (nguồn chính); khung xem thử dùng chung token.
+ */
+:root {
+  --kb-bg: #f4f6f2; --kb-surface: #ffffff; --kb-surface-2: #eaede7; --kb-line: #d8ddd5;
+  --kb-text: #18201c; --kb-text-muted: #56615a;
+  --kb-primary: #1f5f55; --kb-primary-hover: #184d45; --kb-primary-soft: #dcebe6; --kb-on-primary: #ffffff;
+  --kb-brand-mark: #d99a1e;
+  --kb-success: #23704a; --kb-success-soft: #dcefe3;
+  --kb-warning: #8a5800; --kb-warning-soft: #f8ebcf;
+  --kb-danger: #b42318; --kb-danger-soft: #fbe3df;
+  --kb-focus: #1f5f55; --kb-scrim: rgb(16 22 19 / 0.45);
+  --kb-font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --kb-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --kb-text-xs: 0.75rem; --kb-text-sm: 0.875rem; --kb-text-md: 1rem; --kb-text-lg: 1.25rem; --kb-text-xl: 1.5rem; --kb-text-2xl: 1.875rem;
+  --kb-space-1: 4px; --kb-space-2: 8px; --kb-space-3: 12px; --kb-space-4: 16px; --kb-space-5: 20px; --kb-space-6: 24px; --kb-space-8: 32px; --kb-space-10: 40px;
+  --kb-radius-sm: 6px; --kb-radius-md: 10px; --kb-radius-lg: 16px; --kb-radius-full: 999px;
+  --kb-touch: 44px; --kb-shadow-pop: 0 8px 28px rgb(16 22 19 / 0.16);
+  /* riêng khung xem thử */
+  --demo-stage: #e3e7e0;
+  --demo-device: #1b221e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --kb-bg: #111513; --kb-surface: #191e1b; --kb-surface-2: #222925; --kb-line: #303934;
+    --kb-text: #e6ebe7; --kb-text-muted: #9ba69f;
+    --kb-primary: #6cc2b2; --kb-primary-hover: #86d0c2; --kb-primary-soft: #1d3530; --kb-on-primary: #0b1f1b;
+    --kb-brand-mark: #e8b04a;
+    --kb-success: #7fd29e; --kb-success-soft: #1b3226;
+    --kb-warning: #f0b955; --kb-warning-soft: #3a2e15;
+    --kb-danger: #ff8b7c; --kb-danger-soft: #3d1f1b;
+    --kb-focus: #86d0c2; --kb-scrim: rgb(0 0 0 / 0.6); --kb-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+    --demo-stage: #0b0e0c; --demo-device: #2b332e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --kb-bg: #111513; --kb-surface: #191e1b; --kb-surface-2: #222925; --kb-line: #303934;
+  --kb-text: #e6ebe7; --kb-text-muted: #9ba69f;
+  --kb-primary: #6cc2b2; --kb-primary-hover: #86d0c2; --kb-primary-soft: #1d3530; --kb-on-primary: #0b1f1b;
+  --kb-brand-mark: #e8b04a;
+  --kb-success: #7fd29e; --kb-success-soft: #1b3226;
+  --kb-warning: #f0b955; --kb-warning-soft: #3a2e15;
+  --kb-danger: #ff8b7c; --kb-danger-soft: #3d1f1b;
+  --kb-focus: #86d0c2; --kb-scrim: rgb(0 0 0 / 0.6); --kb-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5);
+  --demo-stage: #0b0e0c; --demo-device: #2b332e;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--kb-bg); color: var(--kb-text);
+  font-family: var(--kb-font); font-size: var(--kb-text-sm); line-height: 1.5;
+}
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--kb-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- Khung xem thử ---------- */
+.viewer { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100%; }
+.side {
+  border-right: 1px solid var(--kb-line); background: var(--kb-surface); overflow-y: auto;
+  padding-block: var(--kb-space-5); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: var(--kb-space-4);
+}
+.side-head { display: flex; flex-direction: column; gap: var(--kb-space-1); margin-bottom: var(--kb-space-5); }
+.side-head h1 { font-size: var(--kb-text-lg); margin: 0; text-wrap: balance; }
+.side-head p { margin: 0; color: var(--kb-text-muted); font-size: var(--kb-text-xs); }
+.group-title { font-size: var(--kb-text-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--kb-text-muted); margin: var(--kb-space-4) 0 var(--kb-space-1); font-weight: 600; }
+.shot {
+  display: grid; grid-template-columns: 3.2em 1fr; gap: var(--kb-space-2); align-items: baseline;
+  width: 100%; text-align: left; border: 0; background: transparent; border-radius: var(--kb-radius-sm);
+  padding: 7px var(--kb-space-2); cursor: pointer;
+}
+.shot:hover { background: var(--kb-surface-2); }
+.shot[aria-current="true"] { background: var(--kb-primary-soft); }
+.shot code { font-family: var(--kb-font-mono); font-size: var(--kb-text-xs); color: var(--kb-text-muted); }
+.shot[aria-current="true"] code, .shot[aria-current="true"] span { color: var(--kb-primary); font-weight: 600; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: var(--kb-space-3); align-items: center; justify-content: space-between;
+  padding-block: var(--kb-space-3); padding-left: var(--kb-space-5); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--kb-line); background: var(--kb-surface);
+}
+.toolbar .now { display: flex; flex-direction: column; min-width: 0; }
+.toolbar .now b { font-size: var(--kb-text-md); }
+.toolbar .now small { color: var(--kb-text-muted); }
+.toggles { display: flex; gap: var(--kb-space-3); flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--kb-line); border-radius: var(--kb-radius-full); padding: 2px; background: var(--kb-bg); }
+.seg button { border: 0; background: transparent; border-radius: var(--kb-radius-full); padding: 6px 12px; cursor: pointer; font-size: var(--kb-text-xs); font-weight: 600; color: var(--kb-text-muted); }
+.seg button[aria-pressed="true"] { background: var(--kb-surface); color: var(--kb-text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.seg button:disabled { opacity: 0.4; cursor: default; }
+.mobile-pick { display: none; }
+
+.stage { flex: 1; overflow: auto; background: var(--demo-stage); padding: var(--kb-space-6); display: flex; flex-direction: column; align-items: center; gap: var(--kb-space-4); }
+.notes {
+  width: min(100%, 720px); background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md);
+  padding: var(--kb-space-3) var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-2);
+}
+.notes .crit { display: flex; flex-wrap: wrap; gap: var(--kb-space-1); }
+.chip { font-family: var(--kb-font-mono); font-size: 11px; padding: 2px 7px; border-radius: var(--kb-radius-full); background: var(--kb-primary-soft); color: var(--kb-primary); }
+.notes p { margin: 0; color: var(--kb-text-muted); }
+
+/* Khung thiết bị */
+.frame { position: relative; overflow: hidden; background: var(--kb-bg); flex: none; }
+.frame.phone { width: 360px; height: 740px; border-radius: 36px; border: 10px solid var(--demo-device); }
+.frame.desktop { width: min(100%, 1200px); height: 720px; border-radius: var(--kb-radius-md); border: 1px solid var(--kb-line); box-shadow: var(--kb-shadow-pop); }
+.screen { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; }
+
+/* ---------- Màn hình sản phẩm ---------- */
+.wordmark { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: var(--kb-text-lg); letter-spacing: -0.02em; }
+.wordmark i { width: 9px; height: 9px; border-radius: 50%; background: var(--kb-brand-mark); display: inline-block; }
+
+.auth { flex: 1; display: flex; flex-direction: column; align-items: center; padding: var(--kb-space-8) var(--kb-space-5); gap: var(--kb-space-6); }
+.desktop .auth { justify-content: center; }
+.auth-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--kb-space-5); }
+.desktop .auth-card { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-lg); padding: var(--kb-space-8); }
+.auth-card h2 { margin: 0; font-size: var(--kb-text-xl); line-height: 1.25; text-wrap: balance; }
+.auth-card .lead { margin: 0; color: var(--kb-text-muted); font-size: var(--kb-text-md); }
+.stack { display: flex; flex-direction: column; gap: var(--kb-space-3); }
+.row { display: flex; gap: var(--kb-space-2); align-items: center; flex-wrap: wrap; }
+.muted { color: var(--kb-text-muted); }
+.small { font-size: var(--kb-text-xs); }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 600; }
+.input {
+  min-height: var(--kb-touch); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md);
+  background: var(--kb-surface); padding: 0 var(--kb-space-3); font-size: var(--kb-text-md); width: 100%;
+}
+.input:focus { outline: 2px solid var(--kb-focus); outline-offset: -1px; border-color: transparent; }
+.input[aria-invalid="true"] { border-color: var(--kb-danger); }
+.input[readonly] { background: var(--kb-surface-2); color: var(--kb-text-muted); }
+.code { font-family: var(--kb-font-mono); font-size: var(--kb-text-2xl); letter-spacing: 0.55em; text-align: center; padding-left: 0.55em; min-height: 60px; }
+.help { color: var(--kb-text-muted); font-size: var(--kb-text-xs); }
+.err { color: var(--kb-danger); font-size: var(--kb-text-sm); display: flex; gap: 6px; align-items: flex-start; }
+.err svg { flex: none; margin-top: 2px; }
+
+.btn {
+  min-height: var(--kb-touch); display: inline-flex; align-items: center; justify-content: center; gap: var(--kb-space-2);
+  border-radius: var(--kb-radius-md); border: 1px solid var(--kb-line); background: var(--kb-surface);
+  padding: 0 var(--kb-space-4); font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.btn:hover { background: var(--kb-surface-2); }
+.btn.primary { background: var(--kb-primary); border-color: var(--kb-primary); color: var(--kb-on-primary); }
+.btn.primary:hover { background: var(--kb-primary-hover); }
+.btn.danger { background: var(--kb-danger); border-color: var(--kb-danger); color: var(--kb-on-primary); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--kb-primary); }
+.btn.ghost:hover { background: var(--kb-primary-soft); }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: 0.55; cursor: default; }
+.btn.icon { width: var(--kb-touch); padding: 0; border-color: transparent; background: transparent; }
+.btn.icon:hover { background: var(--kb-surface-2); }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.notice { display: flex; gap: var(--kb-space-3); padding: var(--kb-space-3) var(--kb-space-4); border-radius: var(--kb-radius-md); align-items: flex-start; }
+.notice svg { flex: none; margin-top: 2px; }
+.notice.warn { background: var(--kb-warning-soft); color: var(--kb-warning); }
+.notice.danger { background: var(--kb-danger-soft); color: var(--kb-danger); }
+.notice.ok { background: var(--kb-success-soft); color: var(--kb-success); }
+.notice.info { background: var(--kb-primary-soft); color: var(--kb-primary); }
+.notice b { display: block; }
+
+.big-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; }
+.big-icon.info { background: var(--kb-primary-soft); color: var(--kb-primary); }
+.big-icon.warn { background: var(--kb-warning-soft); color: var(--kb-warning); }
+.big-icon.danger { background: var(--kb-danger-soft); color: var(--kb-danger); }
+
+/* Email mẫu */
+.mailbox { flex: 1; background: var(--kb-surface-2); padding: var(--kb-space-5) var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-3); align-items: center; }
+.mail-meta { width: 100%; max-width: 520px; font-size: var(--kb-text-xs); color: var(--kb-text-muted); display: grid; grid-template-columns: auto 1fr; gap: 2px var(--kb-space-2); }
+.mail { width: 100%; max-width: 520px; background: var(--kb-surface); border-radius: var(--kb-radius-md); padding: var(--kb-space-6); display: flex; flex-direction: column; gap: var(--kb-space-4); border: 1px solid var(--kb-line); }
+.mail h3 { margin: 0; font-size: var(--kb-text-lg); }
+.mail .codebox { font-family: var(--kb-font-mono); font-size: var(--kb-text-2xl); letter-spacing: 0.3em; text-align: center; background: var(--kb-surface-2); border-radius: var(--kb-radius-md); padding: var(--kb-space-3); }
+
+/* App sau khi đăng nhập */
+.app { flex: 1; display: grid; grid-template-rows: auto auto 1fr; min-height: 0; }
+.desktop .app { grid-template-columns: 240px 1fr; grid-template-rows: 1fr; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); padding: var(--kb-space-2) var(--kb-space-3); background: var(--kb-surface); border-bottom: 1px solid var(--kb-line); }
+.switcher { display: inline-flex; align-items: center; gap: var(--kb-space-2); min-height: var(--kb-touch); border: 0; background: transparent; border-radius: var(--kb-radius-md); padding: 0 var(--kb-space-2); cursor: pointer; font-weight: 700; font-size: var(--kb-text-md); min-width: 0; text-align: left; }
+.switcher:hover { background: var(--kb-surface-2); }
+.switcher .ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-logo { width: 30px; height: 30px; border-radius: 8px; background: var(--kb-primary); color: var(--kb-on-primary); display: grid; place-items: center; font-size: var(--kb-text-xs); font-weight: 700; flex: none; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--kb-surface-2); display: grid; place-items: center; font-weight: 700; font-size: var(--kb-text-xs); color: var(--kb-text); flex: none; }
+.avatar.lg { width: 40px; height: 40px; }
+.tabs { display: flex; gap: var(--kb-space-1); padding: 0 var(--kb-space-3); background: var(--kb-surface); border-bottom: 1px solid var(--kb-line); overflow-x: auto; }
+.tabs a { padding: var(--kb-space-3) var(--kb-space-2); color: var(--kb-text-muted); text-decoration: none; font-weight: 600; white-space: nowrap; border-bottom: 2px solid transparent; cursor: pointer; }
+.tabs a[aria-current="page"] { color: var(--kb-primary); border-bottom-color: var(--kb-primary); }
+.sidenav { background: var(--kb-surface); border-right: 1px solid var(--kb-line); display: flex; flex-direction: column; gap: var(--kb-space-1); padding: var(--kb-space-3); }
+.sidenav a { padding: var(--kb-space-2) var(--kb-space-3); border-radius: var(--kb-radius-sm); color: var(--kb-text); text-decoration: none; min-height: 40px; display: flex; align-items: center; gap: var(--kb-space-2); cursor: pointer; }
+.sidenav a:hover { background: var(--kb-surface-2); }
+.sidenav a[aria-current="page"] { background: var(--kb-primary-soft); color: var(--kb-primary); font-weight: 600; }
+.sidenav .foot { margin-top: auto; display: flex; align-items: center; gap: var(--kb-space-2); border-top: 1px solid var(--kb-line); padding-top: var(--kb-space-3); }
+.sidenav .foot .who { min-width: 0; flex: 1; }
+.sidenav .foot .who div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.content { overflow-y: auto; padding: var(--kb-space-5) var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-5); min-width: 0; }
+.desktop .content { padding: var(--kb-space-8); }
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: var(--kb-space-3); flex-wrap: wrap; }
+.page-head h2 { margin: 0; font-size: var(--kb-text-xl); }
+.section-title { font-size: var(--kb-text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--kb-text-muted); margin: 0 0 var(--kb-space-2); }
+.list { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md); }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--kb-space-3); align-items: center; padding: var(--kb-space-3); border-bottom: 1px solid var(--kb-line); }
+.item:last-child { border-bottom: 0; }
+.item .who b, .item .who > span:not(.badge) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .who > span:not(.badge) { color: var(--kb-text-muted); font-size: var(--kb-text-xs); }
+.item .who .badge { display: none; margin-top: 4px; width: max-content; }
+.phone .item .who .badge { display: inline-flex; }
+.phone .item .end .badge { display: none; }
+.item .end { display: flex; align-items: center; gap: var(--kb-space-1); }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: var(--kb-text-xs); font-weight: 600; padding: 2px 8px; border-radius: var(--kb-radius-full); background: var(--kb-surface-2); color: var(--kb-text-muted); white-space: nowrap; }
+.badge.owner { background: var(--kb-primary-soft); color: var(--kb-primary); }
+.badge.pending { background: var(--kb-warning-soft); color: var(--kb-warning); }
+.empty { border: 1px dashed var(--kb-line); border-radius: var(--kb-radius-lg); padding: var(--kb-space-8) var(--kb-space-5); display: flex; flex-direction: column; gap: var(--kb-space-3); align-items: flex-start; background: var(--kb-surface); }
+.empty h3 { margin: 0; font-size: var(--kb-text-lg); text-wrap: balance; }
+.empty p { margin: 0; color: var(--kb-text-muted); max-width: 46ch; }
+.panel { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md); padding: var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-4); max-width: 560px; }
+
+/* Lớp phủ: menu, sheet (điện thoại) / hộp thoại (máy tính), thông báo */
+.scrim { position: absolute; inset: 0; background: var(--kb-scrim); z-index: 20; }
+.sheet {
+  position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; background: var(--kb-surface);
+  border-radius: var(--kb-radius-lg) var(--kb-radius-lg) 0 0; padding: var(--kb-space-5) var(--kb-space-4) var(--kb-space-6);
+  display: flex; flex-direction: column; gap: var(--kb-space-4); box-shadow: var(--kb-shadow-pop); max-height: 90%; overflow-y: auto;
+}
+.sheet::before { content: ""; width: 40px; height: 4px; border-radius: 4px; background: var(--kb-line); align-self: center; margin-top: -8px; }
+.desktop .sheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 460px; border-radius: var(--kb-radius-lg); }
+.desktop .sheet::before { display: none; }
+.sheet h3 { margin: 0; font-size: var(--kb-text-lg); text-wrap: balance; }
+.sheet p { margin: 0; color: var(--kb-text-muted); }
+.sheet .actions { display: flex; gap: var(--kb-space-2); flex-direction: column-reverse; }
+.desktop .sheet .actions { flex-direction: row; justify-content: flex-end; }
+.menu { position: absolute; z-index: 21; background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md); box-shadow: var(--kb-shadow-pop); padding: var(--kb-space-1); min-width: 240px; display: flex; flex-direction: column; }
+.menu .mi { min-height: var(--kb-touch); display: flex; align-items: center; gap: var(--kb-space-3); padding: 0 var(--kb-space-3); border: 0; background: transparent; border-radius: var(--kb-radius-sm); cursor: pointer; text-align: left; width: 100%; }
+.menu .mi:hover { background: var(--kb-surface-2); }
+.menu .mi.danger { color: var(--kb-danger); }
+.menu .sep { height: 1px; background: var(--kb-line); margin: var(--kb-space-1) 0; }
+.menu .mh { padding: var(--kb-space-2) var(--kb-space-3); font-size: var(--kb-text-xs); color: var(--kb-text-muted); }
+.menu .mi .sub { margin-left: auto; }
+.menu.as-sheet { left: 8px; right: 8px; bottom: 8px; top: auto; min-width: 0; border-radius: var(--kb-radius-lg); padding: var(--kb-space-2); }
+.desktop .sidenav .switcher .ws-name { white-space: normal; }
+.role-pick { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+.role-opt { display: grid; grid-template-columns: auto 1fr; gap: var(--kb-space-3); align-items: start; border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md); padding: var(--kb-space-3); cursor: pointer; }
+.role-opt:has(input:checked) { border-color: var(--kb-primary); background: var(--kb-primary-soft); }
+.role-opt input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--kb-primary); }
+.role-opt b { display: block; }
+.role-opt span { color: var(--kb-text-muted); font-size: var(--kb-text-xs); }
+.toast { position: absolute; z-index: 30; left: 50%; transform: translateX(-50%); bottom: var(--kb-space-6); background: var(--kb-text); color: var(--kb-bg); padding: var(--kb-space-3) var(--kb-space-4); border-radius: var(--kb-radius-md); box-shadow: var(--kb-shadow-pop); display: flex; gap: var(--kb-space-2); align-items: center; width: max-content; max-width: calc(100% - 32px); font-weight: 500; }
+
+/* ---------- Khung xem thử trên điện thoại ---------- */
+@media (max-width: 900px) {
+  .viewer { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .side { display: none; }
+  .mobile-pick { display: flex; flex-direction: column; gap: var(--kb-space-1); width: 100%; }
+  .mobile-pick select { min-height: var(--kb-touch); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md); background: var(--kb-surface); padding: 0 var(--kb-space-3); font-size: var(--kb-text-md); width: 100%; }
+  .toolbar { padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+  .toolbar .now { display: none; }
+  .stage { padding: var(--kb-space-4) max(16px, env(safe-area-inset-right, 0px)) var(--kb-space-4) max(16px, env(safe-area-inset-left, 0px)); }
+  .frame.phone { width: 100%; max-width: 380px; height: 700px; border-width: 1px; border-color: var(--kb-line); border-radius: var(--kb-radius-lg); }
+}
+</style>
+</head>
+<body>
+<div class="viewer">
+  <nav class="side" aria-label="Danh sách màn">
+    <div class="side-head">
+      <span class="wordmark">kitbase<i></i></span>
+      <h1>C01 · Tài khoản, doanh nghiệp, thành viên</h1>
+      <p>UI demo, dữ liệu giả. Bấm trong khung để đi theo luồng, hoặc chọn màn ở đây.</p>
+    </div>
+    <div id="shotList"></div>
+  </nav>
+  <div class="main">
+    <div class="toolbar">
+      <div class="now"><b id="nowTitle"></b><small id="nowGroup"></small></div>
+      <label class="mobile-pick" for="pick"><span class="small muted">Chọn màn</span><select id="pick"></select></label>
+      <div class="toggles">
+        <div class="seg" role="group" aria-label="Thiết bị">
+          <button type="button" data-device="phone" id="devPhone">Điện thoại</button>
+          <button type="button" data-device="desktop" id="devDesktop">Máy tính</button>
+        </div>
+        <div class="seg" role="group" aria-label="Xem với vai trò">
+          <button type="button" data-role="owner" id="roleOwner">Chủ</button>
+          <button type="button" data-role="staff" id="roleStaff">Nhân viên</button>
+        </div>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="frame phone" id="frame"><div class="screen" id="screen"></div></div>
+      <div class="notes" id="notes"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Dữ liệu giả ---------- */
+const ME = { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL' };
+const WS = [
+  { name: 'Tiệm Bánh Cô Ba', initials: 'CB', role: 'owner', last: true },
+  { name: 'Spa Hoa Sen Quận 3', initials: 'HS', role: 'staff' },
+];
+const MEMBERS = [
+  { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL', role: 'owner', me: true },
+  { name: 'Trần Minh Khoa', email: 'khoa.tran@gmail.com', initials: 'TK', role: 'staff' },
+  { name: 'Phạm Thu Hà', email: 'thuha.pham@yahoo.com', initials: 'PH', role: 'staff' },
+];
+const PENDING = [{ email: 'duc.le.92@gmail.com', role: 'staff', expires: '31/10/2026' }];
+const ROLE = { owner: 'Chủ', staff: 'Nhân viên' };
+
+/* ---------- Biểu tượng ---------- */
+const I = {
+  mail: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
+  alertBig: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
+  lock: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
+  link: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/><path d="m4 4 16 16"/></svg>',
+  check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  down: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  more: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+  plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  home: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5v-6h-6v6H4z"/></svg>',
+  people: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><path d="M16 5.5a3.2 3.2 0 0 1 0 6.2M18 14.8c1.5.7 2.6 2.2 3 4.7"/></svg>',
+  gear: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>',
+  out: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>',
+  shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>',
+  apps: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5" stroke-dasharray="2 2"/></svg>',
+};
+
+/* ---------- Mảnh ghép giao diện ---------- */
+const brand = () => '<span class="wordmark">kitbase<i></i></span>';
+const err = (t) => `<div class="err" role="alert">${I.alert}<span>${t}</span></div>`;
+const authPage = (inner) => `<div class="auth">${brand()}<div class="auth-card">${inner}</div></div>`;
+
+function appShell(page, body, opts = {}) {
+  const ws = opts.ws || WS[0];
+  const nav = [
+    ['home', 'Trang chính', 'B2', I.home],
+    ['members', 'Thành viên', state.role === 'owner' ? 'C1' : 'C5', I.people],
+    ['settings', 'Cài đặt', 'B4', I.gear],
+  ];
+  const switcher = `<button type="button" class="switcher" data-anchor="ws" data-go="B3" aria-haspopup="menu"><span class="ws-logo">${ws.initials}</span><span class="ws-name">${ws.name}</span>${I.down}</button>`;
+  if (state.device === 'desktop') {
+    return `<div class="app"><aside class="sidenav">${switcher}<div style="height:var(--kb-space-3)"></div>
+      ${nav.map(([k, t, go, ic]) => `<a data-go="${go}" ${k === page ? 'aria-current="page"' : ''}>${ic}${t}</a>`).join('')}
+      <div class="foot"><span class="avatar">${ME.initials}</span><div class="who"><div><b>${ME.name}</b></div><div class="small muted">${ME.email}</div></div>
+      <button type="button" class="btn icon" data-anchor="acct" data-go="B5" aria-label="Tài khoản">${I.more}</button></div></aside>
+      <main class="content">${body}</main></div>`;
+  }
+  return `<div class="app"><div class="topbar">${switcher}<button type="button" class="btn icon" data-anchor="acct" data-go="B5" aria-label="Tài khoản"><span class="avatar">${ME.initials}</span></button></div>
+    <nav class="tabs">${nav.map(([k, t, go]) => `<a data-go="${go}" ${k === page ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
+    <main class="content">${body}</main></div>`;
+}
+
+function sheet(inner) { return `<div class="scrim" data-go="${state.back || 'C1'}"></div><div class="sheet" role="dialog" aria-modal="true">${inner}</div>`; }
+function toast(t) { return `<div class="toast" role="status">${I.check}<span>${t}</span></div>`; }
+function menu(inner, anchor) { return `<div class="scrim" style="background:${state.device === 'phone' ? 'var(--kb-scrim)' : 'transparent'}" data-go="${state.back}"></div><div class="menu" role="menu" data-for="${anchor}">${inner}</div>`; }
+
+function membersBody(opts = {}) {
+  const owner = state.role === 'owner' && !opts.staff;
+  const rows = MEMBERS.map((m, i) => `<div class="item"><span class="avatar">${m.initials}</span>
+    <div class="who"><b>${m.name}${m.me ? ' <span class="muted" style="display:inline;font-weight:400">· Bạn</span>' : ''}</b><span>${m.email}</span><span class="badge ${m.role === 'owner' ? 'owner' : ''}">${ROLE[m.role]}</span></div>
+    <div class="end"><span class="badge ${m.role === 'owner' ? 'owner' : ''}">${ROLE[m.role]}</span>
+    ${owner ? `<button type="button" class="btn icon" aria-label="Thao tác với ${m.name}" data-anchor="m${i}" data-go="${m.me ? 'C4e' : 'C4'}">${I.more}</button>` : ''}</div></div>`).join('');
+  const pend = PENDING.map((p) => `<div class="item"><span class="avatar">${I.mail.replace('22', '16').replace('22', '16')}</span>
+    <div class="who"><b>${p.email}</b><span>${ROLE[p.role]} · Hết hạn ${p.expires}</span><span class="badge pending">Đang chờ</span></div>
+    <div class="end"><span class="badge pending">Đang chờ</span>${owner ? `<button type="button" class="btn icon" aria-label="Thao tác với lời mời ${p.email}" data-anchor="p0" data-go="C3m">${I.more}</button>` : ''}</div></div>`).join('');
+  return `<div class="page-head"><h2>Thành viên</h2>${owner ? `<button type="button" class="btn primary" data-go="C2">${I.plus}Mời thành viên</button>` : ''}</div>
+    ${owner ? '' : `<div class="notice info">${I.shield}<span>Chỉ Chủ mời, đổi vai trò hay gỡ được thành viên.</span></div>`}
+    <section><p class="section-title">Đang tham gia · ${MEMBERS.length}</p><div class="list">${rows}</div></section>
+    <section><p class="section-title">Lời mời đang chờ · ${PENDING.length}</p><div class="list">${pend}</div></section>`;
+}
+
+function inviteForm(variant) {
+  const email = variant === 'member' ? 'khoa.tran@gmail.com' : variant === 'pending' ? 'duc.le.92@gmail.com' : '';
+  return sheet(`<h3>Mời thành viên</h3>
+    <form class="stack" data-submit="C1sent">
+      <div class="field"><label for="inv-email">Email người được mời</label>
+        <input class="input" id="inv-email" type="email" inputmode="email" autocomplete="off" placeholder="ten@email.com" value="${email}" ${variant === 'member' ? 'aria-invalid="true" aria-describedby="inv-err"' : ''}>
+        ${variant === 'member' ? `<div id="inv-err">${err('khoa.tran@gmail.com đã là thành viên của doanh nghiệp.')}</div>` : ''}
+      </div>
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Vai trò</legend>
+        <div class="role-pick">
+          <label class="role-opt"><input type="radio" name="inv-role" id="inv-role-staff" checked><div><b>Nhân viên</b><span>Làm các việc hằng ngày mà bộ ứng dụng cho phép. Không quản lý thành viên.</span></div></label>
+          <label class="role-opt"><input type="radio" name="inv-role" id="inv-role-owner"><div><b>Chủ</b><span>Làm được mọi việc, kể cả mời và gỡ thành viên.</span></div></label>
+        </div></fieldset>
+      <p class="help">Lời mời có hạn 7 ngày. Người được mời phải đăng nhập bằng đúng email này.</p>
+      <div class="actions"><button type="button" class="btn" data-go="C1">Để sau</button><button type="submit" class="btn primary">Gửi lời mời</button></div>
+    </form>`);
+}
+
+/* ---------- Danh sách màn ---------- */
+const SCREENS = [
+  // Đăng nhập
+  { id: 'A1', g: 'Đăng nhập', t: 'Nhập email', c: ['S01-1', 'S01-2'], n: 'Bấm "Gửi mã đăng nhập" để thấy trạng thái đang gửi, rồi sang màn nhập mã.',
+    r: () => authPage(`<h2>Đăng nhập Kitbase</h2><p class="lead">Nhập email, Kitbase gửi mã đăng nhập cho bạn. Không cần mật khẩu.</p>
+      <form class="stack" data-submit="A2" data-loading="Đang gửi…"><div class="field"><label for="login-email">Email</label>
+      <input class="input" id="login-email" type="email" inputmode="email" autocomplete="email" placeholder="ten@email.com" value="${ME.email}"></div>
+      <button type="submit" class="btn primary block">Gửi mã đăng nhập</button></form>`) },
+  { id: 'A1r', g: 'Đăng nhập', t: 'Gửi mã quá nhiều lần', c: ['S01-6'], n: 'Sau 5 email đăng nhập trong 1 giờ cho cùng một địa chỉ.',
+    r: () => authPage(`<h2>Đăng nhập Kitbase</h2><p class="lead">Nhập email, Kitbase gửi mã đăng nhập cho bạn. Không cần mật khẩu.</p>
+      <div class="stack"><div class="field"><label for="login-email-r">Email</label><input class="input" id="login-email-r" type="email" value="${ME.email}" aria-invalid="true" aria-describedby="rl"></div>
+      <div id="rl">${err('Bạn đã yêu cầu 5 mã trong một giờ. Thử lại sau 15:42.')}</div>
+      <button type="button" class="btn primary block" disabled>Gửi mã đăng nhập</button></div>`) },
+  { id: 'A2', g: 'Đăng nhập', t: 'Nhập mã 6 số', c: ['S01-1'], n: 'Ô mã nhận dán cả 6 số, bàn phím số trên điện thoại. Gõ 6 số bất kỳ rồi bấm "Đăng nhập" để sang màn tạo doanh nghiệp. Gõ 000000 để xem báo sai mã.',
+    r: () => codeScreen() },
+  { id: 'A2e', g: 'Đăng nhập', t: 'Mã chưa đúng', c: ['S01-5'], r: () => codeScreen('wrong') },
+  { id: 'A2l', g: 'Đăng nhập', t: 'Mã bị khoá sau 5 lần sai', c: ['S01-5'], r: () => codeScreen('locked') },
+  { id: 'A2x', g: 'Đăng nhập', t: 'Mã quá 15 phút', c: ['S01-3'], r: () => codeScreen('expired') },
+  { id: 'A3', g: 'Đăng nhập', t: 'Email đăng nhập', c: ['S01-1'], n: 'Email vào Mailpit khi chạy trên máy. Có cả nút liên kết và mã để gõ tay.',
+    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>${ME.email}</span><span>Tiêu đề</span><b>Mã đăng nhập Kitbase: 482 913</b></div>
+      <div class="mail">${brand()}<h3>Đăng nhập Kitbase</h3><p style="margin:0">Bấm nút dưới để đăng nhập, hoặc gõ mã này vào màn đăng nhập:</p>
+      <div class="codebox">482 913</div><button type="button" class="btn primary block" data-go="B1">Đăng nhập Kitbase</button>
+      <p class="small muted" style="margin:0">Mã và liên kết có hạn 15 phút, chỉ dùng một lần. Nếu bạn không yêu cầu, bỏ qua email này.</p></div></div>` },
+  { id: 'A4', g: 'Đăng nhập', t: 'Chưa có trong danh sách dùng thử', c: ['S08-1'], n: 'Chỉ khi danh sách cho phép đang bật (staging, production). Chạy trên máy thì tắt.',
+    r: () => authPage(`<div class="big-icon info">${I.lock}</div><h2>Kitbase đang mở cho số ít người dùng</h2>
+      <p class="lead">Email minh.vo@outlook.com chưa có trong danh sách dùng thử. Nhắn đội Kitbase để được thêm vào, hoặc nhờ một doanh nghiệp đang dùng Kitbase mời bạn.</p>
+      <button type="button" class="btn block" data-go="A1">Dùng email khác</button>`) },
+  { id: 'A5', g: 'Đăng nhập', t: 'Liên kết hết hạn hoặc đã dùng', c: ['S01-3', 'S01-4'],
+    r: () => authPage(`<div class="big-icon warn">${I.link}</div><h2>Liên kết này không còn dùng được</h2>
+      <p class="lead">Liên kết đăng nhập chỉ dùng một lần và có hạn 15 phút. Nhập email để nhận liên kết mới.</p>
+      <button type="button" class="btn primary block" data-go="A1">Nhận liên kết mới</button>`) },
+
+  // Doanh nghiệp
+  { id: 'B1', g: 'Doanh nghiệp', t: 'Tạo doanh nghiệp (lần đầu)', c: ['S03-1'], n: 'Tài khoản chưa thuộc doanh nghiệp nào. Để trống tên rồi bấm tạo để xem lỗi.',
+    r: () => createWs() },
+  { id: 'B1e', g: 'Doanh nghiệp', t: 'Tên chưa hợp lệ', c: ['S03-2'], r: () => createWs('empty') },
+  { id: 'B2', g: 'Doanh nghiệp', t: 'Trang chính khi chưa có ứng dụng', c: ['S03-1', 'S03-6'], n: 'Doanh nghiệp mới trống. Cài bộ ứng dụng thuộc C02 nên chỉ nói trước bước tiếp theo.',
+    r: () => appShell('home', `<div class="empty"><div class="big-icon info">${I.apps}</div><h3>Tiệm Bánh Cô Ba chưa có ứng dụng nào</h3>
+      <p>Bước tiếp theo là chọn bộ ứng dụng cho ngành của bạn. Phần này sẽ có ở bản sau.</p>
+      ${state.role === 'owner' ? `<button type="button" class="btn" data-go="C2">${I.plus}Mời thành viên trong lúc chờ</button>` : ''}</div>`) },
+  { id: 'B3', g: 'Doanh nghiệp', t: 'Chọn doanh nghiệp', c: ['S03-3', 'S03-4'], n: 'Mở từ tên doanh nghiệp ở góc trên. Mỗi dòng có vai trò của bạn ở đó.',
+    r: () => withBack('B2', appShell('home', emptyHome()) + menu(`<div class="mh">Chọn doanh nghiệp</div>
+      ${WS.map((w) => `<button type="button" class="mi" role="menuitem" data-go="B2"><span class="ws-logo">${w.initials}</span><span><b>${w.name}</b><br><span class="small muted">${ROLE[w.role]}</span></span>${w.last ? `<span class="sub" style="color:var(--kb-primary)">${I.check}</span>` : ''}</button>`).join('')}
+      <div class="sep"></div><button type="button" class="mi" role="menuitem" data-go="B1">${I.plus}Tạo doanh nghiệp mới</button>`,
+      'ws')) },
+  { id: 'B4', g: 'Doanh nghiệp', t: 'Cài đặt doanh nghiệp', c: ['S03-5'], n: 'Đổi vai trò ở thanh trên để xem bản của Nhân viên: chỉ xem, không sửa.',
+    r: () => appShell('settings', `<div class="page-head"><h2>Cài đặt doanh nghiệp</h2></div>
+      <form class="panel" data-submit="B4s"><div class="field"><label for="ws-name">Tên doanh nghiệp</label>
+      <input class="input" id="ws-name" value="Tiệm Bánh Cô Ba" ${state.role === 'owner' ? '' : 'readonly aria-describedby="ws-ro"'}>
+      ${state.role === 'owner' ? '<span class="help">Tối đa 80 ký tự. Đổi tên được ghi vào nhật ký.</span>' : `<span class="help" id="ws-ro">Chỉ Chủ đổi được tên doanh nghiệp.</span>`}</div>
+      ${state.role === 'owner' ? '<div><button type="submit" class="btn primary">Lưu tên</button></div>' : ''}</form>`) },
+  { id: 'B4s', g: 'Doanh nghiệp', t: 'Đã đổi tên', c: ['S03-5'], hidden: true,
+    r: () => SCREEN('B4').r() + toast('Đã đổi tên doanh nghiệp') },
+  { id: 'B5', g: 'Doanh nghiệp', t: 'Menu tài khoản', c: ['S01-8'],
+    r: () => withBack('B2', appShell('home', emptyHome()) + menu(`<div class="mh"><b style="color:var(--kb-text)">${ME.name}</b><br>${ME.email}</div><div class="sep"></div>
+      <button type="button" class="mi" role="menuitem" data-go="A1">${I.out}Đăng xuất</button>
+      <button type="button" class="mi danger" role="menuitem" data-go="B5c">${I.shield}Đăng xuất mọi thiết bị</button>`,
+      'acct')) },
+  { id: 'B5c', g: 'Doanh nghiệp', t: 'Xác nhận đăng xuất mọi thiết bị', c: ['S01-8'],
+    r: () => withBack('B2', appShell('home', emptyHome()) + sheet(`<h3>Đăng xuất mọi thiết bị?</h3>
+      <p>Bạn sẽ phải đăng nhập lại trên điện thoại, máy tính và mọi trình duyệt đang dùng Kitbase.</p>
+      <div class="actions"><button type="button" class="btn" data-go="B2">Để sau</button><button type="button" class="btn danger" data-go="A1">Đăng xuất hết</button></div>`)) },
+
+  // Thành viên
+  { id: 'C1', g: 'Thành viên', t: 'Danh sách thành viên (Chủ)', c: ['S04-1'], n: 'Bấm "…" ở một dòng để xem thao tác. Đổi vai trò ở thanh trên sang Nhân viên để xem bản không có nút.',
+    r: () => appShell('members', membersBody()) },
+  { id: 'C1sent', g: 'Thành viên', t: 'Đã gửi lời mời', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody()) + toast('Đã gửi lời mời tới minh.vo@outlook.com') },
+  { id: 'C2', g: 'Thành viên', t: 'Mời thành viên', c: ['S04-1'], n: 'Điện thoại: tấm trượt từ dưới lên. Máy tính: hộp thoại giữa màn.',
+    r: () => withBack('C1', appShell('members', membersBody()) + inviteForm()) },
+  { id: 'C2e', g: 'Thành viên', t: 'Mời người đã là thành viên', c: ['S04-2'], r: () => withBack('C1', appShell('members', membersBody()) + inviteForm('member')) },
+  { id: 'C2r', g: 'Thành viên', t: 'Mời lại email đang chờ', c: ['S04-3'], n: 'Không tạo lời mời thứ hai: gửi lại lời mời cũ và báo hạn mới.',
+    r: () => appShell('members', membersBody()) + toast('duc.le.92@gmail.com đã có lời mời đang chờ. Mình gửi lại lời mời đó, hạn mới 31/10/2026.') },
+  { id: 'C3m', g: 'Thành viên', t: 'Thao tác với lời mời', c: ['S04-4', 'S04-5'],
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<button type="button" class="mi" role="menuitem" data-go="C3s">${I.mail.replace(/22/g, '18')}Gửi lại</button>
+      <button type="button" class="mi danger" role="menuitem" data-go="C3">Huỷ lời mời</button>`, 'p0')) },
+  { id: 'C3s', g: 'Thành viên', t: 'Đã gửi lại lời mời', c: ['S04-4'], hidden: true, r: () => appShell('members', membersBody()) + toast('Đã gửi lại lời mời tới duc.le.92@gmail.com, hạn mới 31/10/2026') },
+  { id: 'C3', g: 'Thành viên', t: 'Xác nhận huỷ lời mời', c: ['S04-5'],
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<h3>Huỷ lời mời gửi duc.le.92@gmail.com?</h3>
+      <p>Liên kết trong email sẽ không dùng được nữa. Mời lại được bất cứ lúc nào.</p>
+      <div class="actions"><button type="button" class="btn" data-go="C1">Giữ lời mời</button><button type="button" class="btn danger" data-go="C3d">Huỷ lời mời</button></div>`)) },
+  { id: 'C3d', g: 'Thành viên', t: 'Đã huỷ lời mời', c: ['S04-5'], hidden: true, r: () => appShell('members', membersBody()) + toast('Đã huỷ lời mời') },
+  { id: 'C4', g: 'Thành viên', t: 'Thao tác với thành viên', c: ['S06-1'],
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh">Trần Minh Khoa · Nhân viên</div>
+      <button type="button" class="mi" role="menuitem" data-go="C4r">Đổi thành Chủ</button><div class="sep"></div>
+      <button type="button" class="mi danger" role="menuitem" data-go="C4c">Gỡ khỏi doanh nghiệp</button>`, 'm1')) },
+  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast('Trần Minh Khoa giờ là Chủ') },
+  { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2'],
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<h3>Gỡ Trần Minh Khoa khỏi Tiệm Bánh Cô Ba?</h3>
+      <p>Trần Minh Khoa sẽ mất quyền ngay, kể cả trên thiết bị đang mở. Mời lại được sau.</p>
+      <div class="actions"><button type="button" class="btn" data-go="C1">Để sau</button><button type="button" class="btn danger" data-go="C4d">Gỡ khỏi doanh nghiệp</button></div>`)) },
+  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast('Đã gỡ Trần Minh Khoa') },
+  { id: 'C4e', g: 'Thành viên', t: 'Không gỡ được Chủ cuối cùng', c: ['S06-3'], n: 'Lan là Chủ duy nhất nên không tự gỡ hay hạ vai trò được.',
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="notice warn">${I.alert}<div><b>Doanh nghiệp cần ít nhất một Chủ</b>Thêm Chủ khác trước rồi mới đổi được vai trò của bạn hay gỡ bạn.</div></div>
+      <div class="actions"><button type="button" class="btn primary" data-go="C1">Đã hiểu</button></div>`)) },
+  { id: 'C5', g: 'Thành viên', t: 'Nhân viên xem thành viên', c: ['S04-6', 'S06-5', 'S07-5'], n: 'Không có nút mời, gửi lại, huỷ, đổi vai trò hay gỡ.',
+    r: () => appShell('members', membersBody({ staff: true })) },
+  { id: 'C6', g: 'Thành viên', t: 'Bị gỡ khi đang dùng', c: ['S06-2', 'S06-4'], n: 'Khoa đang mở Kitbase thì bị gỡ. Request kế tiếp đưa sang màn này.',
+    r: () => authPage(`<div class="big-icon danger">${I.lock}</div><h2>Bạn không còn là thành viên của Tiệm Bánh Cô Ba</h2>
+      <p class="lead">Chủ của doanh nghiệp đã gỡ bạn. Nếu nhầm, nhờ họ mời lại.</p>
+      <button type="button" class="btn primary block" data-go="B3">Sang doanh nghiệp khác của bạn</button><button type="button" class="btn ghost block" data-go="A1">Đăng xuất</button>`) },
+  { id: 'C7', g: 'Thành viên', t: 'Chưa có quyền', c: ['S07-4', 'S07-5'], n: 'Bình thường giao diện đã ẩn chức năng. Màn này hiện khi Nhân viên mở thẳng đường dẫn của việc cần quyền Chủ.',
+    r: () => appShell('members', `<div class="empty"><div class="big-icon warn">${I.shield.replace(/18/g, '26')}</div><h3>Bạn chưa có quyền làm việc này</h3>
+      <p>Việc này cần vai trò Chủ. Nhờ Chủ của Tiệm Bánh Cô Ba làm giúp, hoặc đổi vai trò cho bạn.</p><button type="button" class="btn" data-go="C5">Về trang Thành viên</button></div>`) },
+
+  // Nhận lời mời
+  { id: 'D1', g: 'Nhận lời mời', t: 'Email mời', c: ['S05-1'],
+    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>duc.le.92@gmail.com</span><span>Tiêu đề</span><b>Nguyễn Thị Lan mời bạn vào Tiệm Bánh Cô Ba trên Kitbase</b></div>
+      <div class="mail">${brand()}<h3>Bạn được mời vào Tiệm Bánh Cô Ba</h3><p style="margin:0">Nguyễn Thị Lan mời bạn tham gia Tiệm Bánh Cô Ba với vai trò <b>Nhân viên</b>. Lời mời có hạn tới 31/10/2026.</p>
+      <button type="button" class="btn primary block" data-go="D2">Nhận lời mời</button></div></div>` },
+  { id: 'D2', g: 'Nhận lời mời', t: 'Trang lời mời', c: ['S05-1', 'S05-4'], n: 'Email đã điền sẵn và khoá. Người được mời đăng ký được dù không có trong danh sách dùng thử.',
+    r: () => authPage(`<div class="big-icon info">${I.people.replace(/18/g, '26')}</div><h2>Nguyễn Thị Lan mời bạn vào Tiệm Bánh Cô Ba</h2>
+      <p class="lead">Vai trò của bạn: <b>Nhân viên</b>. Đăng nhập bằng duc.le.92@gmail.com để nhận lời mời.</p>
+      <form class="stack" data-submit="D5" data-loading="Đang gửi…"><div class="field"><label for="inv-login">Email</label><input class="input" id="inv-login" type="email" value="duc.le.92@gmail.com" readonly></div>
+      <button type="submit" class="btn primary block">Gửi mã đăng nhập</button></form>
+      <p class="small muted" style="margin:0">Sau khi nhập mã, bạn vào thẳng Tiệm Bánh Cô Ba.</p>`) },
+  { id: 'D3', g: 'Nhận lời mời', t: 'Đang đăng nhập email khác', c: ['S05-2'],
+    r: () => authPage(`<div class="big-icon warn">${I.mail.replace(/22/g, '26')}</div><h2>Lời mời này gửi cho địa chỉ khác</h2>
+      <p class="lead">Bạn đang đăng nhập bằng duc.work@congty.vn. Lời mời gửi cho duc.le.92@gmail.com. Đăng xuất rồi đăng nhập bằng duc.le.92@gmail.com để nhận.</p>
+      <button type="button" class="btn primary block" data-go="D2">Đăng xuất và đổi tài khoản</button>`) },
+  { id: 'D4', g: 'Nhận lời mời', t: 'Lời mời không còn dùng được', c: ['S05-3'], n: 'Ba lý do, mỗi lý do một câu riêng.',
+    r: () => authPage(`<div class="big-icon warn">${I.link}</div><h2>Lời mời không còn dùng được</h2>
+      <div class="stack"><div class="notice warn">${I.alert}<div><b>Hết hạn</b>Lời mời đã hết hạn ngày 31/10/2026. Nhờ Nguyễn Thị Lan gửi lại.</div></div>
+      <div class="notice warn">${I.alert}<div><b>Đã huỷ</b>Lời mời đã bị huỷ. Nếu bạn vẫn cần vào, nhờ Nguyễn Thị Lan mời lại.</div></div>
+      <div class="notice info">${I.alert}<div><b>Đã dùng</b>Lời mời này đã được dùng. Đăng nhập để vào Tiệm Bánh Cô Ba.</div></div></div>
+      <button type="button" class="btn block" data-go="A1">Đăng nhập</button>`) },
+  { id: 'D5', g: 'Nhận lời mời', t: 'Vào doanh nghiệp', c: ['S05-1', 'S05-5'], n: 'Người mới vào với vai trò Nhân viên. Chủ thấy người này trong danh sách thành viên.',
+    r: () => { state.role = 'staff'; syncToggles(); return appShell('home', emptyHome()) + toast('Chào mừng bạn đến Tiệm Bánh Cô Ba'); } },
+];
+
+/* ---------- Màn có nhiều trạng thái ---------- */
+function codeScreen(v) {
+  const msg = { wrong: 'Mã chưa đúng. Bạn còn 3 lần thử.', locked: 'Bạn đã nhập sai 5 lần nên mã này bị khoá. Bấm "Gửi mã mới" để nhận mã khác.', expired: 'Mã đã quá 15 phút. Bấm "Gửi mã mới" để nhận mã khác.' }[v];
+  const dead = v === 'locked' || v === 'expired';
+  return authPage(`<div class="big-icon info">${I.mail}</div><h2>Kiểm tra email</h2>
+    <p class="lead">Mình vừa gửi mã 6 số tới <b>${ME.email}</b>. Gõ mã vào đây, hoặc bấm liên kết trong email.</p>
+    <form class="stack" data-submit="code"><div class="field"><label for="code">Mã đăng nhập</label>
+    <input class="input code" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="······" value="${v === 'wrong' ? '000000' : ''}" ${msg ? 'aria-invalid="true" aria-describedby="code-err"' : ''} ${dead ? 'disabled' : ''}>
+    ${msg ? `<div id="code-err">${err(msg)}</div>` : ''}</div>
+    ${dead ? '<button type="button" class="btn primary block" data-go="A2">Gửi mã mới</button>' : '<button type="submit" class="btn primary block">Đăng nhập</button>'}</form>
+    <div class="row" style="justify-content:space-between">${dead ? '<span></span>' : '<button type="button" class="btn ghost" disabled>Gửi lại mã sau 45 giây</button>'}<button type="button" class="btn ghost" data-go="A1">Đổi email</button></div>
+    <p class="small muted" style="margin:0">Không thấy email? Xem thử mục Thư rác hoặc Quảng cáo.</p>`);
+}
+function createWs(v) {
+  return authPage(`<h2>Tạo doanh nghiệp của bạn</h2><p class="lead">Đặt tên mà nhân viên của bạn nhận ra. Đổi được sau.</p>
+    <form class="stack" data-submit="wsCreate"><div class="field"><label for="ws-new">Tên doanh nghiệp</label>
+    <input class="input" id="ws-new" placeholder="Ví dụ: Tiệm Bánh Cô Ba" maxlength="120" value="" ${v ? 'aria-invalid="true" aria-describedby="ws-err"' : ''}>
+    ${v ? `<div id="ws-err">${err('Bạn chưa nhập tên doanh nghiệp.')}</div>` : '<span class="help">Tối đa 80 ký tự.</span>'}</div>
+    <button type="submit" class="btn primary block">Tạo doanh nghiệp</button></form>`);
+}
+function emptyHome() {
+  return `<div class="empty"><div class="big-icon info">${I.apps}</div><h3>Tiệm Bánh Cô Ba chưa có ứng dụng nào</h3><p>Bước tiếp theo là chọn bộ ứng dụng cho ngành của bạn. Phần này sẽ có ở bản sau.</p></div>`;
+}
+function withBack(back, html) { state.back = back; return html; }
+const SCREEN = (id) => SCREENS.find((s) => s.id === id);
+
+/* ---------- Trạng thái và vẽ ---------- */
+const state = { id: 'A1', device: 'phone', role: 'owner', back: 'C1' };
+try { const d = localStorage.getItem('kb-c01-device'); if (d) state.device = d; } catch (e) {}
+const narrow = () => matchMedia('(max-width: 900px)').matches;
+
+function syncToggles() {
+  for (const b of document.querySelectorAll('[data-device]')) { b.setAttribute('aria-pressed', String(b.dataset.device === effectiveDevice())); b.disabled = narrow() && b.dataset.device === 'desktop'; }
+  for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', String(b.dataset.role === state.role));
+}
+const effectiveDevice = () => (narrow() ? 'phone' : state.device);
+
+function go(id) {
+  const s = SCREEN(id);
+  if (!s) return;
+  if (id === 'C5' || id === 'C7') state.role = 'staff';
+  if (['C2', 'C2e', 'C3', 'C3m', 'C4', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
+  if (id === 'C1' && state.role === 'staff') id = 'C5';
+  state.id = id;
+  render();
+}
+
+function render() {
+  const s = SCREEN(state.id);
+  const dev = effectiveDevice();
+  const frame = document.getElementById('frame');
+  frame.className = 'frame ' + dev;
+  const prev = state.device; state.device = dev;
+  document.getElementById('screen').innerHTML = s.r();
+  state.device = prev;
+  document.getElementById('screen').scrollTop = 0;
+  placeMenu(frame, dev);
+  syncToggles();
+  const visible = s.hidden ? SCREENS.find((x) => x.c.join() === s.c.join() && !x.hidden) || s : s;
+  document.getElementById('nowTitle').textContent = `${s.id} · ${s.t}`;
+  document.getElementById('nowGroup').textContent = s.g;
+  document.getElementById('notes').innerHTML = `<div class="crit"><span class="small muted" style="margin-right:4px">Tiêu chí:</span>${s.c.map((c) => `<span class="chip">${c}</span>`).join('')}</div>${s.n ? `<p>${s.n}</p>` : ''}`;
+  for (const b of document.querySelectorAll('.shot')) b.setAttribute('aria-current', String(b.dataset.id === visible.id));
+  document.getElementById('pick').value = visible.id;
+}
+
+function placeMenu(frame, dev) {
+  const m = frame.querySelector('.menu[data-for]');
+  if (!m) return;
+  if (dev === 'phone') { m.classList.add('as-sheet'); return; }
+  const a = frame.querySelector(`[data-anchor="${m.dataset.for}"]`);
+  if (!a) return;
+  const fr = frame.getBoundingClientRect(), r = a.getBoundingClientRect();
+  let left = r.right - fr.left - m.offsetWidth;
+  if (left < 8) left = r.left - fr.left;
+  const below = r.bottom - fr.top + 4;
+  const top = below + m.offsetHeight > fr.height - 8 ? r.top - fr.top - m.offsetHeight - 4 : below;
+  m.style.left = Math.max(8, left) + 'px';
+  m.style.top = Math.max(8, top) + 'px';
+}
+
+function buildLists() {
+  const groups = [...new Set(SCREENS.map((s) => s.g))];
+  document.getElementById('shotList').innerHTML = groups.map((g) => `<p class="group-title">${g}</p>` +
+    SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<button type="button" class="shot" data-id="${s.id}"><code>${s.id}</code><span>${s.t}</span></button>`).join('')).join('');
+  document.getElementById('pick').innerHTML = groups.map((g) => `<optgroup label="${g}">` +
+    SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<option value="${s.id}">${s.id} · ${s.t}</option>`).join('') + '</optgroup>').join('');
+}
+
+/* ---------- Sự kiện ---------- */
+document.addEventListener('click', (e) => {
+  const shot = e.target.closest('.shot'); if (shot) { go(shot.dataset.id); return; }
+  const dv = e.target.closest('[data-device]'); if (dv) { state.device = dv.dataset.device; try { localStorage.setItem('kb-c01-device', state.device); } catch (err) {} render(); return; }
+  const rl = e.target.closest('[data-role]'); if (rl) { state.role = rl.dataset.role; if (state.id === 'C5' && state.role === 'owner') state.id = 'C1'; else if (state.id === 'C1' && state.role === 'staff') state.id = 'C5'; render(); return; }
+  const g = e.target.closest('[data-go]'); if (g && document.getElementById('screen').contains(g)) { e.preventDefault(); go(g.dataset.go); }
+});
+document.getElementById('pick').addEventListener('change', (e) => go(e.target.value));
+document.addEventListener('submit', (e) => {
+  const f = e.target; e.preventDefault();
+  const to = f.dataset.submit;
+  if (to === 'code') { const v = (f.querySelector('#code').value || '').trim(); go(v === '000000' ? 'A2e' : 'B1'); return; }
+  if (to === 'wsCreate') { const v = f.querySelector('#ws-new').value.trim(); go(v && v.length <= 80 ? 'B2' : 'B1e'); return; }
+  if (f.dataset.loading) {
+    const btn = f.querySelector('[type="submit"]'); btn.disabled = true; btn.innerHTML = `<span class="spin" aria-hidden="true"></span>${f.dataset.loading}`;
+    setTimeout(() => go(to), 700); return;
+  }
+  go(to);
+});
+addEventListener('resize', () => render());
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (SCREEN(h)) go(h); });
+
+buildLists();
+try { const h = location.hash.slice(1); if (h && SCREEN(h)) state.id = h; } catch (e) {}
+render();
+</script>
+</body>
+</html>
