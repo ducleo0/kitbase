@@ -16,6 +16,18 @@
 | liên kết đăng nhập | magic link | |
 | đăng xuất | log out, thoát | |
 
+## C01 · Chung (`common.*`, `nav.*`)
+
+| Khoá | Chữ |
+|---|---|
+| `common.later` | Để sau |
+| `common.char_count` | {count}/{max} |
+| `nav.home` | Trang chính |
+| `nav.settings` | Cài đặt |
+| `common.loading` | Đang tải… |
+| `common.retry` | Thử lại |
+| `common.offline` | Mất kết nối mạng. |
+
 ## C01 · Đăng nhập (`auth.*`)
 
 | Khoá | Chữ |
@@ -23,7 +35,6 @@
 | `auth.login.title` | Đăng nhập Kitbase |
 | `auth.login.subtitle` | Nhập email, Kitbase gửi mã đăng nhập cho bạn. Không cần mật khẩu. |
 | `auth.login.email_label` | Email |
-| `auth.login.email_placeholder` | ten@email.com |
 | `auth.login.submit` | Gửi mã đăng nhập |
 | `auth.login.sending` | Đang gửi… |
 | `auth.login.error_invalid` | Email chưa đúng. Kiểm tra lại giúp mình nhé, ví dụ lan@gmail.com. |
@@ -66,6 +77,7 @@
 | `workspace.create.submit` | Tạo doanh nghiệp |
 | `workspace.create.error_empty` | Bạn chưa nhập tên doanh nghiệp. |
 | `workspace.create.error_long` | Tên dài quá 80 ký tự, rút gọn giúp mình nhé. |
+| `workspace.name_hint` | Tối đa 80 ký tự. |
 | `workspace.home.empty_title` | {name} chưa có ứng dụng nào |
 | `workspace.home.empty_body` | Bước tiếp theo là chọn bộ ứng dụng cho ngành của bạn. Phần này sẽ có ở bản sau. |
 | `workspace.switcher.label` | Chọn doanh nghiệp |
@@ -81,8 +93,10 @@
 | `workspace.role.staff_desc` | Làm các việc hằng ngày mà bộ ứng dụng cho phép. Không quản lý thành viên. |
 | `workspace.removed.title` | Bạn không còn là thành viên của {name} |
 | `workspace.removed.body` | Chủ của doanh nghiệp đã gỡ bạn. Nếu nhầm, nhờ họ mời lại. |
+| `workspace.removed.switch` | Sang doanh nghiệp khác |
 | `workspace.forbidden.title` | Bạn chưa có quyền làm việc này |
 | `workspace.forbidden.body` | Việc này cần vai trò Chủ. Nhờ Chủ của {name} làm giúp, hoặc đổi vai trò cho bạn. |
+| `workspace.forbidden.home` | Về trang chính |
 
 ## C01 · Thành viên (`members.*`, `invite.*`)
 
@@ -90,6 +104,9 @@
 |---|---|
 | `members.title` | Thành viên |
 | `members.invite` | Mời thành viên |
+| `members.owner_only` | Chỉ Chủ mời, đổi vai trò hay gỡ được thành viên. |
+| `members.actions_for` | Thao tác với {name} |
+| `members.actions_for_invite` | Thao tác với lời mời gửi {email} |
 | `members.section_active` | Đang tham gia |
 | `members.section_pending` | Lời mời đang chờ |
 | `members.you` | Bạn |
@@ -108,6 +125,7 @@
 | `members.role_changed` | {name} giờ là {role} |
 | `members.error_last_owner` | Doanh nghiệp cần ít nhất một Chủ. Thêm Chủ khác trước rồi mới đổi được. |
 | `members.empty_pending` | Không có lời mời nào đang chờ. |
+| `members.load_error` | Chưa tải được danh sách thành viên |
 | `invite.form.title` | Mời thành viên |
 | `invite.form.email_label` | Email người được mời |
 | `invite.form.role_label` | Vai trò |
@@ -123,10 +141,13 @@
 | `invite.page.role` | Vai trò của bạn: {role} |
 | `invite.page.login_as` | Đăng nhập bằng {email} để nhận lời mời. |
 | `invite.page.accept` | Nhận lời mời |
+| `invite.page.after_login` | Sau khi nhập mã, bạn vào thẳng {workspace}. |
 | `invite.wrong_account.title` | Lời mời này gửi cho địa chỉ khác |
 | `invite.wrong_account.body` | Bạn đang đăng nhập bằng {current}. Lời mời gửi cho {invited}. Đăng xuất rồi đăng nhập bằng {invited} để nhận. |
 | `invite.wrong_account.logout` | Đăng xuất và đổi tài khoản |
+| `invite.invalid.title` | Lời mời không còn dùng được |
 | `invite.invalid.expired` | Lời mời đã hết hạn ngày {date}. Nhờ {inviter} gửi lại. |
 | `invite.invalid.revoked` | Lời mời đã bị huỷ. Nếu bạn vẫn cần vào, nhờ {inviter} mời lại. |
 | `invite.invalid.used` | Lời mời này đã được dùng. Đăng nhập để vào {workspace}. |
+| `invite.invalid.login` | Đăng nhập |
 | `invite.welcome` | Chào mừng bạn đến {workspace} |

@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kitbase C01 UI demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* ===== Token: chép nguyên văn từ packages/ui/tokens/tokens.css (principles KM1). Không sửa ở đây. ===== */
+/*@@TOKENS@@*/
+/* ===== Hết khối token ===== */
+
+/*
+ * Bố cục: khung xem thử = danh sách màn (trái) + sân khấu chứa khung thiết bị (phải).
+ * Chữ trên màn sản phẩm lấy từ docs/design/copy/vi.md qua bảng T bên dưới (principles KV1).
+ * Hai biến --demo-* chỉ dùng cho khung xem thử, không thuộc sản phẩm.
+ */
+:root { --demo-stage: #e3e7e0; --demo-device: #1b221e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --demo-stage: #0b0e0c; --demo-device: #2b332e; } }
+:root[data-theme="dark"] { --demo-stage: #0b0e0c; --demo-device: #2b332e; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--kb-bg); color: var(--kb-text);
+  font-family: var(--kb-font); font-size: var(--kb-text-sm); line-height: var(--kb-leading);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3, p, fieldset { margin: 0; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+:focus-visible { outline: var(--kb-focus-width) solid var(--kb-focus); outline-offset: var(--kb-focus-offset); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+.ic { width: var(--kb-icon-sm); height: var(--kb-icon-sm); flex: none; }
+.ic-md { width: var(--kb-icon-md); height: var(--kb-icon-md); }
+.ic-lg { width: var(--kb-icon-lg); height: var(--kb-icon-lg); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Khung xem thử (không thuộc sản phẩm) ---------- */
+.viewer { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100%; }
+.side {
+  border-right: 1px solid var(--kb-line); background: var(--kb-surface); overflow-y: auto;
+  padding-block: var(--kb-space-5); padding-left: max(var(--kb-space-4), env(safe-area-inset-left, 0px)); padding-right: var(--kb-space-4);
+}
+.side-head { display: flex; flex-direction: column; gap: var(--kb-space-1); margin-bottom: var(--kb-space-5); }
+.side-head .demo-title { font-size: var(--kb-text-lg); font-weight: var(--kb-weight-semibold); line-height: var(--kb-leading-tight); text-wrap: balance; }
+.side-head p { color: var(--kb-text-muted); font-size: var(--kb-text-xs); }
+.group-title { font-size: var(--kb-text-xs); text-transform: uppercase; letter-spacing: var(--kb-tracking-caps); color: var(--kb-text-muted); margin: var(--kb-space-4) 0 var(--kb-space-1); font-weight: var(--kb-weight-semibold); }
+.shot {
+  display: grid; grid-template-columns: 3.2em 1fr; gap: var(--kb-space-2); align-items: baseline;
+  width: 100%; text-align: left; border: 0; background: transparent; border-radius: var(--kb-radius-sm);
+  padding: var(--kb-space-1-5) var(--kb-space-2); cursor: pointer;
+}
+.shot:hover { background: var(--kb-hover); }
+.shot[aria-current="true"] { background: var(--kb-primary-soft); }
+.shot code { font-family: var(--kb-font-mono); font-size: var(--kb-text-xs); color: var(--kb-text-muted); }
+.shot[aria-current="true"] code, .shot[aria-current="true"] span { color: var(--kb-primary); }
+.dia { margin-top: var(--kb-space-6); padding-top: var(--kb-space-4); border-top: 1px solid var(--kb-line); display: flex; flex-direction: column; gap: var(--kb-space-1); }
+.dia .xs { font-size: var(--kb-text-xs); }
+.dia .xl2 { font-size: var(--kb-text-2xl); line-height: var(--kb-leading-tight); }
+.dia .w6 { font-weight: var(--kb-weight-semibold); }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: var(--kb-space-3); align-items: center; justify-content: space-between;
+  padding-block: var(--kb-space-3); padding-left: var(--kb-space-5); padding-right: max(var(--kb-space-4), env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--kb-line); background: var(--kb-surface);
+}
+.toolbar .now { display: flex; flex-direction: column; min-width: 0; }
+.toolbar .now b { font-size: var(--kb-text-md); font-weight: var(--kb-weight-semibold); }
+.toolbar .now small { color: var(--kb-text-muted); }
+.toggles { display: flex; gap: var(--kb-space-3); flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--kb-line); border-radius: var(--kb-radius-full); padding: var(--kb-space-0-5); background: var(--kb-bg); }
+.seg button { border: 0; background: transparent; border-radius: var(--kb-radius-full); padding: var(--kb-space-1-5) var(--kb-space-3); cursor: pointer; font-size: var(--kb-text-xs); font-weight: var(--kb-weight-medium); color: var(--kb-text-muted); }
+.seg button[aria-pressed="true"] { background: var(--kb-surface); color: var(--kb-text); box-shadow: var(--kb-shadow-pop); }
+.seg button:disabled { color: var(--kb-line-strong); cursor: not-allowed; }
+.mobile-pick { display: none; }
+
+.stage { flex: 1; overflow: auto; background: var(--demo-stage); padding: var(--kb-space-6); display: flex; flex-direction: column; align-items: center; gap: var(--kb-space-4); }
+.notes {
+  width: min(100%, 720px); background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md);
+  padding: var(--kb-space-3) var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-2);
+}
+.notes .crit { display: flex; flex-wrap: wrap; gap: var(--kb-space-1); align-items: center; }
+.chip { font-family: var(--kb-font-mono); font-size: var(--kb-text-xs); padding: var(--kb-space-0-5) var(--kb-space-2); border-radius: var(--kb-radius-full); background: var(--kb-surface-2); color: var(--kb-text-muted); }
+.notes p { color: var(--kb-text-muted); }
+
+.frame { position: relative; overflow: hidden; background: var(--kb-bg); flex: none; }
+.frame.phone { width: 380px; height: 760px; /* 360px bên trong + viền 10px */ border-radius: 36px; border: 10px solid var(--demo-device); }
+.frame.desktop { width: min(100%, 1200px); height: 720px; border-radius: var(--kb-radius-md); border: 1px solid var(--kb-line); box-shadow: var(--kb-shadow-pop); }
+.screen { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; }
+
+/* ---------- Màn hình sản phẩm ---------- */
+.wordmark { display: inline-flex; align-items: center; gap: var(--kb-space-1-5); font-weight: var(--kb-weight-bold); font-size: var(--kb-text-lg); line-height: var(--kb-leading-tight); }
+.wordmark i { width: var(--kb-space-2); height: var(--kb-space-2); border-radius: var(--kb-radius-full); background: var(--kb-brand-mark); display: inline-block; }
+
+.auth { flex: 1; display: flex; flex-direction: column; align-items: center; padding: var(--kb-space-8) var(--kb-space-4); gap: var(--kb-space-6); }
+.desktop .auth { justify-content: center; }
+.auth-card { width: 100%; max-width: var(--kb-w-auth); display: flex; flex-direction: column; gap: var(--kb-space-5); }
+/* Khối đứng một mình: nền surface trên bg, không viền, không bóng (KM11) */
+.desktop .auth-card { background: var(--kb-surface); border-radius: var(--kb-radius-lg); padding: var(--kb-space-8); }
+.title { font-size: var(--kb-text-xl); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; }
+.lead { color: var(--kb-text-muted); font-size: var(--kb-text-md); text-wrap: pretty; }
+.lead strong { color: var(--kb-text); font-weight: var(--kb-weight-medium); }
+.stack { display: flex; flex-direction: column; gap: var(--kb-space-3); }
+.muted { color: var(--kb-text-muted); }
+.small { font-size: var(--kb-text-xs); }
+.fine { font-size: var(--kb-text-xs); color: var(--kb-text-muted); text-wrap: pretty; }
+.mono { font-family: var(--kb-font-mono); }
+
+/* Ô nhập (KF1–KF3) */
+.field { display: flex; flex-direction: column; gap: var(--kb-space-1-5); }
+.field > label, .field legend { font-weight: var(--kb-weight-medium); width: fit-content; cursor: pointer; padding: 0; }
+.field legend { cursor: default; margin-bottom: var(--kb-space-1-5); }
+.input {
+  min-height: var(--kb-touch); width: 100%; border: 1px solid var(--kb-line-strong); border-radius: var(--kb-radius-md);
+  background: var(--kb-surface); padding: 0 var(--kb-space-3); font-size: var(--kb-text-md); color: var(--kb-text);
+}
+.input:focus, .input:focus-visible { outline: var(--kb-focus-width) solid var(--kb-focus); outline-offset: 0; border-color: var(--kb-focus); }
+.input[aria-invalid="true"] { border-color: var(--kb-danger); }
+.input[aria-invalid="true"]:focus { outline-color: var(--kb-danger); }
+.input[readonly] { background: var(--kb-surface-2); border-color: var(--kb-line); color: var(--kb-text-muted); }
+.input:disabled { background: var(--kb-surface-2); border-color: var(--kb-line); color: var(--kb-text-muted); cursor: not-allowed; }
+.code { font-family: var(--kb-font-mono); font-size: var(--kb-text-2xl); letter-spacing: var(--kb-space-2); text-align: center; padding-left: var(--kb-space-2); min-height: var(--kb-space-16); }
+/* Dòng dưới ô: luôn có, giữ chỗ một dòng chữ xs để lỗi hiện hay mất không làm form nhảy (KF3, KC5) */
+.below { min-height: calc(var(--kb-text-xs) * var(--kb-leading)); font-size: var(--kb-text-xs); line-height: var(--kb-leading); display: flex; justify-content: space-between; gap: var(--kb-space-3); }
+.help { color: var(--kb-text-muted); text-wrap: pretty; }
+.err { color: var(--kb-danger); display: flex; gap: var(--kb-space-1); align-items: flex-start; text-wrap: pretty; }
+.err .ic { height: calc(var(--kb-text-xs) * var(--kb-leading)); }
+.count { color: var(--kb-text-muted); flex: none; }
+.count.over { color: var(--kb-danger); }
+
+/* Nút: bốn dạng (KD5) */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--kb-space-2);
+  min-height: var(--kb-touch); max-width: 100%; padding: var(--kb-space-2) var(--kb-space-4);
+  border: 1px solid var(--kb-line-strong); border-radius: var(--kb-radius-md);
+  background-color: var(--kb-surface); color: var(--kb-text);
+  font-weight: var(--kb-weight-medium); line-height: var(--kb-leading-tight); text-align: center; overflow-wrap: anywhere;
+  cursor: pointer; text-decoration: none;
+  transition: background-color var(--kb-duration-base) var(--kb-ease-out), color var(--kb-duration-base) var(--kb-ease-out);
+}
+.btn:hover { background-image: linear-gradient(var(--kb-hover), var(--kb-hover)); }
+.btn:active { background-image: linear-gradient(var(--kb-pressed), var(--kb-pressed)); }
+.btn.primary { background-color: var(--kb-primary); border-color: var(--kb-primary); color: var(--kb-on-primary); }
+.btn.primary:hover, .btn.primary:active { background-image: none; background-color: var(--kb-primary-hover); border-color: var(--kb-primary-hover); }
+.btn.danger { background-color: var(--kb-danger-soft); border-color: transparent; color: var(--kb-danger); }
+.btn.danger:hover, .btn.danger:active { background-image: none; background-color: var(--kb-danger-soft-hover); }
+.btn.ghost { background-color: transparent; border-color: transparent; color: var(--kb-primary); }
+.btn.icon { width: var(--kb-touch); padding: 0; border-color: transparent; background-color: transparent; color: var(--kb-text-muted); }
+.btn.icon:hover { color: var(--kb-text); }
+.btn.block { width: 100%; }
+.btn:disabled { background: var(--kb-surface-2); border-color: var(--kb-surface-2); color: var(--kb-text-muted); cursor: not-allowed; }
+.btn.ghost:disabled { background: transparent; border-color: transparent; }
+.btn[aria-busy="true"] { cursor: progress; }
+.spin { width: var(--kb-icon-sm); height: var(--kb-icon-sm); border-radius: var(--kb-radius-full); border: var(--kb-space-0-5) solid currentColor; border-right-color: transparent; animation: spin calc(var(--kb-duration-sheet-out) * 2) linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Số đếm ngược trong chỗ rộng cố định: font không có chữ số đều bề rộng (Q1, KT11) */
+.tick { display: inline-block; min-width: var(--kb-space-5); text-align: center; }
+.row-btns { display: flex; justify-content: space-between; gap: var(--kb-space-2); }
+
+/* Hộp lưu ý: thông tin trung tính, chỉ icon và tiêu đề mang màu tông (KM5) */
+.notice { display: flex; gap: var(--kb-space-3); padding: var(--kb-space-3) var(--kb-space-4); border-radius: var(--kb-radius-lg); align-items: flex-start; background: var(--kb-surface-2); color: var(--kb-text); line-height: var(--kb-leading-relaxed); text-wrap: pretty; }
+.notice .ic { color: var(--kb-text-muted); height: calc(var(--kb-text-sm) * var(--kb-leading-relaxed)); }
+.notice.warn { background: var(--kb-warning-soft); }
+.notice.warn .ic, .notice.warn b { color: var(--kb-warning); }
+.notice b { display: block; font-weight: var(--kb-weight-semibold); }
+
+/* Ô biểu tượng ở màn trạng thái: trung tính, hổ phách khi người xem phải làm gì; không đỏ (KP11) */
+.state-icon { width: var(--kb-space-12); height: var(--kb-space-12); border-radius: var(--kb-radius-full); display: grid; place-items: center; background: var(--kb-surface-2); color: var(--kb-text-muted); flex: none; }
+.state-icon.warn { background: var(--kb-warning-soft); color: var(--kb-warning); }
+
+/* Email mẫu (khung hộp thư là của bản demo) */
+.mailbox { flex: 1; background: var(--kb-surface-2); padding: var(--kb-space-5) var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-3); align-items: center; }
+.mail-meta { width: 100%; max-width: var(--kb-w-form); font-size: var(--kb-text-xs); color: var(--kb-text-muted); display: grid; grid-template-columns: auto 1fr; gap: var(--kb-space-0-5) var(--kb-space-2); }
+.mail-meta b { color: var(--kb-text); font-weight: var(--kb-weight-medium); }
+.mail { width: 100%; max-width: var(--kb-w-form); background: var(--kb-surface); border-radius: var(--kb-radius-lg); padding: var(--kb-space-6); display: flex; flex-direction: column; gap: var(--kb-space-4); border: 1px solid var(--kb-line); }
+.mail p { line-height: var(--kb-leading-relaxed); text-wrap: pretty; }
+.mail .mono { font-weight: var(--kb-weight-semibold); }
+
+/* Khung app */
+.app { flex: 1; display: grid; grid-template-rows: auto auto 1fr; min-height: 0; }
+.desktop .app { grid-template-columns: var(--kb-w-sidebar) minmax(0, 1fr); grid-template-rows: 1fr; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); padding: var(--kb-space-1) var(--kb-space-2); background: var(--kb-surface); border-bottom: 1px solid var(--kb-line); }
+.switcher { display: inline-flex; align-items: center; gap: var(--kb-space-2); min-height: var(--kb-touch); min-width: 0; border: 0; background: transparent; border-radius: var(--kb-radius-md); padding: 0 var(--kb-space-2); cursor: pointer; font-weight: var(--kb-weight-semibold); font-size: var(--kb-text-md); text-align: left; }
+.switcher:hover { background: var(--kb-hover); }
+.switcher .ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-logo { width: var(--kb-avatar-sm); height: var(--kb-avatar-sm); border-radius: var(--kb-radius-sm); background: var(--kb-surface-2); color: var(--kb-text); display: grid; place-items: center; font-size: var(--kb-text-xs); font-weight: var(--kb-weight-semibold); flex: none; }
+.avatar { width: var(--kb-avatar-sm); height: var(--kb-avatar-sm); border-radius: var(--kb-radius-full); background: var(--kb-surface-2); color: var(--kb-text); display: grid; place-items: center; font-weight: var(--kb-weight-semibold); font-size: var(--kb-text-xs); flex: none; }
+.avatar.invite { color: var(--kb-text-muted); }
+.tabs { display: flex; gap: var(--kb-space-1); padding: 0 var(--kb-space-2); background: var(--kb-surface); border-bottom: 1px solid var(--kb-line); overflow-x: auto; }
+.tabs a { display: flex; align-items: center; min-height: var(--kb-touch); padding: 0 var(--kb-space-2); color: var(--kb-text-muted); text-decoration: none; font-weight: var(--kb-weight-medium); white-space: nowrap; border-bottom: var(--kb-space-0-5) solid transparent; }
+.tabs a:hover { color: var(--kb-text); }
+.tabs a[aria-current="page"] { color: var(--kb-primary); border-bottom-color: var(--kb-primary); }
+.sidenav { background: var(--kb-surface); border-right: 1px solid var(--kb-line); display: flex; flex-direction: column; gap: var(--kb-space-1); padding: var(--kb-space-3); min-height: 0; }
+.sidenav .gap { height: var(--kb-space-3); }
+.sidenav a { display: flex; align-items: center; gap: var(--kb-space-3); min-height: var(--kb-touch); padding: 0 var(--kb-space-3); border-radius: var(--kb-radius-md); color: var(--kb-text); text-decoration: none; font-weight: var(--kb-weight-medium); }
+.sidenav a .ic { color: var(--kb-text-muted); }
+.sidenav a:hover { background: var(--kb-hover); }
+.sidenav a[aria-current="page"], .sidenav a[aria-current="page"] .ic { background: var(--kb-primary-soft); color: var(--kb-primary); }
+.sidenav a[aria-current="page"] .ic { background: transparent; }
+.sidenav a[aria-current="page"]:hover { background: var(--kb-primary-soft-hover); }
+.sidenav .switcher .ws-name { white-space: normal; }
+.sidenav .foot { margin-top: auto; display: flex; align-items: center; gap: var(--kb-space-2); border-top: 1px solid var(--kb-line); padding-top: var(--kb-space-3); }
+.sidenav .foot .who { min-width: 0; flex: 1; }
+.sidenav .foot .who div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidenav .foot .who .nm { font-weight: var(--kb-weight-medium); }
+.content { overflow-y: auto; padding: var(--kb-space-5) var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-5); min-width: 0; }
+.desktop .content { padding: var(--kb-space-8); }
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: var(--kb-space-3); flex-wrap: wrap; }
+.page-title { font-size: var(--kb-text-xl); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); }
+.section-title { font-size: var(--kb-text-xs); font-weight: var(--kb-weight-semibold); text-transform: uppercase; letter-spacing: var(--kb-tracking-caps); color: var(--kb-text-muted); margin: 0 0 var(--kb-space-2); }
+.list { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-lg); overflow: hidden; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--kb-space-3); align-items: center; padding: var(--kb-space-3) var(--kb-space-4); }
+.item + .item { border-top: 1px solid var(--kb-line); }
+.item .who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .who > .sub { display: flex; }
+.item .who .nm:has(.em) { display: flex; }
+.item .who .nm { font-weight: var(--kb-weight-medium); }
+.item .who .sub { color: var(--kb-text-muted); font-size: var(--kb-text-xs); }
+.item .who .badge { display: none; margin-top: var(--kb-space-1); width: max-content; }
+.phone .item .who .badge { display: inline-flex; }
+.phone .item .end .badge { display: none; }
+.item .end { display: flex; align-items: center; gap: var(--kb-space-1); }
+.em { display: flex; min-width: 0; max-width: 100%; }
+.em .lp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.em .dm { flex: none; white-space: nowrap; }
+.me { color: var(--kb-text-muted); font-weight: var(--kb-weight-regular); }
+/* Badge vai trò: tông trung tính vì vai trò không phải trạng thái (KM5) */
+.badge { display: inline-flex; align-items: center; gap: var(--kb-space-1); font-size: var(--kb-text-xs); font-weight: var(--kb-weight-medium); padding: var(--kb-space-0-5) var(--kb-space-2); border-radius: var(--kb-radius-full); background: var(--kb-surface-2); color: var(--kb-text-muted); white-space: nowrap; }
+.list-empty { padding: var(--kb-space-6) var(--kb-space-4); color: var(--kb-text-muted); text-align: center; }
+.sk { display: block; height: var(--kb-space-3); border-radius: var(--kb-radius-full); background: var(--kb-skeleton); animation: pulse calc(var(--kb-duration-sheet-in) * 3) var(--kb-ease-out) infinite alternate; }
+.sk-av { width: var(--kb-avatar-sm); height: var(--kb-avatar-sm); }
+.sk-stack { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+@keyframes pulse { to { opacity: 0.5; } }
+.load-err { display: flex; flex-direction: column; align-items: center; gap: var(--kb-space-3); padding: var(--kb-space-8) var(--kb-space-4); text-align: center; }
+.load-err .what { color: var(--kb-danger); font-weight: var(--kb-weight-medium); }
+.load-err .why { color: var(--kb-text-muted); text-wrap: pretty; }
+.empty { display: flex; flex-direction: column; gap: var(--kb-space-3); align-items: flex-start; padding: var(--kb-space-6) 0; }
+.empty-title { font-size: var(--kb-text-lg); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; }
+.empty p { color: var(--kb-text-muted); max-width: var(--kb-measure); line-height: var(--kb-leading-relaxed); text-wrap: pretty; }
+.state { margin: 0 auto; max-width: var(--kb-w-auth); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--kb-space-3); padding-top: var(--kb-space-12); }
+.state p { color: var(--kb-text-muted); line-height: var(--kb-leading-relaxed); text-wrap: pretty; }
+.panel { background: var(--kb-surface); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-lg); padding: var(--kb-space-4); display: flex; flex-direction: column; gap: var(--kb-space-3); max-width: var(--kb-w-form); }
+.desktop .panel { padding: var(--kb-space-6); }
+
+/* Lớp nổi (KO1–KO3) */
+.scrim { position: absolute; inset: 0; background: var(--kb-scrim); z-index: var(--kb-z-scrim); }
+.scrim.clear { background: transparent; }
+.sheet {
+  position: absolute; z-index: var(--kb-z-modal); left: 0; right: 0; bottom: 0; background: var(--kb-surface);
+  border-radius: var(--kb-radius-lg) var(--kb-radius-lg) 0 0;
+  padding: var(--kb-space-2) var(--kb-space-4) max(var(--kb-space-6), env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: var(--kb-space-4); box-shadow: var(--kb-shadow-modal);
+  max-height: calc(100% - var(--kb-space-12)); overflow-y: auto;
+}
+.sheet::before { content: ""; width: var(--kb-space-10); height: var(--kb-space-1); border-radius: var(--kb-radius-full); background: var(--kb-line); align-self: center; flex: none; }
+.desktop .sheet { top: 0; margin: auto; width: min(calc(100% - var(--kb-space-8)), var(--kb-w-dialog)); height: fit-content; border-radius: var(--kb-radius-lg); padding: var(--kb-space-6); }
+.desktop .sheet::before { display: none; }
+.sheet-title { font-size: var(--kb-text-lg); line-height: var(--kb-leading-tight); font-weight: var(--kb-weight-semibold); text-wrap: balance; overflow-wrap: anywhere; }
+.sheet-head { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+.sheet p { color: var(--kb-text-muted); line-height: var(--kb-leading-relaxed); text-wrap: pretty; }
+.actions { display: flex; flex-direction: column-reverse; gap: var(--kb-space-2); }
+.actions .btn { width: 100%; }
+.desktop .actions { flex-direction: row; justify-content: flex-end; }
+.desktop .actions .btn { width: auto; }
+.menu { position: absolute; z-index: var(--kb-z-popover); background: var(--kb-surface-overlay); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-md); box-shadow: var(--kb-shadow-pop); padding: var(--kb-space-1) 0; min-width: calc(var(--kb-space-16) * 4); display: flex; flex-direction: column; gap: var(--kb-space-1); }
+.menu .mg { display: flex; flex-direction: column; gap: var(--kb-space-1); padding: 0 var(--kb-space-1); }
+.menu hr { border: 0; border-top: 1px solid var(--kb-line); margin: 0; }
+.menu .mh { padding: var(--kb-space-2) var(--kb-space-3); font-size: var(--kb-text-xs); color: var(--kb-text-muted); }
+.menu .mh b { display: block; color: var(--kb-text); font-size: var(--kb-text-sm); font-weight: var(--kb-weight-medium); }
+.menu .mnote { padding: var(--kb-space-1) var(--kb-space-3) var(--kb-space-2); font-size: var(--kb-text-xs); color: var(--kb-text-muted); text-wrap: pretty; }
+.mi { min-height: var(--kb-touch); display: flex; align-items: center; gap: var(--kb-space-3); padding: var(--kb-space-2) var(--kb-space-3); border: 0; background: transparent; border-radius: var(--kb-radius-sm); cursor: pointer; text-align: left; width: 100%; font-weight: var(--kb-weight-medium); color: var(--kb-text); }
+.mi .ic { color: var(--kb-text-muted); }
+.mi:hover, .mi:focus-visible { background: var(--kb-hover); }
+.mi:focus-visible { outline-offset: 0; }
+.mi.danger, .mi.danger .ic { color: var(--kb-danger); }
+.mi[aria-disabled="true"], .mi[aria-disabled="true"] .ic { color: var(--kb-text-muted); cursor: not-allowed; }
+.mi[aria-disabled="true"]:hover { background: transparent; }
+.mi .t { display: flex; flex-direction: column; min-width: 0; }
+.mi .t small { font-size: var(--kb-text-xs); color: var(--kb-text-muted); font-weight: var(--kb-weight-regular); }
+.mi .end { margin-left: auto; color: var(--kb-primary); }
+.menu.as-sheet { left: var(--kb-space-2); right: var(--kb-space-2); bottom: max(var(--kb-space-2), env(safe-area-inset-bottom, 0px)); top: auto; min-width: 0; border-radius: var(--kb-radius-lg); }
+.menu.as-sheet .mi { border-radius: var(--kb-radius-md); }
+.role-pick { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+.role-opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--kb-space-3); align-items: start; border: 1px solid var(--kb-line-strong); border-radius: var(--kb-radius-md); padding: var(--kb-space-3); cursor: pointer; }
+.role-opt:hover { background: var(--kb-hover); }
+.role-opt:has(input:checked) { border-color: var(--kb-primary); background: var(--kb-primary-soft); }
+.role-opt input { width: var(--kb-space-5); height: var(--kb-space-5); margin: var(--kb-space-0-5) 0 0; accent-color: var(--kb-primary); }
+.role-opt b { display: block; font-weight: var(--kb-weight-medium); }
+.role-opt span { color: var(--kb-text-muted); font-size: var(--kb-text-xs); text-wrap: pretty; }
+/* Toast: vùng aria-live có sẵn; điện thoại ở đỉnh, máy tính ở đáy giữa (KO7) */
+.toast-region { position: absolute; inset: 0; pointer-events: none; z-index: var(--kb-z-toast); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: max(var(--kb-space-4), env(safe-area-inset-top, 0px)) var(--kb-space-4) 0; }
+.desktop .toast-region { justify-content: flex-end; padding: 0 var(--kb-space-4) var(--kb-space-6); }
+.toast { pointer-events: auto; background: var(--kb-surface-overlay); color: var(--kb-text); border: 1px solid var(--kb-line); border-radius: var(--kb-radius-lg); box-shadow: var(--kb-shadow-pop); padding: var(--kb-space-3) var(--kb-space-4); display: flex; gap: var(--kb-space-2); align-items: flex-start; max-width: 100%; font-weight: var(--kb-weight-medium); text-wrap: pretty; overflow-wrap: anywhere; }
+.toast .ic { color: var(--kb-success); }
+
+/* ---------- Khung xem thử trên điện thoại ---------- */
+@media (max-width: 900px) {
+  .viewer { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .side { display: none; }
+  .mobile-pick { display: flex; flex-direction: column; gap: var(--kb-space-1); width: 100%; }
+  .mobile-pick select { min-height: var(--kb-touch); border: 1px solid var(--kb-line-strong); border-radius: var(--kb-radius-md); background: var(--kb-surface); padding: 0 var(--kb-space-3); font-size: var(--kb-text-md); width: 100%; }
+  .toolbar { padding-left: max(var(--kb-space-4), env(safe-area-inset-left, 0px)); }
+  .toolbar .now { display: none; }
+  .stage { padding: var(--kb-space-4) max(var(--kb-space-4), env(safe-area-inset-right, 0px)) var(--kb-space-4) max(var(--kb-space-4), env(safe-area-inset-left, 0px)); }
+  .frame.phone { width: 100%; max-width: 380px; height: 700px; border-width: 1px; border-color: var(--kb-line); border-radius: var(--kb-radius-lg); }
+}
+</style>
+</head>
+<body>
+<div class="viewer">
+  <nav class="side" aria-label="Danh sách màn">
+    <div class="side-head">
+      <span class="wordmark">kitbase<i></i></span>
+      <p class="demo-title">C01 · Tài khoản, doanh nghiệp, thành viên</p>
+      <p>UI demo, dữ liệu giả. Bấm trong khung để đi theo luồng, hoặc chọn màn ở đây.</p>
+    </div>
+    <div id="shotList"></div>
+    <section class="dia" aria-label="Kiểm dấu tiếng Việt (KT14)">
+      <p class="group-title">Kiểm dấu</p>
+      <p class="xs">Ước lượng tổng đơn hàng · Ỷ ỹ</p>
+      <p class="xs w6">Ước lượng tổng đơn hàng · Ỷ ỹ</p>
+      <p class="xl2">Ước lượng · Ỷ ỹ</p>
+      <p class="xl2 w6">Ước lượng · Ỷ ỹ</p>
+    </section>
+  </nav>
+  <div class="main">
+    <div class="toolbar">
+      <div class="now"><b id="nowTitle"></b><small id="nowGroup"></small></div>
+      <label class="mobile-pick" for="pick"><span class="small muted">Chọn màn</span><select id="pick"></select></label>
+      <div class="toggles">
+        <div class="seg" role="group" aria-label="Thiết bị">
+          <button type="button" data-device="phone">Điện thoại</button>
+          <button type="button" data-device="desktop">Máy tính</button>
+        </div>
+        <div class="seg" role="group" aria-label="Xem với vai trò">
+          <button type="button" data-role="owner">Chủ</button>
+          <button type="button" data-role="staff">Nhân viên</button>
+        </div>
+        <div class="seg" role="group" aria-label="Giao diện">
+          <button type="button" data-theme-pick="light">Sáng</button>
+          <button type="button" data-theme-pick="dark">Tối</button>
+          <button type="button" data-theme-pick="system">Hệ thống</button>
+        </div>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="frame phone" id="frame">
+        <div class="screen" id="screen"></div>
+        <div class="toast-region" id="toasts" aria-live="polite"></div>
+      </div>
+      <div class="notes" id="notes"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Chữ trên giao diện: sinh từ docs/design/copy/vi.md, không gõ tay ---------- */
+const T = /*@@COPY@@*/;
+function t(key, vars = {}) {
+  if (!(key in T)) throw new Error('Thiếu khoá copy: ' + key);
+  return T[key].replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+}
+
+/* ---------- Dữ liệu giả ---------- */
+const ME = { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL' };
+const WS = [
+  { name: 'Tiệm Bánh Cô Ba', initials: 'CB', role: 'owner', last: true },
+  { name: 'Spa Hoa Sen Quận 3', initials: 'HS', role: 'staff' },
+];
+const MEMBERS = [
+  { name: 'Nguyễn Thị Lan', email: 'lan.nguyen@gmail.com', initials: 'NL', role: 'owner', me: true },
+  { name: 'Trần Minh Khoa', email: 'khoa.tran@gmail.com', initials: 'TK', role: 'staff' },
+  { name: 'Phạm Thu Hà', email: 'thuha.pham@yahoo.com', initials: 'PH', role: 'staff' },
+];
+const PENDING = [{ email: 'duc.le.92@gmail.com', role: 'staff', expires: '31/10/2026' }];
+const ROLE = { owner: t('workspace.role.owner'), staff: t('workspace.role.staff') };
+const WSN = WS[0].name;
+
+/* ---------- Biểu tượng: Lucide, nét 2 (KI1) ---------- */
+const P = {
+  mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlink: '<path d="M9 17H7A5 5 0 0 1 7 7"/><path d="M15 7h2a5 5 0 0 1 4 8"/><line x1="8" x2="12" y1="12" y2="12"/><line x1="2" x2="22" y1="2" y2="22"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  circleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  userMinus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="22" x2="16" y1="11" y2="11"/>',
+  swap: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+  gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+  devices: '<path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  retry: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  apps: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+};
+const ic = (name, size = 'sm') => `<svg class="ic${size === 'sm' ? '' : ' ic-' + size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
+
+/* ---------- Mảnh ghép giao diện ---------- */
+const email = (e) => { const i = e.lastIndexOf('@'); return `<span class="em" title="${e}"><span class="lp">${e.slice(0, i)}</span><span class="dm">${e.slice(i)}</span></span>`; };
+const brand = () => '<span class="wordmark">kitbase<i></i></span>';
+const err = (msg) => `<span class="err" role="alert">${ic('alert')}<span>${msg}</span></span>`;
+const authPage = (inner) => `<div class="auth">${brand()}<div class="auth-card">${inner}</div></div>`;
+const stateIcon = (name, tone = '') => `<div class="state-icon ${tone}">${ic(name, 'lg')}</div>`;
+
+function appShell(page, body, opts = {}) {
+  const ws = opts.ws || WS[0];
+  const nav = [
+    ['home', t('nav.home'), 'B2', 'home'],
+    ['members', t('members.title'), state.role === 'owner' ? 'C1' : 'C5', 'users'],
+    ['settings', t('nav.settings'), 'B4', 'gear'],
+  ];
+  const switcher = `<button type="button" class="switcher" data-anchor="ws" data-go="B3" aria-haspopup="menu" aria-label="${t('workspace.switcher.label')}: ${ws.name}"><span class="ws-logo" aria-hidden="true">${ws.initials}</span><span class="ws-name">${ws.name}</span>${ic('down')}</button>`;
+  const link = ([k, label, go, icon], withIcon) => `<a href="#${go}" data-go="${go}" ${k === page ? 'aria-current="page"' : ''}>${withIcon ? ic(icon, 'md') : ''}${label}</a>`;
+  if (state.device === 'desktop') {
+    return `<div class="app"><nav class="sidenav" aria-label="Điều hướng">${switcher}<div class="gap"></div>
+      ${nav.map((n) => link(n, true)).join('')}
+      <div class="foot"><span class="avatar" aria-hidden="true">${ME.initials}</span><div class="who"><div class="nm">${ME.name}</div><div class="small muted">${email(ME.email)}</div></div>
+      <button type="button" class="btn icon" data-anchor="acct" data-go="B5" aria-haspopup="menu" aria-label="${t('auth.account.menu')}">${ic('more', 'md')}</button></div></nav>
+      <main class="content">${body}</main></div>`;
+  }
+  return `<div class="app"><div class="topbar">${switcher}<button type="button" class="btn icon" data-anchor="acct" data-go="B5" aria-haspopup="menu" aria-label="${t('auth.account.menu')}"><span class="avatar" aria-hidden="true">${ME.initials}</span></button></div>
+    <nav class="tabs" aria-label="Điều hướng">${nav.map((n) => link(n, false)).join('')}</nav>
+    <main class="content">${body}</main></div>`;
+}
+
+/* Lớp nổi. dismiss=false: có ô nhập, bấm nền không đóng (KO6) */
+function sheet(inner, labelId, dismiss = true) {
+  return `<div class="scrim" ${dismiss ? `data-go="${state.back}"` : ''}></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="${labelId}">${inner}</div>`;
+}
+function menu(inner, anchor, label) {
+  return `<div class="scrim ${state.device === 'phone' ? '' : 'clear'}" data-go="${state.back}"></div><div class="menu" role="menu" aria-label="${label}" data-for="${anchor}">${inner}</div>`;
+}
+const toast = (msg) => `<div class="toast">${ic('circleCheck', 'md')}<span>${msg}</span></div>`;
+const later = (go) => `<button type="button" class="btn" data-go="${go}" data-autofocus>${t('common.later')}</button>`;
+
+function memberRow(m, i, owner) {
+  return `<div class="item"><span class="avatar" aria-hidden="true">${m.initials}</span>
+    <div class="who"><span class="nm">${m.name}${m.me ? ` <span class="me">· ${t('members.you')}</span>` : ''}</span><span class="sub">${email(m.email)}</span><span class="badge">${ROLE[m.role]}</span></div>
+    <div class="end"><span class="badge">${ROLE[m.role]}</span>
+    ${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for', { name: m.name })}" data-anchor="m${i}" data-go="${m.me ? 'C4e' : 'C4'}">${ic('more', 'md')}</button>` : ''}</div></div>`;
+}
+function membersBody(opts = {}) {
+  const owner = state.role === 'owner' && !opts.staff;
+  const rows = MEMBERS.map((m, i) => memberRow(m, i, owner)).join('');
+  /* Lời mời: tiêu đề nhóm đã nói "đang chờ", dòng không lặp badge (KC7, KV8) */
+  const pendList = opts.noPending ? [] : PENDING;
+  const pend = pendList.map((p) => `<div class="item"><span class="avatar invite" aria-hidden="true">${ic('mail')}</span>
+    <div class="who"><span class="nm">${email(p.email)}</span><span class="sub">${ROLE[p.role]} · ${t('members.pending_expires', { date: p.expires })}</span></div>
+    <div class="end">${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for_invite', { email: p.email })}" data-anchor="p0" data-go="C3m">${ic('more', 'md')}</button>` : ''}</div></div>`).join('');
+  return `<div class="page-head"><h1 class="page-title">${t('members.title')}</h1>${owner ? `<button type="button" class="btn primary" data-go="C2">${ic('plus')}${t('members.invite')}</button>` : ''}</div>
+    ${owner ? '' : `<div class="notice">${ic('info')}<span>${t('members.owner_only')}</span></div>`}
+    <section><h2 class="section-title">${t('members.section_active')} · ${MEMBERS.length}</h2><div class="list">${rows}</div></section>
+    <section><h2 class="section-title">${t('members.section_pending')} · ${pendList.length}</h2><div class="list">${pend || `<p class="list-empty">${t('members.empty_pending')}</p>`}</div></section>`;
+}
+
+/* Đang tải lần đầu: khung chờ đúng hình dòng thật (KTT6). Lỗi tải: khối hai tầng + Thử lại (KTT9) */
+function membersLoading() {
+  const row = (w1, w2) => `<div class="item"><span class="sk sk-av"></span><div class="sk-stack"><span class="sk" style="width:${w1}"></span><span class="sk" style="width:${w2}"></span></div><span></span></div>`;
+  return `<div class="page-head"><h1 class="page-title">${t('members.title')}</h1></div>
+    <section aria-busy="true"><h2 class="section-title">${t('members.section_active')}</h2><div class="list">${row('45%', '60%')}${row('35%', '50%')}${row('40%', '55%')}</div></section>
+    <span class="sr-only" role="status">${t('common.loading')}</span>`;
+}
+function membersError() {
+  return `<div class="page-head"><h1 class="page-title">${t('members.title')}</h1></div>
+    <div class="list"><div class="load-err" role="alert"><div><p class="what">${t('members.load_error')}</p><p class="why">${t('common.offline')}</p></div>
+    <button type="button" class="btn" data-go="C1">${ic('retry')}${t('common.retry')}</button></div></div>`;
+}
+function inviteForm(variant) {
+  const email = variant === 'member' ? 'khoa.tran@gmail.com' : '';
+  const bad = variant === 'member';
+  return sheet(`<h2 class="sheet-title" id="inv-title">${t('invite.form.title')}</h2>
+    <form class="stack" data-submit="C1sent">
+      <div class="field"><label for="inv-email">${t('invite.form.email_label')}</label>
+        <input class="input" id="inv-email" type="email" inputmode="email" autocomplete="off" value="${email}" data-autofocus ${bad ? 'aria-invalid="true" aria-describedby="inv-below"' : ''}>
+        <div class="below" id="inv-below">${bad ? err(t('invite.form.error_member', { email })) : ''}</div>
+      </div>
+      <fieldset class="field"><legend>${t('invite.form.role_label')}</legend>
+        <div class="role-pick">${roleOptions('inv-role', 'staff')}</div></fieldset>
+      <p class="fine">${t('invite.form.note')}</p>
+      <div class="actions"><button type="button" class="btn" data-go="C1">${t('common.later')}</button><button type="submit" class="btn primary">${t('invite.form.submit')}</button></div>
+    </form>`, 'inv-title', false);
+}
+function roleOptions(name, checked, change) {
+  return ['staff', 'owner'].map((r) => `<label class="role-opt"><input type="radio" name="${name}" value="${r}" ${r === checked ? 'checked' : ''} ${change ? `data-change="${change}"` : ''}><div><b>${ROLE[r]}</b><span>${t(r === 'owner' ? 'workspace.role.owner_desc' : 'workspace.role.staff_desc')}</span></div></label>`).join('');
+}
+
+function nameField(id, value, opts = {}) {
+  const ro = opts.readonly;
+  const bad = opts.error;
+  return `<div class="field"><label for="${id}">${t(opts.labelKey || 'workspace.create.name_label')}</label>
+    <input class="input" id="${id}" value="${value}" ${opts.placeholder ? `placeholder="${t('workspace.create.name_placeholder')}"` : ''} ${ro ? 'readonly' : 'data-count="80"'} ${opts.autofocus ? 'data-autofocus' : ''} aria-describedby="${id}-below" ${bad ? 'aria-invalid="true"' : ''}>
+    <div class="below" id="${id}-below">${bad ? err(bad) : `<span class="help">${ro ? t('workspace.settings.owner_only') : t('workspace.name_hint')}</span>`}${ro ? '' : '<span class="count" hidden></span>'}</div></div>`;
+}
+
+function stateBlock(icon, title, body, action, tone = '') {
+  return `<div class="state">${stateIcon(icon, tone)}<h1 class="title">${title}</h1><p>${body}</p>${action}</div>`;
+}
+
+/* ---------- Danh sách màn ---------- */
+const SCREENS = [
+  // Đăng nhập
+  { id: 'A1', g: 'Đăng nhập', t: 'Nhập email', c: ['S01-1', 'S01-2'], n: 'Bấm "Gửi mã đăng nhập" để thấy trạng thái đang gửi, rồi sang màn nhập mã.',
+    r: () => authPage(`<div class="stack"><h1 class="title">${t('auth.login.title')}</h1><p class="lead">${t('auth.login.subtitle')}</p></div>
+      <form class="stack" data-submit="A2" data-loading="${t('auth.login.sending')}"><div class="field"><label for="login-email">${t('auth.login.email_label')}</label>
+      <input class="input" id="login-email" type="email" inputmode="email" autocomplete="email" value="${ME.email}" data-autofocus><div class="below"></div></div>
+      <button type="submit" class="btn primary block">${t('auth.login.submit')}</button></form>`) },
+  { id: 'A1e', g: 'Đăng nhập', t: 'Email chưa đúng', c: ['S01-1'], n: 'Báo lỗi ngay dưới ô; dòng dưới ô đã giữ chỗ nên nút không nhảy (KF3).',
+    r: () => authPage(`<div class="stack"><h1 class="title">${t('auth.login.title')}</h1><p class="lead">${t('auth.login.subtitle')}</p></div>
+      <form class="stack" data-submit="A2"><div class="field"><label for="login-email-e">${t('auth.login.email_label')}</label>
+      <input class="input" id="login-email-e" type="email" inputmode="email" autocomplete="email" value="lan.nguyen@gmail" aria-invalid="true" aria-describedby="le-below" data-autofocus><div class="below" id="le-below">${err(t('auth.login.error_invalid'))}</div></div>
+      <button type="submit" class="btn primary block">${t('auth.login.submit')}</button></form>`) },
+  { id: 'A1r', g: 'Đăng nhập', t: 'Gửi mã quá nhiều lần', c: ['S01-6'], n: 'Sau 5 email đăng nhập trong 1 giờ cho cùng một địa chỉ. Lỗi không nằm ở ô email nên báo bằng hộp lưu ý, nút khoá kèm lý do ngay trên (KTT11).',
+    r: () => authPage(`<div class="stack"><h1 class="title">${t('auth.login.title')}</h1><p class="lead">${t('auth.login.subtitle')}</p></div>
+      <div class="stack"><div class="field"><label for="login-email-r">${t('auth.login.email_label')}</label><input class="input" id="login-email-r" type="email" value="${ME.email}"><div class="below"></div></div>
+      <div class="notice warn" id="rl" role="alert">${ic('alert')}<span>${t('auth.login.error_rate_limited', { time: '15:42' })}</span></div>
+      <button type="button" class="btn primary block" disabled aria-describedby="rl">${t('auth.login.submit')}</button></div>`) },
+  { id: 'A2', g: 'Đăng nhập', t: 'Nhập mã 6 số', c: ['S01-1'], n: 'Ô mã nhận dán cả 6 số, bàn phím số trên điện thoại. Gõ 6 số bất kỳ rồi bấm "Đăng nhập" để sang màn tạo doanh nghiệp. Gõ 000000 để xem báo sai mã.',
+    r: () => codeScreen() },
+  { id: 'A2g', g: 'Đăng nhập', t: 'Gửi lại mã được', c: ['S01-1'], n: 'Hết 60 giây chờ thì nút gửi lại bấm được.', r: () => codeScreen('ready') },
+  { id: 'A2e', g: 'Đăng nhập', t: 'Mã chưa đúng', c: ['S01-5'], r: () => codeScreen('wrong') },
+  { id: 'A2l', g: 'Đăng nhập', t: 'Mã bị khoá sau 5 lần sai', c: ['S01-5'], r: () => codeScreen('locked') },
+  { id: 'A2x', g: 'Đăng nhập', t: 'Mã quá 15 phút', c: ['S01-3'], r: () => codeScreen('expired') },
+  { id: 'A3', g: 'Đăng nhập', t: 'Email đăng nhập', c: ['S01-1'], n: 'Email vào Mailpit khi chạy trên máy. Có cả nút liên kết và mã để gõ tay. Dòng Từ, Tới, Tiêu đề là khung hộp thư của bản demo.',
+    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>${ME.email}</span><span>Tiêu đề</span><b>${t('auth.email.subject', { code: '482 913' })}</b></div>
+      <div class="mail">${brand()}<p>${t('auth.email.body', { code: '<span class="mono">482 913</span>' })}</p>
+      <button type="button" class="btn primary block" data-go="B1">${t('auth.email.button')}</button></div></div>` },
+  { id: 'A4', g: 'Đăng nhập', t: 'Chưa có trong danh sách dùng thử', c: ['S08-1'], n: 'Chỉ khi danh sách cho phép đang bật (staging, production). Chạy trên máy thì tắt.',
+    r: () => authPage(`${stateIcon('lock')}<div class="stack"><h1 class="title">${t('auth.allowlist.title')}</h1>
+      <p class="lead">${t('auth.allowlist.body', { email: 'minh.vo@outlook.com' })}</p></div>
+      <button type="button" class="btn block" data-go="A1">${t('auth.code.change_email')}</button>`) },
+  { id: 'A5', g: 'Đăng nhập', t: 'Liên kết hết hạn hoặc đã dùng', c: ['S01-3', 'S01-4'],
+    r: () => authPage(`${stateIcon('unlink', 'warn')}<div class="stack"><h1 class="title">${t('auth.link.invalid_title')}</h1>
+      <p class="lead">${t('auth.link.invalid_body')}</p></div>
+      <button type="button" class="btn primary block" data-go="A1">${t('auth.link.back')}</button>`) },
+
+  // Doanh nghiệp
+  { id: 'B1', g: 'Doanh nghiệp', t: 'Tạo doanh nghiệp (lần đầu)', c: ['S03-1'], n: 'Tài khoản chưa thuộc doanh nghiệp nào. Để trống tên rồi bấm tạo để xem lỗi. Gõ tới 64 ký tự thì hiện bộ đếm.',
+    r: () => createWs() },
+  { id: 'B1e', g: 'Doanh nghiệp', t: 'Tên chưa hợp lệ', c: ['S03-2'], r: () => createWs(t('workspace.create.error_empty')) },
+  { id: 'B1l', g: 'Doanh nghiệp', t: 'Tên quá 80 ký tự', c: ['S03-2'], r: () => createWs(t('workspace.create.error_long'), 'Tiệm Bánh Cô Ba chuyên bánh kem, bánh mì, bánh ngọt và đồ uống giao tận nơi ở Quận 3') },
+  { id: 'B2', g: 'Doanh nghiệp', t: 'Trang chính khi chưa có ứng dụng', c: ['S03-1', 'S03-6'], n: 'Doanh nghiệp mới trống. Cài bộ ứng dụng thuộc C02 nên chỉ nói trước bước tiếp theo. Chưa có agent nên chưa có gợi ý chat (KTT8).',
+    r: () => appShell('home', emptyHome(true)) },
+  { id: 'B3', g: 'Doanh nghiệp', t: 'Chọn doanh nghiệp', c: ['S03-3', 'S03-4'], n: 'Mở từ tên doanh nghiệp ở góc trên. Mỗi dòng có vai trò của bạn ở đó.',
+    r: () => withBack('B2', appShell('home', emptyHome()) + menu(`<div class="mh">${t('workspace.switcher.label')}</div><div class="mg">
+      ${WS.map((w) => `<button type="button" class="mi" role="menuitemradio" aria-checked="${w.last ? 'true' : 'false'}" data-go="B2"><span class="ws-logo" aria-hidden="true">${w.initials}</span><span class="t">${w.name}<small>${ROLE[w.role]}</small></span>${w.last ? `<span class="end">${ic('check')}</span>` : ''}</button>`).join('')}</div>
+      <hr><div class="mg"><button type="button" class="mi" role="menuitem" data-go="B1">${ic('plus')}${t('workspace.switcher.create')}</button></div>`,
+      'ws', t('workspace.switcher.label'))) },
+  { id: 'B4', g: 'Doanh nghiệp', t: 'Cài đặt doanh nghiệp', c: ['S03-5'], n: 'Đổi vai trò ở thanh trên để xem bản của Nhân viên: chỉ xem, không sửa.',
+    r: () => appShell('settings', `<div class="page-head"><h1 class="page-title">${t('workspace.settings.title')}</h1></div>
+      <form class="panel" data-submit="B4s">${nameField('ws-name', WSN, { readonly: state.role !== 'owner', labelKey: 'workspace.settings.name_label' })}
+      ${state.role === 'owner' ? `<div><button type="submit" class="btn primary">${t('workspace.settings.save')}</button></div>` : ''}</form>`) },
+  { id: 'B4s', g: 'Doanh nghiệp', t: 'Đã đổi tên', c: ['S03-5'], hidden: true,
+    r: () => SCREEN('B4').r() + toast(t('workspace.settings.saved')) },
+  { id: 'B5', g: 'Doanh nghiệp', t: 'Menu tài khoản', c: ['S01-8'], n: 'Đăng xuất cắt quyền truy cập nên là việc nguy hiểm: chữ đỏ, nằm sau đường kẻ (KO3, KO5).',
+    r: () => withBack('B2', appShell('home', emptyHome()) + menu(`<div class="mh"><b>${ME.name}</b>${ME.email}</div><hr>
+      <div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="A1">${ic('out')}${t('auth.account.logout')}</button>
+      <button type="button" class="mi danger" role="menuitem" data-go="B5c">${ic('devices')}${t('auth.account.logout_all')}</button></div>`,
+      'acct', t('auth.account.menu'))) },
+  { id: 'B5c', g: 'Doanh nghiệp', t: 'Xác nhận đăng xuất mọi thiết bị', c: ['S01-8'],
+    r: () => withBack('B2', appShell('home', emptyHome()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="lo-title">${t('auth.account.logout_all_confirm_title')}</h2>
+      <p>${t('auth.account.logout_all_confirm_body')}</p></div>
+      <div class="actions">${later('B2')}<button type="button" class="btn danger" data-go="A1">${t('auth.account.logout_all_confirm')}</button></div>`, 'lo-title')) },
+
+  // Thành viên
+  { id: 'C1', g: 'Thành viên', t: 'Danh sách thành viên (Chủ)', c: ['S04-1'], n: 'Bấm "…" ở một dòng để xem thao tác. Đổi vai trò ở thanh trên sang Nhân viên để xem bản không có nút.',
+    r: () => appShell('members', membersBody()) },
+  { id: 'C1k', g: 'Thành viên', t: 'Đang tải danh sách', c: ['S04-1'], n: 'Khung chờ đúng hình dòng thật, chỉ hiện nếu chờ quá 300ms (KTT6).',
+    r: () => appShell('members', membersLoading()) },
+  { id: 'C1x', g: 'Thành viên', t: 'Lỗi tải danh sách', c: ['S04-1'], n: 'Chưa có gì trên màn nên báo bằng khối hai tầng có Thử lại (KTT9).',
+    r: () => appShell('members', membersError()) },
+  { id: 'C1n', g: 'Thành viên', t: 'Không có lời mời đang chờ', c: ['S04-1'], n: 'Khối rỗng trong màn là một dòng chữ (KTT8).',
+    r: () => appShell('members', membersBody({ noPending: true })) },
+  { id: 'C1sent', g: 'Thành viên', t: 'Đã gửi lời mời', c: ['S04-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('invite.sent', { email: 'minh.vo@outlook.com' })) },
+  { id: 'C2', g: 'Thành viên', t: 'Mời thành viên', c: ['S04-1'], n: 'Điện thoại: tấm trượt từ dưới lên. Máy tính: hộp thoại giữa màn. Có ô nhập nên bấm ra ngoài không đóng (KO6).',
+    r: () => withBack('C1', appShell('members', membersBody()) + inviteForm()) },
+  { id: 'C2e', g: 'Thành viên', t: 'Mời người đã là thành viên', c: ['S04-2'], r: () => withBack('C1', appShell('members', membersBody()) + inviteForm('member')) },
+  { id: 'C2r', g: 'Thành viên', t: 'Mời lại email đang chờ', c: ['S04-3'], n: 'Không tạo lời mời thứ hai: gửi lại lời mời cũ và báo hạn mới.',
+    r: () => appShell('members', membersBody()) + toast(t('invite.form.resent_existing', { email: 'duc.le.92@gmail.com', date: '31/10/2026' })) },
+  { id: 'C3m', g: 'Thành viên', t: 'Thao tác với lời mời', c: ['S04-4', 'S04-5'],
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mg"><button type="button" class="mi" role="menuitem" data-go="C3s">${ic('mail')}${t('members.resend')}</button></div>
+      <hr><div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C3">${ic('x')}${t('members.revoke')}</button></div>`, 'p0', t('members.actions_for_invite', { email: 'duc.le.92@gmail.com' }))) },
+  { id: 'C3s', g: 'Thành viên', t: 'Đã gửi lại lời mời', c: ['S04-4'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.resent', { email: 'duc.le.92@gmail.com', date: '31/10/2026' })) },
+  { id: 'C3', g: 'Thành viên', t: 'Xác nhận huỷ lời mời', c: ['S04-5'],
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rv-title">${t('members.revoke_confirm_title', { email: 'duc.le.92@gmail.com' })}</h2>
+      <p>${t('members.revoke_confirm_body')}</p></div>
+      <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C3d">${t('members.revoke')}</button></div>`, 'rv-title')) },
+  { id: 'C3d', g: 'Thành viên', t: 'Đã huỷ lời mời', c: ['S04-5'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.revoked')) },
+  { id: 'C4', g: 'Thành viên', t: 'Thao tác với thành viên', c: ['S06-1'],
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>Trần Minh Khoa</b>${ROLE.staff}</div><hr>
+      <div class="mg"><button type="button" class="mi" role="menuitem" data-go="C4v">${ic('swap')}${t('members.change_role')}</button></div><hr>
+      <div class="mg"><button type="button" class="mi danger" role="menuitem" data-go="C4c">${ic('userMinus')}${t('members.remove')}</button></div>`, 'm1', t('members.actions_for', { name: 'Trần Minh Khoa' }))) },
+  { id: 'C4v', g: 'Thành viên', t: 'Đổi vai trò', c: ['S06-1'], n: 'Chọn vai trò khác là áp dụng ngay và báo bằng thông báo nhỏ. Đổi vai trò đổi lại được nên không cần hộp xác nhận (KO5).',
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="cr-title">${t('members.change_role')}</h2><p>Trần Minh Khoa</p></div>
+      <fieldset class="role-pick" aria-labelledby="cr-title">${roleOptions('cr-role', 'staff', 'C4r')}</fieldset>
+      <div class="actions">${later('C1')}</div>`, 'cr-title')) },
+  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.role_changed', { name: 'Trần Minh Khoa', role: ROLE.owner })) },
+  { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2'],
+    r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rm-title">${t('members.remove_confirm_title', { name: 'Trần Minh Khoa', workspace: WSN })}</h2>
+      <p>${t('members.remove_confirm_body', { name: 'Trần Minh Khoa' })}</p></div>
+      <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C4d">${t('members.remove')}</button></div>`, 'rm-title')) },
+  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.removed', { name: 'Trần Minh Khoa' })) },
+  { id: 'C4e', g: 'Thành viên', t: 'Không gỡ được Chủ cuối cùng', c: ['S06-3'], n: 'Lan là Chủ duy nhất. Hai thao tác khoá sẵn, lý do nằm ngay dưới trong menu (KTT11), không mở thêm hộp chỉ để báo (KO10).',
+    r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>${ME.name}</b>${ROLE.owner}</div><hr>
+      <div class="mg"><button type="button" class="mi" role="menuitem" aria-disabled="true" aria-describedby="lo-note">${ic('swap')}${t('members.change_role')}</button>
+      <button type="button" class="mi" role="menuitem" aria-disabled="true" aria-describedby="lo-note">${ic('userMinus')}${t('members.remove')}</button></div>
+      <p class="mnote" id="lo-note">${t('members.error_last_owner')}</p>`, 'm0', t('members.actions_for', { name: ME.name }))) },
+  { id: 'C5', g: 'Thành viên', t: 'Nhân viên xem thành viên', c: ['S04-6', 'S06-5', 'S07-5'], n: 'Không có nút mời, gửi lại, huỷ, đổi vai trò hay gỡ.',
+    r: () => appShell('members', membersBody({ staff: true })) },
+  { id: 'C6', g: 'Thành viên', t: 'Bị gỡ khi đang dùng', c: ['S06-2', 'S06-4'], n: 'Khoa đang mở Kitbase thì bị gỡ. Request kế tiếp đưa sang màn này. Người dùng không làm sai gì nên không tô đỏ (KP11).',
+    r: () => authPage(`${stateIcon('lock')}<div class="stack"><h1 class="title">${t('workspace.removed.title', { name: WSN })}</h1>
+      <p class="lead">${t('workspace.removed.body')}</p></div>
+      <div class="stack"><button type="button" class="btn primary block" data-go="B3">${t('workspace.removed.switch')}</button><button type="button" class="btn danger block" data-go="A1">${t('auth.account.logout')}</button></div>`) },
+  { id: 'C7', g: 'Thành viên', t: 'Chưa có quyền', c: ['S07-4', 'S07-5'], n: 'Bình thường giao diện đã ẩn chức năng. Màn này hiện khi Nhân viên mở thẳng đường dẫn của việc cần quyền Chủ.',
+    r: () => appShell('members', stateBlock('shield', t('workspace.forbidden.title'), t('workspace.forbidden.body', { name: WSN }), `<button type="button" class="btn" data-go="B2">${t('workspace.forbidden.home')}</button>`)) },
+
+  // Nhận lời mời
+  { id: 'D1', g: 'Nhận lời mời', t: 'Email mời', c: ['S05-1'],
+    r: () => `<div class="mailbox"><div class="mail-meta"><span>Từ</span><span>Kitbase &lt;no-reply@kitbase&gt;</span><span>Tới</span><span>duc.le.92@gmail.com</span><span>Tiêu đề</span><b>${t('invite.email.subject', { inviter: ME.name, workspace: WSN })}</b></div>
+      <div class="mail">${brand()}<p>${t('invite.email.body', { inviter: ME.name, workspace: WSN, role: `<strong>${ROLE.staff}</strong>`, date: '31/10/2026' })}</p>
+      <button type="button" class="btn primary block" data-go="D2">${t('invite.email.button')}</button></div></div>` },
+  { id: 'D2', g: 'Nhận lời mời', t: 'Trang lời mời', c: ['S05-1', 'S05-4'], n: 'Email đã điền sẵn và khoá. Người được mời đăng ký được dù không có trong danh sách dùng thử.',
+    r: () => authPage(`${stateIcon('users')}<div class="stack"><h1 class="title">${t('invite.page.title', { inviter: ME.name, workspace: WSN })}</h1>
+      <p class="lead">${t('invite.page.role', { role: `<strong>${ROLE.staff}</strong>` })} ${t('invite.page.login_as', { email: 'duc.le.92@gmail.com' })}</p></div>
+      <form class="stack" data-submit="D5" data-loading="${t('auth.login.sending')}"><div class="field"><label for="inv-login">${t('auth.login.email_label')}</label><input class="input" id="inv-login" type="email" value="duc.le.92@gmail.com" readonly><div class="below"></div></div>
+      <button type="submit" class="btn primary block">${t('auth.login.submit')}</button></form>
+      <p class="fine">${t('invite.page.after_login', { workspace: WSN })}</p>`) },
+  { id: 'D3', g: 'Nhận lời mời', t: 'Đang đăng nhập email khác', c: ['S05-2'], n: 'Đăng xuất ở đây là bước đi tiếp duy nhất mà người dùng đã chọn khi mở lời mời, nên giữ nút chính (xem báo cáo, chỗ cố ý khác principles).',
+    r: () => authPage(`${stateIcon('mail', 'warn')}<div class="stack"><h1 class="title">${t('invite.wrong_account.title')}</h1>
+      <p class="lead">${t('invite.wrong_account.body', { current: 'duc.work@congty.vn', invited: 'duc.le.92@gmail.com' })}</p></div>
+      <button type="button" class="btn primary block" data-go="D2">${t('invite.wrong_account.logout')}</button>`) },
+  { id: 'D4x', g: 'Nhận lời mời', t: 'Lời mời hết hạn', c: ['S05-3'], r: () => invalidInvite('expired') },
+  { id: 'D4r', g: 'Nhận lời mời', t: 'Lời mời đã bị huỷ', c: ['S05-3'], r: () => invalidInvite('revoked') },
+  { id: 'D4u', g: 'Nhận lời mời', t: 'Lời mời đã dùng', c: ['S05-3'], r: () => invalidInvite('used') },
+  { id: 'D5', g: 'Nhận lời mời', t: 'Vào doanh nghiệp', c: ['S05-1', 'S05-5'], n: 'Người mới vào với vai trò Nhân viên. Chủ thấy người này trong danh sách thành viên.',
+    r: () => { state.role = 'staff'; syncToggles(); return appShell('home', emptyHome()) + toast(t('invite.welcome', { workspace: WSN })); } },
+];
+
+/* ---------- Màn có nhiều trạng thái ---------- */
+function codeScreen(v) {
+  const msg = { wrong: t('auth.code.error_wrong', { n: 3 }), locked: t('auth.code.error_locked'), expired: t('auth.code.error_expired') }[v];
+  const dead = v === 'locked' || v === 'expired';
+  return authPage(`${stateIcon('mail')}<div class="stack"><h1 class="title">${t('auth.code.title')}</h1>
+    <p class="lead">${t('auth.code.subtitle', { email: ME.email })}</p></div>
+    <form class="stack" data-submit="code"><div class="field"><label for="code">${t('auth.code.label')}</label>
+    <input class="input code" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" value="${v === 'wrong' ? '000000' : ''}" aria-describedby="code-below" ${msg ? 'aria-invalid="true"' : ''} ${dead ? 'disabled' : 'data-autofocus'}>
+    <div class="below" id="code-below">${msg ? err(msg) : ''}</div></div>
+    ${dead ? `<button type="button" class="btn primary block" data-go="A2">${t('auth.code.send_new')}</button>` : `<button type="submit" class="btn primary block">${t('auth.code.submit')}</button>`}</form>
+    <div class="row-btns">${dead ? '<span></span>' : v === 'ready' ? `<button type="button" class="btn ghost" data-go="A2">${t('auth.code.resend')}</button>` : `<button type="button" class="btn ghost" disabled>${t('auth.code.resend_wait', { seconds: '<span class="tick">45</span>' })}</button>`}<button type="button" class="btn ghost" data-go="A1">${t('auth.code.change_email')}</button></div>
+    <p class="fine">${t('auth.code.hint_spam')}</p>`);
+}
+function createWs(error, value = '') {
+  return authPage(`<div class="stack"><h1 class="title">${t('workspace.create.title')}</h1><p class="lead">${t('workspace.create.subtitle')}</p></div>
+    <form class="stack" data-submit="wsCreate">${nameField('ws-new', value, { placeholder: true, error, autofocus: true })}
+    <button type="submit" class="btn primary block">${t('workspace.create.submit')}</button></form>`);
+}
+function emptyHome(withInvite) {
+  return `<div class="empty">${stateIcon('apps')}<h1 class="empty-title">${t('workspace.home.empty_title', { name: WSN })}</h1><p>${t('workspace.home.empty_body')}</p>
+    ${withInvite && state.role === 'owner' ? `<button type="button" class="btn" data-go="C2">${ic('plus')}${t('members.invite')}</button>` : ''}</div>`;
+}
+function invalidInvite(kind) {
+  const body = t('invite.invalid.' + kind, { date: '31/10/2026', inviter: ME.name, workspace: WSN });
+  return authPage(`${stateIcon('unlink', kind === 'used' ? '' : 'warn')}<div class="stack"><h1 class="title">${t('invite.invalid.title')}</h1><p class="lead">${body}</p></div>
+    <button type="button" class="btn block" data-go="A1">${t('invite.invalid.login')}</button>`);
+}
+function withBack(back, html) { state.back = back; return html; }
+const SCREEN = (id) => SCREENS.find((s) => s.id === id);
+
+/* ---------- Trạng thái và vẽ ---------- */
+const state = { id: 'A1', device: 'phone', role: 'owner', back: 'C1', theme: 'system' };
+try { const d = localStorage.getItem('kb-c01-device'); if (d) state.device = d; const th = localStorage.getItem('kb-c01-theme'); if (th) state.theme = th; } catch (e) {}
+const narrow = () => matchMedia('(max-width: 900px)').matches;
+const effectiveDevice = () => (narrow() ? 'phone' : state.device);
+
+function applyTheme() {
+  if (state.theme === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = state.theme;
+}
+function syncToggles() {
+  for (const b of document.querySelectorAll('[data-device]')) { b.setAttribute('aria-pressed', String(b.dataset.device === effectiveDevice())); b.disabled = narrow() && b.dataset.device === 'desktop'; }
+  for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', String(b.dataset.role === state.role));
+  for (const b of document.querySelectorAll('[data-theme-pick]')) b.setAttribute('aria-pressed', String(b.dataset.themePick === state.theme));
+}
+
+function go(id) {
+  const s = SCREEN(id);
+  if (!s) return;
+  if (id === 'C5' || id === 'C7') state.role = 'staff';
+  if (['C2', 'C2e', 'C3', 'C3m', 'C4', 'C4v', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
+  if (id === 'C1' && state.role === 'staff') id = 'C5';
+  state.id = id;
+  render();
+}
+
+function render() {
+  const s = SCREEN(state.id);
+  const dev = effectiveDevice();
+  const frame = document.getElementById('frame');
+  const screen = document.getElementById('screen');
+  frame.className = 'frame ' + dev;
+  const prev = state.device; state.device = dev;
+  screen.innerHTML = s.r();
+  state.device = prev;
+  screen.scrollTop = 0;
+  // Toast vào vùng aria-live có sẵn (KO7)
+  const region = document.getElementById('toasts');
+  const tst = screen.querySelector('.toast');
+  region.replaceChildren(...(tst ? [tst] : []));
+  // Lớp nổi đang mở: phần nền phía sau không nhận focus hay chạm (KO9)
+  if (screen.querySelector('.scrim')) for (const el of screen.children) if (!el.matches('.scrim, .sheet, .menu')) el.inert = true;
+  placeMenu(frame, dev);
+  syncToggles();
+  const visible = s.hidden ? SCREENS.find((x) => x.c.join() === s.c.join() && !x.hidden) || s : s;
+  document.getElementById('nowTitle').textContent = `${s.id} · ${s.t}`;
+  document.getElementById('nowGroup').textContent = s.g;
+  document.getElementById('notes').innerHTML = `<div class="crit"><span class="small muted">Tiêu chí:</span>${s.c.map((c) => `<span class="chip">${c}</span>`).join('')}</div>${s.n ? `<p>${s.n}</p>` : ''}`;
+  for (const b of document.querySelectorAll('.shot')) b.setAttribute('aria-current', String(b.dataset.id === visible.id));
+  document.getElementById('pick').value = visible.id;
+  // Focus: menu vào mục đầu bấm được; hộp vào nút an toàn; màn chỉ có một việc là gõ thì vào ô (KO4, KF10)
+  const firstItem = screen.querySelector('.menu .mi:not([aria-disabled="true"])') || screen.querySelector('.menu .mi');
+  const auto = firstItem || screen.querySelector('[data-autofocus]');
+  if (auto && userNavigated) auto.focus({ preventScroll: true });
+  updateCounters(screen);
+}
+let userNavigated = false;
+
+function placeMenu(frame, dev) {
+  const m = frame.querySelector('.menu[data-for]');
+  if (!m) return;
+  if (dev === 'phone') { m.classList.add('as-sheet'); return; }
+  const a = frame.querySelector(`[data-anchor="${m.dataset.for}"]`);
+  if (!a) return;
+  const fr = frame.getBoundingClientRect(), r = a.getBoundingClientRect();
+  const pad = 8, gap = 4;
+  let left = r.right - fr.left - m.offsetWidth;
+  if (left < pad) left = r.left - fr.left;
+  const below = r.bottom - fr.top + gap;
+  const top = below + m.offsetHeight > fr.height - pad ? r.top - fr.top - m.offsetHeight - gap : below;
+  m.style.left = Math.max(pad, left) + 'px';
+  m.style.top = Math.max(pad, top) + 'px';
+}
+
+/* Bộ đếm ký tự: hiện khi gõ tới 80% giới hạn, đỏ khi vượt (KF6) */
+function updateCounters(root) {
+  for (const inp of root.querySelectorAll('[data-count]')) {
+    const max = Number(inp.dataset.count), n = inp.value.length;
+    const c = inp.parentElement.querySelector('.count');
+    if (!c) continue;
+    c.hidden = n < Math.ceil(max * 0.8);
+    c.textContent = t('common.char_count', { count: n, max });
+    c.classList.toggle('over', n > max);
+  }
+}
+
+function buildLists() {
+  const groups = [...new Set(SCREENS.map((s) => s.g))];
+  document.getElementById('shotList').innerHTML = groups.map((g) => `<p class="group-title">${g}</p>` +
+    SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<button type="button" class="shot" data-id="${s.id}"><code>${s.id}</code><span>${s.t}</span></button>`).join('')).join('');
+  document.getElementById('pick').innerHTML = groups.map((g) => `<optgroup label="${g}">` +
+    SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<option value="${s.id}">${s.id} · ${s.t}</option>`).join('') + '</optgroup>').join('');
+}
+
+/* ---------- Sự kiện ---------- */
+document.addEventListener('click', (e) => {
+  const shot = e.target.closest('.shot'); if (shot) { userNavigated = false; go(shot.dataset.id); return; }
+  const dv = e.target.closest('[data-device]'); if (dv) { state.device = dv.dataset.device; try { localStorage.setItem('kb-c01-device', state.device); } catch (err) {} render(); return; }
+  const rl = e.target.closest('[data-role]'); if (rl) { state.role = rl.dataset.role; if (state.id === 'C5' && state.role === 'owner') state.id = 'C1'; else if (state.id === 'C1' && state.role === 'staff') state.id = 'C5'; render(); return; }
+  const th = e.target.closest('[data-theme-pick]'); if (th) { state.theme = th.dataset.themePick; try { localStorage.setItem('kb-c01-theme', state.theme); } catch (err) {} applyTheme(); syncToggles(); return; }
+  const g = e.target.closest('[data-go]');
+  if (g && document.getElementById('screen').contains(g)) {
+    e.preventDefault();
+    if (g.getAttribute('aria-disabled') === 'true') return;
+    userNavigated = true; go(g.dataset.go);
+  }
+});
+document.addEventListener('change', (e) => {
+  const c = e.target.closest('[data-change]'); if (c && c.checked) { userNavigated = true; go(c.dataset.change); }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'code') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+  if (e.target.matches('[data-count]')) updateCounters(e.target.closest('form') || document);
+});
+document.addEventListener('keydown', (e) => {
+  const screen = document.getElementById('screen');
+  if (e.key === 'Escape' && screen.querySelector('.scrim')) { e.preventDefault(); userNavigated = true; go(state.back); return; }
+  const m = e.target.closest && e.target.closest('.menu');
+  if (m && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    const items = [...m.querySelectorAll('.mi')];
+    const i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+  }
+});
+document.getElementById('pick').addEventListener('change', (e) => { userNavigated = false; go(e.target.value); });
+document.addEventListener('submit', (e) => {
+  const f = e.target; e.preventDefault(); userNavigated = true;
+  const to = f.dataset.submit;
+  if (to === 'code') { const v = (f.querySelector('#code').value || '').trim(); go(v === '000000' ? 'A2e' : 'B1'); return; }
+  if (to === 'wsCreate') { const v = f.querySelector('#ws-new').value.trim(); go(!v ? 'B1e' : v.length > 80 ? 'B1l' : 'B2'); return; }
+  if (f.dataset.loading) {
+    if (f.querySelector('[aria-busy="true"]')) return; // chặn bấm lần hai (KF11)
+    // Nút rộng hết hàng: đổi chữ không làm đổi bề rộng (KTT6)
+    const btn = f.querySelector('[type="submit"]'); btn.setAttribute('aria-disabled', 'true'); btn.setAttribute('aria-busy', 'true');
+    btn.innerHTML = `<span class="spin" aria-hidden="true"></span>${f.dataset.loading}`;
+    setTimeout(() => go(to), 700); return;
+  }
+  go(to);
+});
+addEventListener('resize', () => render());
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (SCREEN(h)) { userNavigated = true; go(h); } });
+
+applyTheme();
+buildLists();
+try { const h = location.hash.slice(1); if (h && SCREEN(h)) state.id = h; } catch (e) {}
+render();
+</script>
+</body>
+</html>
