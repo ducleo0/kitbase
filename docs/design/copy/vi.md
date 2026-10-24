@@ -26,6 +26,7 @@
 | `nav.settings` | Cài đặt |
 | `common.loading` | Đang tải… |
 | `common.retry` | Thử lại |
+| `common.close` | Đóng |
 | `common.offline` | Mất kết nối mạng. |
 
 ## C01 · Đăng nhập (`auth.*`)
@@ -100,6 +101,8 @@
 
 ## C01 · Thành viên (`members.*`, `invite.*`)
 
+C01 chưa có tên hiển thị (quyết định 7, `docs/architecture/epics/C01.md` mục 8): `{name}` là phần trước `@` của email thành viên; `{inviter}` là email đầy đủ của người mời.
+
 | Khoá | Chữ |
 |---|---|
 | `members.title` | Thành viên |
@@ -116,6 +119,7 @@
 | `members.revoke_confirm_title` | Huỷ lời mời gửi {email}? |
 | `members.revoke_confirm_body` | Liên kết trong email sẽ không dùng được nữa. Mời lại được bất cứ lúc nào. |
 | `members.revoked` | Đã huỷ lời mời |
+| `members.resend_failed` | Chưa gửi lại được email. Lời mời vẫn còn. |
 | `members.resent` | Đã gửi lại lời mời tới {email}, hạn mới {date} |
 | `members.change_role` | Đổi vai trò |
 | `members.remove` | Gỡ khỏi doanh nghiệp |
@@ -133,6 +137,8 @@
 | `invite.form.note` | Lời mời có hạn 7 ngày. Người được mời phải đăng nhập bằng đúng email này. |
 | `invite.form.error_member` | {email} đã là thành viên của doanh nghiệp. |
 | `invite.form.resent_existing` | {email} đã có lời mời đang chờ. Mình gửi lại lời mời đó, hạn mới {date}. |
+| `invite.form.resent_role_changed` | {email} đã có lời mời đang chờ. Mình gửi lại lời mời đó với vai trò {role}, hạn mới {date}. |
+| `invite.email_failed` | Đã lưu lời mời nhưng chưa gửi được email. |
 | `invite.sent` | Đã gửi lời mời tới {email} |
 | `invite.email.subject` | {inviter} mời bạn vào {workspace} trên Kitbase |
 | `invite.email.body` | {inviter} mời bạn tham gia {workspace} với vai trò {role}. Lời mời có hạn tới {date}. |
@@ -149,5 +155,28 @@
 | `invite.invalid.expired` | Lời mời đã hết hạn ngày {date}. Nhờ {inviter} gửi lại. |
 | `invite.invalid.revoked` | Lời mời đã bị huỷ. Nếu bạn vẫn cần vào, nhờ {inviter} mời lại. |
 | `invite.invalid.used` | Lời mời này đã được dùng. Đăng nhập để vào {workspace}. |
+| `invite.invalid.superseded` | Lời mời này đã được gửi lại. Mở email mới nhất từ Kitbase. |
+| `invite.invalid.unknown_title` | Không mở được lời mời này |
+| `invite.invalid.unknown` | Liên kết chưa đúng. Kiểm tra lại liên kết trong email, hoặc nhờ người mời gửi lại. |
 | `invite.invalid.login` | Đăng nhập |
 | `invite.welcome` | Chào mừng bạn đến {workspace} |
+
+## C01 · Nhật ký và quyền (`identity.*`, `permissions.*`)
+
+Lý do không hoàn tác được, hiện ở màn Nhật ký (C03) cạnh thao tác tương ứng (`docs/architecture/epics/C01.md` mục 3.2).
+
+| Khoá | Chữ |
+|---|---|
+| `identity.inverse.workspace_created` | Chưa hoàn tác được vì Kitbase chưa cho xoá doanh nghiệp. |
+| `identity.inverse.invitation_sent` | Email mời đã gửi đi nên không hoàn tác được. Muốn người này không vào được thì huỷ lời mời. |
+| `identity.inverse.invite_again` | Không hoàn tác được. Muốn người này vào lại thì mời lại. |
+| `identity.inverse.member_joined` | Thành viên đã tự nhận lời mời nên không hoàn tác được. Chủ có thể gỡ người này khỏi doanh nghiệp. |
+
+Nhãn khoá quyền, hiện từ C02 khi xem quyền của Nhân viên (ADR-015 §2).
+
+| Khoá | Chữ |
+|---|---|
+| `permissions.identity.view_workspace` | Xem thông tin doanh nghiệp |
+| `permissions.identity.view_members` | Xem danh sách thành viên |
+| `permissions.identity.manage_workspace` | Sửa thông tin doanh nghiệp |
+| `permissions.identity.manage_members` | Mời, gỡ và đổi vai trò thành viên |
