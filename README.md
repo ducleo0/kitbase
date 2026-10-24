@@ -1,12 +1,12 @@
 # Kitbase
 
-SaaS cho shop nhỏ ở Việt Nam: chủ shop chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
+SaaS cho doanh nghiệp nhỏ ở Việt Nam: chủ doanh nghiệp chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
 
-> Trạng thái: **Giai đoạn 0 (nền móng)**. Repo mới có khung cho đội agent; chưa có code sản phẩm.
+> Trạng thái: **đang xây lõi nền tảng** (PDR-004). Đang ở bước spec của C01; chưa có code sản phẩm.
 
 ## Đội xây dựng
 
-Repo được xây bởi 5 agent Claude Code, người dùng là product owner duyệt ở 3 cổng: phạm vi, giao diện, merge.
+Repo được xây bởi 5 agent Claude Code, người dùng là product owner duyệt từng bước: spec, UI demo, test trên máy, merge, release. Quy trình: [CLAUDE.md](CLAUDE.md) mục "Quy trình một epic".
 
 | Agent | Model | Vai trò | Quy tắc |
 |---|---|---|---|
@@ -24,28 +24,24 @@ Mở Claude Code tại thư mục repo, rồi:
 
 | Lệnh | Việc |
 |---|---|
-| `/epic E07 Đơn hàng` | PM viết brief + story, trình duyệt |
-| `/design-review E07` | Soát thiết kế trước khi trình duyệt |
-| `/implement E07-S03` | Dev làm story tới khi mở PR |
+| `/epic C02 Module và kit` | PM viết brief + story, trình duyệt |
+| `/design-review C01` | Soát thiết kế trước khi trình duyệt |
+| `/implement C01-S03` | Dev làm story tới khi mở PR |
 | `/verify 12` | QA nghiệm thu PR số 12 |
 
 ## Git
 
-- `main` luôn chạy được, chỉ vào qua PR. Agent không được merge hay push lên `main` (chặn trong [.claude/settings.json](.claude/settings.json)).
-- Mỗi story một nhánh `e07/s03-ten-ngan`.
-- Người dùng merge sau khi QA báo PASS.
+- `main` luôn chạy được, chỉ vào qua PR. Agent không push thẳng lên `main`, không force-push; merge PR phải hỏi người dùng trước ([.claude/settings.json](.claude/settings.json)).
+- Mỗi story một nhánh `c01/s03-ten-ngan`.
+- Merge sau khi QA báo PASS và người dùng đã test trên máy.
 
 ## Cấu trúc
 
 ```
-docs/product/        PM: vision, roadmap, non-goals, quyết định, epic
-docs/design/         UI/UX: nguyên tắc, component, luồng, màn hình, chữ
+docs/product/        PM: vision, roadmap, non-goals, quyết định, spec từng epic
+docs/design/         UI/UX: luồng, UI demo, chữ trên giao diện
 docs/architecture/   Tech Lead: tổng quan, ADR, chuẩn manifest
 docs/research/       Tài liệu brainstorm và prototype ban đầu
-apps/                api, workers, agent, admin, storefront
-packages/            platform, modules, kits, connectors, ui, sdk
-tests/               e2e, contract, evals (QA)
-infra/               môi trường dev, hạ tầng
 ```
 
-Kiến trúc: [docs/architecture/overview.md](docs/architecture/overview.md). Kế hoạch và roadmap ban đầu: [docs/research/ke-hoach-xay-dung.md](docs/research/ke-hoach-xay-dung.md).
+Thư mục code (`apps/`, `packages/`, `tests/`, `infra/`) tạo khi epic đầu tiên được duyệt tới bước code. Roadmap: [docs/product/roadmap.md](docs/product/roadmap.md). Kiến trúc: [docs/architecture/overview.md](docs/architecture/overview.md).

@@ -82,7 +82,7 @@ Story phải có `status:ready`: phạm vi đã duyệt, màn hình đã duyệt
 
 ```markdown
 ## Story
-E07-S03 · link issue
+C01-S03 · link issue
 
 ## Đã làm
 - ...
