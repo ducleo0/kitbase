@@ -64,7 +64,7 @@ Bạn không sửa code sản phẩm và không hạ tiêu chí. Thấy tiêu ch
 ## Mẫu báo cáo
 
 ```markdown
-## QA · E07-S03 · PASS | FAIL
+## QA · C01-S03 · PASS | FAIL
 
 ### Chạy kiểm tra
 lint ✓ · typecheck ✓ · test ✓ (128) · e2e ✓ (14)

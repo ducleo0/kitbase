@@ -33,13 +33,6 @@ Không tách hay gộp ADR nào trong 6 ADR lõi. ADR-002 dài, nhưng nháp, á
 
 Ngoài ra: **thư viện component không kiểu dáng** cho `packages/ui` (Radix hay React Aria) chốt cùng UX khi dựng `packages/ui`, ghi bổ sung vào ADR-001.
 
-## Việc cần chủ vùng khác làm sau khi ADR được duyệt
+## Ghi chú
 
-Đã làm cùng PR duyệt ADR (23/10/2026).
-
-| File | Chủ vùng | Cần đổi |
-|---|---|---|
-| `CLAUDE.md` (mục "Lệnh hay dùng") | Người dùng | Docker compose chạy "Postgres, Mailpit", không có Redis (ADR-001, ADR-004). Thêm cách cài pnpm không cần admin |
-| `infra/README.md` | `dev` | Như trên |
-| `apps/README.md` | `dev` | Agent chạy trong `api` ở pilot (`packages/agent`); chưa có `apps/agent` |
-| `packages/README.md` | `dev` | Thêm `agent/`, `config/`; module là package `@kitbase/mod-<id>` có `exports` giới hạn |
+ADR-001–006 có trích `prd-mvp.md` và PDR-001–003. Các file này đã xoá ngày 24/10/2026 theo PDR-004 (lõi trước, kit Bán lẻ hoãn); xem trong lịch sử git nếu cần. Ví dụ module `orders` và kit `retail` trong `module-manifest.md` chỉ để minh hoạ cú pháp manifest.

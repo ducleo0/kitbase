@@ -2,7 +2,7 @@
 
 > Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026 · cập nhật sau mỗi epic xong.
 > Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006. Không làm: `non-goals.md`.
-> Roadmap kit Bán lẻ ngày 23/10 đã thay bằng bản này; nội dung cũ còn trong lịch sử git.
+> Roadmap kit Bán lẻ ngày 23/10 và task chi tiết của các epic chưa tới lượt đã bỏ (dọn repo 24/10); nội dung cũ còn trong lịch sử git.
 
 ## 1. Quy trình mỗi epic
 
@@ -16,7 +16,7 @@ Theo `CLAUDE.md` mục "Quy trình một epic". Mỗi epic đi qua đủ các c�
 6. merge;
 7. release.
 
-Task dưới đây là danh sách một dòng để chốt phạm vi; chi tiết và tiêu chí nghiệm thu viết ở bước spec.
+Spec làm tới đâu viết tới đó: epic chỉ có task khi tới lượt spec.
 
 ## 2. Thứ tự
 
@@ -52,189 +52,28 @@ flowchart LR
 - Không đọc được dữ liệu của workspace khác. CI chứng minh điều này.
 - Có staging chạy thật, sao lưu đã diễn tập khôi phục.
 
-## 4. Danh sách epic và task
+## 4. Danh sách epic
 
-Kích thước: S ≈ dưới 1 tuần, M ≈ 1–2 tuần, L ≈ 2–3 tuần (ước lượng thô). "UI demo" là thứ bạn sẽ bấm thử ở bước 2.
+Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu spec epic đó (`docs/product/epics/<mã>-*/stories.md`). Epic chưa tới lượt chỉ có mục tiêu một dòng.
 
-### C01 · Tài khoản, workspace, thành viên · M · ADR-003, ADR-006 (có)
+| Mã | Epic | Size | ADR | Mục tiêu | Spec |
+|---|---|---|---|---|---|
+| C01 | Tài khoản, workspace, thành viên | M | 003, 006 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu | `epics/C01-tai-khoan-workspace/` |
+| C02 | Module, kit và manifest | M | 005 | Module và kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi | chưa |
+| C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng | chưa |
+| C04 | Sự kiện và việc nền | M | 004 | Sự kiện sau thay đổi, việc nền có thử lại, việc theo lịch, webhook vào | chưa |
+| C05 | Truy vấn và admin tự sinh | L | cần 009 | Danh sách, chi tiết, form, kanban sinh từ manifest, dùng được trên điện thoại | chưa |
+| C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi | chưa |
+| C07 | Cổng LLM | M | cần 007 | Mọi lượt gọi LLM qua một cổng, đếm chi phí, hạn mức, che dữ liệu cá nhân | chưa |
+| C08 | Agent v0 | L | | Chat đọc dữ liệu và soạn bản nháp trong quyền của người đang chat | chưa |
+| C09 | Tự động hoá | M | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai báo, bật/tắt được | chưa |
+| C10 | Khung kết nối | M | cần 013 | Khung chung cho kết nối ra ngoài: bí mật, gọi ra, webhook vào, connector giả lập | chưa |
+| C11 | Bộ dựng website | L | cần 010 | Website dựng từ dữ liệu và section của kit, publish có phiên bản | chưa |
+| C12 | Onboarding qua chat | M | | Từ workspace trống tới kit chạy được bằng một cuộc trò chuyện | chưa |
+| C13 | Dữ liệu cá nhân và tuân thủ | M | | Đánh dấu dữ liệu cá nhân, nhật ký xem, xuất/xoá theo yêu cầu | chưa |
+| C14 | Vận hành nền tảng | M | cần 008, 012 | Log, theo dõi lỗi, staging, sao lưu và khôi phục | chưa |
 
-| Task | Nội dung |
-|---|---|
-| S01 | Đăng nhập bằng email: liên kết + mã 6 số; đăng xuất; phiên 30 ngày |
-| S02 | Đăng nhập bằng Google |
-| S03 | Tạo workspace, đổi tên, chuyển giữa các workspace |
-| S04 | Mời thành viên qua email, nhận lời mời, gỡ thành viên |
-| S05 | Vai trò Chủ / Nhân viên và khoá quyền dùng chung cho lệnh và truy vấn |
-| S06 | Chỉ cho đăng ký theo danh sách email (giai đoạn thử) |
-| S07 | Test trong CI chứng minh không đọc chéo dữ liệu giữa workspace |
-
-UI demo: đăng nhập, nhập mã, tạo workspace, mời và quản lý thành viên.
-
-### C02 · Module, kit và manifest · M · ADR-005 (có)
-
-| Task | Nội dung |
-|---|---|
-| S01 | Khai báo module: bảng, trường, lệnh, truy vấn, sự kiện, khoá quyền |
-| S02 | Khai báo kit: chọn module, cấu hình, dữ liệu mẫu |
-| S03 | Kiểm manifest và ranh giới import trong CI |
-| S04 | Migration theo module, chạy lúc deploy |
-| S05 | Cài / gỡ kit và module cho workspace (là lệnh, có nháp); gỡ = ẩn, giữ dữ liệu |
-| S06 | Phụ thuộc giữa module |
-| S07 | Workspace đổi nhãn hiển thị của trường |
-| S08 | Màn "Ứng dụng": kit và module đã cài, cài thêm, gỡ |
-
-UI demo: màn Ứng dụng, cài/gỡ, đổi nhãn.
-
-### C03 · Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác · L · ADR-002 (có)
-
-| Task | Nội dung |
-|---|---|
-| S01 | Lô lệnh trong một transaction, kiểm quyền, lệnh lồng |
-| S02 | Ghi nhật ký tự động và chặn mọi lối ghi ngoài Lớp lệnh |
-| S03 | Bản nháp: chạy thử, duyệt, bỏ; dữ liệu đã đổi thì bắt duyệt lại |
-| S04 | Chống trùng khi bấm hai lần, mạng chập chờn |
-| S05 | Hoàn tác bằng lệnh đảo, báo khi có xung đột |
-| S06 | Lệnh gọi ra ngoài: cảnh báo không hoàn tác được, chỉ gọi sau khi lưu |
-| S07 | Bản nháp hết hạn sau 7 ngày |
-| S08 | Thẻ duyệt bản nháp và màn Nhật ký (dùng chung cho admin và chat) |
-
-UI demo: thẻ nháp ở mọi trạng thái, nhật ký, hoàn tác, xung đột.
-
-### C04 · Sự kiện và việc nền · M · ADR-004 (có)
-
-| Task | Nội dung |
-|---|---|
-| S01 | Outbox ghi cùng transaction, bộ chuyển phát |
-| S02 | Tiến trình `workers` (pg-boss): subscriber của module, thử lại với khoảng chờ tăng dần |
-| S03 | Việc theo lịch |
-| S04 | Webhook vào qua hộp nhận, chống trùng |
-| S05 | Xem việc nền lỗi và chạy lại tay |
-
-UI demo: sơ đồ luồng thay cho màn hình; một màn nhỏ "Việc nền lỗi".
-
-### C05 · Truy vấn và admin tự sinh · L · cần ADR-009
-
-| Task | Nội dung |
-|---|---|
-| S01 | Lớp truy vấn: lọc, sắp xếp, phân trang, kiểm quyền |
-| S02 | Tìm kiếm tiếng Việt không dấu |
-| S03 | Danh sách tự sinh từ manifest |
-| S04 | Chi tiết và form tạo/sửa tự sinh, kiểm dữ liệu |
-| S05 | Kanban theo trạng thái |
-| S06 | Bản nháp đang chờ hiện ngay trên dữ liệu; tự cập nhật khi dữ liệu đổi |
-| S07 | Khung admin: menu theo module đã cài, dùng được trên điện thoại |
-
-UI demo: khung admin với danh sách, chi tiết, form, kanban của một module mẫu.
-
-### C06 · Module dùng chung: Liên hệ, Công việc, kit "Khởi đầu" · M
-
-| Task | Nội dung |
-|---|---|
-| S01 | Module Liên hệ: người và tổ chức, chống trùng theo SĐT/email, dùng chung cho mọi kit |
-| S02 | Module Công việc: giao việc, hạn, trạng thái, gắn vào bản ghi bất kỳ |
-| S03 | Kit mẫu "Khởi đầu" = Liên hệ + Công việc, có dữ liệu mẫu |
-
-UI demo: dùng khung của C05, thêm màn riêng nếu có.
-
-### C07 · Cổng LLM · M · cần ADR-007
-
-| Task | Nội dung |
-|---|---|
-| S01 | Mọi lượt gọi LLM đi qua một cổng; chọn model theo việc; cache prompt |
-| S02 | Đếm token và chi phí theo workspace; hạn mức cứng, cảnh báo gần ngưỡng |
-| S03 | Che dữ liệu cá nhân trước khi gửi (trường đánh dấu trong manifest) |
-| S04 | Log lượt gọi, không lưu dữ liệu cá nhân |
-
-UI demo: màn "Chi phí AI" của workspace.
-
-### C08 · Agent v0 · L
-
-| Task | Nội dung |
-|---|---|
-| S01 | Khung chat: hội thoại, lịch sử, dùng được trên điện thoại |
-| S02 | Công cụ đọc sinh từ truy vấn của module đã cài |
-| S03 | Đề xuất thay đổi thành bản nháp, trong quyền của người đang chat |
-| S04 | Hỏi lại khi thiếu thông tin, không bịa dữ liệu |
-| S05 | Bộ eval câu mẫu chạy trong CI |
-
-UI demo: chat với thẻ nháp và các ca hỏi lại, thiếu quyền, hết hạn mức.
-
-### C09 · Tự động hoá · M · cần ADR-011
-
-| Task | Nội dung |
-|---|---|
-| S01 | Bộ chạy luật: sự kiện → điều kiện → hành động, đi qua Lớp lệnh |
-| S02 | Chặn vòng lặp, giới hạn độ sâu và số lần chạy |
-| S03 | Luật mẫu do kit khai báo; bật/tắt, sửa tham số |
-| S04 | Lịch sử chạy luật |
-| S05 | Agent bật/tắt luật qua bản nháp |
-
-UI demo: màn Tự động hoá.
-
-### C10 · Khung kết nối · M · cần ADR-013
-
-| Task | Nội dung |
-|---|---|
-| S01 | Khe kết nối (vận chuyển, thanh toán, nhắn tin) và hợp đồng chung |
-| S02 | Lưu bí mật đã mã hoá, xoay khoá |
-| S03 | Gọi ra ngoài có chống trùng và thử lại (dùng C04) |
-| S04 | Webhook vào: kiểm chữ ký, bảng quy đổi trạng thái |
-| S05 | Connector giả lập để test và demo |
-| S06 | Màn Kết nối: kết nối, kiểm tra, ngắt |
-
-UI demo: màn Kết nối.
-
-### C11 · Bộ dựng website · L · cần ADR-010
-
-| Task | Nội dung |
-|---|---|
-| S01 | Dựng trang từ dữ liệu và section do kit khai báo |
-| S02 | Giao diện trong khung: mood, màu nhấn, cặp font |
-| S03 | Xem trước bản nháp trên website |
-| S04 | Publish có phiên bản, quay lại bản cũ |
-| S05 | Kiểm tra trước khi publish (bố cục, tốc độ, truy cập) |
-| S06 | Địa chỉ riêng cho từng workspace |
-
-UI demo: trình chỉnh website và trang mẫu.
-
-### C12 · Onboarding qua chat · M
-
-| Task | Nội dung |
-|---|---|
-| S01 | Workspace trống → "Bạn kinh doanh gì?" → gợi ý kit |
-| S02 | Kit khai báo câu hỏi onboarding; câu trả lời thành bản nháp cấu hình |
-| S03 | Nhập dữ liệu bằng dán văn bản hoặc file bảng tính → bản nháp |
-| S04 | Danh sách việc còn thiếu để chạy được |
-
-UI demo: luồng onboarding.
-
-### C13 · Dữ liệu cá nhân và tuân thủ · M
-
-| Task | Nội dung |
-|---|---|
-| S01 | Đánh dấu trường dữ liệu cá nhân trong manifest |
-| S02 | Nhật ký ai xem dữ liệu cá nhân |
-| S03 | Xuất / xoá dữ liệu của một người theo yêu cầu |
-| S04 | Chính sách quyền riêng tư và điều khoản (cần luật sư, làm trước khi có khách thật) |
-
-UI demo: màn yêu cầu xuất/xoá dữ liệu.
-
-### C14 · Vận hành nền tảng · M · cần ADR-008, ADR-012
-
-| Task | Nội dung |
-|---|---|
-| S01 | Log có cấu trúc, che dữ liệu cá nhân; theo dõi lỗi |
-| S02 | Staging, deploy tự động sau khi merge |
-| S03 | Sao lưu và diễn tập khôi phục |
-| S04 | Màn quản trị nội bộ: workspace, chi phí, việc nền lỗi |
-
-UI demo: màn quản trị nội bộ.
-
-## 5. Kit Bán lẻ (hoãn, không lên lịch)
-
-Sản phẩm và biến thể, đơn hàng và máy trạng thái đơn, giá và khuyến mãi, website bán hàng, kết nối GHN, VietQR/COD, Zalo ZNS, tự động hoá mẫu Bán lẻ. Spec cũ trong `prd-mvp.md` và lịch sử git của file này. Bản xem trước ở PR #5 có code tham khảo cho phần này.
-
-## 6. Câu hỏi cho product owner (đã trả lời)
+## 5. Câu hỏi cho product owner (đã trả lời)
 
 | # | Câu hỏi | Đề xuất | Quyết định |
 |---|---|---|---|
