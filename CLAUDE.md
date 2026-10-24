@@ -68,10 +68,22 @@ Những luật này đến từ ADR đã duyệt. Muốn thay đổi thì Tech L
 
 ## Quy ước làm việc
 
-- **Nhánh:** `e07/s03-ten-ngan` (epic/story).
+- **Nhánh:** `c03/s02-ten-ngan` (epic/story); việc ngoài epic dùng `chore/ten-ngan`.
 - **Commit:** Conventional Commits (`feat(orders): …`, `fix(ghn): …`).
 - **Nhãn issue:** `epic:C01`, `role:dev|ux|pm|qa|tech-lead`, `status:draft|needs-approval|ready|in-progress|in-review|done`, `size:routine|core`, `question`, `bug`.
 - **Theo dõi:** dùng `gh issue` và `gh pr` để đọc, nhận việc, cập nhật trạng thái. Nhận việc thì đổi sang `status:in-progress`, xong thì chuyển trạng thái và comment kết quả.
+- **Merge:** squash (`gh pr merge <số> --squash`), chỉ sau khi người dùng nói "merge".
+
+## Môi trường máy
+
+GitHub (`ducleo0/kitbase`, private) là bản chính. Trên máy chỉ có một thư mục làm việc: `~/Documents/Claude/Projects/kitbase-app`.
+
+- **Công cụ:** máy không có Homebrew, không có quyền admin. `gh` và `pnpm` nằm ở `~/.local/bin` (thêm vào PATH trong `~/.zprofile`). Shell không phải login thì chạy `export PATH="$HOME/.local/bin:$PATH"` trước. Node 24 ở `/usr/local/bin/node`.
+- **Chạy local:** Docker Desktop phải đang mở (Postgres, Mailpit). Email đăng nhập và lời mời gửi ở local xem tại Mailpit `http://localhost:8025`.
+- **Token GitHub:** repo bật `credential.useHttpPath=true`, Keychain giữ một token chỉ dùng cho repo này. Token github.com chung của máy thuộc việc khác: không xoá, không thay. Agent không bao giờ hỏi, đọc hay gõ giá trị token; cần token mới thì người dùng tự nhập.
+- **CI:** đọc bằng `gh run list` / `gh run view --log`. `gh pr checks` báo 403 vì token không có quyền đó.
+- **Danh tính commit:** `ducleo0 <184094411+ducleo0@users.noreply.github.com>`, cấu hình riêng trong repo.
+- **Chỉ ở máy, không đưa lên GitHub:** `.env`, token, dữ liệu Docker. Agent không đọc `.env`.
 
 ## Khi không chắc
 
