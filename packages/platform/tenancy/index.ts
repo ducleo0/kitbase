@@ -141,3 +141,21 @@ export async function createAuthDatabase(
   }
   return db;
 }
+
+// Authentication policy and server administration need only the system entry
+// point. Keep this pool separate from Better Auth's transactions so concurrent
+// creation hooks cannot exhaust the same pool while waiting on policy queries.
+export async function createSystemTenancy(
+  sysUrl: string,
+  logger: TenancyOptions['logger'] = pino(),
+): Promise<Pick<Tenancy<unknown>, 'withSystem' | 'close'>> {
+  const database = await createAuthDatabase(sysUrl);
+  return {
+    async withSystem(purpose, fn) {
+      const validatedPurpose = systemPurposeSchema.parse(purpose);
+      logger.info({ purpose: validatedPurpose }, 'System transaction');
+      return database.transaction().execute(fn);
+    },
+    close: () => database.destroy(),
+  };
+}

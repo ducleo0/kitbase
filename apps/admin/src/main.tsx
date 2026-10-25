@@ -296,8 +296,11 @@ function App() {
   if (screen === 'allowlist')
     return (
       <AuthLayout>
-        <h1 className="title">{t('auth.allowlist.title')}</h1>
-        <p className="lead">{t('auth.allowlist.body', { email })}</p>
+        <StateIcon kind="lock" />
+        <div className="stack">
+          <h1 className="title">{t('auth.allowlist.title')}</h1>
+          <p className="lead">{t('auth.allowlist.body', { email })}</p>
+        </div>
         <Button onClick={changeEmail}>{t('auth.code.change_email')}</Button>
       </AuthLayout>
     );

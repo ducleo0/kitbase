@@ -154,7 +154,11 @@ export function AccountIcon({ all = false }: { all?: boolean }) {
   );
 }
 
-export function StateIcon({ kind = 'mail' }: { kind?: 'mail' | 'link' }) {
+export function StateIcon({
+  kind = 'mail',
+}: {
+  kind?: 'mail' | 'link' | 'lock';
+}) {
   return (
     <span className="state-icon" aria-hidden="true">
       <svg
@@ -171,6 +175,11 @@ export function StateIcon({ kind = 'mail' }: { kind?: 'mail' | 'link' }) {
           <>
             <rect x="3" y="5" width="18" height="14" rx="2" />
             <path d="m3 6 9 7 9-7" />
+          </>
+        ) : kind === 'lock' ? (
+          <>
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </>
         ) : (
           <>
