@@ -54,9 +54,9 @@ export function createApp(options?: {
         429,
       );
     }
-    if (options.canSignUp && !(await options.canSignUp(email)))
-      return context.json({ code: 'SIGNUP_NOT_ALLOWED' }, 403);
     try {
+      if (options.canSignUp && !(await options.canSignUp(email)))
+        return context.json({ code: 'SIGNUP_NOT_ALLOWED' }, 403);
       await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
       authLogger.info({
         result: 'login_email_sent',

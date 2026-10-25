@@ -8,6 +8,7 @@
   "exports": {
     "./tenancy": "./tenancy/index.ts",
     "./auth": "./auth/index.ts",
+    "./identity": "./identity/index.ts",
     "./mail": "./mail/index.ts"
   },
   "dependencies": {

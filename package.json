@@ -17,6 +17,7 @@
     "i18n:generate": "node apps/admin/scripts/generate-i18n.mjs",
     "db:migrate": "tsx packages/platform/tenancy/migrations/cli.ts migrate",
     "db:reset": "tsx packages/platform/tenancy/migrations/cli.ts reset",
+    "admin:allowlist": "tsx packages/platform/identity/allowlist-cli.ts",
     "e2e": "playwright test --config packages/config/playwright.config.ts"
   },
   "devDependencies": {
