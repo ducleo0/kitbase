@@ -37,7 +37,8 @@ test.describe('C01-S01 email login', () => {
         name: 'Đăng nhập',
         exact: true,
       });
-      if (await submit.isVisible()) await submit.click();
+      await expect(submit).toBeVisible();
+      await submit.click();
       await expect(
         tab.getByRole('heading', {
           name: 'Liên kết này không còn dùng được',
@@ -184,7 +185,8 @@ test.describe('C01-S01 email login', () => {
         name: 'Đăng nhập',
         exact: true,
       });
-      if (await submit.isVisible()) await submit.click();
+      await expect(submit).toBeVisible();
+      await submit.click();
       expect(await getSession(page.request)).toBeNull();
     } finally {
       await second.close();
