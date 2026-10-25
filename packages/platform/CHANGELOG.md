@@ -7,7 +7,7 @@
 - Migration `0003_signup_allowlist` thêm bảng toàn cục `identity.signup_allowlist(email, created_at)`; chỉ `kitbase_sys` có `SELECT`, `INSERT`, `DELETE`, không cấp `UPDATE`, `TRUNCATE`, DDL hay quyền cho `kitbase_app`/PUBLIC.
 - Khi S04 cung cấp bảng `identity.invitation` và quyền đọc ADR-014, chính sách nhận lời mời `pending` còn hạn ở mọi workspace. Không thêm bảng hay lệnh nhận lời mời trong S08.
 - `SIGNUP_ALLOWLIST_ENABLED=true|false`: mặc định tắt ở localhost, bật ngoài localhost hoặc khi `NODE_ENV=staging|production`.
-- Quản trị trên máy chủ: `pnpm --silent admin:allowlist add <email>`, `remove <email>`, `list`. Dùng `--silent` để pnpm không in lại đối số; kết quả và lỗi từ CLI không chứa email nguyên vẹn. Thêm/xoá lặp lại không gây lỗi, có thể đảo ngược bằng thao tác đối ứng.
+- Quản trị trên máy chủ: `pnpm admin:allowlist add <email>`, `remove <email>`, `list`. Hook pnpm đặt mức log `warn` riêng cho lệnh này để pnpm không in lại đối số, vẫn giữ stdout/stderr của CLI và cảnh báo/lỗi pnpm; các lệnh khác giữ cấu hình cũ. Kết quả và lỗi từ CLI không chứa email nguyên vẹn. Thêm/xoá lặp lại không gây lỗi, có thể đảo ngược bằng thao tác đối ứng.
 - Không thêm lệnh nghiệp vụ, sự kiện hay manifest; allowlist là cấu hình hệ thống theo ADR-014 §4.
 
 ## C01-S00

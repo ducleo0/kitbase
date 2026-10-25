@@ -20,10 +20,11 @@ let app: Kysely<unknown>;
 let sysUrl: string;
 let system: Awaited<ReturnType<typeof createSystemTenancy>>;
 const audit = { info: vi.fn() };
-const cli = async (...args: string[]) =>
-  promisify(execFile)('pnpm', ['--silent', 'admin:allowlist', ...args], {
+const cli = async (...args: string[]) => executeCli(args);
+const executeCli = async (args: string[], databaseUrl = sysUrl) =>
+  promisify(execFile)('pnpm', ['admin:allowlist', ...args], {
     cwd: fileURLToPath(new URL('../../../', import.meta.url)),
-    env: { ...process.env, DATABASE_SYS_URL: sysUrl },
+    env: { ...process.env, DATABASE_SYS_URL: databaseUrl },
   });
 beforeAll(async () => {
   container = await new PostgreSqlContainer('postgres:18').start();
@@ -173,7 +174,7 @@ describe('signup allowlist on real restricted Postgres', () => {
       for (const email of emails) await admin.remove(email);
     }
   });
-  it('runs the server admin command in pnpm silent mode with masked results, validates arguments, and hides database errors', async () => {
+  it('runs the documented server admin command with masked results and audit output, validates arguments, and hides database errors', async () => {
     const address = 'cli-private@example.com';
     const added = await cli('add', ' CLI-PRIVATE@example.com ');
     expect(added.stdout.trim()).toBe('add: c***@e***');
@@ -193,18 +194,28 @@ describe('signup allowlist on real restricted Postgres', () => {
     ]) {
       await expect(cli(...args)).rejects.toMatchObject({
         code: 1,
-        stdout: '',
+        stdout: '[ELIFECYCLE] Command failed with exit code 1.\n',
         stderr:
           'Allowlist command failed. Use add <email>, remove <email>, or list; check server configuration.\n',
       });
     }
+    const unavailable = new URL(sysUrl);
+    unavailable.port = '1';
+    await expect(
+      executeCli(['add', address], unavailable.toString()),
+    ).rejects.toMatchObject({
+      code: 1,
+      stdout: '[ELIFECYCLE] Command failed with exit code 1.\n',
+      stderr:
+        'Allowlist command failed. Use add <email>, remove <email>, or list; check server configuration.\n',
+    });
     await sql`revoke select on identity.signup_allowlist from kitbase_sys`.execute(
       owner,
     );
     try {
       await expect(cli('list')).rejects.toMatchObject({
         code: 1,
-        stdout: '',
+        stdout: '[ELIFECYCLE] Command failed with exit code 1.\n',
         stderr:
           'System transaction: signup.allowlist\nAllowlist command failed. Use add <email>, remove <email>, or list; check server configuration.\n',
       });
@@ -216,6 +227,14 @@ describe('signup allowlist on real restricted Postgres', () => {
         owner,
       );
     }
+  });
+  it('leaves unrelated pnpm script echo and output unchanged', async () => {
+    const result = await promisify(execFile)('pnpm', ['typecheck'], {
+      cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+      env: process.env,
+    });
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('$ tsc --noEmit -p tsconfig.json\n');
   });
   it('uses live invitation status and expiry across workspaces once S04 provides the facility', async () => {
     // Minimal S04-shaped fixture only; no invitation table is shipped by S08.
