@@ -28,9 +28,11 @@ test.describe('C01-S00 foundation', () => {
         expect(response?.status()).toBe(200);
         await expect(page).toHaveTitle('Kitbase');
         await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
-        const heading = page
-          .getByRole('main')
-          .getByRole('heading', { level: 1, name: 'Trang chính', exact: true });
+        const heading = page.getByRole('main').getByRole('heading', {
+          level: 1,
+          name: 'Đăng nhập Kitbase',
+          exact: true,
+        });
         await expect(heading).toBeVisible();
         await expect(heading).toBeInViewport();
         expect(
