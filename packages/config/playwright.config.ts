@@ -10,7 +10,7 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   timeout: 30_000,
-  globalTimeout: 180_000,
+  globalTimeout: 300_000,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5174',
@@ -32,9 +32,9 @@ export default defineConfig({
   webServer: [
     {
       name: 'API',
-      command: 'pnpm --filter @kitbase/api dev',
+      command: 'pnpm exec tsx packages/config/e2e-server.ts',
       cwd: root,
-      env: { API_HOST: '127.0.0.1', API_PORT: '3001' },
+      timeout: 120_000,
       url: 'http://127.0.0.1:3001/healthz',
       reuseExistingServer: false,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
@@ -42,6 +42,7 @@ export default defineConfig({
     {
       name: 'Admin',
       command: 'pnpm --filter @kitbase/admin dev --port 5174 --strictPort',
+      env: { API_PROXY_TARGET: 'http://127.0.0.1:3001' },
       cwd: root,
       url: 'http://127.0.0.1:5174',
       reuseExistingServer: false,

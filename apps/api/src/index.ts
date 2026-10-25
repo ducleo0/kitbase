@@ -1,20 +1,51 @@
 import { serve } from '@hono/node-server';
 import { z } from 'zod';
-import { app } from './app.js';
+import { randomBytes } from 'node:crypto';
+import { createApp } from './app.js';
+import { createAuth } from '../../../packages/platform/auth/index.js';
+import { createAuthDatabase } from '../../../packages/platform/tenancy/index.js';
+import { smtpMailer } from '../../../packages/platform/mail/index.js';
 
 const env = z
   .object({
     API_HOST: z.string().default('127.0.0.1'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
+    DATABASE_SYS_URL: z
+      .url()
+      .default(
+        'postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase',
+      ),
+    AUTH_SECRET: z.string().min(32).optional(),
+    NODE_ENV: z.string().optional(),
+    SMTP_HOST: z.string().default('127.0.0.1'),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
   })
   .parse(process.env);
+if (
+  !env.AUTH_SECRET &&
+  (env.NODE_ENV === 'production' ||
+    !['localhost', '127.0.0.1'].includes(new URL(env.APP_ORIGIN).hostname))
+)
+  throw new Error('AUTH_SECRET is required outside localhost');
+// Local fallback intentionally rotates on restart. Configure AUTH_SECRET for persistent sessions.
+const secret = env.AUTH_SECRET ?? randomBytes(48).toString('base64url');
+const database = await createAuthDatabase(env.DATABASE_SYS_URL);
+const auth = createAuth({
+  database,
+  origin: env.APP_ORIGIN,
+  secret,
+  mailer: smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT }),
+});
+const app = createApp({ auth, origin: env.APP_ORIGIN, secret });
 const server = serve({
   fetch: app.fetch,
   hostname: env.API_HOST,
   port: env.API_PORT,
 });
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.on(signal, () => {
-    server.close();
+    server.close(() => {
+      void database.destroy();
+    });
   });
-}

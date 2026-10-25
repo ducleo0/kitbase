@@ -1,5 +1,8 @@
 {
   "name": "@kitbase/config",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "testcontainers": "^12.2.1"
+  }
 }
