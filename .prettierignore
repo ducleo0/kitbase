@@ -1,0 +1,15 @@
+pnpm-lock.yaml
+node_modules/
+dist/
+coverage/
+docs/
+.claude/
+.codex/
+CLAUDE.md
+AGENTS.md
+packages/ui/tokens/
+apps/admin/src/i18n/vi.ts
+.github/ISSUE_TEMPLATE/
+.github/pull_request_template.md
+playwright-report/
+test-results/

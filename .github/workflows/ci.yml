@@ -1,10 +1,10 @@
 name: CI
-
 on:
   pull_request:
   push:
     branches: [main]
-
+permissions:
+  contents: read
 jobs:
   repo-checks:
     runs-on: ubuntu-latest
@@ -12,4 +12,31 @@ jobs:
       - uses: actions/checkout@v4
       - name: Hook giữ vùng file của agent
         run: bash .claude/hooks/test-hooks.sh
-      # Lint, typecheck, test, e2e: dev thêm ở epic dựng monorepo (Giai đoạn 0)
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Chữ đã duyệt được sinh đúng
+        run: node apps/admin/scripts/generate-i18n.mjs --check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: Unit + tích hợp Postgres 18 thật (testcontainers)
+        run: pnpm test
+      - run: pnpm build
+      - name: Cài Chromium cho e2e
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E API và admin desktop/mobile
+        run: pnpm e2e
+      - name: Lưu kết quả e2e khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7
