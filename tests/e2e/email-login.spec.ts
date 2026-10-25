@@ -224,4 +224,42 @@ test.describe('C01-S01 email login', () => {
     await expect(code).toHaveValue(value);
     await expectNoOverflow(page);
   });
+  test('A5 recovery: a fresh manual code uses wrong-code feedback after an invalid link', async ({
+    page,
+  }) => {
+    // Isolate UI recovery: API security/expiry are covered by real integration tests.
+    await page.route('**/api/auth/get-session', (route) =>
+      route.fulfill({ json: null }),
+    );
+    await page.route('**/api/auth/sign-in/email-otp', (route) =>
+      route.fulfill({ status: 400, json: { code: 'INVALID_OTP' } }),
+    );
+    await page.goto('/login/verify?email=qa%40example.com&code=123456');
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(
+      page.getByRole('heading', {
+        name: 'Liên kết này không còn dùng được',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Nhận liên kết mới', exact: true })
+      .click();
+    await page.route('**/api/auth/login/start', (route) =>
+      route.fulfill({ json: { ok: true, resendAt: Date.now() + 60_000 } }),
+    );
+    await page
+      .getByRole('button', { name: 'Gửi mã đăng nhập', exact: true })
+      .click();
+    await page
+      .getByRole('textbox', { name: 'Mã đăng nhập', exact: true })
+      .fill('000000');
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(
+      page.getByText('Mã chưa đúng. Bạn còn 4 lần thử.', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Mã đăng nhập', exact: true }),
+    ).toBeEnabled();
+  });
 });
