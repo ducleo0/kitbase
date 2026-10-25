@@ -16,10 +16,12 @@
     "dev:admin": "pnpm --filter @kitbase/admin dev",
     "i18n:generate": "node apps/admin/scripts/generate-i18n.mjs",
     "db:migrate": "tsx packages/platform/tenancy/migrations/cli.ts migrate",
-    "db:reset": "tsx packages/platform/tenancy/migrations/cli.ts reset"
+    "db:reset": "tsx packages/platform/tenancy/migrations/cli.ts reset",
+    "e2e": "playwright test --config packages/config/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
+    "@playwright/test": "^1.64.1",
     "@testcontainers/postgresql": "^12.0.0",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.0.0",

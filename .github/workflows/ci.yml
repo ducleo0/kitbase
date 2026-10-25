@@ -29,3 +29,14 @@ jobs:
       - name: Unit + tích hợp Postgres 18 thật (testcontainers)
         run: pnpm test
       - run: pnpm build
+      - name: Cài Chromium cho e2e
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E API và admin desktop/mobile
+        run: pnpm e2e
+      - name: Lưu kết quả e2e khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7

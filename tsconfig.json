@@ -5,6 +5,7 @@
     "apps/**/*.tsx",
     "packages/**/*.ts",
     "packages/**/*.tsx",
+    "tests/e2e/**/*.ts",
     "vitest.config.ts"
   ]
 }
