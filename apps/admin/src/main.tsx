@@ -44,16 +44,18 @@ async function api(path: string, body?: object): Promise<Result> {
 }
 const initial = new URL(window.location.href);
 function App() {
-  const link = initial.pathname === '/login/verify';
+  const [usingLink, setUsingLink] = useState(
+    initial.pathname === '/login/verify',
+  );
   const [email, setEmail] = useState(
-    link ? (initial.searchParams.get('email') ?? '') : '',
+    usingLink ? (initial.searchParams.get('email') ?? '') : '',
   );
   const [code, setCode] = useState(
-    link ? (initial.searchParams.get('code') ?? '') : '',
+    usingLink ? (initial.searchParams.get('code') ?? '') : '',
   );
   const [screen, setScreen] = useState<
     'email' | 'code' | 'invalid' | 'account' | 'allowlist'
-  >(link ? 'code' : 'email');
+  >(usingLink ? 'code' : 'email');
   const [account, setAccount] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -70,7 +72,7 @@ function App() {
   const [confirmAll, setConfirmAll] = useState(false);
   useEffect(() => {
     // Remove the secret from address/history immediately; no GET verifies a code.
-    if (link) window.history.replaceState({}, '', '/login/verify');
+    if (usingLink) window.history.replaceState({}, '', '/login/verify');
     void api('get-session')
       .then((data) => {
         if (data.user) {
@@ -105,6 +107,7 @@ function App() {
     try {
       const result = await api('login/start', { email: normalized });
       if (result.ok) {
+        setUsingLink(false);
         setEmail(normalized);
         setResendAt(result.resendAt ?? Date.now() + 60_000);
         setNow(Date.now());
@@ -149,7 +152,7 @@ function App() {
         setScreen('account');
         const target = returnPath(initial.searchParams.get('returnTo'));
         window.history.replaceState({}, '', target);
-      } else if (link) setScreen('invalid');
+      } else if (usingLink) setScreen('invalid');
       else if (result.code === 'OTP_EXPIRED') {
         setDead(true);
         setError(t('auth.code.error_expired'));
@@ -190,6 +193,7 @@ function App() {
     }
   }
   function changeEmail() {
+    setUsingLink(false);
     setScreen('email');
     setRateUntil(0);
     setError('');
