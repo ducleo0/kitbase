@@ -1,0 +1,160 @@
+import { readdir, readFile } from 'node:fs/promises';
+import {
+  Kysely,
+  CompiledQuery,
+  PostgresDialect,
+  sql,
+  type DatabaseConnection,
+} from 'kysely';
+import {
+  Migrator,
+  type Migration,
+  type MigrationResult,
+} from 'kysely/migration';
+import pg from 'pg';
+import { z } from 'zod';
+
+export interface MigrationOptions {
+  adminUrl: string;
+  appUrl: string;
+  sysUrl: string;
+}
+
+// Add each approved package migration directory here; names must sort globally.
+const migrationDirectories = [new URL('./sql/', import.meta.url)];
+async function collectMigrations(): Promise<Record<string, Migration>> {
+  const migrations: Record<string, Migration> = {};
+  for (const directory of migrationDirectories) {
+    for (const file of (await readdir(directory))
+      .filter((entry) => entry.endsWith('.sql'))
+      .sort()) {
+      const name = file.replace(/\.sql$/, '');
+      if (migrations[name]) throw new Error(`Duplicate migration: ${name}`);
+      const source = await readFile(new URL(file, directory), 'utf8');
+      migrations[name] = {
+        async up(db: Kysely<unknown>) {
+          await sql.raw(source).execute(db);
+        },
+      };
+    }
+  }
+  return migrations;
+}
+
+function database(url: string, owner = false): Kysely<unknown> {
+  return new Kysely({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: z.url().parse(url), max: 1 }),
+      ...(owner
+        ? {
+            onCreateConnection: async (connection: DatabaseConnection) => {
+              await connection.executeQuery(
+                CompiledQuery.raw('set role kitbase_owner'),
+              );
+            },
+          }
+        : {}),
+    }),
+  });
+}
+
+async function bootstrap(
+  db: Kysely<unknown>,
+  options: MigrationOptions,
+): Promise<void> {
+  // Role provisioning needs CREATEROLE; runtime and table ownership stay restricted.
+  for (const [role, url] of [
+    ['kitbase_owner', undefined],
+    ['kitbase_app', options.appUrl],
+    ['kitbase_sys', options.sysUrl],
+  ] as const) {
+    const existing = await sql<{
+      safe: boolean;
+    }>`select not rolsuper and not rolbypassrls and not rolcreaterole and not rolcreatedb and not rolinherit as safe from pg_roles where rolname = ${role}`.execute(
+      db,
+    );
+    if (existing.rows.length) {
+      if (!existing.rows[0]?.safe)
+        throw new Error(`Unsafe existing role: ${role}`);
+      continue;
+    }
+    const password = url
+      ? decodeURIComponent(new URL(z.url().parse(url)).password)
+      : undefined;
+    if (url && !password) throw new Error(`Missing password for ${role}`);
+    await sql`create role ${sql.id(role)} nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit ${sql.raw(password ? 'login' : 'nologin')} ${password ? sql`password ${sql.lit(password)}` : sql``}`.execute(
+      db,
+    );
+    if (role === 'kitbase_app')
+      await sql`alter role kitbase_app set idle_in_transaction_session_timeout = '10s'`.execute(
+        db,
+      );
+  }
+  await sql`revoke create on schema public from public`.execute(db);
+  const name = await sql<{
+    name: string;
+  }>`select current_database() as name`.execute(db);
+  const databaseName = name.rows[0]?.name;
+  if (!databaseName) throw new Error('Missing database name');
+  await sql`revoke create, temporary on database ${sql.id(databaseName)} from public`.execute(
+    db,
+  );
+  await sql`grant create on database ${sql.id(databaseName)} to kitbase_owner`.execute(
+    db,
+  );
+  await sql`create schema if not exists platform authorization kitbase_owner`.execute(
+    db,
+  );
+}
+
+export async function migrateDatabase(
+  options: MigrationOptions,
+): Promise<MigrationResult[]> {
+  const admin = database(options.adminUrl);
+  try {
+    await bootstrap(admin, options);
+  } finally {
+    await admin.destroy();
+  }
+  const owner = database(options.adminUrl, true);
+  try {
+    const migrator = new Migrator({
+      db: owner,
+      migrationTableSchema: 'platform',
+      provider: { getMigrations: collectMigrations },
+    });
+    const { error, results } = await migrator.migrateToLatest();
+    if (error)
+      throw error instanceof Error
+        ? error
+        : new Error('Migration failed', { cause: error });
+    return results ?? [];
+  } finally {
+    await owner.destroy();
+  }
+}
+
+export async function resetLocalDatabase(
+  options: MigrationOptions,
+  confirmed: boolean,
+): Promise<void> {
+  const url = new URL(options.adminUrl);
+  if (
+    !confirmed ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  ) {
+    throw new Error(
+      'Reset requires --confirm-local-reset and a localhost database',
+    );
+  }
+  const admin = database(options.adminUrl);
+  try {
+    // S00 has no modules or business data; never reset the shared public schema.
+    await sql`drop schema if exists auth, identity, platform cascade`.execute(
+      admin,
+    );
+  } finally {
+    await admin.destroy();
+  }
+  await migrateDatabase(options);
+}

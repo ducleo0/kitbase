@@ -1,0 +1,44 @@
+module.exports = {
+  forbidden: [
+    { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
+    {
+      name: 'no-unresolved',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true },
+    },
+    {
+      name: 'database-only-through-tenancy',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: '^packages/platform/tenancy/',
+      },
+      to: { path: '(^|/)node_modules/(pg|pg-pool)(/|$)' },
+    },
+    {
+      name: 'tenancy-private-internals',
+      severity: 'error',
+      from: {
+        path: '^(apps|packages)/',
+        pathNot: '^packages/platform/tenancy/',
+      },
+      to: { path: '^packages/platform/tenancy/(?!index[.]ts$)' },
+    },
+    {
+      name: 'platform-does-not-import-apps-or-modules',
+      severity: 'error',
+      from: { path: '^packages/(platform|sdk)/' },
+      to: { path: '^(apps/|packages/modules/|packages/kits/)' },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    tsConfig: { fileName: 'tsconfig.json' },
+    tsPreCompilationDeps: true,
+    enhancedResolveOptions: {
+      exportsFields: ['exports'],
+      conditionNames: ['import', 'types', 'default'],
+    },
+  },
+};

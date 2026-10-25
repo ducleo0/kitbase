@@ -1,0 +1,124 @@
+import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
+import pg from 'pg';
+import pino from 'pino';
+import { z } from 'zod';
+import { appDatabases } from './internal/state.js';
+import { systemPurposeSchema, type SystemPurpose } from './system-tables.js';
+
+export type { SystemPurpose } from './system-tables.js';
+export type { Transaction } from 'kysely';
+
+// Identifier context follows ADR-002 §6 / ADR-014 §2. Permission checks arrive in S07.
+const actorSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('user'),
+    accountId: z.uuid(),
+    role: z.enum(['owner', 'staff']),
+    via: z
+      .object({
+        kind: z.literal('agent'),
+        agentRunId: z.uuid(),
+        conversationId: z.uuid(),
+      })
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal('account'),
+    accountId: z.uuid(),
+    email: z.email(),
+  }),
+  z.object({ kind: z.literal('customer') }),
+  z.object({ kind: z.literal('system'), name: z.string().min(1) }),
+]);
+export type Actor = z.infer<typeof actorSchema>;
+export interface Tenancy<Database> {
+  withWorkspace<Result>(
+    workspaceId: string,
+    actor: Actor,
+    fn: (tx: Transaction<Database>) => Promise<Result>,
+  ): Promise<Result>;
+  withSystem<Result>(
+    purpose: SystemPurpose,
+    fn: (tx: Transaction<Database>) => Promise<Result>,
+  ): Promise<Result>;
+  close(): Promise<void>;
+}
+interface TenancyOptions {
+  appUrl: string;
+  sysUrl: string;
+  appPoolSize?: number;
+  sysPoolSize?: number;
+  logger?: {
+    info: (fields: { purpose: SystemPurpose }, message: string) => void;
+  };
+}
+
+async function assertRuntimeRole<Database>(
+  db: Kysely<Database>,
+  expectedRole: string,
+): Promise<void> {
+  const result = await sql<{ safe: boolean }>`
+    select current_user = ${expectedRole}
+      and not rolsuper and not rolbypassrls and not rolcreaterole
+      and not rolcreatedb and not rolinherit
+      and not exists (select 1 from pg_auth_members where member = r.oid)
+      and not exists (select 1 from pg_class where relowner = r.oid)
+      as safe
+    from pg_roles r where rolname = current_user
+  `.execute(db);
+  if (!result.rows[0]?.safe)
+    throw new Error(
+      `Unsafe database credentials: expected restricted ${expectedRole}`,
+    );
+}
+
+export async function createTenancy<Database>(
+  options: TenancyOptions,
+): Promise<Tenancy<Database>> {
+  const app = new Kysely<Database>({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({
+        connectionString: z.url().parse(options.appUrl),
+        max: options.appPoolSize ?? 10,
+      }),
+    }),
+  });
+  const sys = new Kysely<Database>({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({
+        connectionString: z.url().parse(options.sysUrl),
+        max: options.sysPoolSize ?? 3,
+      }),
+    }),
+  });
+  try {
+    await assertRuntimeRole(app, 'kitbase_app');
+    await assertRuntimeRole(sys, 'kitbase_sys');
+  } catch (error) {
+    await Promise.all([app.destroy(), sys.destroy()]);
+    throw error;
+  }
+  const logger = options.logger ?? pino();
+  const tenancy: Tenancy<Database> = {
+    async withWorkspace(workspaceId, actor, fn) {
+      const validatedWorkspace = z.uuid().parse(workspaceId);
+      const validatedActor = actorSchema.parse(actor);
+      return app.transaction().execute(async (tx) => {
+        await sql`select set_config('app.workspace_id', ${validatedWorkspace}, true), set_config('app.actor', ${JSON.stringify(validatedActor)}, true)`.execute(
+          tx,
+        );
+        return fn(tx);
+      });
+    },
+    async withSystem(purpose, fn) {
+      const validatedPurpose = systemPurposeSchema.parse(purpose);
+      logger.info({ purpose: validatedPurpose }, 'System transaction');
+      return sys.transaction().execute(fn);
+    },
+    async close() {
+      await Promise.all([app.destroy(), sys.destroy()]);
+    },
+  };
+  appDatabases.set(tenancy, app as Kysely<unknown>);
+  return tenancy;
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@kitbase/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "hono": "^4.0.0",
+    "@hono/node-server": "^2.0.0",
+    "zod": "^4.0.0"
+  }
+}

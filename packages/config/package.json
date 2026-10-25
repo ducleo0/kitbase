@@ -1,0 +1,5 @@
+{
+  "name": "@kitbase/config",
+  "private": true,
+  "type": "module"
+}

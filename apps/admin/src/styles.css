@@ -1,0 +1,15 @@
+body {
+  margin: 0;
+  background: var(--kb-bg);
+  color: var(--kb-text);
+  font-family: var(--kb-font);
+  line-height: var(--kb-leading);
+}
+main {
+  padding: var(--kb-space-6);
+}
+h1 {
+  margin: 0;
+  font-size: var(--kb-text-xl);
+  font-weight: var(--kb-weight-semibold);
+}
