@@ -1,0 +1,57 @@
+import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { GenericContainer } from 'testcontainers';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+
+const postgres = await new PostgreSqlContainer('postgres:18').start();
+let smtp: Awaited<ReturnType<GenericContainer['start']>> | undefined;
+let api: ChildProcess | undefined;
+async function cleanup() {
+  api?.kill('SIGTERM');
+  await Promise.all([postgres.stop(), smtp?.stop()]);
+}
+try {
+  smtp = await new GenericContainer('axllent/mailpit:v1.29')
+    .withExposedPorts(1025, { container: 8025, host: 8026 })
+    .start();
+  const adminUrl = postgres.getConnectionUri();
+  const roleUrl = (role: string) => {
+    const url = new URL(adminUrl);
+    url.username = role;
+    url.password = `${role}_e2e`;
+    return url.toString();
+  };
+  const sysUrl = roleUrl('kitbase_sys');
+  await promisify(execFile)('pnpm', ['db:migrate'], {
+    env: {
+      ...process.env,
+      MIGRATION_DATABASE_URL: adminUrl,
+      DATABASE_APP_URL: roleUrl('kitbase_app'),
+      DATABASE_SYS_URL: sysUrl,
+    },
+  });
+  api = spawn('pnpm', ['exec', 'tsx', 'apps/api/src/index.ts'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      API_HOST: '127.0.0.1',
+      API_PORT: '3001',
+      APP_ORIGIN: 'http://127.0.0.1:5174',
+      DATABASE_SYS_URL: sysUrl,
+      SMTP_HOST: smtp.getHost(),
+      SMTP_PORT: String(smtp.getMappedPort(1025)),
+      AUTH_SECRET: 'e2e-isolated-test-server-secret-at-least-32-characters',
+    },
+  });
+  api.on('exit', () => {
+    void cleanup().finally(() => process.exit());
+  });
+  for (const signal of ['SIGINT', 'SIGTERM'] as const)
+    process.once(signal, () => {
+      void cleanup().finally(() => process.exit());
+    });
+} catch (error) {
+  await cleanup();
+  throw error;
+}

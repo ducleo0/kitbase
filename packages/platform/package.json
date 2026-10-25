@@ -6,12 +6,20 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "exports": {
-    "./tenancy": "./tenancy/index.ts"
+    "./tenancy": "./tenancy/index.ts",
+    "./auth": "./auth/index.ts",
+    "./mail": "./mail/index.ts"
   },
   "dependencies": {
+    "better-auth": "~1.7.12",
     "kysely": "~0.29.0",
+    "nodemailer": "^7.0.13",
     "pg": "^8.0.0",
     "pino": "^10.0.0",
+    "uuid": "^14.0.3",
     "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^7.0.12"
   }
 }

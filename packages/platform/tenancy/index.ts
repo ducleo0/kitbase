@@ -122,3 +122,22 @@ export async function createTenancy<Database>(
   appDatabases.set(tenancy, app as Kysely<unknown>);
   return tenancy;
 }
+
+// Better Auth needs a long-lived Kysely adapter rather than a request transaction.
+// This narrowly scoped factory owns its restricted sys pool; callers must close it.
+export async function createAuthDatabase(
+  sysUrl: string,
+): Promise<Kysely<unknown>> {
+  const db = new Kysely<unknown>({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: z.url().parse(sysUrl), max: 3 }),
+    }),
+  });
+  try {
+    await assertRuntimeRole(db, 'kitbase_sys');
+  } catch (error) {
+    await db.destroy();
+    throw error;
+  }
+  return db;
+}

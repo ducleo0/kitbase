@@ -1,0 +1,112 @@
+import { betterAuth, APIError } from 'better-auth';
+import { emailOTP } from 'better-auth/plugins';
+import type { Kysely } from 'kysely';
+import pino from 'pino';
+import { v7 as uuidv7 } from 'uuid';
+import type { Mailer } from '../mail/index.js';
+import { loginEmail } from '../mail/index.js';
+import { normalizeEmail } from './policy.js';
+export {
+  emailSchema,
+  LoginLimiter,
+  normalizeEmail,
+  safeReturnPath,
+} from './policy.js';
+
+export const authLogger = pino({
+  redact: [
+    'email',
+    '*.email',
+    'cookie',
+    'headers.cookie',
+    'headers.authorization',
+    'otp',
+    'code',
+    'token',
+  ],
+});
+export interface AuthOptions {
+  database: Kysely<unknown>;
+  origin: string;
+  secret: string;
+  mailer: Mailer;
+  canSignUp?: (email: string) => Promise<boolean>;
+}
+export function createAuth(options: AuthOptions) {
+  const url = new URL(options.origin);
+  if (
+    !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    url.protocol !== 'https:'
+  )
+    throw new Error('Auth requires HTTPS outside localhost');
+  return betterAuth({
+    appName: 'Kitbase',
+    baseURL: options.origin,
+    basePath: '/api/auth',
+    secret: options.secret,
+    database: {
+      db: options.database,
+      type: 'postgres',
+      schemaName: 'auth',
+      transaction: true,
+    },
+    emailAndPassword: { enabled: false },
+    trustedOrigins: [options.origin],
+    rateLimit: { enabled: true },
+    advanced: {
+      database: { generateId: () => uuidv7() },
+      useSecureCookies: new URL(options.origin).protocol === 'https:',
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', path: '/' },
+    },
+    session: {
+      expiresIn: 30 * 24 * 3600,
+      updateAge: 24 * 3600,
+      cookieCache: { enabled: false },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          async before(user) {
+            const email = normalizeEmail(user.email);
+            if (options.canSignUp && !(await options.canSignUp(email)))
+              throw new APIError('FORBIDDEN', {
+                code: 'SIGNUP_NOT_ALLOWED',
+                message: 'Signup not allowed',
+              });
+            return {
+              data: {
+                ...user,
+                email,
+                name: email.split('@')[0] ?? '',
+              },
+            };
+          },
+        },
+      },
+    },
+    // Never pass library errors/arguments to logs: they can contain personal data.
+    logger: {
+      level: 'error',
+      log(level) {
+        authLogger.error({ result: 'auth_error', severity: level });
+      },
+    },
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        rateLimit: { window: 60, max: 30 },
+        expiresIn: 15 * 60,
+        allowedAttempts: 5,
+        storeOTP: 'hashed',
+        async sendVerificationOTP({ email, otp, type }) {
+          if (type !== 'sign-in')
+            throw new APIError('BAD_REQUEST', {
+              message: 'Unsupported OTP type',
+            });
+          await options.mailer.send(loginEmail(email, otp, options.origin));
+        },
+      }),
+    ],
+  });
+}
+export type Auth = ReturnType<typeof createAuth>;
