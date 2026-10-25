@@ -18,7 +18,11 @@
     "db:migrate": "tsx packages/platform/tenancy/migrations/cli.ts migrate",
     "db:reset": "tsx packages/platform/tenancy/migrations/cli.ts reset",
     "admin:allowlist": "tsx packages/platform/identity/allowlist-cli.ts",
-    "e2e": "playwright test --config packages/config/playwright.config.ts"
+    "e2e": "playwright test --config packages/config/playwright.config.ts",
+    "story:preflight": "node scripts/story-preflight.mjs",
+    "verify:story": "node scripts/verify-story.mjs",
+    "ci:result": "node scripts/ci-result.mjs",
+    "test:workflow": "node --test scripts/workflow-tools.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

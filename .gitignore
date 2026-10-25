@@ -13,3 +13,4 @@ test-results/
 .DS_Store
 .claude/settings.local.json
 .claude/worktrees/
+.workflow-results/

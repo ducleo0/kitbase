@@ -2,6 +2,8 @@
 
 > Quy tắc riêng từng vai nằm ở `.claude/agents/<vai>.md`. Quy trình lặp lại nằm ở `.claude/skills/`.
 
+Quy tắc và nội dung vai trong repo dùng chung cho **Claude Code và Codex**. Claude lấy model/effort từ frontmatter `.claude/agents/`; Codex đọc `AGENTS.md` và lấy model/effort từ `.codex/agents/*.toml`. Không thay tên model Claude bằng GPT trong cùng một frontmatter. Hướng dẫn sử dụng và bảng model ở `README.md` mục "Đội xây dựng" và "Làm việc với Codex".
+
 ## Kitbase là gì
 
 SaaS cho doanh nghiệp nhỏ ở Việt Nam. Chủ doanh nghiệp chat với agent; agent thao tác trên dữ liệu có cấu trúc; admin và website tự sinh từ dữ liệu; App Kit đóng gói kinh nghiệm theo ngành. **Đang xây lõi nền tảng trước** (epic mã `C`, PDR-004); kit ngành đầu tiên chọn sau. Lõi không được biết gì về một ngành cụ thể.
@@ -17,9 +19,9 @@ SaaS cho doanh nghiệp nhỏ ở Việt Nam. Chủ doanh nghiệp chat với ag
 | UI/UX | `ux` | `docs/design/`, `packages/ui/tokens/` |
 | Tech Lead | `tech-lead` | `docs/architecture/` |
 | Developer | `dev` (Opus), `dev-lite` (Sonnet, chỉ story `size:routine`) | `apps/`, `packages/` (trừ `packages/ui/tokens/`), `infra/` |
-| QA | `qa` | `tests/` |
+| QA | `qa` (core), `qa-lite` (routine) | `tests/` |
 
-Được **đọc** mọi nơi. Chỉ **ghi** trong vùng của mình. Cần đổi file vùng khác thì mở hoặc comment vào issue, gắn nhãn `role:<chủ vùng>`, nói rõ cần đổi gì và vì sao.
+Được **đọc** mọi nơi. Chỉ **ghi** trong vùng của mình. `scripts/` và cấu hình quy trình ở gốc repo chỉ sửa khi người dùng giao rõ công việc công cụ/quy trình; không tự mở rộng vùng ghi của vai sản phẩm. Cần đổi file vùng khác thì mở hoặc comment vào issue, gắn nhãn `role:<chủ vùng>`, nói rõ cần đổi gì và vì sao.
 
 Vùng ghi được giữ bằng hook trong `.claude/hooks/` (khai báo ở frontmatter từng agent). Sửa hook thì chạy lại `.claude/hooks/test-hooks.sh`.
 
@@ -40,14 +42,20 @@ Vùng ghi được giữ bằng hook trong `.claude/hooks/` (khai báo ở front
 
 Epic không có giao diện (ví dụ hàng đợi sự kiện) thì bước 2 thay bằng sơ đồ luồng trong `docs/design/flows/<mã>.md`.
 
-Agent truyền việc cho nhau qua file trong repo và issue, không qua chat.
+Quyết định, hợp đồng và kết quả bàn giao nằm trong file, issue hoặc PR. Lời giao việc chỉ nêu mã việc, nguồn hướng dẫn, đường dẫn và đầu ra; không chép lịch sử giữa các vai.
 
 ### Giao việc cho agent (tiết kiệm token)
 
 - **Mỗi bước của epic chạy trong một phiên mới.** Ví dụ: spec, UI demo, ADR, mỗi story code là một phiên riêng. Repo và issue đã giữ đủ bối cảnh, phiên mới không cần lịch sử chat của bước trước. Xong một bước (đã merge) thì đề nghị người dùng mở phiên mới cho bước sau, không làm tiếp trong phiên cũ.
-- **Mỗi việc giao một agent mới, kèm bản giao việc ngắn.** Không giao việc mới nối vào agent đã chạy xong: agent đó mang theo toàn bộ lịch sử cũ, nên mỗi lượt sau đều phải đọc lại tất cả. Bản giao việc nêu mục tiêu, file cần đọc, giới hạn, và việc phải trả về. Không chép lại nội dung file vào bản giao việc.
+- **Mỗi story dùng ngữ cảnh mới, bản giao việc ngắn.** Nêu mã issue/PR, mục tài liệu, vùng ghi và đầu ra; không chép nội dung file hoặc lịch sử Dev cho QA. Có thể tiếp tục đúng Dev/QA trong vòng sửa của cùng story; chỉ đưa báo cáo lỗi và SHA mới. Story khác hoặc đổi vai thì mở agent mới.
 - **Chỉ đọc phần cần dùng.** Tài liệu tham khảo dài (ví dụ `docs/design/references/`) thì tra theo mục, không đọc hết mỗi lần.
-- **Effort mặc định:** `tech-lead` và `pm` ở `high`, `ux` ở `medium`. Quyết định lõi khó đảo ngược thì người dùng nâng lên cho từng lần gọi.
+- **Chat chính trực tiếp làm việc theo vai phù hợp.** Khi model/effort của chat chính phù hợp cấu hình vai Dev, chat chính triển khai; không tạo thêm Dev chỉ để điều phối. Nếu model không phù hợp, báo để chọn phiên đúng model hoặc giao agent có cấu hình đúng; không tự đổi model. Story vẫn cần QA độc lập: gọi một QA với ngữ cảnh mới khi chat chính đã code; phiên QA riêng có thể trực tiếp nghiệm thu. Routine đủ điều kiện dùng vai lite; core dùng vai core. Chỉ thêm agent khi có phần việc độc lập hoặc quyết định chuyên môn còn thiếu, không thêm để nhắc tiến độ, format hay chạy lại lệnh.
+- **Chốt đầu vào trước bộ kiểm tra cuối.** Dev gom endpoint, cổng, môi trường, phụ thuộc và cách kiểm từng tiêu chí vào một comment issue/PR. Nếu cần test QA, QA gom viết test, format, commit và yêu cầu cấu hình thành một lượt chuẩn bị; chỉ nghiệm thu sau khi có SHA bàn giao. Dev chốt phụ thuộc và tự soát UI trước khi chạy bộ cuối; sửa lỗi thì chạy ca liên quan trước, sau đó chạy bộ bắt buộc trên SHA cuối.
+- **Nguồn hướng dẫn nhất quán:** trước khi nhận việc, chạy `pnpm story:preflight --issue <số> --repo ducleo0/kitbase` sau khi fetch main. Script so sánh nội dung hướng dẫn trong worktree với `origin/main`, kiểm trạng thái issue/PR và runtime. Nếu dùng bộ local chưa commit, chỉ rõ `--instructions-from <checkout>` và xử lý lệch trước khi giao; không giả định worktree mới có các file local. Bản giao việc ghi nguồn, revision và fingerprint từ preflight. Khi đang sửa chính bộ hướng dẫn, dùng `--instructions-ref HEAD` sau commit.
+- **Ngữ cảnh gọn:** đọc quy tắc bắt buộc một lần mỗi phiên; dùng `rg` tìm mục story/ADR cần đọc. Giao việc bằng mã issue/PR, đường dẫn và mục tài liệu, vùng sở hữu, kết quả cần trả; không chép tài liệu hay lịch sử Dev cho QA.
+- **Chạy và báo cáo theo mốc:** dùng `pnpm verify:story` trên commit sạch để gom bộ kiểm tra, lưu SHA/runtime/kết quả trong `.workflow-results/`. Chạy focused khi sửa lỗi, rồi chạy bộ đầy đủ trên commit cuối; QA vẫn tự chạy bộ bắt buộc trên commit nghiệm thu. Không dùng kết quả cache của Dev/CI thay cho QA. Không lặp bộ đã xanh khi SHA/môi trường và nghi vấn không đổi. Chỉ đưa tóm tắt, đường dẫn log và đoạn lỗi liên quan vào chat; log/ảnh sinh tự động để trong thư mục kết quả được ignore, không để thành file source chưa commit.
+- **Model/effort theo việc:** Codex dùng Luna/medium cho `dev-lite`, `qa-lite`; Sol/high cho `dev`, `qa` core; giữ cấu hình PM/UX/Tech Lead trong TOML. Chat chính chỉ điều phối có thể chọn Luna/low khi mở phiên; file agent không tự đổi model chat chính. Không nâng model cho việc nhỏ; khi vai lite gặp rủi ro ngoài phạm vi thì ghi bằng chứng và chuyển vai core.
+- **Chờ theo mốc.** Chờ agent bằng công cụ đợi; chờ CI bằng một tiến trình `pnpm ci:result --run <id> --repo ducleo0/kitbase --sha <SHA>`. Để script poll và lưu log; không gọi LLM liên tục để hỏi trạng thái hoặc tải toàn bộ job. CI đỏ thì đọc log/trace của đúng attempt trước khi quyết định rerun; không coi rerun là cách sửa. Báo khi có kết quả hoặc cần hành động; thời gian đợi mỗi tool call tuân theo giới hạn của phiên.
 
 ## Repo là nguồn sự thật
 

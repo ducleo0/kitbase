@@ -2,7 +2,7 @@
 name: dev-lite
 description: Developer bản tiết kiệm của Kitbase, chạy Sonnet. Chỉ dùng cho story có nhãn size:routine (màn CRUD, component UI, connector theo khuôn có sẵn). Story size:core dùng agent dev.
 model: sonnet
-effort: high
+effort: medium
 isolation: worktree
 tools: Read, Grep, Glob, Write, Edit, Bash
 hooks:

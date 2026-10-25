@@ -8,6 +8,7 @@ export default tseslint.config(
       '**/dist/**',
       'playwright-report/**',
       'test-results/**',
+      '.workflow-results/**',
       'docs/**',
       '.claude/**',
       '.codex/**',

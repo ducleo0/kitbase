@@ -22,21 +22,22 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Chữ đã duyệt được sinh đúng
-        run: node apps/admin/scripts/generate-i18n.mjs --check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - name: Unit + tích hợp Postgres 18 thật (testcontainers)
-        run: pnpm test
-      - run: pnpm build
       - name: Cài Chromium cho e2e
         run: pnpm exec playwright install --with-deps chromium
-      - name: E2E API và admin desktop/mobile
-        run: pnpm e2e
+      - name: Bộ kiểm tra chuẩn trên commit hiện tại
+        run: pnpm verify:story
       - name: Lưu kết quả e2e khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-attempt-${{ github.run_attempt }}
           path: test-results/
+          retention-days: 7
+      - name: Lưu summary và log workflow
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workflow-results-attempt-${{ github.run_attempt }}
+          path: .workflow-results/
+          include-hidden-files: true
           retention-days: 7
