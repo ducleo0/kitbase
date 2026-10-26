@@ -1,6 +1,6 @@
 # C03 · Lớp lệnh
 
-> Trạng thái: **chờ product owner duyệt** · PM · Nguồn: `origin/main` tại `1aa5a7742f68772a6bf5fea013f958acf46df45e` · Roadmap đã duyệt 24/10/2026.
+> Trạng thái: **đã duyệt (26/10/2026)** · PM · Nguồn: `origin/main` tại `1aa5a7742f68772a6bf5fea013f958acf46df45e` · Roadmap đã duyệt 24/10/2026.
 
 ## Vấn đề
 

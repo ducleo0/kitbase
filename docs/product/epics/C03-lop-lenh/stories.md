@@ -1,6 +1,6 @@
 # C03 · Lớp lệnh — stories và tiêu chí nghiệm thu
 
-> Trạng thái: **chờ product owner duyệt** · PM · Nguồn: `origin/main` tại `1aa5a7742f68772a6bf5fea013f958acf46df45e`.
+> Trạng thái: **đã duyệt (26/10/2026)** · PM · Nguồn: `origin/main` tại `1aa5a7742f68772a6bf5fea013f958acf46df45e`.
 >
 > Thứ tự ưu tiên: **S01 → S02 mở khóa C01 đợt 2**; S03–S06 hoàn thiện C03 và có thể chạy song song với C01 đợt 2/C02 theo roadmap. Mọi story C03 là `size:core` vì chạm `packages/platform`, transaction, quyền hoặc dữ liệu workspace.
 
