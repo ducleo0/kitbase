@@ -7,7 +7,7 @@
 - `ctx.emit` kiểm schema sự kiện và lưu outbox cùng transaction; số thứ tự tăng theo aggregate. Migration `0004_direct_commands` thêm `outbox_event`, `aggregate_seq`, `idempotency_key`, bật/ép RLS; system chỉ được dispatch outbox và dọn khóa theo ADR-003/004.
 - Chống trùng `(workspace_id, key)` chờ unique index, trả kết quả đã commit hoặc từ chối xung đột. Hash gồm nội dung lô, nguồn và danh tính actor; quyền hiện tại vẫn được kiểm trước khi trả replay.
 - Adapter `POST /api/w/:workspaceId/commands` nhận `commands` và `idempotencyKey`; từ chối actor/source/quyền từ client, lấy UserActor qua resolver phiên/thành viên phía máy chủ mỗi request. Adapter chỉ bật khi `createApp` được cấp bus và resolver; C01-S07 nối resolver thật. Replay trả `Idempotent-Replay: true`, xung đột trả 409; lệnh account và actor qua agent bị chặn.
-- `forAgent()` chỉ trả capability rỗng, đóng băng; S03 bổ sung dry-run. Fetch và SMTP bị chặn theo async context trong handler; lint/dependency boundary cấm client HTTP, email, LLM và connector trong thư mục commands. Không chuyển phát outbox, tạo bản nháp, audit hay hoàn tác ở S01; các phần này thuộc story tiếp theo.
+- `forAgent()` chỉ trả capability rỗng, đóng băng; S03 bổ sung dry-run. Fetch và SMTP bị chặn theo async context trong handler; lint/dependency boundary cấm client HTTP, email, LLM và connector trong toàn bộ chuỗi import từ thư mục commands, kể cả qua helper thông thường. Regression kiểm chuỗi hai helper tới các client Node và helper thuần hợp lệ; cơ chế chặn client Node ở bước lint/CI theo ADR-002. Không chuyển phát outbox, tạo bản nháp, audit hay hoàn tác ở S01; các phần này thuộc story tiếp theo.
 
 ## C01-S08
 

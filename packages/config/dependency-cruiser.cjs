@@ -8,6 +8,8 @@ module.exports = {
         pathNot: '[.]test[.]ts$',
       },
       to: {
+        // Check the whole import path, including ordinary intermediary helpers.
+        reachable: true,
         path: '(^|/)(connectors?|llm|mail|auth)/|(^|/)node_modules/(nodemailer|undici|axios|got|openai|@anthropic-ai)/|^(node:)?(http|https|http2|net|tls|child_process|worker_threads)$',
       },
     },
