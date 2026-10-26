@@ -58,8 +58,10 @@ describe('workspace command entry point', () => {
   });
   it('hides workspaces when membership is absent and re-resolves current permissions for every request', async () => {
     const tenancy = {
-      withWorkspace: vi.fn().mockRejectedValue(new Error('should not execute')),
+      // HTTP unit fixture: the real journal transaction is covered by tenancy/audit.test.ts.
+      withWorkspace: vi.fn().mockResolvedValue(undefined),
     };
+    const handler = vi.fn(() => Promise.resolve({}));
     const command = defineCommand({
       name: 'probe.create_item',
       permission: 'probe.manage',
@@ -71,7 +73,7 @@ describe('workspace command entry point', () => {
       agent: 'propose',
       inverse: { kind: 'none', reason: 'probe.no_inverse' },
       emits: [],
-      handler: () => Promise.resolve({}),
+      handler,
     });
     const resolveActor = vi
       .fn()
@@ -82,17 +84,22 @@ describe('workspace command entry point', () => {
       resolveActor,
     });
     expect((await app.request(request(body))).status).toBe(404);
+    expect(tenancy.withWorkspace).not.toHaveBeenCalled();
     const forbidden = await app.request(request(body));
     expect(forbidden.status).toBe(403);
     expect(await forbidden.json()).toMatchObject({
       code: 'workspace.forbidden',
     });
-    expect(tenancy.withWorkspace).not.toHaveBeenCalled();
+    // AC6: denied authorization now persists rejected metadata independently.
+    expect(tenancy.withWorkspace).toHaveBeenCalledTimes(1);
+    expect(handler).not.toHaveBeenCalled();
   });
   it('denies account and agent application through the shared endpoint', async () => {
     const tenancy = {
-      withWorkspace: vi.fn().mockRejectedValue(new Error('should not execute')),
+      // HTTP unit fixture: the real journal transaction is covered by tenancy/audit.test.ts.
+      withWorkspace: vi.fn().mockResolvedValue(undefined),
     };
+    const handler = vi.fn(() => Promise.resolve({}));
     const account = defineCommand({
       name: 'identity.create_workspace',
       permission: 'account',
@@ -104,7 +111,7 @@ describe('workspace command entry point', () => {
       agent: 'forbidden',
       inverse: { kind: 'none', reason: 'probe.no_inverse' },
       emits: [],
-      handler: () => Promise.resolve({}),
+      handler,
     });
     const bus = new CommandBus({ tenancy, commands: () => [account] });
     const resolveActor = vi
@@ -131,7 +138,8 @@ describe('workspace command entry point', () => {
     expect(await agent.json()).toMatchObject({
       code: 'command.agent_cannot_apply',
     });
-    expect(tenancy.withWorkspace).not.toHaveBeenCalled();
+    expect(tenancy.withWorkspace).toHaveBeenCalledTimes(1);
+    expect(handler).not.toHaveBeenCalled();
   });
   it('returns the replay header and distinct conflict status without internal details', async () => {
     const applyDirect = vi
