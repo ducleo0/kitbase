@@ -1,3 +1,7 @@
+import {
+  workspaceCommandRoutes,
+  type WorkspaceCommandOptions,
+} from './commands.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -8,11 +12,12 @@ import {
   type Auth,
 } from '../../../packages/platform/auth/index.js';
 
-export function createApp(options?: {
+export function createApp<Database = Record<string, never>>(options?: {
   auth: Auth;
   origin: string;
   secret: string;
   canSignUp?: (email: string) => Promise<boolean>;
+  commands?: WorkspaceCommandOptions<Database>;
 }) {
   const app = new Hono().get('/healthz', (context) =>
     context.json({ status: 'ok' }),
@@ -34,6 +39,8 @@ export function createApp(options?: {
     }
     await next();
   });
+  if (options.commands)
+    app.route('/', workspaceCommandRoutes(options.commands));
   app.post('/api/auth/login/start', async (context) => {
     const parsed = z
       .object({ email: emailSchema })

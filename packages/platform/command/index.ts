@@ -1,0 +1,382 @@
+import { runCommandHandler } from '../effects/index.js';
+import { createHash, randomInt } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { sql } from 'kysely';
+import { v7 as uuidv7 } from 'uuid';
+import { z } from 'zod';
+import {
+  commandActorSchema,
+  isRegisteredCommand,
+  type AgentCommandBus,
+  sourceSchema,
+  type AggregateRef,
+  type ApplyResult,
+  type CommandBatch,
+  type CommandContext,
+  type RegisteredCommand,
+} from '../../sdk/src/index.js';
+import type { Tenancy } from '../tenancy/index.js';
+export { defineCommand } from '../../sdk/src/index.js';
+export type {
+  AgentCommandBus,
+  ApplyResult,
+  CommandActor,
+  CommandBatch,
+  CommandContext,
+  RegisteredCommand,
+  UserActor,
+} from '../../sdk/src/index.js';
+
+const callSchema = z
+  .object({
+    ref: z
+      .string()
+      .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/)
+      .optional(),
+    name: z.string().min(1),
+    input: z.json(),
+  })
+  .strict();
+const batchSchema = z
+  .object({
+    workspaceId: z.uuid(),
+    actor: commandActorSchema,
+    source: sourceSchema,
+    commands: z.array(callSchema).min(1).max(500),
+    idempotencyKey: z.string().min(1).max(200),
+  })
+  .strict();
+const eventSchema = z.object({
+  type: z.string().regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/),
+  version: z.number().int().positive(),
+  payload: z.instanceof(z.ZodType),
+  aggregateType: z.string().min(1),
+});
+export interface EventDefinition {
+  type: string;
+  version: number;
+  payload: z.ZodType;
+  aggregateType: string;
+}
+export interface AggregateDefinition {
+  type: string;
+  table: string;
+  idColumn?: string;
+}
+export interface CommandBusOptions<Database> {
+  tenancy: Pick<Tenancy<Database>, 'withWorkspace'>;
+  // C02 supplies only the installed module contracts for this workspace.
+  commands: (workspaceId: string) => readonly RegisteredCommand<Database>[];
+  events?: readonly EventDefinition[];
+  aggregates?: readonly AggregateDefinition[];
+  connectorCommands?: Readonly<Record<string, readonly string[]>>;
+}
+class Rejection extends Error {
+  constructor(
+    readonly code: string,
+    readonly paths?: string[],
+  ) {
+    super(code);
+  }
+}
+const canonical = (value: unknown): string => {
+  if (value instanceof Set) return canonical([...value].sort());
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object')
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .filter(([, item]) => item !== undefined)
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+};
+function resolveRefs(value: unknown, outputs: Map<string, unknown>): unknown {
+  if (Array.isArray(value))
+    return value.map((item) => resolveRefs(item, outputs));
+  if (value === null || typeof value !== 'object') return value;
+  const entries = Object.entries(value);
+  if ('$ref' in value) {
+    if (entries.length !== 1 || typeof value.$ref !== 'string')
+      throw new Rejection('command.invalid_reference');
+    const [ref, ...path] = value.$ref.split('.');
+    if (!ref || !outputs.has(ref))
+      throw new Rejection('command.invalid_reference');
+    let current: unknown = outputs.get(ref);
+    for (const key of path) {
+      if (
+        ['__proto__', 'prototype', 'constructor'].includes(key) ||
+        current === null ||
+        typeof current !== 'object' ||
+        !Object.hasOwn(current, key)
+      )
+        throw new Rejection('command.invalid_reference');
+      current = Reflect.get(current, key);
+    }
+    if (current === undefined) throw new Rejection('command.invalid_reference');
+    return current;
+  }
+  return Object.fromEntries(
+    entries.map(([key, item]) => [key, resolveRefs(item, outputs)]),
+  );
+}
+function databaseCode(error: unknown): string | undefined {
+  if (error === null || typeof error !== 'object') return undefined;
+  if ('code' in error && typeof error.code === 'string') return error.code;
+  return 'cause' in error ? databaseCode(error.cause) : undefined;
+}
+export class CommandBus<Database> {
+  private readonly events = new Map<string, EventDefinition>();
+  private readonly aggregates = new Map<string, AggregateDefinition>();
+  constructor(private readonly options: CommandBusOptions<Database>) {
+    for (const event of options.events ?? []) {
+      eventSchema.parse(event);
+      if (this.events.has(event.type)) throw new Error('Duplicate event');
+      this.events.set(event.type, Object.freeze({ ...event }));
+    }
+    for (const aggregate of options.aggregates ?? []) {
+      if (
+        !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(aggregate.table) ||
+        !/^[a-z][a-z0-9_]*$/.test(aggregate.idColumn ?? 'id') ||
+        this.aggregates.has(aggregate.type)
+      )
+        throw new Error('Invalid aggregate');
+      this.aggregates.set(aggregate.type, Object.freeze({ ...aggregate }));
+    }
+  }
+  forAgent(): AgentCommandBus {
+    return Object.freeze({});
+  }
+  async applyDirect(input: CommandBatch): Promise<ApplyResult> {
+    const parsed = batchSchema.safeParse(input);
+    if (!parsed.success)
+      return {
+        status: 'rejected',
+        code: 'command.invalid_input',
+        details: {
+          paths: parsed.error.issues.map((issue) => issue.path.join('.')),
+        },
+      };
+    const batch = parsed.data;
+    const runId = uuidv7();
+    const allocations: string[] = [];
+    const now = new Date();
+    try {
+      if (
+        batch.source.kind === 'agent' ||
+        (batch.actor.kind === 'user' && batch.actor.via)
+      )
+        throw new Rejection('command.agent_cannot_apply');
+      Object.freeze(batch.actor);
+      Object.freeze(batch.source);
+      const registry = new Map<string, RegisteredCommand<Database>>();
+      for (const command of this.options.commands(batch.workspaceId)) {
+        if (!isRegisteredCommand(command))
+          throw new Error('Command must be registered by defineCommand');
+        if (registry.has(command.name)) throw new Error('Duplicate command');
+        registry.set(command.name, command);
+      }
+      const refs = new Set<string>();
+      const commands = batch.commands.map((call) => {
+        const command = registry.get(call.name);
+        if (!command || command.visibility !== 'public')
+          throw new Rejection('command.not_available');
+        if (call.ref && refs.has(call.ref))
+          throw new Rejection('command.invalid_reference');
+        if (call.ref) refs.add(call.ref);
+        if (!command.sources.includes(batch.source.kind))
+          throw new Rejection('command.source_forbidden');
+        const actor = batch.actor;
+        if (command.permission === 'account') {
+          if (actor.kind !== 'account' || batch.source.kind !== 'admin')
+            throw new Rejection('workspace.forbidden');
+        } else if (command.permission === 'public') {
+          if (actor.kind !== 'customer' || batch.source.kind !== 'storefront')
+            throw new Rejection('workspace.forbidden');
+        } else if (actor.kind === 'user') {
+          if (
+            !['admin', 'undo'].includes(batch.source.kind) ||
+            !actor.permissions.has(command.permission)
+          )
+            throw new Rejection('workspace.forbidden');
+        } else if (
+          actor.kind !== 'system' ||
+          !['rule', 'connector', 'system'].includes(batch.source.kind)
+        )
+          throw new Rejection('workspace.forbidden');
+        if (
+          batch.source.kind === 'connector' &&
+          !this.options.connectorCommands?.[batch.source.connector]?.includes(
+            command.name,
+          )
+        )
+          throw new Rejection('command.source_forbidden');
+        return command;
+      });
+      const requestHash = createHash('sha256')
+        .update(
+          canonical({
+            commands: batch.commands,
+            source: batch.source,
+            actor:
+              batch.actor.kind === 'user'
+                ? {
+                    kind: batch.actor.kind,
+                    accountId: batch.actor.accountId,
+                    via: batch.actor.via,
+                  }
+                : batch.actor,
+          }),
+        )
+        .digest('hex');
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await this.options.tenancy.withWorkspace(
+            batch.workspaceId,
+            batch.actor,
+            async (tx) => {
+              await sql`select set_config('app.command_run_id', ${runId}, true), set_config('statement_timeout', '5s', true), set_config('lock_timeout', '3s', true)`.execute(
+                tx,
+              );
+              // The unique index serializes same-key requests. A rollback releases the
+              // reservation; a commit makes its response visible to waiting requests.
+              const claimed = await sql<{
+                key: string;
+              }>`insert into platform.idempotency_key(workspace_id,key,request_hash,command_run_id) values (${batch.workspaceId},${batch.idempotencyKey},${requestHash},${runId}) on conflict do nothing returning key`.execute(
+                tx,
+              );
+              if (!claimed.rows.length) {
+                const previous = await sql<{
+                  request_hash: string;
+                  response: ApplyResult;
+                }>`select request_hash,response from platform.idempotency_key where workspace_id=${batch.workspaceId} and key=${batch.idempotencyKey}`.execute(
+                  tx,
+                );
+                if (previous.rows[0]?.request_hash !== requestHash)
+                  throw new Rejection('command.idempotency_conflict');
+                const response = previous.rows[0].response;
+                if (response.status !== 'applied')
+                  throw new Error('Incomplete idempotency reservation');
+                return { ...response, replayed: true };
+              }
+              let allocation = 0;
+              const newId = () => {
+                const index = allocation++;
+                return allocations[index] ?? (allocations[index] = uuidv7());
+              };
+              const outputs: unknown[] = [];
+              const references = new Map<string, unknown>();
+              const pendingEvents: {
+                type: string;
+                payload: unknown;
+                aggregate: AggregateRef;
+              }[] = [];
+              for (const [index, command] of commands.entries()) {
+                const call = batch.commands[index];
+                if (!call) throw new Error('Missing command call');
+                const ctx: CommandContext<Database> = {
+                  workspaceId: batch.workspaceId,
+                  actor: batch.actor,
+                  source: batch.source,
+                  mode: 'apply',
+                  db: tx,
+                  newId,
+                  now: () => new Date(now),
+                  lock: async (ref) => {
+                    const aggregate = this.aggregates.get(ref.type);
+                    if (!aggregate || !z.uuid().safeParse(ref.id).success)
+                      throw new Rejection('command.invalid_aggregate');
+                    await sql`select ${sql.id(aggregate.idColumn ?? 'id')} from ${sql.table(aggregate.table)} where ${sql.id(aggregate.idColumn ?? 'id')}=${ref.id} for update`.execute(
+                      tx,
+                    );
+                  },
+                  emit: (type, payload, aggregate) => {
+                    const event = this.events.get(type);
+                    if (
+                      !event ||
+                      !command.emits.includes(type) ||
+                      event.aggregateType !== aggregate.type ||
+                      !z.uuid().safeParse(aggregate.id).success
+                    )
+                      throw new Rejection('command.invalid_event');
+                    pendingEvents.push({
+                      type,
+                      payload: z.json().parse(event.payload.parse(payload)),
+                      aggregate: { ...aggregate },
+                    });
+                  },
+                  reject: (code) => {
+                    if (!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(code))
+                      throw new Error('Invalid rejection code');
+                    throw new Rejection(code);
+                  },
+                };
+                let commandInput: unknown;
+                try {
+                  commandInput = await runCommandHandler(() =>
+                    Promise.resolve(
+                      command.parse(resolveRefs(call.input, references)),
+                    ),
+                  );
+                } catch (error) {
+                  if (error instanceof z.ZodError)
+                    throw new Rejection(
+                      'command.invalid_input',
+                      error.issues.map((issue) => issue.path.join('.')),
+                    );
+                  throw error;
+                }
+                const output = z
+                  .json()
+                  .parse(
+                    await runCommandHandler(() =>
+                      command.run(ctx, commandInput),
+                    ),
+                  );
+                outputs.push(output);
+                if (call.ref) references.set(call.ref, output);
+              }
+              for (const emitted of pendingEvents) {
+                const event = this.events.get(emitted.type);
+                if (!event) throw new Error('Missing event');
+                const sequence = await sql<{
+                  seq: string;
+                }>`insert into platform.aggregate_seq(workspace_id,aggregate_type,aggregate_id,seq) values (${batch.workspaceId},${emitted.aggregate.type},${emitted.aggregate.id},1) on conflict(workspace_id,aggregate_type,aggregate_id) do update set seq=platform.aggregate_seq.seq+1 returning seq`.execute(
+                  tx,
+                );
+                const seq = sequence.rows[0]?.seq;
+                if (!seq) throw new Error('Missing aggregate sequence');
+                await sql`insert into platform.outbox_event(event_id,workspace_id,type,version,aggregate_type,aggregate_id,aggregate_seq,payload,source,actor_account_id,command_run_id,occurred_at) values (${newId()},${batch.workspaceId},${event.type},${event.version},${emitted.aggregate.type},${emitted.aggregate.id},${seq},${JSON.stringify(emitted.payload)}::jsonb,${JSON.stringify(batch.source)}::jsonb,${'accountId' in batch.actor ? batch.actor.accountId : null},${runId},${now})`.execute(
+                  tx,
+                );
+              }
+              const response: ApplyResult = {
+                status: 'applied',
+                runId,
+                outputs,
+              };
+              await sql`update platform.idempotency_key set response=${JSON.stringify(response)}::jsonb where workspace_id=${batch.workspaceId} and key=${batch.idempotencyKey}`.execute(
+                tx,
+              );
+              return response;
+            },
+          );
+        } catch (error) {
+          if (
+            !['40P01', '40001', '55P03'].includes(databaseCode(error) ?? '') ||
+            attempt >= 3
+          )
+            throw error;
+          await delay(randomInt(10, 50) * (attempt + 1));
+        }
+      }
+    } catch (error) {
+      if (error instanceof Rejection)
+        return {
+          status: 'rejected',
+          code: error.code,
+          ...(error.paths ? { details: { paths: error.paths } } : {}),
+        };
+      return { status: 'failed', code: 'command.failed', traceId: runId };
+    }
+  }
+}

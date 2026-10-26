@@ -9,7 +9,8 @@
     "./tenancy": "./tenancy/index.ts",
     "./auth": "./auth/index.ts",
     "./identity": "./identity/index.ts",
-    "./mail": "./mail/index.ts"
+    "./mail": "./mail/index.ts",
+    "./command": "./command/index.ts"
   },
   "dependencies": {
     "better-auth": "~1.7.12",

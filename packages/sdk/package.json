@@ -7,5 +7,9 @@
   },
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "kysely": "~0.29.7",
+    "zod": "^4.6.7"
   }
 }

@@ -1,0 +1,196 @@
+import type { Transaction } from 'kysely';
+import { z } from 'zod';
+
+export const sourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('admin') }).strict(),
+  z.object({ kind: z.literal('agent') }).strict(),
+  z.object({ kind: z.literal('storefront') }).strict(),
+  z.object({ kind: z.literal('rule'), ruleId: z.uuid() }).strict(),
+  z
+    .object({ kind: z.literal('connector'), connector: z.string().min(1) })
+    .strict(),
+  z.object({ kind: z.literal('system'), job: z.string().min(1) }).strict(),
+  z.object({ kind: z.literal('undo'), runId: z.uuid() }).strict(),
+]);
+export type Source = z.infer<typeof sourceSchema>;
+export const commandActorSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('user'),
+      accountId: z.uuid(),
+      role: z.enum(['owner', 'staff']),
+      permissions: z.set(z.string()),
+      via: z
+        .object({
+          kind: z.literal('agent'),
+          agentRunId: z.uuid(),
+          conversationId: z.uuid(),
+        })
+        .strict()
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('account'),
+      accountId: z.uuid(),
+      email: z.email(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('customer') }).strict(),
+  z.object({ kind: z.literal('system'), name: z.string().min(1) }).strict(),
+]);
+export type CommandActor = z.infer<typeof commandActorSchema>;
+export type UserActor = Extract<CommandActor, { kind: 'user' }>;
+export type AggregateRef = { type: string; id: string };
+export interface CommandCall {
+  ref?: string | undefined;
+  name: string;
+  input: unknown;
+}
+export interface CommandBatch {
+  workspaceId: string;
+  actor: CommandActor;
+  source: Source;
+  commands: CommandCall[];
+  idempotencyKey: string;
+}
+export type ApplyResult =
+  | { status: 'applied'; runId: string; outputs: unknown[]; replayed?: boolean }
+  | { status: 'rejected'; code: string; details?: { paths: string[] } }
+  | { status: 'failed'; code: 'command.failed'; traceId: string };
+export interface CommandContext<Database> {
+  readonly workspaceId: string;
+  readonly actor: CommandActor;
+  readonly source: Source;
+  readonly mode: 'apply';
+  readonly db: Transaction<Database>;
+  newId(): string;
+  now(): Date;
+  lock(ref: AggregateRef): Promise<void>;
+  emit(type: string, payload: unknown, aggregate: AggregateRef): void;
+  reject(code: string): never;
+}
+export interface CommandDef<Input, Output, Database> {
+  name: string;
+  input: z.ZodType<Input>;
+  output: z.ZodType<Output>;
+  permission: string;
+  sources: Source['kind'][];
+  visibility: 'public' | 'internal';
+  risk: 'write' | 'external';
+  agent: 'propose' | 'forbidden';
+  destructive?: boolean;
+  emits: string[];
+  external?: { connector: string; action: string; costly: boolean }[];
+  inverse:
+    | { kind: 'none'; reason: string }
+    | {
+        kind: 'command';
+        build(args: {
+          input: Input;
+          output: Output;
+          changes: {
+            table: string;
+            rowId: string;
+            op: 'insert' | 'update' | 'delete';
+            before?: Record<string, unknown>;
+            after?: Record<string, unknown>;
+          }[];
+        }): CommandCall[];
+      };
+  handler: (ctx: CommandContext<Database>, input: Input) => Promise<Output>;
+}
+export interface RegisteredCommand<Database> {
+  readonly name: string;
+  readonly permission: string;
+  readonly sources: readonly Source['kind'][];
+  readonly visibility: 'public' | 'internal';
+  readonly agent: 'propose' | 'forbidden';
+  readonly emits: readonly string[];
+  parse(input: unknown): unknown;
+  run(ctx: CommandContext<Database>, input: unknown): Promise<unknown>;
+}
+const name = z.string().regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/);
+const definitionSchema = z.object({
+  name,
+  permission: z.union([name, z.enum(['account', 'public'])]),
+  sources: z
+    .array(
+      z.enum([
+        'admin',
+        'agent',
+        'storefront',
+        'rule',
+        'connector',
+        'system',
+        'undo',
+      ]),
+    )
+    .min(1),
+  visibility: z.enum(['public', 'internal']),
+  risk: z.enum(['write', 'external']),
+  agent: z.enum(['propose', 'forbidden']),
+  emits: z.array(name),
+  destructive: z.boolean().optional(),
+  external: z
+    .array(
+      z.object({
+        connector: z.string().min(1),
+        action: z.string().min(1),
+        costly: z.boolean(),
+      }),
+    )
+    .optional(),
+  inverse: z.union([
+    z.object({ kind: z.literal('none'), reason: z.string().min(1) }),
+    z.object({
+      kind: z.literal('command'),
+      build: z.custom<(args: never) => CommandCall[]>(
+        (value) => typeof value === 'function',
+      ),
+    }),
+  ]),
+});
+const registrations = new WeakSet<object>();
+export function isRegisteredCommand(command: object): boolean {
+  return registrations.has(command);
+}
+export function defineCommand<Input, Output, Database = Record<string, never>>(
+  def: CommandDef<Input, Output, Database>,
+): CommandDef<Input, Output, Database> & RegisteredCommand<Database> {
+  definitionSchema.parse(def);
+  if (
+    !(def.input instanceof z.ZodType) ||
+    !(def.output instanceof z.ZodType) ||
+    typeof def.handler !== 'function'
+  )
+    throw new Error('Command requires input/output schemas and handler');
+  if (def.name.startsWith('identity.') && def.agent !== 'forbidden')
+    throw new Error('Identity commands forbid agents');
+  if (
+    def.permission === 'account' &&
+    (!['identity.create_workspace', 'identity.accept_invitation'].includes(
+      def.name,
+    ) ||
+      def.agent !== 'forbidden' ||
+      def.sources.length !== 1 ||
+      def.sources[0] !== 'admin')
+  )
+    throw new Error('Invalid account command');
+  if (def.risk === 'external' && !def.external?.length)
+    throw new Error('External command requires effects');
+  const { input: inputSchema, output: outputSchema, handler } = def;
+  const command = Object.freeze({
+    ...def,
+    sources: Object.freeze([...def.sources]) as Source['kind'][],
+    emits: Object.freeze([...def.emits]) as string[],
+    parse: (input: unknown) => inputSchema.parse(input),
+    run: async (ctx: CommandContext<Database>, input: unknown) =>
+      outputSchema.parse(await handler(ctx, input as Input)),
+  });
+  registrations.add(command);
+  return command;
+}
+// S01 exposes no apply capability to agent packages. Dry-run arrives in S03.
+export type AgentCommandBus = Readonly<Record<string, never>>;
