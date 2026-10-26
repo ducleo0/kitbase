@@ -1,0 +1,531 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
+import {
+  AuthLayout,
+  Button,
+  Input,
+  Menu,
+  WorkspaceIcon,
+} from '../../../packages/ui/src/index.js';
+import {
+  normalizeWorkspaceName,
+  workspaceNameError,
+  workspaceNameLength,
+} from '../../../packages/platform/identity/workspace-name.js';
+import type {
+  AccountOverview,
+  WorkspaceContext,
+} from '../../../packages/platform/identity/workspaces.js';
+import { vi } from './i18n/vi.js';
+const t = (
+  key: keyof typeof vi,
+  values: Record<string, string | number> = {},
+) =>
+  Object.entries(values).reduce<string>(
+    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+    vi[key],
+  );
+class RequestError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    readonly workspaceName?: string,
+  ) {
+    super(code);
+  }
+}
+async function request<Result>(
+  path: string,
+  options: RequestInit = {},
+): Promise<Result> {
+  const headers = new Headers(options.headers);
+  headers.set('Content-Type', 'application/json');
+  const response = await fetch(path, { ...options, headers });
+  const body: unknown = await response.json();
+  if (!response.ok) {
+    const error = body as { code?: string; name?: string };
+    throw new RequestError(
+      error.code ?? 'common.retry',
+      response.status,
+      error.name,
+    );
+  }
+  return body as Result;
+}
+export function WorkspaceApp({
+  children,
+  accountButton,
+  onExpired,
+}: {
+  children: ReactNode;
+  accountButton: ReactNode;
+  onExpired: () => void;
+}) {
+  const [overview, setOverview] = useState<AccountOverview>();
+  const [context, setContext] = useState<WorkspaceContext>();
+  const [page, setPage] = useState<'home' | 'settings' | 'create'>('home');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [fieldError, setFieldError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [removed, setRemoved] = useState<string>();
+  const [forbidden, setForbidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [switcher, setSwitcher] = useState(false);
+  const closeSwitcher = useCallback(() => {
+    setSwitcher(false);
+  }, []);
+  const activeRequest = useRef<AbortController | null>(null);
+  const operationKey = useRef<string | null>(null);
+  const selected = useRef<string | null>(null);
+  const count = workspaceNameLength(name);
+  function handleError(value: unknown) {
+    if (value instanceof Error && value.name === 'AbortError') return;
+    if (value instanceof RequestError && value.status === 401) {
+      onExpired();
+      return;
+    }
+    if (value instanceof RequestError && value.code === 'workspace.removed') {
+      setContext(undefined);
+      setRemoved(value.workspaceName ?? '');
+      return;
+    }
+    if (value instanceof RequestError && value.status === 403) {
+      setForbidden(true);
+      return;
+    }
+    setError(
+      t(value instanceof RequestError ? 'common.retry' : 'common.offline'),
+    );
+  }
+  async function openWorkspace(
+    id: string,
+    target: 'home' | 'settings' = 'home',
+    remember = false,
+  ) {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    selected.current = id;
+    setContext(undefined);
+    setLoading(true);
+    setError('');
+    setFieldError('');
+    setRemoved(undefined);
+    setForbidden(false);
+    setNotice('');
+    setSwitcher(false);
+    try {
+      const result = await request<WorkspaceContext>(`/api/w/${id}/me`, {
+        signal: controller.signal,
+      });
+      if (remember)
+        await request('/api/me/last-workspace', {
+          method: 'PUT',
+          body: JSON.stringify({ workspaceId: id }),
+          signal: controller.signal,
+        });
+      if (controller.signal.aborted) return;
+      if (remember)
+        setOverview((current) =>
+          current ? { ...current, lastWorkspaceId: id } : current,
+        );
+      setContext(result);
+      setName(result.workspace.name);
+      setPage(target);
+      window.history.replaceState(
+        {},
+        '',
+        `/w/${id}${target === 'settings' ? '/settings' : ''}`,
+      );
+    } catch (value) {
+      if (!controller.signal.aborted) handleError(value);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+  async function initialize() {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await request<AccountOverview>('/api/me');
+      setOverview(result);
+      const route = /^\/w\/([^/]+)(\/settings)?$/.exec(
+        window.location.pathname,
+      );
+      const id = route?.[1] ?? result.lastWorkspaceId;
+      if (id) await openWorkspace(id, route?.[2] ? 'settings' : 'home');
+      else {
+        setPage('create');
+        setName('');
+        window.history.replaceState({}, '', '/workspaces/new');
+      }
+    } catch (value) {
+      handleError(value);
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void initialize();
+    return () => {
+      activeRequest.current?.abort();
+    };
+  }, []);
+  function createNew() {
+    activeRequest.current?.abort();
+    selected.current = null;
+    setSwitcher(false);
+    setContext(undefined);
+    setPage('create');
+    setName('');
+    setError('');
+    setFieldError('');
+    setNotice('');
+    operationKey.current = null;
+    window.history.replaceState({}, '', '/workspaces/new');
+  }
+  async function submit(event: SyntheticEvent) {
+    event.preventDefault();
+    const invalid = workspaceNameError(name);
+    if (invalid) {
+      setFieldError(t(invalid));
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    setFieldError('');
+    setError('');
+    setNotice('');
+    operationKey.current ??= crypto.randomUUID();
+    const workspaceId = context?.workspace.id;
+    try {
+      if (page === 'create') {
+        const result = await request<{ workspaceId: string }>(
+          '/api/workspaces',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: normalizeWorkspaceName(name),
+              idempotencyKey: operationKey.current,
+            }),
+          },
+        );
+        operationKey.current = null;
+        const next = await request<AccountOverview>('/api/me');
+        setOverview(next);
+        await openWorkspace(result.workspaceId);
+      } else if (workspaceId) {
+        await request(`/api/w/${workspaceId}/commands`, {
+          method: 'POST',
+          body: JSON.stringify({
+            commands: [
+              {
+                name: 'identity.rename_workspace',
+                input: { name: normalizeWorkspaceName(name) },
+              },
+            ],
+            idempotencyKey: operationKey.current,
+          }),
+        });
+        operationKey.current = null;
+        // A response from an old workspace cannot update the newly selected view.
+        if (selected.current !== workspaceId) return;
+        const next = await request<AccountOverview>('/api/me');
+        setOverview(next);
+        await openWorkspace(workspaceId, 'settings');
+        setNotice(t('workspace.settings.saved'));
+      }
+    } catch (value) {
+      if (
+        value instanceof RequestError &&
+        value.code.startsWith('workspace.create.error_')
+      )
+        setFieldError(t(value.code as keyof typeof vi));
+      else {
+        handleError(value);
+        if (
+          value instanceof RequestError &&
+          value.status === 403 &&
+          workspaceId
+        ) {
+          try {
+            setContext(
+              await request<WorkspaceContext>(`/api/w/${workspaceId}/me`),
+            );
+          } catch (refreshError) {
+            handleError(refreshError);
+          }
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  const canRename =
+    context?.permissions.includes('identity.manage_workspace') ?? false;
+  const field = (creating: boolean) => (
+    <div className="field">
+      <label htmlFor="workspace-name">
+        {t(
+          creating
+            ? 'workspace.create.name_label'
+            : 'workspace.settings.name_label',
+        )}
+      </label>
+      <Input
+        id="workspace-name"
+        value={name}
+        autoFocus={creating}
+        placeholder={
+          creating ? t('workspace.create.name_placeholder') : undefined
+        }
+        readOnly={!creating && !canRename}
+        disabled={busy}
+        aria-invalid={!!fieldError}
+        aria-describedby="workspace-name-help workspace-name-error"
+        onChange={(event) => {
+          setName(event.target.value);
+          setFieldError('');
+          operationKey.current = null;
+        }}
+      />
+      <div id="workspace-name-help" className="name-hint">
+        <span>{t('workspace.name_hint')}</span>
+        {count >= 64 && (
+          <span className={count > 80 ? 'error' : ''}>
+            {t('common.char_count', { count, max: 80 })}
+          </span>
+        )}
+      </div>
+      {fieldError && (
+        <p id="workspace-name-error" className="error" role="alert">
+          {fieldError}
+        </p>
+      )}
+      {!creating && !canRename && (
+        <p className="fine">{t('workspace.settings.owner_only')}</p>
+      )}
+    </div>
+  );
+  const feedback = (
+    <>
+      {error && (
+        <div role="alert" className="notice">
+          <p>{error}</p>
+          <Button
+            onClick={() => {
+              void initialize();
+            }}
+          >
+            {t('common.retry')}
+          </Button>
+        </div>
+      )}
+      {notice && (
+        <p role="status" className="toast">
+          {notice}
+        </p>
+      )}
+      {children}
+    </>
+  );
+  if (page === 'create' && !loading && !removed)
+    return (
+      <>
+        <div className="onboarding-account">{accountButton}</div>
+        <AuthLayout>
+          <h1>{t('workspace.create.title')}</h1>
+          <p className="lead">{t('workspace.create.subtitle')}</p>
+          <form
+            className="stack"
+            noValidate
+            onSubmit={(event) => {
+              void submit(event);
+            }}
+          >
+            {field(true)}
+            <Button
+              type="submit"
+              tone="primary"
+              disabled={busy}
+              aria-busy={busy}
+            >
+              {t(busy ? 'common.loading' : 'workspace.create.submit')}
+            </Button>
+          </form>
+          {overview?.workspaces.length ? (
+            <Button
+              tone="ghost"
+              onClick={() => {
+                const id = overview.lastWorkspaceId;
+                if (id) void openWorkspace(id);
+              }}
+            >
+              {t('common.later')}
+            </Button>
+          ) : null}
+          {feedback}
+        </AuthLayout>
+      </>
+    );
+  return (
+    <div className="workspace-app">
+      <aside className="workspace-sidebar">
+        <div className="workspace-top">
+          <Button
+            className="workspace-switcher"
+            aria-haspopup="menu"
+            aria-expanded={switcher}
+            aria-label={t('workspace.switcher.label')}
+            disabled={busy}
+            onClick={() => {
+              setSwitcher(!switcher);
+            }}
+          >
+            <span className="workspace-logo" aria-hidden="true">
+              {context?.workspace.name.slice(0, 2).toLocaleUpperCase('vi-VN')}
+            </span>
+            <span>
+              {context?.workspace.name ?? t('workspace.switcher.label')}
+            </span>
+            <WorkspaceIcon kind="down" />
+          </Button>
+          <div className="workspace-account">{accountButton}</div>
+        </div>
+        <nav aria-label={t('commands.nav.label')}>
+          <Button
+            aria-current={page === 'home' ? 'page' : undefined}
+            disabled={busy || !context}
+            onClick={() => {
+              if (context) void openWorkspace(context.workspace.id);
+            }}
+          >
+            {t('nav.home')}
+          </Button>
+          <Button
+            aria-current={page === 'settings' ? 'page' : undefined}
+            disabled={busy || !context}
+            onClick={() => {
+              if (context) void openWorkspace(context.workspace.id, 'settings');
+            }}
+          >
+            {t('nav.settings')}
+          </Button>
+        </nav>
+        <div className="sidebar-account">{overview?.email}</div>
+      </aside>
+      <main className="workspace-content">
+        {loading ? (
+          <p role="status">{t('common.loading')}</p>
+        ) : removed !== undefined ? (
+          <div className="empty-workspace">
+            <h1>{t('workspace.removed.title', { name: removed })}</h1>
+            <p>{t('workspace.removed.body')}</p>
+            <Button
+              onClick={() => {
+                void initialize();
+              }}
+            >
+              {t('workspace.removed.switch')}
+            </Button>
+          </div>
+        ) : forbidden ? (
+          <div className="empty-workspace">
+            <h1>{t('workspace.forbidden.title')}</h1>
+            <p>
+              {t('workspace.forbidden.body', {
+                name: context?.workspace.name ?? '',
+              })}
+            </p>
+            <Button
+              onClick={() => {
+                if (context) void openWorkspace(context.workspace.id);
+              }}
+            >
+              {t('workspace.forbidden.home')}
+            </Button>
+          </div>
+        ) : context ? (
+          page === 'settings' ? (
+            <>
+              <h1>{t('workspace.settings.title')}</h1>
+              <form
+                className="workspace-panel stack"
+                noValidate
+                onSubmit={(event) => {
+                  void submit(event);
+                }}
+              >
+                {field(false)}
+                {canRename && (
+                  <Button
+                    tone="primary"
+                    type="submit"
+                    disabled={busy}
+                    aria-busy={busy}
+                  >
+                    {t(busy ? 'common.loading' : 'workspace.settings.save')}
+                  </Button>
+                )}
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="empty-workspace">
+                <span className="empty-icon" aria-hidden="true">
+                  <WorkspaceIcon />
+                </span>
+                <h1 className="empty-title">
+                  {t('workspace.home.empty_title', {
+                    name: context.workspace.name,
+                  })}
+                </h1>
+                <p>{t('workspace.home.empty_body')}</p>
+              </div>
+            </>
+          )
+        ) : null}
+        {feedback}
+      </main>
+      {switcher && (
+        <Menu label={t('workspace.switcher.label')} onClose={closeSwitcher}>
+          <p>{t('workspace.switcher.label')}</p>
+          {overview?.workspaces.map((workspace) => (
+            <Button
+              role="menuitemradio"
+              aria-checked={workspace.id === context?.workspace.id}
+              key={workspace.id}
+              onClick={() => {
+                void openWorkspace(workspace.id, 'home', true);
+              }}
+            >
+              <span className="workspace-logo" aria-hidden="true">
+                {workspace.name.slice(0, 2).toLocaleUpperCase('vi-VN')}
+              </span>
+              <span className="workspace-menu-name">
+                {workspace.name}
+                <small>{t(`workspace.role.${workspace.role}`)}</small>
+              </span>
+              {workspace.id === context?.workspace.id && (
+                <WorkspaceIcon kind="check" />
+              )}
+            </Button>
+          ))}
+          <hr />
+          <Button role="menuitem" onClick={createNew}>
+            <WorkspaceIcon kind="plus" />
+            {t('workspace.switcher.create')}
+          </Button>
+        </Menu>
+      )}
+    </div>
+  );
+}

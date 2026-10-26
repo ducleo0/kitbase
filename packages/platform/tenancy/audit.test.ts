@@ -100,15 +100,41 @@ beforeAll(async () => {
     await sql`select platform.register_business_table('audit_test.item'::regclass,'workspace_id',array['value'])`.execute(
       tx,
     );
-    await sql`create table identity.workspace(id uuid not null primary key, name text not null)`.execute(
+  });
+  // C01-S03 now owns the real workspace table. Seed the migrated shape;
+  // bypass only command journaling for fixtures, keep deferred owner constraints.
+  await admin.transaction().execute(async (tx) => {
+    await sql`insert into auth."user" (id,name,email,"emailVerified") values (${accountId},'Fixture','audit@example.test',true)`.execute(
       tx,
     );
-    await sql`insert into identity.workspace values (${workspaceA},'A'),(${workspaceB},'B')`.execute(
-      tx,
-    );
-    await sql`select platform.register_business_table('identity.workspace'::regclass,'id')`.execute(
-      tx,
-    );
+    for (const table of ['identity.workspace', 'identity.member']) {
+      await sql`alter table ${sql.table(table)} disable trigger require_command`.execute(
+        tx,
+      );
+      await sql`alter table ${sql.table(table)} disable trigger capture_change`.execute(
+        tx,
+      );
+    }
+    for (const [id, name] of [
+      [workspaceA, 'A'],
+      [workspaceB, 'B'],
+    ] as const) {
+      await sql`insert into identity.workspace(id,name,created_by) values (${id},${name},${accountId})`.execute(
+        tx,
+      );
+      await sql`insert into identity.member(workspace_id,id,account_id,email,role) values (${id},${crypto.randomUUID()},${accountId},'audit@example.test','owner')`.execute(
+        tx,
+      );
+    }
+    await sql`set constraints all immediate`.execute(tx);
+    for (const table of ['identity.workspace', 'identity.member']) {
+      await sql`alter table ${sql.table(table)} enable trigger require_command`.execute(
+        tx,
+      );
+      await sql`alter table ${sql.table(table)} enable trigger capture_change`.execute(
+        tx,
+      );
+    }
   });
   tenancy = await createTenancy({
     appUrl,
@@ -309,12 +335,15 @@ describe('C03-S02 command journal and business table protection', () => {
   });
   it('AC4/5: registers RLS and both triggers; id scopes identity.workspace and workspace_id scopes module rows', async () => {
     expect(await inspectBusinessTables(admin)).toEqual([]);
-    expect(await rows('identity.workspace')).toEqual([
-      { id: workspaceA, name: 'A' },
-    ]);
-    expect(await rows('identity.workspace', workspaceB)).toEqual([
-      { id: workspaceB, name: 'B' },
-    ]);
+    expect(
+      (await rows('identity.workspace')).map(({ id, name }) => ({ id, name })),
+    ).toEqual([{ id: workspaceA, name: 'A' }]);
+    expect(
+      (await rows('identity.workspace', workspaceB)).map(({ id, name }) => ({
+        id,
+        name,
+      })),
+    ).toEqual([{ id: workspaceB, name: 'B' }]);
     const update = defineCommand({
       ...create,
       name: 'probe.update_workspace',
@@ -351,7 +380,7 @@ describe('C03-S02 command journal and business table protection', () => {
       ...create,
       name: 'probe.cross_insert',
       handler: async (ctx: CommandContext<unknown>) => {
-        await sql`insert into identity.workspace(id,name) values (${workspaceB},'wrong')`.execute(
+        await sql`insert into identity.workspace(id,name,created_by) values (${workspaceB},'wrong',${accountId})`.execute(
           ctx.db,
         );
         return { id: workspaceB, token: '' };

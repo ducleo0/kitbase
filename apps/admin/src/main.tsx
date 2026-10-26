@@ -1,3 +1,4 @@
+import { WorkspaceApp } from './workspaces.js';
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import {
@@ -209,9 +210,11 @@ function App() {
     );
   if (screen === 'account')
     return (
-      <main className="home">
-        <header>
-          <h1>{t('nav.home')}</h1>
+      <WorkspaceApp
+        onExpired={() => {
+          void logout();
+        }}
+        accountButton={
           <Button
             aria-expanded={menu}
             aria-haspopup="menu"
@@ -221,7 +224,8 @@ function App() {
           >
             {t('auth.account.menu')}
           </Button>
-        </header>
+        }
+      >
         {menu && (
           <Menu label={t('auth.account.menu')} onClose={closeMenu}>
             <p>{account}</p>
@@ -280,7 +284,7 @@ function App() {
             </div>
           </Dialog>
         )}
-      </main>
+      </WorkspaceApp>
     );
   if (screen === 'invalid')
     return (

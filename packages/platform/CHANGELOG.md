@@ -1,5 +1,14 @@
 # Thay đổi hợp đồng nền tảng
 
+## C01-S03
+
+- Migration `0006_workspaces`: `identity.workspace` phân tách theo `id`, `identity.member` theo `workspace_id`, đăng ký RLS/guard/audit; `identity.account_state` toàn cục chỉ system đọc/ghi. System chỉ đọc `(id,name)` của workspace và thành viên; không ghi dữ liệu nghiệp vụ. Trigger khóa workspace khi sửa thành viên và kiểm hoãn còn ít nhất một Chủ đang hoạt động.
+- `identity.create_workspace({name}) → {workspaceId}` chạy bằng actor account qua CommandBus, tạo Chủ cùng transaction; không cài module hay tạo tên miền. ID tenant được nền tảng cấp trước khi vào RLS bằng UUIDv5 từ account ID và UUID thao tác của client để replay luôn vào cùng tenant; ID thành viên/sự kiện do `ctx.newId()` cấp. Schema tên và bộ đếm UI dùng chung chuẩn hóa NFC, trim và đếm code point.
+- `identity.rename_workspace({name, expectedName?}) → {}` có inverse trả tên trước và điều kiện tên sau; điều kiện sai từ chối `command.undo_conflict`, không ghi đè. Nguồn admin/undo; cả hai lệnh cấm agent. Sự kiện phiên bản 1: `identity.workspace_created`, `identity.workspace_renamed`, `identity.member_joined`; payload chỉ định danh/vai trò, không có email/tên.
+- Thêm `defineQuery` tối thiểu bắt buộc khai và kiểm quyền; `identity.get_account_overview` là truy vấn account duy nhất, `identity.get_workspace_context` cần `identity.view_workspace`. Khoá lõi và `resolvePermissions` theo ADR-015, tính lại từ thành viên trên mỗi request.
+- API bật `/api/me`, `/api/me/last-workspace`, `/api/workspaces`, `/api/w/:id/me` và route lệnh chung với phiên Better Auth thật, kiểm thành viên trước mọi route workspace. Không phải thành viên trả 404, từng bị gỡ trả `workspace.removed`, thiếu phiên trả 401; middleware không nhận actor/quyền từ client. Workspace gần nhất lưu theo tài khoản; mất quyền thì overview chọn workspace tham gia gần nhất còn hoạt động.
+- Fixture C03-S02 chuyển từ bảng `identity.workspace` giả sang schema migration thật; giữ nguyên kiểm tra số dòng/giá trị, cách ly và guard. Kiểm sau đăng nhập của S01 đổi từ trang tạm sang B1 theo S03-1; các kiểm phiên/OTP/đăng xuất giữ nguyên. QA cần review độc lập các thay đổi test này.
+
 ## C03-S02
 
 - Migration mới `0005_command_audit` thêm `command_run`, `command_run_item`, `audit_change`; toàn bộ bật/ép RLS theo workspace, khóa ngoại gồm workspace và mã lần chạy. Nhật ký commit cùng nghiệp vụ/outbox; replay chống trùng không thêm lần chạy hay audit. Thiếu quyền ghi một lần `rejected` qua transaction app riêng sau rollback, không dùng quyền hệ thống.
