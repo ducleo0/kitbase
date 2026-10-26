@@ -53,7 +53,7 @@ Kitbase cần một đường thực thi thống nhất cho mọi thay đổi d�
 
 - Sai ranh giới transaction có thể để dữ liệu đổi mà thiếu nhật ký/sự kiện hoặc ngược lại; S01/S02 cần kiểm thử tích hợp trên Postgres thật.
 - `command_run_item.input` và `audit_change` có thể chứa dữ liệu cá nhân; chỉ lưu dữ liệu cần cho lịch sử, không ghi token hay bí mật, và giữ theo quy tắc PII hiện hành.
-- Phạm vi S01/S02 là lõi nền tảng (quyền, RLS, migration khó đảo ngược), nên cả hai là `size:core` và cần Tech Lead ở bước kỹ thuật cùng QA core khi code.
+- Phạm vi S01/S02 là lõi nền tảng (quyền, RLS, migration khó đảo ngược), nên cả hai là `size:core`; Dev triển khai theo ADR hiện hành và QA core nghiệm thu. Nếu phát hiện quyết định kiến trúc chưa được bao phủ hoặc xung đột ADR, dừng phần phụ thuộc và báo rõ để người dùng chốt hướng xử lý.
 
 ## Câu hỏi còn mở
 
