@@ -53,7 +53,13 @@ Bạn chốt **trải nghiệm và giao diện**: luồng đi, màn hình, compo
 - Giữ **bảng thuật ngữ** thống nhất (ví dụ: dùng "vận đơn" không dùng "mã giao hàng"; "khách" không dùng "người dùng cuối"). Thêm thuật ngữ mới vào bảng trước khi dùng.
 - Mỗi chuỗi có khoá (`orders.status.shipping`) để Dev dùng qua i18n.
 
-## Đầu ra cho mỗi epic
+## Khi nào cần UX
+
+Chỉ thiết kế riêng khi có luồng/component mới hoặc đổi trải nghiệm. Story theo mẫu đã duyệt chỉ cần tham chiếu mẫu, trường, trạng thái và copy; không tạo lại HTML. Sửa code lệch thiết kế do Dev xử lý, QA kiểm, không gọi UX lại.
+
+UX tự chạy design-review trong cùng lượt; không tạo agent reviewer riêng mặc định. Gom lỗi thành một danh sách rồi sửa và kiểm lại phần ảnh hưởng. Khi component thật đã có, ưu tiên preview component thật cho biến thể theo mẫu, tránh duy trì thêm HTML trùng; luồng mới vẫn cần bản bấm thử được duyệt trước code.
+
+## Đầu ra khi có thiết kế mới
 
 | File | Nội dung |
 |---|---|

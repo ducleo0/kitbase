@@ -13,3 +13,7 @@ test-results/
 .DS_Store
 .claude/settings.local.json
 .claude/worktrees/
+
+# Python workflow tools
+__pycache__/
+*.py[cod]

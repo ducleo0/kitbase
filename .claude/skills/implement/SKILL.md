@@ -1,15 +1,15 @@
 ---
 name: implement
-description: Giao một story đã sẵn sàng cho developer - chọn dev hoặc dev-lite theo size, làm trên nhánh riêng tới khi mở PR.
-argument-hint: <mã story hoặc số issue>, ví dụ C03-S02
+description: Hiện thực story đã sẵn sàng bằng Dev phù hợp, tới PR và QA nếu đã được yêu cầu.
+argument-hint: <mã story hoặc số issue>
 disable-model-invocation: true
 ---
 
 Hiện thực story: $ARGUMENTS
 
-1. Tìm issue của story (`gh issue view` hoặc trong `docs/product/epics/*/stories.md`). Kiểm tra:
-   - Có `status:ready`. Chưa có thì dừng, báo người dùng thiếu bước nào (duyệt phạm vi, duyệt giao diện, task kỹ thuật).
-   - Story `size:core` phải có comment task kỹ thuật của `tech-lead`. Chưa có thì giao `tech-lead` làm trước.
-2. Chọn agent: `size:core` → `dev`; `size:routine` → `dev-lite`.
-3. Giao cho agent đó, kèm: mã story, đường dẫn `stories.md`, màn hình liên quan, ADR liên quan. Yêu cầu làm trên nhánh `<epic>/<story>-<tên-ngắn>`, theo quy trình trong `.claude/agents/dev.md`, tới khi push nhánh và mở PR (hoặc in link mở PR nếu chưa có `gh`).
-4. Khi agent xong, báo người dùng: nhánh, link PR, tóm tắt thay đổi, giả định đã ghi. Đề nghị chạy `/verify` cho PR đó.
+1. Đọc issue và đúng mục story. Kiểm người đang nhận việc để tránh làm trùng, `status:ready`, phạm vi đã duyệt, mẫu UI/ADR liên quan đã duyệt. Chỉ gọi UX khi thiếu quyết định trải nghiệm, Tech Lead khi cần quyết định kiến trúc mới; không yêu cầu task Tech Lead cho mọi core. Thiếu cổng áp dụng thì báo đúng phần thiếu.
+2. Chọn `dev-lite` cho routine đủ điều kiện, `dev` cho core. Dev tự lập task kỹ thuật, viết test tính năng (kể cả e2e/contract), chốt cổng/môi trường/phụ thuộc và tự soát UI trước bàn giao. Không gọi QA chỉ để viết test giữa lúc code.
+3. Giao ngữ cảnh mới: mã issue, mục story, mẫu UI, ADR, vùng ghi, đầu ra PR. Giữ đúng Dev cho vòng sửa cùng story. Dùng nhánh riêng theo quy tắc repo; worktree riêng nếu có người làm đồng thời.
+4. Dev dùng `python3 scripts/check.py product` cho bộ tự động; trong vòng sửa chỉ chạy ca liên quan. CI đã xanh, đủ check trên đúng SHA thì không chạy trùng local. Việc chỉ tài liệu/quy trình dùng scope `repo`; không dùng scope này nghiệm thu code sản phẩm. Thiếu script sản phẩm là blocker, không tạo script rỗng.
+5. Bàn giao PR với SHA, tiêu chí → bằng chứng, lệnh/kết quả và giới hạn. Dùng `python3 scripts/github.py pr <số>` lấy thông tin PR/CI gọn. Ghi nội dung GitHub nhiều dòng bằng `--body-file`, không nhúng chuỗi shell.
+6. Nếu đã được yêu cầu QA thì tiếp tục workflow verify, không xin lại quyền. Nếu chỉ được yêu cầu code thì báo PR và bước QA còn lại. Merge vẫn cần người dùng cho phép rõ ràng.

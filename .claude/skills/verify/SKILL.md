@@ -1,15 +1,15 @@
 ---
 name: verify
-description: Nghiệm thu một pull request bằng agent qa với ngữ cảnh mới - chạy kiểm tra, đối chiếu tiêu chí chấp nhận, thử ca biên, review code, kết luận PASS hoặc FAIL.
+description: QA độc lập nghiệm thu PR, tái sử dụng CI đúng SHA và kiểm phần ảnh hưởng.
 argument-hint: <số PR hoặc tên nhánh>
 disable-model-invocation: true
 ---
 
 Nghiệm thu: $ARGUMENTS
 
-1. Xác định nhánh và story của PR (từ tên nhánh hoặc mô tả PR).
-2. Giao cho agent `qa`. Chỉ đưa: số PR hoặc tên nhánh, mã story, đường dẫn `stories.md` và màn hình đã duyệt. **Không** đưa tóm tắt của Dev hay lịch sử hội thoại: QA phải kiểm độc lập.
-3. Story đụng bảo mật, phân quyền, tiền, dữ liệu khách: gọi `qa` với model `opus`.
-4. Khi `qa` xong:
-   - PASS → báo người dùng PR sẵn sàng để họ merge. Không tự merge.
-   - FAIL → báo người dùng các lỗi mức "Chặn", hỏi có giao lại cho `dev` sửa luôn không.
+1. Dùng `python3 scripts/github.py pr <số-hoặc-nhánh>` lấy SHA, file đổi và CI. Script chỉ thu bằng chứng, không quyết định PASS hay phân loại rủi ro. QA đọc diff thực tế; tên file/nhãn routine không đủ kết luận an toàn.
+2. Routine không đụng auth, phiên, RLS/quyền, tiền, dữ liệu khách hoặc migration khó đảo ngược → `qa-lite`; còn lại hoặc chưa rõ → `qa`. Model/effort theo cấu hình vai; không đổi model đang chạy bằng lời nhắc.
+3. Giao QA mã PR/story, đường dẫn và mục tiêu chí, mẫu đã duyệt, worktree/cổng preview. Không gửi lịch sử Dev; thông tin vận hành không phải kết luận nghiệm thu. QA tự xác minh SHA. Cùng story tiếp tục QA cũ, chỉ thêm lỗi và SHA mới.
+4. QA xác minh CI thành công trên đúng SHA và thực chạy đủ các kiểm tra bắt buộc trong workflow. Không dùng `gh pr checks` (token repo có thể trả 403); dùng snapshot và `gh run view`. CI thiếu/skip/không đọc được hoặc môi trường không tương đương thì chạy phần thiếu bằng `scripts/check.py product --only ...`. QA vẫn tự kiểm tiêu chí, ca biên, UI và đọc code.
+5. Sau sửa, review diff từ SHA trước và kiểm lỗi + vùng ảnh hưởng; cần CI đủ trên SHA cuối. Thay nền tảng dùng chung hoặc chưa rõ ảnh hưởng thì mở rộng kiểm. Gom lỗi có bằng chứng một lượt, phân mức theo tác động; không FAIL theo số lượng góp ý.
+6. PASS → báo sẵn sàng cho người dùng test/cho phép merge. FAIL → tiếp tục Dev sửa và QA kiểm lại nếu đã được cho phép trong phạm vi; không hỏi lại cùng quyền. BLOCKED → ghi bằng chứng còn thiếu, không báo PASS. Không tự đổi tiêu chí hay merge.

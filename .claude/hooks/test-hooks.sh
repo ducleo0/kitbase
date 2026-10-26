@@ -23,10 +23,10 @@ check "pm ghi apps bị chặn"            2 only-paths.sh  "$TMP/apps/api/index
 check "ux ghi vùng thứ hai"            0 only-paths.sh  "$TMP/packages/ui/tokens/color.json" docs/design/ packages/ui/tokens/
 check "đường dẫn tương đối"            0 only-paths.sh  "docs/product/roadmap.md"            docs/product/
 check "file ngoài repo được bỏ qua"    0 only-paths.sh  "/nonexistent-dir/scratch.md"        docs/product/
-check "dev ghi apps"                   0 block-paths.sh "$TMP/apps/api/index.ts"            tests/e2e/ docs/
-check "dev ghi tests/e2e bị chặn"      2 block-paths.sh "$TMP/tests/e2e/orders.spec.ts"     tests/e2e/ docs/
-check "dev ghi docs bị chặn"           2 block-paths.sh "$TMP/docs/product/vision.md"       tests/e2e/ docs/
-check "tiền tố không khớp nhầm"        0 block-paths.sh "$TMP/docsite/index.md"             tests/e2e/ docs/
+check "dev ghi apps"                   0 block-paths.sh "$TMP/apps/api/index.ts"            docs/ packages/ui/tokens/
+check "dev ghi test tính năng"        0 block-paths.sh "$TMP/tests/e2e/orders.spec.ts"     docs/ packages/ui/tokens/
+check "dev ghi docs bị chặn"           2 block-paths.sh "$TMP/docs/product/vision.md"       docs/ packages/ui/tokens/
+check "tiền tố không khớp nhầm"        0 block-paths.sh "$TMP/docsite/index.md"             docs/ packages/ui/tokens/
 
 echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | "$HOOKS/only-paths.sh" docs/product/
 [[ $? == 0 ]] && echo "ok   lệnh không ghi file được bỏ qua" || { echo "FAIL lệnh không ghi file"; fail=1; }
