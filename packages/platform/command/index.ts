@@ -298,6 +298,14 @@ export class CommandBus<Database> {
                 payload: unknown;
                 aggregate: AggregateRef;
               }[] = [];
+              // A nested failure permanently aborts this transaction attempt. A
+              // handler may catch exceptions, but cannot opt into partial application.
+              let attemptFailure: { error: unknown } | undefined;
+              const assertHealthy = () => {
+                if (attemptFailure) throw attemptFailure.error;
+              };
+              const originalFailure = (error: unknown): unknown =>
+                attemptFailure ? attemptFailure.error : error;
               let ordinal = 0;
               const execute = async (
                 command: RegisteredCommand<Database>,
@@ -305,6 +313,7 @@ export class CommandBus<Database> {
                 parentId: string | null,
                 depth: number,
               ): Promise<unknown> => {
+                assertHealthy();
                 if (depth > 3 || ordinal >= 500)
                   throw new Rejection('command.nesting_limit');
                 const itemId = newId();
@@ -323,10 +332,10 @@ export class CommandBus<Database> {
                   db: tx,
                   newId,
                   execute: async (nestedCall) => {
-                    const nested = registry.get(nestedCall.name);
-                    if (!nested) throw new Rejection('command.not_available');
                     // ADR-002 §3: the top-level command owns authorization for its nested calls.
                     try {
+                      const nested = registry.get(nestedCall.name);
+                      if (!nested) throw new Rejection('command.not_available');
                       const result = await execute(
                         nested,
                         nestedCall,
@@ -338,6 +347,7 @@ export class CommandBus<Database> {
                       );
                       return result;
                     } catch (error) {
+                      attemptFailure ??= { error };
                       // Preserve SQL retry codes even when restoration fails because
                       // PostgreSQL has already aborted the transaction.
                       try {
@@ -347,7 +357,7 @@ export class CommandBus<Database> {
                       } catch {
                         /* The batch will roll back. */
                       }
-                      throw error;
+                      throw attemptFailure.error;
                     }
                   },
                   now: () => new Date(now),
@@ -375,9 +385,13 @@ export class CommandBus<Database> {
                     });
                   },
                   reject: (code) => {
-                    if (!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(code))
-                      throw new Error('Invalid rejection code');
-                    throw new Rejection(code);
+                    const error = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(
+                      code,
+                    )
+                      ? new Rejection(code)
+                      : new Error('Invalid rejection code');
+                    attemptFailure ??= { error };
+                    throw attemptFailure.error;
                   },
                 };
                 let commandInput: unknown;
@@ -395,13 +409,21 @@ export class CommandBus<Database> {
                     );
                   throw error;
                 }
-                const output = z
-                  .json()
-                  .parse(
-                    await runCommandHandler(() =>
-                      command.run(ctx, commandInput),
-                    ),
-                  );
+                let output: unknown;
+                try {
+                  output = z
+                    .json()
+                    .parse(
+                      await runCommandHandler(() =>
+                        command.run(ctx, commandInput),
+                      ),
+                    );
+                } catch (error) {
+                  // Preserve the original nested permission/retry code even if
+                  // a parent catches it and subsequently fails output validation.
+                  throw originalFailure(error);
+                }
+                assertHealthy();
                 await sql`update platform.command_run_item set input=${JSON.stringify(journalFields(commandInput, command.audit?.input))}::jsonb, output=${JSON.stringify(journalFields(output, command.audit?.output))}::jsonb where workspace_id=${batch.workspaceId} and id=${itemId}`.execute(
                   tx,
                 );
@@ -414,6 +436,7 @@ export class CommandBus<Database> {
                 outputs.push(output);
                 if (call.ref) references.set(call.ref, output);
               }
+              assertHealthy();
               await sql`select set_config('app.command_run_item_id', '', true)`.execute(
                 tx,
               );

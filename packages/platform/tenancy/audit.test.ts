@@ -458,6 +458,81 @@ describe('C03-S02 command journal and business table protection', () => {
       1,
     );
   });
+  it('cannot commit a rejection caught inside its own command handler', async () => {
+    const selfReject = defineCommand({
+      ...create,
+      name: 'probe.catch_own_rejection',
+      handler: async (ctx: CommandContext<unknown>, input) => {
+        await create.handler(ctx, input);
+        try {
+          ctx.reject('probe.invalid_state');
+        } catch {
+          /* A reject always aborts the atomic batch. */
+        }
+        return { id: input.id, token: '' };
+      },
+    });
+    commands.push(selfReject);
+    const before = await rows('audit_test.item');
+    const beforeAudit = await rows('platform.audit_change');
+    expect(
+      await bus.applyDirect(
+        batch([
+          {
+            name: selfReject.name,
+            input: { id: crypto.randomUUID(), value: 1 },
+          },
+        ]),
+      ),
+    ).toEqual({ status: 'rejected', code: 'probe.invalid_state' });
+    expect(await rows('audit_test.item')).toEqual(before);
+    expect(await rows('platform.audit_change')).toEqual(beforeAudit);
+  });
+  it('retries the whole batch with a fresh failure state after a caught nested deadlock', async () => {
+    let attempts = 0;
+    const child = defineCommand({
+      ...create,
+      name: 'probe.retry_child',
+      visibility: 'internal',
+      handler: async (ctx: CommandContext<unknown>, input) => {
+        const output = await create.handler(ctx, input);
+        if (++attempts === 1)
+          throw Object.assign(new Error('retry whole batch'), {
+            code: '40P01',
+          });
+        return output;
+      },
+    });
+    const parent = defineCommand({
+      ...create,
+      name: 'probe.retry_parent',
+      handler: async (ctx: CommandContext<unknown>, input) => {
+        try {
+          await ctx.execute({ name: child.name, input });
+        } catch {
+          /* Cannot override the bus retry decision. */
+        }
+        return { id: input.id, token: '' };
+      },
+    });
+    commands.push(child, parent);
+    const id = crypto.randomUUID();
+    const result = await bus.applyDirect(
+      batch([{ name: parent.name, input: { id, value: 1 } }]),
+    );
+    expect(result.status).toBe('applied');
+    if (result.status !== 'applied') throw new Error(JSON.stringify(result));
+    expect(attempts).toBe(2);
+    expect(
+      (await rows('audit_test.item')).filter((row) => row.id === id),
+    ).toHaveLength(1);
+    expect(
+      await runRows('platform.command_run_item', result.runId),
+    ).toHaveLength(2);
+    expect(await runRows('platform.audit_change', result.runId)).toHaveLength(
+      1,
+    );
+  });
   it('AC7: catalog fails with explicit table/condition for unregistered tables, missing RLS or either trigger', async () => {
     await admin.transaction().execute(async (tx) => {
       await sql`set local role kitbase_owner`.execute(tx);

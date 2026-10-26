@@ -34,3 +34,28 @@ describe('journal data minimization', () => {
     ).toEqual({ id: '123', count: 0, enabled: false });
   });
 });
+
+it.each([
+  'apiKey',
+  'api_key',
+  'API-KEY',
+  'privateKey',
+  'private_key',
+  'PRIVATE-KEY',
+  'access_key',
+  'authKey',
+  'client_key',
+  'signingKey',
+  'encryption_key',
+  'sshKey',
+])(
+  'excludes normalized credential field %s while retaining ordinary IDs',
+  (field) => {
+    expect(
+      journalFields({ id: 'public-id', [field]: 'credential-value' }, [
+        'id',
+        field,
+      ]),
+    ).toEqual({ id: 'public-id' });
+  },
+);

@@ -135,7 +135,7 @@ BEGIN
   END LOOP;
   IF audit_columns IS NULL THEN RAISE EXCEPTION 'Audit columns must be explicit'; END IF;
   FOREACH column_name IN ARRAY audit_columns LOOP
-    IF column_name ~* '(token|secret|password|credential|authorization|cookie|otp|email|phone|address)' OR NOT EXISTS (
+    IF regexp_replace(lower(column_name), '[^a-z0-9]', '', 'g') ~ '(token|secret|password|credential|authorization|cookie|otp|email|phone|address|apikey|privatekey|accesskey|authkey|clientkey|signingkey|encryptionkey|sshkey)' OR NOT EXISTS (
       SELECT 1 FROM pg_attribute WHERE attrelid = target AND attname = column_name AND NOT attisdropped
         AND atttypid NOT IN ('json'::regtype, 'jsonb'::regtype, 'bytea'::regtype)
     ) THEN RAISE EXCEPTION 'Unsafe or unknown audit column: %', column_name; END IF;

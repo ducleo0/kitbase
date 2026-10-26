@@ -8,8 +8,8 @@ export function journalFields(
   const result: Record<string, string | number | boolean | null> = {};
   for (const field of fields) {
     if (
-      /(token|secret|password|credential|authorization|cookie|otp|email|phone|address)/i.test(
-        field,
+      /(token|secret|password|credential|authorization|cookie|otp|email|phone|address|apikey|privatekey|accesskey|authkey|clientkey|signingkey|encryptionkey|sshkey)/.test(
+        field.toLowerCase().replace(/[^a-z0-9]/g, ''),
       ) ||
       !Object.hasOwn(value, field)
     )
