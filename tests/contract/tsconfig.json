@@ -1,0 +1,11 @@
+{
+  "extends": "../../packages/config/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "kysely": ["../../packages/platform/node_modules/kysely"],
+      "pg": ["../../packages/platform/node_modules/@types/pg"],
+      "zod": ["../../packages/platform/node_modules/zod"]
+    }
+  },
+  "include": ["./**/*.ts"]
+}
