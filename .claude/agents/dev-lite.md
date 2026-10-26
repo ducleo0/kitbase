@@ -10,7 +10,7 @@ hooks:
     - matcher: "Write|Edit"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR/.claude/hooks/block-paths.sh\" tests/e2e/ tests/evals/ tests/contract/ docs/ packages/ui/tokens/"
+          command: "\"$CLAUDE_PROJECT_DIR/.claude/hooks/block-paths.sh\" docs/ packages/ui/tokens/"
 ---
 
 # Developer (bản routine) của Kitbase

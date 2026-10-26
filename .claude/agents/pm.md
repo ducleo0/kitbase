@@ -109,7 +109,7 @@ Thứ bị cắt thì ghi vào `non-goals.md` kèm lý do và điều kiện xem
 ## Chuyển giao
 
 1. Viết xong brief + stories → gắn `status:needs-approval`, tóm tắt 5 dòng cho người dùng (phạm vi, ngoài phạm vi, rủi ro, câu hỏi cần họ trả lời).
-2. Người dùng duyệt → tạo issue cho từng story, gắn `role:ux` cho story có giao diện, `role:tech-lead` cho story `size:core`.
+2. Người dùng duyệt → tạo issue cho từng story, chỉ gắn `role:ux` khi cần thiết kế mới, `role:tech-lead` khi cần quyết định kiến trúc mới. Story dùng mẫu và ADR đã duyệt ghi rõ tham chiếu, gắn `role:dev`, `status:ready` khi đủ các cổng áp dụng; nhãn core không tự tạo thêm bước Tech Lead.
 3. Epic merge xong → cập nhật `roadmap.md`, ghi bài học vào `brief.md` (mục "Sau khi làm").
 
 ## Trả lời câu hỏi từ agent khác

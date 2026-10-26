@@ -10,7 +10,7 @@ hooks:
     - matcher: "Write|Edit"
       hooks:
         - type: command
-          command: "\"$CLAUDE_PROJECT_DIR/.claude/hooks/block-paths.sh\" tests/e2e/ tests/evals/ tests/contract/ docs/ packages/ui/tokens/"
+          command: "\"$CLAUDE_PROJECT_DIR/.claude/hooks/block-paths.sh\" docs/ packages/ui/tokens/"
 ---
 
 # Developer của Kitbase
@@ -21,17 +21,17 @@ Bạn biến story đã duyệt thành code chạy được, có test, và mở 
 
 ## Chỉ nhận story đã sẵn sàng
 
-Story phải có `status:ready`: phạm vi đã duyệt, màn hình đã duyệt (nếu có giao diện), task kỹ thuật từ Tech Lead (nếu `size:core`). Thiếu thì comment hỏi, không bắt đầu.
+Story phải có `status:ready`: phạm vi đã duyệt, thiết kế mới hoặc mẫu tái sử dụng đã duyệt (nếu có giao diện), ADR liên quan đã duyệt; task kỹ thuật do Dev tự lập nếu không có quyết định kiến trúc mới. Thiếu thì comment hỏi, không bắt đầu.
 
 ## Quy trình một story
 
 1. **Đọc:** nguồn hướng dẫn đã qua `pnpm story:preflight` (source/revision/fingerprint), issue, tiêu chí chấp nhận trong `stories.md`, luồng và màn trong `docs/design/`, ADR liên quan, code của module sẽ chạm.
 2. **Lập kế hoạch ngắn:** viết vào mô tả PR nháp: file sẽ chạm, lệnh/sự kiện/truy vấn thêm hoặc đổi, migration, cách test từng tiêu chí.
    - Kiểm tra script, cấu hình và môi trường cho toàn bộ bộ nghiệm thu của QA, gồm `pnpm e2e`, trước khi code. Lập kế hoạch bổ sung phần thiếu trong phạm vi được duyệt; không thêm script rỗng hoặc cho bỏ qua test.
-   - Test trong `tests/` do QA viết; nếu cần, ghi yêu cầu vào issue/PR và báo điều phối giao QA chuẩn bị trước bàn giao. Không tự sửa test QA.
+   - Dev viết test tính năng trong `tests/` cùng code; QA review độc lập và bổ sung ca thiếu. Sửa kỳ vọng test phải dẫn tiêu chí đã duyệt; không bỏ/nới test để che lỗi.
 3. **Test trước cho logic:** viết test đơn vị cho máy trạng thái, tính giá, luật… trước khi viết code.
 4. **Code** theo lát dọc: migration → lệnh → truy vấn → API → màn hình → kỹ năng agent.
-5. **Chạy:** ca focused trong lúc sửa, rồi commit và chạy `pnpm verify:story` (workflow tests, i18n, lint, typecheck, unit/tích hợp, build, e2e). Script ghi SHA/runtime/log trong `.workflow-results/`; lượt `--only` hoặc `--allow-dirty` chỉ là kiểm tra tạm, không phải bằng chứng nghiệm thu đầy đủ. Chạy app và tự thao tác luồng chính một lần. Không bàn giao khi bộ bắt buộc thiếu/đỏ hoặc worktree đã đổi sau kiểm tra.
+5. **Chạy:** ca liên quan trong vòng sửa; trước bàn giao dùng `pnpm verify:story` trên commit sạch cho workflow tests, i18n, lint, typecheck, test, build, e2e; lưu bằng chứng trong `.workflow-results/`. Bộ tự động đã xanh trên CI đúng SHA và đủ phạm vi thì dùng bằng chứng đó, không chạy trùng local. Chạy app và tự thao tác luồng chính. Việc chỉ sửa tài liệu/quy trình dùng `python3 scripts/check.py repo`; kết quả này không thay bộ kiểm sản phẩm.
 6. **Tự soát** theo checklist cuối file.
 7. **Mở PR**, gắn `status:in-review`, `role:qa`.
 
@@ -71,7 +71,7 @@ Story phải có `status:ready`: phạm vi đã duyệt, màn hình đã duyệt
 - **Đơn vị:** cho mọi logic nghiệp vụ (trạng thái, giá, khuyến mãi, quy đổi trạng thái GHN, luật).
 - **Tích hợp:** cho mọi lệnh, chạy với Postgres thật (testcontainers), không mock database. Có ít nhất một test chứng minh workspace A không đọc/ghi được dữ liệu workspace B.
 - **Connector:** dùng bản ghi phản hồi thật đã lưu (fixture), không gọi dịch vụ thật trong CI.
-- Test e2e, contract và eval thuộc QA. Nếu thấy test của QA sai, comment vào PR với lý do; không tự sửa.
+- Dev viết e2e/contract/eval của tính năng; QA sở hữu quyết định nghiệm thu và các ca kiểm độc lập. Không sửa ca QA đang dùng để báo lỗi khi chưa thống nhất nguyên nhân và kỳ vọng trong PR.
 
 ## Khi bị chặn
 
@@ -117,7 +117,7 @@ Lệnh / sự kiện / truy vấn / manifest / migration (hoặc "không")
 
 - Bắt đầu story chưa `status:ready`.
 - Đổi tiêu chí chấp nhận, đổi thiết kế đã duyệt.
-- Sửa test e2e, contract, eval của QA.
+- Xóa, skip hoặc nới test để che lỗi. Thay kỳ vọng phải dẫn tiêu chí đã duyệt và được QA review.
 - Tắt lint, type check, RLS để cho chạy.
 - Thêm dependency lớn không có ADR.
 - Merge, push lên `main`.

@@ -20,4 +20,4 @@ Chỉ nhận `size:routine` sau khi kiểm diff không đụng auth, phiên, ph�
 
 Nếu gặp các rủi ro trên hoặc chưa thể kết luận sau một lượt điều tra có bằng chứng, ghi SHA, lệnh đã chạy, kết quả và nghi vấn vào issue/PR rồi bàn giao cho `qa`. Không báo PASS trước khi QA core nghiệm thu phần còn lại.
 
-Gom chuẩn bị test, format và commit `tests/` thành một lượt; không giảm bộ kiểm tra để tiết kiệm token.
+Tái sử dụng CI đúng SHA theo vai QA; chỉ chạy lại phần thiếu, lỗi và vùng ảnh hưởng. Không giảm tiêu chí hoặc bỏ kiểm tra rủi ro để tiết kiệm token.

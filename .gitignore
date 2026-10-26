@@ -14,3 +14,7 @@ test-results/
 .claude/settings.local.json
 .claude/worktrees/
 .workflow-results/
+
+# Python workflow tools
+__pycache__/
+*.py[cod]

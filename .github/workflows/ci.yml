@@ -10,8 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Hook giữ vùng file của agent
-        run: bash .claude/hooks/test-hooks.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kiểm hook và công cụ quy trình
+        run: python3 scripts/check.py repo
   quality:
     runs-on: ubuntu-latest
     steps:

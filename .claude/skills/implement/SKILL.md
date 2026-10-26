@@ -1,15 +1,15 @@
 ---
 name: implement
-description: Hiện thực story đã ready bằng chat chính hoặc Dev có cấu hình phù hợp, tới PR.
-argument-hint: <mã story hoặc số issue>, ví dụ C03-S02
+description: Hiện thực story đã sẵn sàng bằng Dev phù hợp, tới PR và QA nếu đã được yêu cầu.
+argument-hint: <mã story hoặc số issue>
 disable-model-invocation: true
 ---
 
 Hiện thực story: $ARGUMENTS
 
-1. Đọc issue và đúng mục story/thiết kế/task kỹ thuật. Story phải `status:ready`; core phải có task kỹ thuật đã duyệt. Tiếp tục story `in-progress` thì xác minh nhánh/người thực hiện để tránh trùng.
-2. Sau khi fetch main, chạy `pnpm story:preflight --issue <số> --repo ducleo0/kitbase` (thêm `--continue` khi tiếp tục). Xử lý issue/PR trùng, runtime thiếu hoặc hướng dẫn lệch trước khi giao. Quy tắc nguồn local, revision/fingerprint và giới hạn model nằm trong `CLAUDE.md` mục "Giao việc cho agent".
-3. Chọn vai theo rủi ro: routine đủ điều kiện dùng `dev-lite`; auth, phiên, nền tảng, phân quyền/RLS, tiền hoặc dữ liệu khách dùng `dev`. Chat chính trực tiếp triển khai nếu model/effort phù hợp; không thêm Dev con chỉ để điều phối. Nếu cần agent, giao ngữ cảnh mới với issue, mục tài liệu, nguồn hướng dẫn đã xác minh, worktree/nhánh, vùng ghi và đầu ra; không chép toàn bộ file.
-4. Theo `.claude/agents/dev.md`: kiểm script/môi trường sớm; chốt hợp đồng endpoint/cổng/phụ thuộc/cách kiểm trong issue/PR; chuẩn bị test QA trong một lượt nếu cần. Tự soát UI và phụ thuộc trước bộ cuối. Chạy focused khi sửa, commit rồi `pnpm verify:story`; không chạy lại bộ xanh nếu đầu vào không đổi.
-5. Push nhánh riêng và mở PR tiếng Việt. Bàn giao SHA, thay đổi hợp đồng, cách kiểm từng tiêu chí và đường dẫn summary/log; gắn `status:in-review`, `role:qa`.
-6. Nếu người dùng đã yêu cầu QA, thực hiện workflow `verify` với QA độc lập ngay; cùng story dùng lại QA khi sửa, chỉ giao báo cáo lỗi và SHA mới. Không cần agent riêng cho chạy lệnh, format, nhắc tiến độ hay theo dõi CI. Dùng `pnpm ci:result` để chờ CI. Giữ cổng người dùng test/cho phép merge.
+1. Đọc issue và đúng mục story. Kiểm người đang nhận việc để tránh làm trùng, `status:ready`, phạm vi đã duyệt, mẫu UI/ADR liên quan đã duyệt. Chỉ gọi UX khi thiếu quyết định trải nghiệm, Tech Lead khi cần quyết định kiến trúc mới; không yêu cầu task Tech Lead cho mọi core. Thiếu cổng áp dụng thì báo đúng phần thiếu.
+2. Sau khi fetch main, chạy `pnpm story:preflight --issue <số> --repo ducleo0/kitbase` (thêm `--continue` khi tiếp tục); xác minh nguồn/revision/fingerprint. Chat chính có model/effort phù hợp được trực tiếp làm Dev. Chọn `dev-lite` cho routine đủ điều kiện, `dev` cho core. Dev tự lập task kỹ thuật, viết test tính năng (kể cả e2e/contract), chốt cổng/môi trường/phụ thuộc và tự soát UI trước bàn giao. Không gọi QA chỉ để viết test giữa lúc code.
+3. Giao ngữ cảnh mới: mã issue, mục story, mẫu UI, ADR, vùng ghi, đầu ra PR. Giữ đúng Dev cho vòng sửa cùng story. Dùng nhánh riêng theo quy tắc repo; worktree riêng nếu có người làm đồng thời.
+4. Dev dùng `pnpm verify:story` trên commit sạch cho bộ tự động; trong vòng sửa chỉ chạy ca liên quan. CI đã xanh, đủ check trên đúng SHA thì không chạy trùng local. Việc chỉ tài liệu/quy trình dùng scope `repo`; không dùng scope này nghiệm thu code sản phẩm. Thiếu script sản phẩm là blocker, không tạo script rỗng.
+5. Bàn giao PR với SHA, tiêu chí → bằng chứng, lệnh/kết quả và giới hạn. Dùng `python3 scripts/github.py pr <số>` lấy thông tin PR/CI gọn và `pnpm ci:result` để chờ/lấy log đúng attempt. Ghi nội dung GitHub nhiều dòng bằng `--body-file`, không nhúng chuỗi shell.
+6. Nếu đã được yêu cầu QA thì tiếp tục workflow verify, không xin lại quyền. Nếu chỉ được yêu cầu code thì báo PR và bước QA còn lại. Merge vẫn cần người dùng cho phép rõ ràng.

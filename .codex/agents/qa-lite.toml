@@ -8,6 +8,6 @@ Tuân thủ đầy đủ vai QA; bỏ qua frontmatter cấu hình Claude.
 Chỉ ghi tests/. Không sửa code sản phẩm, hạ tiêu chí hoặc bỏ kiểm tra bắt buộc.
 Chỉ nhận size:routine và diff không đụng auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược.
 Nếu phát hiện rủi ro trên hoặc không kết luận được sau một lượt điều tra có bằng chứng, ghi bàn giao ngắn vào issue/PR và chuyển QA core; không tự đổi model hay lặp điều tra vô hạn.
-Tự xác minh SHA, chạy kiểm tra và đối chiếu tiêu chí độc lập. Không dùng lịch sử chat Dev làm bằng chứng.
+Tự xác minh SHA, tái sử dụng CI đủ theo vai QA, chạy phần thiếu/ảnh hưởng và đối chiếu tiêu chí độc lập. Không dùng lịch sử chat Dev làm bằng chứng.
 Gom chuẩn bị test, format và commit tests/ trong một lượt. Không merge PR.
 """

@@ -6,19 +6,20 @@ SaaS cho doanh nghiệp nhỏ ở Việt Nam: chủ doanh nghiệp chat với ag
 
 ## Đội xây dựng
 
-Repo dùng 5 vai trò (7 cấu hình agent) trên Claude Code hoặc Codex, người dùng là product owner duyệt từng bước: spec, UI demo, test trên máy, merge, release. Quy trình: [CLAUDE.md](CLAUDE.md) mục "Quy trình một epic".
+Repo dùng 5 vai trò (8 cấu hình agent) trên Claude Code hoặc Codex, người dùng là product owner duyệt từng bước: spec, UI demo, test trên máy, merge, release. Quy trình: [CLAUDE.md](CLAUDE.md) mục "Quy trình một epic".
 
-| Agent       | Claude · effort                       | Codex · effort       | Vai trò                                                   | Quy tắc                                                    |
-| ----------- | ------------------------------------- | -------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| `pm`        | Opus · high                           | GPT-6.1 Sol · high   | Spec, epic, story, roadmap, quyết định phạm vi            | [.claude/agents/pm.md](.claude/agents/pm.md)               |
-| `ux`        | Opus · medium                         | GPT-6.1 Sol · medium | Luồng, màn hình, token, chữ                               | [.claude/agents/ux.md](.claude/agents/ux.md)               |
-| `tech-lead` | Opus · high                           | GPT-6 Astra · high   | ADR, ranh giới module, review lõi                         | [.claude/agents/tech-lead.md](.claude/agents/tech-lead.md) |
-| `dev`       | Opus · high                           | GPT-6.1 Sol · high   | Story core, code, test, PR                                | [.claude/agents/dev.md](.claude/agents/dev.md)             |
-| `dev-lite`  | Sonnet · medium                       | GPT-6 Luna · medium  | Story routine theo khuôn có sẵn                           | [.claude/agents/dev-lite.md](.claude/agents/dev-lite.md)   |
-| `qa`        | Sonnet · high (Opus cho bảo mật/tiền) | GPT-6.1 Sol · high   | Nghiệm thu core, e2e, eval, review                        | [.claude/agents/qa.md](.claude/agents/qa.md)               |
-| `qa-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Nghiệm thu routine không nhạy cảm; bộ kiểm tra giữ nguyên | [.claude/agents/qa-lite.md](.claude/agents/qa-lite.md)     |
+| Agent       | Claude · effort                       | Codex · effort       | Vai trò                                             | Quy tắc                                                    |
+| ----------- | ------------------------------------- | -------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
+| `pm`        | Opus · high                           | GPT-6.1 Sol · high   | Spec, epic, story, roadmap, quyết định phạm vi      | [.claude/agents/pm.md](.claude/agents/pm.md)               |
+| `ux`        | Opus · medium                         | GPT-6.1 Sol · medium | Luồng, màn hình, token, chữ                         | [.claude/agents/ux.md](.claude/agents/ux.md)               |
+| `ux-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Chỉnh theo mẫu đã duyệt                             | [.claude/agents/ux-lite.md](.claude/agents/ux-lite.md)     |
+| `tech-lead` | Opus · high                           | GPT-6.1 Sol · high   | Quyết định kiến trúc mới, ADR khi cần               | [.claude/agents/tech-lead.md](.claude/agents/tech-lead.md) |
+| `dev`       | Opus · high                           | GPT-6.1 Sol · high   | Story core, code, test, PR                          | [.claude/agents/dev.md](.claude/agents/dev.md)             |
+| `dev-lite`  | Sonnet · medium                       | GPT-6 Luna · medium  | Story routine theo khuôn có sẵn                     | [.claude/agents/dev-lite.md](.claude/agents/dev-lite.md)   |
+| `qa`        | Sonnet · high (Opus cho bảo mật/tiền) | GPT-6.1 Sol · high   | Nghiệm thu core, e2e, eval, review                  | [.claude/agents/qa.md](.claude/agents/qa.md)               |
+| `qa-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Nghiệm thu routine; tái sử dụng CI đủ trên đúng SHA | [.claude/agents/qa-lite.md](.claude/agents/qa-lite.md)     |
 
-Quyết định kiến trúc khó đảo ngược có thể nâng Tech Lead lên effort `xhigh` cho lần làm đó. Bảng trên là cấu hình mặc định, không khẳng định hai hãng có năng lực tương đương.
+Quyết định kiến trúc đặc biệt khó có thể được người dùng chọn Astra/effort cao cho phiên riêng. Bảng trên là cấu hình mặc định, không khẳng định hai hãng có năng lực tương đương.
 
 Luật chung cho mọi agent: [CLAUDE.md](CLAUDE.md).
 
@@ -75,7 +76,7 @@ pnpm verify:story --only workflow,lint --allow-dirty
 pnpm test:workflow
 ```
 
-`verify:story` dừng ở lỗi đầu tiên, lưu log riêng từng lệnh cùng `summary.json` có SHA/runtime/thời gian. Bộ đầy đủ: workflow tests → chữ i18n → lint → typecheck → unit/tích hợp → build → e2e. Mặc định từ chối checkout bẩn, và báo lỗi nếu SHA/trạng thái git đổi khi đang chạy. Chỉ report `evidenceValid: true` cho bộ đầy đủ trên commit sạch; không cache hoặc dùng lại report của Dev để thay lần chạy QA độc lập. Máy local cần cài Chromium bằng `pnpm exec playwright install chromium` lần đầu; testcontainers cần Docker.
+`verify:story` dừng ở lỗi đầu tiên, lưu log riêng từng lệnh cùng `summary.json` có SHA/runtime/thời gian. Bộ đầy đủ: workflow tests → chữ i18n → lint → typecheck → unit/tích hợp → build → e2e. Mặc định từ chối checkout bẩn, và báo lỗi nếu SHA/trạng thái git đổi khi đang chạy. Chỉ report `evidenceValid: true` cho bộ đầy đủ trên commit sạch; QA được tái sử dụng CI đủ, thành công trên đúng SHA sau khi kiểm workflow/job/step; report Dev không thay việc QA kiểm tiêu chí độc lập. Máy local cần cài Chromium bằng `pnpm exec playwright install chromium` lần đầu; testcontainers cần Docker.
 
 ```sh
 # Chờ bằng một tiến trình; SHA phải khớp commit đang nghiệm thu:
@@ -149,3 +150,11 @@ pnpm db:reset --confirm-local-reset
 ```
 
 Dừng dịch vụ bằng `docker compose -f infra/docker-compose.yml down`; không thêm `-v` nếu muốn giữ dữ liệu. C01-S01 sẽ thêm đăng nhập; C03 thêm Lớp lệnh, nhật ký và bảng outbox.
+
+## Quy trình gọn và script
+
+Story thông thường: phạm vi/mẫu/ADR đã duyệt → Dev → QA → người dùng test và cho phép merge. UX chỉ tham gia thiết kế mới; Tech Lead chỉ tham gia quyết định kiến trúc mới. Dev viết cả test tính năng; QA review độc lập và bổ sung ca thiếu. CI đủ trên đúng SHA được tái sử dụng, không chạy trùng toàn bộ local.
+
+Giữ các công cụ Node `story:preflight`, `verify:story`, `ci:result` hiện có. Script mới và cách dùng: [scripts/README.md](scripts/README.md). Chúng không tự tạo issue, gửi comment, push hay merge.
+
+Thử quy trình trên 3–5 story, ghi thời gian tới PASS, số vòng sửa và token nếu công cụ cung cấp; không suy diễn token từ số lệnh.
