@@ -25,13 +25,13 @@ Story phải có `status:ready`: phạm vi đã duyệt, thiết kế mới ho�
 
 ## Quy trình một story
 
-1. **Đọc:** issue, tiêu chí chấp nhận trong `stories.md`, luồng và màn trong `docs/design/`, ADR liên quan, code của module sẽ chạm.
+1. **Đọc:** nguồn hướng dẫn đã qua `pnpm story:preflight` (source/revision/fingerprint), issue, tiêu chí chấp nhận trong `stories.md`, luồng và màn trong `docs/design/`, ADR liên quan, code của module sẽ chạm.
 2. **Lập kế hoạch ngắn:** viết vào mô tả PR nháp: file sẽ chạm, lệnh/sự kiện/truy vấn thêm hoặc đổi, migration, cách test từng tiêu chí.
    - Kiểm tra script, cấu hình và môi trường cho toàn bộ bộ nghiệm thu của QA, gồm `pnpm e2e`, trước khi code. Lập kế hoạch bổ sung phần thiếu trong phạm vi được duyệt; không thêm script rỗng hoặc cho bỏ qua test.
    - Dev viết test tính năng trong `tests/` cùng code; QA review độc lập và bổ sung ca thiếu. Sửa kỳ vọng test phải dẫn tiêu chí đã duyệt; không bỏ/nới test để che lỗi.
 3. **Test trước cho logic:** viết test đơn vị cho máy trạng thái, tính giá, luật… trước khi viết code.
 4. **Code** theo lát dọc: migration → lệnh → truy vấn → API → màn hình → kỹ năng agent.
-5. **Chạy:** ca liên quan trong vòng sửa; trước bàn giao dùng `python3 scripts/check.py product` cho lint, typecheck, test, e2e, cùng build/check khác nếu story hoặc CI yêu cầu. Bộ tự động đã xanh trên CI đúng SHA và đủ phạm vi thì dùng bằng chứng đó, không chạy trùng local. Chạy app và tự thao tác luồng chính. Việc chỉ sửa tài liệu/quy trình dùng `python3 scripts/check.py repo`; kết quả này không thay bộ kiểm sản phẩm.
+5. **Chạy:** ca liên quan trong vòng sửa; trước bàn giao dùng `pnpm verify:story` trên commit sạch cho workflow tests, i18n, lint, typecheck, test, build, e2e; lưu bằng chứng trong `.workflow-results/`. Bộ tự động đã xanh trên CI đúng SHA và đủ phạm vi thì dùng bằng chứng đó, không chạy trùng local. Chạy app và tự thao tác luồng chính. Việc chỉ sửa tài liệu/quy trình dùng `python3 scripts/check.py repo`; kết quả này không thay bộ kiểm sản phẩm.
 6. **Tự soát** theo checklist cuối file.
 7. **Mở PR**, gắn `status:in-review`, `role:qa`.
 

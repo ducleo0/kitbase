@@ -1,0 +1,69 @@
+import { serve } from '@hono/node-server';
+import { z } from 'zod';
+import { randomBytes } from 'node:crypto';
+import { createApp } from './app.js';
+import { createAuth } from '../../../packages/platform/auth/index.js';
+import {
+  createAuthDatabase,
+  createSystemTenancy,
+} from '../../../packages/platform/tenancy/index.js';
+import { smtpMailer } from '../../../packages/platform/mail/index.js';
+import {
+  createSignupPolicy,
+  signupAllowlistEnabled,
+} from '../../../packages/platform/identity/index.js';
+
+const env = z
+  .object({
+    API_HOST: z.string().default('127.0.0.1'),
+    API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
+    DATABASE_SYS_URL: z
+      .url()
+      .default(
+        'postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase',
+      ),
+    AUTH_SECRET: z.string().min(32).optional(),
+    NODE_ENV: z.string().optional(),
+    SIGNUP_ALLOWLIST_ENABLED: z.enum(['true', 'false']).optional(),
+    SMTP_HOST: z.string().default('127.0.0.1'),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  })
+  .parse(process.env);
+if (
+  !env.AUTH_SECRET &&
+  (env.NODE_ENV === 'production' ||
+    !['localhost', '127.0.0.1'].includes(new URL(env.APP_ORIGIN).hostname))
+)
+  throw new Error('AUTH_SECRET is required outside localhost');
+// Local fallback intentionally rotates on restart. Configure AUTH_SECRET for persistent sessions.
+const secret = env.AUTH_SECRET ?? randomBytes(48).toString('base64url');
+const database = await createAuthDatabase(env.DATABASE_SYS_URL);
+const system = await createSystemTenancy(env.DATABASE_SYS_URL);
+const canSignUp = createSignupPolicy(
+  system,
+  signupAllowlistEnabled(
+    env.SIGNUP_ALLOWLIST_ENABLED,
+    env.APP_ORIGIN,
+    env.NODE_ENV,
+  ),
+);
+const auth = createAuth({
+  database,
+  origin: env.APP_ORIGIN,
+  secret,
+  canSignUp,
+  mailer: smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT }),
+});
+const app = createApp({ auth, origin: env.APP_ORIGIN, secret, canSignUp });
+const server = serve({
+  fetch: app.fetch,
+  hostname: env.API_HOST,
+  port: env.API_PORT,
+});
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.on(signal, () => {
+    server.close(() => {
+      void Promise.all([database.destroy(), system.close()]);
+    });
+  });

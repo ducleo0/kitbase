@@ -21,7 +21,7 @@ SaaS cho doanh nghiệp nhỏ ở Việt Nam. Chủ doanh nghiệp chat với ag
 | Developer | `dev` (Opus), `dev-lite` (Sonnet, chỉ story `size:routine`) | `apps/`, `packages/` (trừ `packages/ui/tokens/`), `infra/`, test tính năng trong `tests/` |
 | QA | `qa` (core), `qa-lite` (routine) | `tests/` |
 
-Được **đọc** mọi nơi. Chỉ **ghi** trong vùng của mình. Cần đổi file vùng khác thì mở hoặc comment vào issue, gắn nhãn `role:<chủ vùng>`, nói rõ cần đổi gì và vì sao.
+Được **đọc** mọi nơi. Chỉ **ghi** trong vùng của mình. `scripts/` và cấu hình quy trình ở gốc repo chỉ sửa khi người dùng giao rõ công việc công cụ/quy trình. Cần đổi file vùng khác thì mở hoặc comment vào issue, gắn nhãn `role:<chủ vùng>`, nói rõ cần đổi gì và vì sao.
 
 Vùng ghi được giữ bằng hook trong `.claude/hooks/` (khai báo ở frontmatter từng agent). Sửa hook thì chạy lại `.claude/hooks/test-hooks.sh`.
 
@@ -42,7 +42,7 @@ Vùng ghi được giữ bằng hook trong `.claude/hooks/` (khai báo ở front
 
 Epic không có giao diện bỏ bước UX; sơ đồ kỹ thuật cần thiết nằm trong ADR. Màn theo mẫu đã duyệt chỉ ghi mẫu, trường, trạng thái và khóa copy liên quan trong story; không làm prototype riêng. Thiếu quyết định trải nghiệm thì gọi UX trước khi code.
 
-Agent truyền việc cho nhau qua file trong repo và issue, không qua chat.
+Quyết định, hợp đồng và kết quả bàn giao nằm trong file, issue hoặc PR. Lời giao việc chỉ nêu mã việc, nguồn hướng dẫn, đường dẫn và đầu ra; không chép lịch sử giữa các vai.
 
 ### Giao việc cho agent (tiết kiệm token)
 
@@ -51,12 +51,16 @@ Agent truyền việc cho nhau qua file trong repo và issue, không qua chat.
 - **Chỉ đọc phần cần dùng.** Tài liệu tham khảo dài (ví dụ `docs/design/references/`) thì tra theo mục, không đọc hết mỗi lần.
 - **Mục tiêu một Dev + một QA cho một story.** Chọn `dev-lite`/`qa-lite` cho routine đủ điều kiện; core dùng `dev`/`qa`. Chỉ giao thêm vai khi có quyết định thuộc chuyên môn còn thiếu. Không tạo agent cho việc nhắc tiến độ, format hoặc chỉ chạy lại lệnh.
 - **Dev bàn giao hoàn chỉnh:** code, unit/integration/e2e/contract test tính năng, endpoint, cổng, môi trường và cách kiểm từng tiêu chí. QA kiểm độc lập và bổ sung ca thiếu; không cần gọi QA giữa lúc code chỉ để viết test. Không xóa/nới test để che lỗi; thay đổi kỳ vọng test phải có căn cứ trong tiêu chí đã duyệt và QA review.
+- **Chat chính trực tiếp làm việc theo vai phù hợp.** Khi model/effort của chat chính phù hợp cấu hình vai Dev, chat chính triển khai; không tạo thêm Dev chỉ để điều phối. Nếu model không phù hợp, báo để chọn phiên đúng model hoặc giao agent có cấu hình đúng; không tự đổi model. Story vẫn cần QA độc lập: gọi một QA với ngữ cảnh mới khi chat chính đã code; phiên QA riêng có thể trực tiếp nghiệm thu. Routine đủ điều kiện dùng vai lite; core dùng vai core. Chỉ thêm agent khi có phần việc độc lập hoặc quyết định chuyên môn còn thiếu, không thêm để nhắc tiến độ, format hay chạy lại lệnh.
+- **Nguồn hướng dẫn nhất quán:** trước khi nhận việc, chạy `pnpm story:preflight --issue <số> --repo ducleo0/kitbase` sau khi fetch main. Script so sánh nội dung hướng dẫn trong worktree với `origin/main`, kiểm trạng thái issue/PR và runtime. Nếu dùng bộ local chưa commit, chỉ rõ `--instructions-from <checkout>` và xử lý lệch trước khi giao; không giả định worktree mới có các file local. Bản giao việc ghi nguồn, revision và fingerprint từ preflight. Khi đang sửa chính bộ hướng dẫn, dùng `--instructions-ref HEAD` sau commit.
 - **Ngữ cảnh gọn:** đọc quy tắc bắt buộc một lần mỗi phiên; dùng `rg` tìm mục story/ADR cần đọc. Giao việc bằng mã issue/PR, đường dẫn và mục tài liệu, vùng sở hữu, kết quả cần trả; không chép tài liệu hay lịch sử Dev cho QA.
 - **Chạy và báo cáo theo mốc:** gom các kiểm tra cần thiết; trong mỗi lượt Dev/QA, chỉ chạy lại khi có thay đổi, lỗi hoặc nghi vấn chưa giải quyết. QA có thể dùng CI đầy đủ, thành công trên đúng SHA đang nghiệm thu cho bộ kiểm tra tự động; phải xem các job/step thực chạy, không chỉ màu xanh. CI thiếu, bỏ qua, không đọc được hoặc môi trường không tương đương thì chạy phần còn thiếu và lưu bằng chứng. QA vẫn tự kiểm tiêu chí, ca biên và UI liên quan. Lưu log đầy đủ ngoài chat; chỉ trả lệnh, kết quả và đoạn lỗi liên quan. Khi chờ dùng cơ chế đợi hoàn tất, tránh hỏi agent/CI liên tục; cập nhật gọn, không lặp trạng thái cũ.
 - **Model/effort theo việc:** Codex dùng Luna/medium cho `dev-lite`, `qa-lite`; Sol/high cho `dev`, `qa` core; UX mới dùng Sol/medium, `ux-lite` chỉnh theo mẫu dùng Luna/medium, Tech Lead mặc định Sol/high và chỉ được gọi khi có quyết định kiến trúc mới. Astra là lựa chọn người dùng chọn riêng cho quyết định đặc biệt khó; không tự đổi model đang chạy. Chat chính chỉ điều phối có thể chọn Luna/low khi mở phiên; file agent không tự đổi model chat chính. Không nâng model cho việc nhỏ; khi vai lite gặp rủi ro ngoài phạm vi thì ghi bằng chứng và chuyển vai core.
 - **Chờ theo mốc.** Dùng công cụ đợi sự kiện, không liên tục thức dậy kiểm cùng một trạng thái. Chọn thời gian đợi dài nhất phù hợp giới hạn công cụ/phiên. Báo khi có PR, kết quả QA/CI, blocker hoặc hành động cần người dùng; cập nhật trong lúc chờ theo yêu cầu của phiên nhưng không lặp báo cáo cũ.
 
 ## Công cụ cho thao tác lặp
+
+Sản phẩm dùng `pnpm verify:story` trên commit sạch (workflow, i18n, lint, typecheck, test, build, e2e), lưu bằng chứng trong `.workflow-results/`. Dùng `pnpm ci:result` để chờ CI và lấy log/artifact đúng attempt; CI đỏ phải điều tra trước khi rerun. CI đủ trên đúng SHA được tái sử dụng; QA vẫn kiểm tiêu chí độc lập.
 
 Dùng `python3 scripts/github.py pr <số>` lấy PR/SHA/CI chỉ đọc và `python3 scripts/check.py repo|product` chạy kiểm tra/lưu log. Xem `scripts/README.md`. Script không kết luận QA, không phân loại rủi ro theo tên file và không tự ghi GitHub.
 

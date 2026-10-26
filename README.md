@@ -2,22 +2,22 @@
 
 SaaS cho doanh nghiệp nhỏ ở Việt Nam: chủ doanh nghiệp chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
 
-> Trạng thái: **đang xây lõi nền tảng** (PDR-004). Đang ở bước spec của C01; chưa có code sản phẩm.
+> Trạng thái: **đang xây lõi nền tảng** (PDR-004). C01 đã có nền móng, đăng nhập email và danh sách đăng ký dùng thử; đang tiếp tục các story lõi.
 
 ## Đội xây dựng
 
 Repo dùng 5 vai trò (8 cấu hình agent) trên Claude Code hoặc Codex, người dùng là product owner duyệt từng bước: spec, UI demo, test trên máy, merge, release. Quy trình: [CLAUDE.md](CLAUDE.md) mục "Quy trình một epic".
 
-| Agent | Claude · effort | Codex · effort | Vai trò | Quy tắc |
-|---|---|---|---|---|
-| `pm` | Opus · high | GPT-6.1 Sol · high | Spec, epic, story, roadmap, quyết định phạm vi | [.claude/agents/pm.md](.claude/agents/pm.md) |
-| `ux` | Opus · medium | GPT-6.1 Sol · medium | Luồng, màn hình, token, chữ | [.claude/agents/ux.md](.claude/agents/ux.md) |
-| `ux-lite` | Sonnet · medium | GPT-6 Luna · medium | Chỉnh theo mẫu đã duyệt | [.claude/agents/ux-lite.md](.claude/agents/ux-lite.md) |
-| `tech-lead` | Opus · high | GPT-6.1 Sol · high | Quyết định kiến trúc mới, ADR khi cần | [.claude/agents/tech-lead.md](.claude/agents/tech-lead.md) |
-| `dev` | Opus · high | GPT-6.1 Sol · high | Story core, code, test, PR | [.claude/agents/dev.md](.claude/agents/dev.md) |
-| `dev-lite` | Sonnet · medium | GPT-6 Luna · medium | Story routine theo khuôn có sẵn | [.claude/agents/dev-lite.md](.claude/agents/dev-lite.md) |
-| `qa` | Sonnet · high (Opus cho bảo mật/tiền) | GPT-6.1 Sol · high | Nghiệm thu core, e2e, eval, review | [.claude/agents/qa.md](.claude/agents/qa.md) |
-| `qa-lite` | Sonnet · medium | GPT-6 Luna · medium | Nghiệm thu routine; tái sử dụng CI đủ trên đúng SHA | [.claude/agents/qa-lite.md](.claude/agents/qa-lite.md) |
+| Agent       | Claude · effort                       | Codex · effort       | Vai trò                                             | Quy tắc                                                    |
+| ----------- | ------------------------------------- | -------------------- | --------------------------------------------------- | ---------------------------------------------------------- |
+| `pm`        | Opus · high                           | GPT-6.1 Sol · high   | Spec, epic, story, roadmap, quyết định phạm vi      | [.claude/agents/pm.md](.claude/agents/pm.md)               |
+| `ux`        | Opus · medium                         | GPT-6.1 Sol · medium | Luồng, màn hình, token, chữ                         | [.claude/agents/ux.md](.claude/agents/ux.md)               |
+| `ux-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Chỉnh theo mẫu đã duyệt                             | [.claude/agents/ux-lite.md](.claude/agents/ux-lite.md)     |
+| `tech-lead` | Opus · high                           | GPT-6.1 Sol · high   | Quyết định kiến trúc mới, ADR khi cần               | [.claude/agents/tech-lead.md](.claude/agents/tech-lead.md) |
+| `dev`       | Opus · high                           | GPT-6.1 Sol · high   | Story core, code, test, PR                          | [.claude/agents/dev.md](.claude/agents/dev.md)             |
+| `dev-lite`  | Sonnet · medium                       | GPT-6 Luna · medium  | Story routine theo khuôn có sẵn                     | [.claude/agents/dev-lite.md](.claude/agents/dev-lite.md)   |
+| `qa`        | Sonnet · high (Opus cho bảo mật/tiền) | GPT-6.1 Sol · high   | Nghiệm thu core, e2e, eval, review                  | [.claude/agents/qa.md](.claude/agents/qa.md)               |
+| `qa-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Nghiệm thu routine; tái sử dụng CI đủ trên đúng SHA | [.claude/agents/qa-lite.md](.claude/agents/qa-lite.md)     |
 
 Quyết định kiến trúc đặc biệt khó có thể được người dùng chọn Astra/effort cao cho phiên riêng. Bảng trên là cấu hình mặc định, không khẳng định hai hãng có năng lực tương đương.
 
@@ -27,30 +27,65 @@ Luật chung cho mọi agent: [CLAUDE.md](CLAUDE.md).
 
 Mở Claude Code tại thư mục repo, rồi:
 
-| Lệnh | Việc |
-|---|---|
-| `/epic C02 Module và kit` | PM viết brief + story, trình duyệt |
-| `/design-review C01` | Soát thiết kế trước khi trình duyệt |
-| `/implement C01-S03` | Dev làm story tới khi mở PR |
-| `/verify 12` | QA nghiệm thu PR số 12 |
+| Lệnh                      | Việc                                |
+| ------------------------- | ----------------------------------- |
+| `/epic C02 Module và kit` | PM viết brief + story, trình duyệt  |
+| `/design-review C01`      | Soát thiết kế trước khi trình duyệt |
+| `/implement C01-S03`      | Dev làm story tới khi mở PR         |
+| `/verify 12`              | QA nghiệm thu PR số 12              |
 
 ### Làm việc với Codex
 
 Mở repo bằng Codex và bắt đầu phiên mới để nạp [AGENTS.md](AGENTS.md) cùng các [agent TOML](.codex/agents/). Cấu hình theo [tài liệu custom agent OpenAI](https://learn.chatgpt.com/docs/agent-configuration/subagents). Claude tiếp tục dùng cấu hình `.claude/` hiện có.
 
-Để tiết kiệm, chat chính chỉ điều phối có thể chọn **GPT-6 Luna · low** khi mở phiên mới. Dùng `dev-lite`/`qa-lite` cho routine; auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược dùng vai core. Model trong TOML không đổi model chat chính hoặc agent đã chạy; mở phiên/agent mới để nạp cấu hình mới.
+Để giảm bàn giao, chat chính trực tiếp làm Dev khi model/effort phù hợp cấu hình vai, chỉ thêm QA độc lập khi nghiệm thu. Không bắt buộc thêm Dev con. Nếu chủ động dùng chat chỉ điều phối, có thể chọn **GPT-6 Luna · low** khi mở phiên mới; cách này vẫn có chi phí đọc và bàn giao riêng. Dùng `dev-lite`/`qa-lite` cho routine; auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược dùng vai core. Model trong TOML không đổi model chat chính hoặc agent đã chạy; mở phiên/agent mới để nạp cấu hình mới.
 
-Trong Codex, yêu cầu bằng lời và gọi rõ agent, ví dụ:
+Trong Codex, yêu cầu bằng lời; chỉ gọi agent riêng khi cần vai/ngữ cảnh khác, ví dụ:
 
 - "Dùng agent pm viết spec C03 theo workflow epic."
 - "Dùng agent ux soát thiết kế C01 theo workflow design-review."
-- "Dùng agent dev làm C01-S00, issue #13, theo workflow implement."
+- "Trực tiếp làm Dev cho C01-S03 theo workflow implement; khi có PR gọi QA core độc lập."
 - "Dùng agent qa nghiệm thu PR #<số> theo workflow verify."
 - "Dùng agent dev-lite làm story routine, sau đó qa-lite nghiệm thu; gặp rủi ro core thì bàn giao vai core."
 
 Các workflow `.claude/skills/` được Codex đọc như tài liệu quy trình; slash command Claude không tự đăng ký trong Codex. Model trong TOML áp dụng cho agent được gọi, không tự đổi model của chat chính. Nếu phiên Codex chưa nhận custom agent hoặc không có model được cấu hình, báo rõ; có thể mở chat mới, chọn model/effort trong bảng và yêu cầu đọc file vai tương ứng, không âm thầm đổi model.
 
 Hook và quyền trong `.claude/settings.json` chỉ chạy ở Claude. Codex tuân thủ hướng dẫn vùng ghi, bí mật và merge trong `AGENTS.md`, nhưng chưa có cơ chế chặn file theo vai tương đương hook Claude. Hai công cụ dùng chung issue/PR; nếu chạy đồng thời phải dùng worktree riêng.
+
+## Công cụ workflow
+
+Ba script chạy bằng Node.js, không dùng LLM để poll CI hoặc gom log. Kết quả sinh trong `.workflow-results/` được gitignore; không đọc `.env` và không ghi giá trị biến môi trường bí mật vào report.
+
+```sh
+# Trước story: tạo nhánh/worktree từ main đã fetch, rồi kiểm đầu vào.
+pnpm story:preflight --issue 15 --repo ducleo0/kitbase
+# Khi tiếp tục cùng story in-progress trên đúng nhánh:
+pnpm story:preflight --issue 15 --repo ducleo0/kitbase --continue
+# So khớp với hướng dẫn local chưa commit ở checkout khác:
+pnpm story:preflight --issue 15 --repo ducleo0/kitbase --instructions-from /path/to/source-checkout
+```
+
+Preflight chỉ đọc: kiểm nhánh/worktree sạch, fingerprint các file hướng dẫn, issue ready/PR trùng, script bắt buộc, phiên bản Node/pnpm, Docker và Chromium. Khác fingerprint hoặc thiếu file là lỗi để giải quyết trước khi giao; không tự copy, stash, đổi nhãn hoặc tạo worktree. Mặc định so với local ref `origin/main`, vì vậy cần fetch trước. Với PR sửa chính hướng dẫn, commit rồi dùng `--instructions-ref HEAD`. `--offline --skip-runtime` chỉ dùng chẩn đoán hướng dẫn, không xác nhận đã sẵn sàng nghiệm thu (`readyForStory: false`). Script không kiểm tra tài khoản nào đang làm việc ngoài issue/PR; người giao vẫn phải xác minh người thực hiện và phần duyệt kỹ thuật.
+
+```sh
+# Sau khi code/test source đã commit, chạy bộ chuẩn (cũng được CI dùng):
+pnpm verify:story
+# Trong lúc sửa, chạy focused; kết quả này không thay bộ cuối:
+pnpm verify:story --only workflow,lint --allow-dirty
+# Kiểm thử riêng các công cụ workflow, không cần Docker/GitHub:
+pnpm test:workflow
+```
+
+`verify:story` dừng ở lỗi đầu tiên, lưu log riêng từng lệnh cùng `summary.json` có SHA/runtime/thời gian. Bộ đầy đủ: workflow tests → chữ i18n → lint → typecheck → unit/tích hợp → build → e2e. Mặc định từ chối checkout bẩn, và báo lỗi nếu SHA/trạng thái git đổi khi đang chạy. Chỉ report `evidenceValid: true` cho bộ đầy đủ trên commit sạch; QA được tái sử dụng CI đủ, thành công trên đúng SHA sau khi kiểm workflow/job/step; report Dev không thay việc QA kiểm tiêu chí độc lập. Máy local cần cài Chromium bằng `pnpm exec playwright install chromium` lần đầu; testcontainers cần Docker.
+
+```sh
+# Chờ bằng một tiến trình; SHA phải khớp commit đang nghiệm thu:
+pnpm ci:result --run 40211631738 --repo ducleo0/kitbase --sha 258827b397d7334a2dae7bf9ff20382fde9a7e05
+```
+
+`ci:result` poll im lặng mỗi 15 giây, timeout mặc định 900 giây; `--no-wait` trả trạng thái ngay. Exit code: `0` thành công, `1` thất bại/lỗi công cụ, `2` còn chạy hoặc timeout. Chạy bằng công cụ shell có hỗ trợ session và chờ tiến trình theo giới hạn phiên; không gọi LLM để đọc lại toàn bộ job mỗi lần poll. CI đỏ thì script lưu log lỗi và tải ZIP theo artifact ID của đúng attempt, không tự giải nén. Artifact từ attempt cũ bị loại; thiếu quyền tải hoặc thiếu artifact được ghi rõ, không tự thay bằng artifact cũ. CI mới đặt tên artifact kèm số attempt. Không rerun/merge hoặc sửa credential tự động.
+
+Các script có thể thất bại rõ ràng nếu thiếu quyền GitHub/runtime; không đổi một lỗi thành PASS. Đọc trace của ca lỗi để quyết định sửa sản phẩm, sửa test hay rerun.
 
 ## Git
 
@@ -67,12 +102,59 @@ docs/architecture/   Tech Lead: tổng quan, ADR, chuẩn manifest
 docs/research/       Tài liệu brainstorm và prototype ban đầu
 ```
 
-Thư mục code (`apps/`, `packages/`, `tests/`, `infra/`) tạo khi epic đầu tiên được duyệt tới bước code. Roadmap: [docs/product/roadmap.md](docs/product/roadmap.md). Kiến trúc: [docs/architecture/overview.md](docs/architecture/overview.md).
+Code nằm trong `apps/`, `packages/`, `tests/`, `infra/`; script workflow nằm trong `scripts/`. Roadmap: [docs/product/roadmap.md](docs/product/roadmap.md). Kiến trúc: [docs/architecture/overview.md](docs/architecture/overview.md).
+
+## Chạy nền C01-S00 trên máy
+
+Cần Node.js 24 (>=24.11, <25), pnpm 11 và Docker Desktop đang mở. Các lệnh dưới chạy ở gốc repo. `pnpm install` cài đúng lockfile; không cần Postgres cài trực tiếp.
+
+```sh
+pnpm install
+docker compose -f infra/docker-compose.yml up -d --wait
+```
+
+Mailpit mở tại http://localhost:8025; SMTP tại localhost:1025. S00 chưa gửi email. Postgres chỉ lắng nghe localhost:5432, dữ liệu nằm trong Docker volume.
+
+`.env.example` liệt kê biến môi trường và giá trị mẫu local, không chứa secret thật. Có thể chép thành `.env` trên máy rồi tự nạp; code không tự đọc `.env`. Để thử ngay mà không tạo file:
+
+```sh
+export MIGRATION_DATABASE_URL=postgres://postgres:kitbase_local@127.0.0.1:5432/kitbase
+export DATABASE_APP_URL=postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase
+export DATABASE_SYS_URL=postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase
+pnpm db:migrate
+pnpm db:migrate
+```
+
+Lần hai báo `Database is up to date`. Migration dùng kết nối quản trị để tạo role/schema ban đầu, rồi chuyển sang `kitbase_owner` (NOLOGIN, không BYPASSRLS) cho Kysely Migrator. App và hệ thống dùng hai role riêng, không sở hữu bảng và không có DDL. Mật khẩu của role lấy từ URL khi tạo lần đầu; đổi mật khẩu hiện có qua công cụ quản trị database, không qua migration. Không dùng URL quản trị trong ứng dụng.
+
+Mỗi package có thư mục migration SQL riêng; đăng ký thư mục trong `packages/platform/tenancy/migrations/runner.ts`. Tên migration phải duy nhất và tăng theo thứ tự toàn repo. Chỉ thêm file mới. `register_tenant_table` bật/ép RLS và quyền DML app, chỉ gọi khi migration; chưa có bảng nghiệp vụ ở S00.
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm dev:api
+# terminal khác
+pnpm dev:admin
+```
+
+API: http://127.0.0.1:3000/healthz → `{"status":"ok"}`. Admin: http://127.0.0.1:5173, trang khung “Trang chính”, dùng được ở 360px; chưa có đăng nhập hoặc màn nghiệp vụ. Chữ được sinh từ `docs/design/copy/vi.md` bằng `pnpm i18n:generate`, token đọc từ `packages/ui/tokens/tokens.css`.
+
+`pnpm test` mặc định tự tạo và huỷ container Postgres 18 riêng. Test T2 kiểm role không superuser/BYPASSRLS/DDL; T4 dùng pool một kết nối, xen kẽ 100 transaction A/B và đọc không ngữ cảnh, thêm rollback và ghi chéo. CI chạy các kiểm tra trên mọi PR. Chỉ khi không có Docker mới đặt `TEST_DATABASE_URL` tới **database test riêng, chỉ có dữ liệu giả**: test tạo/xoá schema `tenancy_test` và chạy migration nền. Không trỏ tới database đang dùng.
+
+Khởi tạo lại nền local (xoá schema auth, identity, platform; không dùng với dữ liệu cần giữ):
+
+```sh
+pnpm db:reset --confirm-local-reset
+```
+
+Dừng dịch vụ bằng `docker compose -f infra/docker-compose.yml down`; không thêm `-v` nếu muốn giữ dữ liệu. C01-S01 sẽ thêm đăng nhập; C03 thêm Lớp lệnh, nhật ký và bảng outbox.
 
 ## Quy trình gọn và script
 
 Story thông thường: phạm vi/mẫu/ADR đã duyệt → Dev → QA → người dùng test và cho phép merge. UX chỉ tham gia thiết kế mới; Tech Lead chỉ tham gia quyết định kiến trúc mới. Dev viết cả test tính năng; QA review độc lập và bổ sung ca thiếu. CI đủ trên đúng SHA được tái sử dụng, không chạy trùng toàn bộ local.
 
-Script hiện có trước đợt tối ưu: `.claude/hooks/*.sh` kiểm quyền ghi và `docs/design/tools/build_screen.py` dựng demo; chưa có wrapper GitHub. Script mới và cách dùng: [scripts/README.md](scripts/README.md). Chúng không tự tạo issue, gửi comment, push hay merge.
+Giữ các công cụ Node `story:preflight`, `verify:story`, `ci:result` hiện có. Script mới và cách dùng: [scripts/README.md](scripts/README.md). Chúng không tự tạo issue, gửi comment, push hay merge.
 
 Thử quy trình trên 3–5 story, ghi thời gian tới PASS, số vòng sửa và token nếu công cụ cung cấp; không suy diễn token từ số lệnh.

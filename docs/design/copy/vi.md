@@ -15,6 +15,10 @@
 | mã đăng nhập | OTP, mã xác thực | 6 số |
 | liên kết đăng nhập | magic link | |
 | đăng xuất | log out, thoát | |
+| bản nháp | ChangeSet, chạy thử | Thay đổi chưa được áp dụng |
+| duyệt thay đổi | apply, thực thi lệnh | Người có quyền xác nhận bản đã xem |
+| lần chạy | command run | Một lô thay đổi cùng kết quả |
+| hoàn tác | undo, khôi phục thẳng dữ liệu | Tạo bản nháp thay đổi ngược để duyệt |
 
 ## C01 · Chung (`common.*`, `nav.*`)
 
@@ -180,3 +184,141 @@ Nhãn khoá quyền, hiện từ C02 khi xem quyền của Nhân viên (ADR-015 
 | `permissions.identity.view_members` | Xem danh sách thành viên |
 | `permissions.identity.manage_workspace` | Sửa thông tin doanh nghiệp |
 | `permissions.identity.manage_members` | Mời, gỡ và đổi vai trò thành viên |
+
+
+## C03 · Bản nháp, duyệt, hoàn tác và nhật ký (`commands.*`)
+
+Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) không phải chữ giao diện. Các khoá `commands.demo.*` chỉ dùng trong khung xem thử, không đưa vào sản phẩm.
+
+| Khoá | Chữ |
+|---|---|
+| `commands.nav.drafts` | Bản nháp |
+| `commands.nav.history` | Nhật ký |
+| `commands.draft.title` | Xem lại thay đổi |
+| `commands.draft.lead` | Bạn duyệt thì thay đổi mới được lưu. |
+| `commands.draft.summary` | Đổi ngày hẹn của 1 công việc |
+| `commands.draft.pending` | Chờ bạn duyệt |
+| `commands.draft.actor` | Bạn đề xuất |
+| `commands.draft.created` | Tạo lúc {time} · {date} |
+| `commands.draft.expires` | Có thể duyệt đến {date}, {time} |
+| `commands.draft.before` | Trước |
+| `commands.draft.after` | Sau |
+| `commands.draft.field` | Ngày hẹn |
+| `commands.draft.approve` | Duyệt thay đổi |
+| `commands.draft.later` | Để sau |
+| `commands.draft.events` | Sau khi duyệt |
+| `commands.draft.event` | Ghi nhận thay đổi ngày hẹn của công việc. |
+| `commands.draft.undoable` | Có thể đề nghị hoàn tác nếu dữ liệu chưa bị sửa tiếp. |
+| `commands.draft.none` | Chưa có bản nháp cần duyệt |
+| `commands.draft.none_body` | Khi có thay đổi cần duyệt, bản nháp sẽ xuất hiện ở đây. |
+| `commands.draft.loading` | Đang chuẩn bị bản nháp… |
+| `commands.draft.error` | Chưa tải được bản nháp |
+| `commands.draft.error_body` | Kiểm tra kết nối mạng rồi thử lại. |
+| `commands.draft.failed` | Chưa áp dụng được thay đổi |
+| `commands.draft.failed_body` | Một công việc đã được lưu trữ. Thay đổi chưa được lưu. Nhờ người đề xuất xem lại. |
+| `commands.draft.no_permission` | Bạn chưa có quyền duyệt bản nháp này |
+| `commands.draft.no_permission_body` | Nhờ người có quyền sửa những công việc này duyệt giúp. Dữ liệu chưa thay đổi. |
+| `commands.draft.not_found` | Không tìm thấy bản nháp |
+| `commands.draft.not_found_body` | Kiểm tra liên kết hoặc mở bản nháp từ đúng doanh nghiệp. |
+| `commands.draft.expired` | Bản nháp đã hết hạn |
+| `commands.draft.expired_body` | Bản nháp chưa được duyệt trong 7 ngày. Nhờ người đề xuất tạo lại để xem dữ liệu mới nhất. |
+| `commands.draft.replaced` | Bản nháp này đã được thay thế |
+| `commands.draft.changed` | Dữ liệu đã đổi, bạn cần xem lại |
+| `commands.draft.changed_body` | Chưa có thay đổi nào được lưu. Ngày hẹn của một công việc đã đổi sau lúc bạn xem bản nháp. |
+| `commands.draft.open_new` | Xem bản nháp mới |
+| `commands.draft.new_note` | Đây là bản nháp mới trên dữ liệu hiện tại. Hãy xem lại trước khi duyệt. |
+| `commands.draft.applied` | Đã áp dụng thay đổi |
+| `commands.draft.applied_body` | Ngày hẹn đã được cập nhật. Bạn có thể xem lại trong nhật ký. |
+| `commands.draft.already_applied` | Bản nháp này đã được áp dụng |
+| `commands.draft.already_applied_body` | Thay đổi đã được lưu lúc 14:32, 26/10/2026. Duyệt lại không tạo thêm thay đổi. |
+| `commands.draft.applying` | Đang áp dụng… |
+| `commands.external.title` | Có việc không hoàn tác được |
+| `commands.external.body` | Thông báo sẽ được gửi qua kết nối sau khi bạn duyệt. Thông báo đã gửi không tự thu hồi được khi hoàn tác dữ liệu. |
+| `commands.external.action` | Duyệt và gửi thông báo |
+| `commands.external.effect` | Gửi thông báo về ngày hẹn mới. |
+| `commands.external.cost` | Chưa có phí ước tính; xem lại trước khi duyệt. |
+| `commands.external.reason` | Thông báo đã gửi không thể tự thu hồi. |
+| `commands.undo.action` | Đề nghị hoàn tác |
+| `commands.undo.title` | Xem lại lần hoàn tác |
+| `commands.undo.summary` | Khôi phục ngày hẹn của công việc |
+| `commands.undo.lead` | Bạn duyệt thì hệ thống mới khôi phục các giá trị dưới đây. |
+| `commands.undo.approve` | Duyệt hoàn tác |
+| `commands.undo.done` | Đã hoàn tác thay đổi |
+| `commands.undo.done_body` | Ngày hẹn đã được khôi phục. Lần hoàn tác cũng được ghi vào nhật ký. |
+| `commands.undo.conflict` | Chưa thể hoàn tác vì dữ liệu đã đổi |
+| `commands.undo.conflict_body` | Công việc “Chuẩn bị tài liệu” đã được minh sửa lúc 15:10, 26/10/2026. Không có dữ liệu nào bị ghi đè. |
+| `commands.undo.unavailable` | Không thể hoàn tác lần chạy này |
+| `commands.undo.original` | Xem lần thay đổi gốc |
+| `commands.undo.linked` | Đã hoàn tác lúc 14:38, 26/10/2026 |
+| `commands.undo.warning` | Dữ liệu sẽ được khôi phục; thông báo đã gửi vẫn còn. |
+| `commands.history.title` | Nhật ký |
+| `commands.history.lead` | Những thay đổi trong doanh nghiệp của bạn. |
+| `commands.history.detail` | Chi tiết lần thay đổi |
+| `commands.history.view` | Xem chi tiết |
+| `commands.history.back` | Về nhật ký |
+| `commands.history.more` | Xem thêm hoạt động |
+| `commands.history.empty` | Chưa có hoạt động |
+| `commands.history.empty_body` | Khi bạn hoặc thành viên thay đổi dữ liệu, lịch sử sẽ xuất hiện ở đây. |
+| `commands.history.error` | Chưa tải được nhật ký |
+| `commands.history.error_body` | Kiểm tra kết nối rồi thử lại. Các thay đổi đã lưu vẫn được giữ. |
+| `commands.history.denied` | Bạn chưa có quyền xem nhật ký |
+| `commands.history.denied_body` | Nhờ Chủ doanh nghiệp kiểm tra quyền xem nhật ký cho bạn. |
+| `commands.history.missing` | Không tìm thấy hoạt động |
+| `commands.history.missing_body` | Hoạt động này không thuộc doanh nghiệp đang mở hoặc bạn chưa được phép xem. |
+| `commands.history.applied` | Đã áp dụng |
+| `commands.history.rejected` | Bị từ chối |
+| `commands.history.undone` | Đã hoàn tác |
+| `commands.history.failed` | Chưa thực hiện được |
+| `commands.history.source_agent` | Nguồn: Agent đề xuất · bạn duyệt |
+| `commands.history.source_admin` | Nguồn: thao tác trực tiếp |
+| `commands.history.source_undo` | Nguồn: hoàn tác |
+| `commands.history.reason` | Không có quyền sửa dữ liệu. |
+| `commands.history.reason_code` | Mã lý do: {code} |
+| `commands.history.fields` | Dữ liệu đã đổi |
+| `commands.history.draft_link` | Xem bản nháp liên quan |
+| `commands.history.run` | Lần chạy {id} |
+| `commands.history.more_done` | Đã tải thêm hoạt động |
+| `commands.history.loading_more` | Đang tải thêm… |
+| `commands.demo.label` | C03 · Xem thử thiết kế |
+| `commands.demo.state` | Tình huống |
+| `commands.demo.theme` | Giao diện |
+| `commands.demo.system` | Hệ thống |
+| `commands.demo.light` | Sáng |
+| `commands.demo.dark` | Tối |
+| `commands.demo.note` | Dữ liệu mẫu · Chỉ mô phỏng thao tác |
+| `commands.demo.signs` | Kiểm dấu: Ước lượng tổng đơn hàng · Ỷ · ỹ |
+| `commands.demo.preview` | D1 · Bản nháp |
+| `commands.demo.changed` | D2 · Dữ liệu đã đổi |
+| `commands.demo.expired` | D3 · Hết hạn |
+| `commands.demo.replaced` | D4 · Đã thay thế |
+| `commands.demo.applied` | D5 · Đã áp dụng |
+| `commands.demo.business` | D6 · Bị chặn nghiệp vụ |
+| `commands.demo.permission` | D7 · Không đủ quyền duyệt |
+| `commands.demo.missing` | D8 · Không tìm thấy bản nháp |
+| `commands.demo.external` | D9 · Hiệu ứng ngoài |
+| `commands.demo.loading` | D10 · Đang tải bản nháp |
+| `commands.demo.error` | D11 · Lỗi tải bản nháp |
+| `commands.demo.empty_draft` | D12 · Chưa có bản nháp |
+| `commands.demo.undo` | U1 · Bản nháp hoàn tác |
+| `commands.demo.conflict` | U2 · Xung đột hoàn tác |
+| `commands.demo.no_undo` | U3 · Không thể hoàn tác |
+| `commands.demo.undo_external` | U4 · Hoàn tác có cảnh báo |
+| `commands.demo.history` | L1 · Nhật ký |
+| `commands.demo.detail` | L2 · Chi tiết |
+| `commands.demo.empty` | L3 · Nhật ký rỗng |
+| `commands.demo.history_loading` | L4 · Đang tải nhật ký |
+| `commands.demo.history_error` | L5 · Lỗi tải nhật ký |
+| `commands.demo.history_denied` | L6 · Không đủ quyền xem |
+| `commands.demo.history_missing` | L7 · Hoạt động không tìm thấy |
+| `commands.demo.history_undone` | L8 · Đã hoàn tác |
+| `commands.draft.discard` | Bỏ bản nháp |
+| `commands.draft.discarded` | Bản nháp đã được bỏ |
+| `commands.draft.discarded_body` | Dữ liệu chưa thay đổi. Bản nháp đã bỏ không thể duyệt lại. |
+| `commands.demo.discarded` | D13 · Bản nháp đã bỏ |
+| `commands.demo.apply_denied` | D14 · Quyền bị thu hồi lúc duyệt |
+| `commands.demo.external_done` | D15 · Hiệu ứng không hoàn tác được |
+| `commands.nav.label` | Điều hướng doanh nghiệp |
+| `commands.history.view_undo` | Xem lần hoàn tác |
+| `commands.draft.pending_other` | Chờ người có quyền duyệt |
+| `commands.demo.revoked` | D16 · Quyền duyệt vừa bị thu hồi |
+| `commands.history.workspace_created` | Tạo doanh nghiệp {name} |

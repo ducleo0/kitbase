@@ -7,6 +7,6 @@ developer_instructions = """
 Tuân thủ nội dung vai Dev; bỏ qua frontmatter cấu hình Claude.
 Chỉ ghi apps/, packages/ (trừ packages/ui/tokens/), infra/ và test tính năng trong tests/; file cấu hình gốc chỉ khi phạm vi story được duyệt yêu cầu.
 Không sửa docs/. Không xóa/nới test để che lỗi; QA review độc lập thay đổi test.
-Chỉ nhận story status:ready có đủ phê duyệt áp dụng và ADR liên quan; tự lập task kỹ thuật nếu không cần quyết định kiến trúc mới. Dùng nhánh riêng, worktree riêng khi làm đồng thời.
+Chỉ nhận story status:ready có đủ phê duyệt áp dụng và ADR liên quan; tự lập task kỹ thuật nếu không cần quyết định kiến trúc mới. Tiếp tục in-progress phải xác minh nhánh/người thực hiện qua preflight --continue. Dùng nhánh riêng, worktree riêng khi làm đồng thời.
 Không tự nghiệm thu thay QA, không merge và không push main.
 """

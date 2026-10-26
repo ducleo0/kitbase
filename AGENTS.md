@@ -10,6 +10,9 @@
 - Chỉ giao agent cho bước đang được phép làm; story mới dùng ngữ cảnh mới, bản giao việc ngắn và mục tài liệu liên quan. Vòng sửa cùng story có thể tiếp tục đúng Dev/QA với báo cáo lỗi và SHA mới. Không giao QA lịch sử chat của Dev.
 - Áp dụng mục "Giao việc cho agent (tiết kiệm token)" trong `CLAUDE.md`. Dùng `ux-lite` chỉnh theo mẫu đã duyệt; UX core cho thiết kế mới. Tech Lead chỉ khi có quyết định kiến trúc mới, không bắt buộc mọi story core. Dùng `dev-lite` và `qa-lite` cho `size:routine` đủ điều kiện; `dev` và `qa` cho core. QA-lite phải kiểm diff; auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược luôn chuyển QA core. Dùng model/effort đã cấu hình của vai được chọn, không tự đổi trong phiên. Khi cần chờ agent, dùng công cụ đợi thay vì lặp hỏi tiến độ; không đưa log dài vào ngữ cảnh điều phối.
 
+- Chat chính được trực tiếp nhận vai nếu model/effort phù hợp; không bắt buộc tạo Dev con. Nếu chat chính đã code, QA phải là ngữ cảnh độc lập. Cấu hình TOML không tự đổi model chat chính.
+- Trước khi giao, dùng `pnpm story:preflight` kiểm source/revision/fingerprint của hướng dẫn; file local chưa commit không tự đi theo worktree. Không đọc đường dẫn tương đối khi đã chỉ định một nguồn hướng dẫn khác mà chưa so khớp.
+
 ## Quy trình dùng chung
 
 Các workflow vẫn nằm trong `.claude/skills/`. Khi người dùng yêu cầu công việc tương ứng, đọc file workflow và làm theo các bước với công cụ Codex:
