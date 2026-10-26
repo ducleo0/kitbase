@@ -27,6 +27,7 @@ Kitbase cần một đường thực thi thống nhất cho mọi thay đổi d�
 - Ghi `outbox_event` cùng transaction với thay đổi và cung cấp `ctx.emit`; C04 nhận phần chuyển phát.
 - Ghi `command_run`, `command_run_item`, `audit_change`; đăng ký bảng nghiệp vụ với RLS và trigger bắt buộc, gồm bảng dùng `id` làm cột phân tách workspace.
 - Chạy thử thành bản nháp có dấu vân tay, áp dụng lại và yêu cầu duyệt lại nếu dữ liệu đã đổi.
+- Bỏ bản nháp còn chờ duyệt; việc bỏ chỉ đổi trạng thái ChangeSet, không đổi dữ liệu nghiệp vụ.
 - Hoàn tác qua lệnh ngược do lệnh khai báo, có kiểm xung đột.
 - Nhật ký cơ bản cho người dùng: các lần chạy lệnh và thay đổi dữ liệu được ghi bởi C03.
 

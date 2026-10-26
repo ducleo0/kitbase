@@ -94,8 +94,10 @@ flowchart LR
 4. Given ChangeSet đã hết hạn, bị áp dụng hoặc bị thay thế, When duyệt lại, Then từ chối rõ trạng thái và không chạy lệnh.
 5. Given cùng ChangeSet được gửi duyệt lặp lại, When yêu cầu đến lần nữa, Then trả kết quả cũ, không áp dụng hai lần.
 6. Given một lệnh trong bản nháp bị từ chối khi chạy lại, When duyệt, Then toàn bộ transaction rollback và trả lý do; không để lại các lệnh chạy trước đó.
+7. Given ChangeSet đang chờ duyệt, When người tạo bản nháp hoặc Chủ bỏ bản nháp, Then ChangeSet chuyển sang `discarded`, không đổi dữ liệu nghiệp vụ và không thể duyệt lại.
+8. Given ChangeSet không còn ở trạng thái chờ duyệt hoặc người gọi không phải người tạo bản nháp/Chủ, When gọi bỏ, Then từ chối và giữ nguyên trạng thái cùng dữ liệu.
 
-**Agent:** không thể duyệt hoặc áp dụng thay người.
+**Agent:** không thể duyệt, bỏ hoặc áp dụng thay người.
 **Ngoài phạm vi:** tự duyệt theo luật, duyệt hàng loạt nhiều ChangeSet.
 **Phụ thuộc:** C03-S03; kiểm quyền và nhật ký từ C03-S01/S02. **Size:** core.
 
