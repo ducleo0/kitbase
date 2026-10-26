@@ -1,7 +1,8 @@
+import { journalFields } from './journal.js';
 import { runCommandHandler } from '../effects/index.js';
 import { createHash, randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { sql } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import {
@@ -159,7 +160,32 @@ export class CommandBus<Database> {
     const batch = parsed.data;
     const runId = uuidv7();
     const allocations: string[] = [];
+    const knownCommands = new Set<string>();
     const now = new Date();
+    const recordRun = async (
+      tx: Transaction<Database>,
+      status: 'applied' | 'rejected' | 'failed',
+      code: string | null = null,
+    ) => {
+      const actor = batch.actor;
+      const source = batch.source;
+      const safeActor = {
+        kind: actor.kind,
+        ...('accountId' in actor ? { accountId: actor.accountId } : {}),
+        ...(actor.kind === 'user' ? { role: actor.role } : {}),
+      };
+      const safeSource = {
+        kind: source.kind,
+        ...(source.kind === 'rule' ? { ruleId: source.ruleId } : {}),
+        ...(source.kind === 'undo' ? { runId: source.runId } : {}),
+      };
+      const keyHash = createHash('sha256')
+        .update(batch.idempotencyKey)
+        .digest('hex');
+      await sql`insert into platform.command_run(workspace_id,id,source,actor,via_agent_run_id,approved_by,idempotency_key_hash,status,error_code,started_at,finished_at) values (${batch.workspaceId},${runId},${JSON.stringify(safeSource)}::jsonb,${JSON.stringify(safeActor)}::jsonb,${actor.kind === 'user' ? (actor.via?.agentRunId ?? null) : null},${'accountId' in actor ? actor.accountId : null},${keyHash},${status},${code},${now},${new Date()})`.execute(
+        tx,
+      );
+    };
     try {
       if (
         batch.source.kind === 'agent' ||
@@ -174,6 +200,7 @@ export class CommandBus<Database> {
           throw new Error('Command must be registered by defineCommand');
         if (registry.has(command.name)) throw new Error('Duplicate command');
         registry.set(command.name, command);
+        knownCommands.add(command.name);
       }
       const refs = new Set<string>();
       const commands = batch.commands.map((call) => {
@@ -258,6 +285,7 @@ export class CommandBus<Database> {
                   throw new Error('Incomplete idempotency reservation');
                 return { ...response, replayed: true };
               }
+              await recordRun(tx, 'applied');
               let allocation = 0;
               const newId = () => {
                 const index = allocation++;
@@ -270,9 +298,32 @@ export class CommandBus<Database> {
                 payload: unknown;
                 aggregate: AggregateRef;
               }[] = [];
-              for (const [index, command] of commands.entries()) {
-                const call = batch.commands[index];
-                if (!call) throw new Error('Missing command call');
+              // A nested failure permanently aborts this transaction attempt. A
+              // handler may catch exceptions, but cannot opt into partial application.
+              let attemptFailure: { error: unknown } | undefined;
+              const assertHealthy = () => {
+                if (attemptFailure) throw attemptFailure.error;
+              };
+              const originalFailure = (error: unknown): unknown =>
+                attemptFailure ? attemptFailure.error : error;
+              let ordinal = 0;
+              const execute = async (
+                command: RegisteredCommand<Database>,
+                call: { input: unknown },
+                parentId: string | null,
+                depth: number,
+              ): Promise<unknown> => {
+                assertHealthy();
+                if (depth > 3 || ordinal >= 500)
+                  throw new Rejection('command.nesting_limit');
+                const itemId = newId();
+                const itemOrdinal = ordinal++;
+                await sql`insert into platform.command_run_item(workspace_id,id,command_run_id,ordinal,parent_item_id,depth,name,status) values (${batch.workspaceId},${itemId},${runId},${itemOrdinal},${parentId},${depth},${command.name},'applied')`.execute(
+                  tx,
+                );
+                await sql`select set_config('app.command_run_item_id', ${itemId}, true)`.execute(
+                  tx,
+                );
                 const ctx: CommandContext<Database> = {
                   workspaceId: batch.workspaceId,
                   actor: batch.actor,
@@ -280,6 +331,35 @@ export class CommandBus<Database> {
                   mode: 'apply',
                   db: tx,
                   newId,
+                  execute: async (nestedCall) => {
+                    // ADR-002 §3: the top-level command owns authorization for its nested calls.
+                    try {
+                      const nested = registry.get(nestedCall.name);
+                      if (!nested) throw new Rejection('command.not_available');
+                      const result = await execute(
+                        nested,
+                        nestedCall,
+                        itemId,
+                        depth + 1,
+                      );
+                      await sql`select set_config('app.command_run_item_id', ${itemId}, true)`.execute(
+                        tx,
+                      );
+                      return result;
+                    } catch (error) {
+                      attemptFailure ??= { error };
+                      // Preserve SQL retry codes even when restoration fails because
+                      // PostgreSQL has already aborted the transaction.
+                      try {
+                        await sql`select set_config('app.command_run_item_id', ${itemId}, true)`.execute(
+                          tx,
+                        );
+                      } catch {
+                        /* The batch will roll back. */
+                      }
+                      throw attemptFailure.error;
+                    }
+                  },
                   now: () => new Date(now),
                   lock: async (ref) => {
                     const aggregate = this.aggregates.get(ref.type);
@@ -305,9 +385,13 @@ export class CommandBus<Database> {
                     });
                   },
                   reject: (code) => {
-                    if (!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(code))
-                      throw new Error('Invalid rejection code');
-                    throw new Rejection(code);
+                    const error = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(
+                      code,
+                    )
+                      ? new Rejection(code)
+                      : new Error('Invalid rejection code');
+                    attemptFailure ??= { error };
+                    throw attemptFailure.error;
                   },
                 };
                 let commandInput: unknown;
@@ -325,16 +409,37 @@ export class CommandBus<Database> {
                     );
                   throw error;
                 }
-                const output = z
-                  .json()
-                  .parse(
-                    await runCommandHandler(() =>
-                      command.run(ctx, commandInput),
-                    ),
-                  );
+                let output: unknown;
+                try {
+                  output = z
+                    .json()
+                    .parse(
+                      await runCommandHandler(() =>
+                        command.run(ctx, commandInput),
+                      ),
+                    );
+                } catch (error) {
+                  // Preserve the original nested permission/retry code even if
+                  // a parent catches it and subsequently fails output validation.
+                  throw originalFailure(error);
+                }
+                assertHealthy();
+                await sql`update platform.command_run_item set input=${JSON.stringify(journalFields(commandInput, command.audit?.input))}::jsonb, output=${JSON.stringify(journalFields(output, command.audit?.output))}::jsonb where workspace_id=${batch.workspaceId} and id=${itemId}`.execute(
+                  tx,
+                );
+                return output;
+              };
+              for (const [index, command] of commands.entries()) {
+                const call = batch.commands[index];
+                if (!call) throw new Error('Missing command call');
+                const output = await execute(command, call, null, 0);
                 outputs.push(output);
                 if (call.ref) references.set(call.ref, output);
               }
+              assertHealthy();
+              await sql`select set_config('app.command_run_item_id', '', true)`.execute(
+                tx,
+              );
               for (const emitted of pendingEvents) {
                 const event = this.events.get(emitted.type);
                 if (!event) throw new Error('Missing event');
@@ -357,6 +462,9 @@ export class CommandBus<Database> {
               await sql`update platform.idempotency_key set response=${JSON.stringify(response)}::jsonb where workspace_id=${batch.workspaceId} and key=${batch.idempotencyKey}`.execute(
                 tx,
               );
+              await sql`update platform.command_run set finished_at=${new Date()} where workspace_id=${batch.workspaceId} and id=${runId}`.execute(
+                tx,
+              );
               return response;
             },
           );
@@ -370,6 +478,27 @@ export class CommandBus<Database> {
         }
       }
     } catch (error) {
+      if (error instanceof Rejection && error.code === 'workspace.forbidden') {
+        // This transaction begins only after the business transaction has rolled back,
+        // or after pre-handler authorization denied the batch. Never use the sys role.
+        try {
+          await this.options.tenancy.withWorkspace(
+            batch.workspaceId,
+            batch.actor,
+            async (tx) => {
+              await recordRun(tx, 'rejected', error.code);
+              for (const [ordinal, call] of batch.commands.entries()) {
+                if (!knownCommands.has(call.name)) continue;
+                await sql`insert into platform.command_run_item(workspace_id,id,command_run_id,ordinal,depth,name,status) values (${batch.workspaceId},${uuidv7()},${runId},${ordinal},0,${call.name},'rejected')`.execute(
+                  tx,
+                );
+              }
+            },
+          );
+        } catch {
+          return { status: 'failed', code: 'command.failed', traceId: runId };
+        }
+      }
       if (error instanceof Rejection)
         return {
           status: 'rejected',

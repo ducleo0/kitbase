@@ -1,5 +1,20 @@
 # Thay đổi hợp đồng nền tảng
 
+## C03-S02
+
+- Migration mới `0005_command_audit` thêm `command_run`, `command_run_item`, `audit_change`; toàn bộ bật/ép RLS theo workspace, khóa ngoại gồm workspace và mã lần chạy. Nhật ký commit cùng nghiệp vụ/outbox; replay chống trùng không thêm lần chạy hay audit. Thiếu quyền ghi một lần `rejected` qua transaction app riêng sau rollback, không dùng quyền hệ thống.
+- `platform.register_business_table(target regclass, workspace_column name = 'workspace_id', audit_columns text[] = '{}', id_column name = 'id')` chỉ dành cho migration: kiểm cột UUID NOT NULL, bật/ép RLS, policy đọc/ghi, gắn `require_command` BEFORE và `capture_change` AFTER. Dùng `workspace_column = 'id'` cho `identity.workspace`. `require_command` kiểm run/item của workspace và đúng transaction đang mở; mã run cũ hoặc chỉ tự đặt biến không cho phép ghi. Role migration được miễn guard/audit; FORCE RLS vẫn có hiệu lực với owner.
+- Audit lưu định danh bảng/dòng, thao tác và các giá trị trước/sau đã đổi thuộc `audit_columns`; insert có `before = null`, delete có `after = null`, update không đổi bỏ qua. Danh sách rỗng chỉ lưu metadata; migration phải chọn các cột cần lịch sử/hoàn tác theo hợp đồng module. Cột tên liên quan bí mật/PII và kiểu JSON/JSONB/bytea không được đưa vào danh sách.
+- SDK thêm `audit: { input?: string[], output?: string[] }`: mặc định không lưu dữ liệu input/output; chỉ lưu trường scalar được chọn, luôn loại trường bí mật/PII và object/array. Actor chỉ lưu loại, account ID, vai trò và agent run ID riêng; nguồn lưu kind và các UUID liên quan. Nhật ký chỉ lưu hash SHA-256 của khóa chống trùng, không lưu email actor hoặc tên job/connector tự do. Đây là hợp đồng tối thiểu hóa nhật ký, không phải masking log ứng dụng hay thay đổi response chống trùng S01.
+- `ctx.execute(call)` gọi lệnh lồng từ registry đã cài, dùng cùng transaction/actor, kiểm schema, theo ADR-002 §3 quyền do lệnh cấp trên chịu trách nhiệm. Lưu ordinal, parent item ID, depth và quy đúng audit về item; giới hạn độ sâu 3 và tổng 500 item. Handler chờ từng lệnh lồng tuần tự. Không thêm bộ luật đồng bộ, API đọc nhật ký hoặc giao diện ở S02.
+- `inspectBusinessTables` quét catalog của database đã migration trong bộ test/CI: mọi bảng module/identity ngoài danh sách toàn cục phải có cột tenant, RLS bật/ép, policy và hai trigger đúng loại/đang bật. `identity.workspace` được kiểm riêng theo `id`; kết quả chỉ rõ bảng và điều kiện thiếu.
+
+### Sửa theo QA C03-S02
+
+- Lỗi bất kỳ từ `ctx.execute` đánh dấu toàn bộ lần thử transaction không thể commit, kể cả khi lệnh cha catch và trả output hợp lệ; giữ nguyên lỗi đầu tiên để rollback, ghi `rejected` riêng nếu thiếu quyền hoặc retry cả lô nếu deadlock. Trạng thái lỗi được tạo mới mỗi lần retry.
+- Chuẩn hóa tên trường trước bộ lọc nhật ký/audit: khóa API, private/access/auth/client/signing/encryption/SSH key bị loại ở cả camelCase, snake_case và dấu gạch, kể cả được chọn vào allowlist.
+- Nối toàn bộ `tests/contract/**/*.test.ts` vào cấu hình Vitest sản phẩm trong `packages/config/`, dùng cùng dependency platform; entry cấu hình gốc và TypeScript include/paths được root cập nhật để các regression QA chạy trong `pnpm test` và `pnpm typecheck`. Giữ nguyên 5 regression của QA.
+
 ## C03-S01
 
 - SDK công khai `defineCommand`, `CommandDef`, `CommandContext`, `CommandBatch`, `ApplyResult`, actor có tập quyền và các schema nguồn/actor. Khai báo bắt buộc được kiểm ngay khi đăng ký; quyền `account` giới hạn đúng hai lệnh ADR-014. Input transform chỉ chạy một lần, output và event payload phải tuần tự hoá JSON được.
