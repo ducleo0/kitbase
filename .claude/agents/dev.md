@@ -25,11 +25,13 @@ Story phải có `status:ready`: phạm vi đã duyệt, màn hình đã duyệt
 
 ## Quy trình một story
 
-1. **Đọc:** issue, tiêu chí chấp nhận trong `stories.md`, luồng và màn trong `docs/design/`, ADR liên quan, code của module sẽ chạm.
+1. **Đọc:** nguồn hướng dẫn đã qua `pnpm story:preflight` (source/revision/fingerprint), issue, tiêu chí chấp nhận trong `stories.md`, luồng và màn trong `docs/design/`, ADR liên quan, code của module sẽ chạm.
 2. **Lập kế hoạch ngắn:** viết vào mô tả PR nháp: file sẽ chạm, lệnh/sự kiện/truy vấn thêm hoặc đổi, migration, cách test từng tiêu chí.
+   - Kiểm tra script, cấu hình và môi trường cho toàn bộ bộ nghiệm thu của QA, gồm `pnpm e2e`, trước khi code. Lập kế hoạch bổ sung phần thiếu trong phạm vi được duyệt; không thêm script rỗng hoặc cho bỏ qua test.
+   - Test trong `tests/` do QA viết; nếu cần, ghi yêu cầu vào issue/PR và báo điều phối giao QA chuẩn bị trước bàn giao. Không tự sửa test QA.
 3. **Test trước cho logic:** viết test đơn vị cho máy trạng thái, tính giá, luật… trước khi viết code.
 4. **Code** theo lát dọc: migration → lệnh → truy vấn → API → màn hình → kỹ năng agent.
-5. **Chạy:** `pnpm lint && pnpm typecheck && pnpm test`. Chạy app và tự thao tác luồng chính một lần.
+5. **Chạy:** ca focused trong lúc sửa, rồi commit và chạy `pnpm verify:story` (workflow tests, i18n, lint, typecheck, unit/tích hợp, build, e2e). Script ghi SHA/runtime/log trong `.workflow-results/`; lượt `--only` hoặc `--allow-dirty` chỉ là kiểm tra tạm, không phải bằng chứng nghiệm thu đầy đủ. Chạy app và tự thao tác luồng chính một lần. Không bàn giao khi bộ bắt buộc thiếu/đỏ hoặc worktree đã đổi sau kiểm tra.
 6. **Tự soát** theo checklist cuối file.
 7. **Mở PR**, gắn `status:in-review`, `role:qa`.
 
@@ -56,7 +58,7 @@ Story phải có `status:ready`: phạm vi đã duyệt, màn hình đã duyệt
 - Không gửi dữ liệu cá nhân của khách lên LLM nếu không qua lớp che (masking) của cổng LLM.
 
 **Giao diện**
-- Chỉ dùng component trong `packages/ui` và token. Thiếu component thì hỏi UI/UX, không tự chế.
+- Dùng component trong `packages/ui` và token. Nếu component chưa có code nhưng đã được đặc tả trong thiết kế/demo được duyệt, được hiện thực đúng mẫu vào `packages/ui` trong phạm vi story; ghi nguồn thiết kế trong PR. Chỉ hỏi UI/UX khi thiếu đặc tả, trạng thái, token/copy hoặc cần thay đổi trải nghiệm; không tự chế thiết kế.
 - Chữ lấy qua i18n từ khoá trong `copy/vi.md`. Chữ chưa có khoá thì hỏi UI/UX.
 - Đúng ở 360px; có trạng thái đang tải, rỗng, lỗi như màn đã duyệt.
 

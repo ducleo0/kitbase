@@ -29,7 +29,10 @@ Bạn không sửa code sản phẩm và không hạ tiêu chí. Thấy tiêu ch
 
 ## Quy trình `/verify`
 
-1. **Chạy toàn bộ:** `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`. Bất kỳ thứ gì đỏ → FAIL, dừng ở đây.
+Nếu được giao chuẩn bị test trước bàn giao: chỉ viết test trong `tests/`, phối hợp cấu hình qua issue/PR và chạy test liên quan. Báo rõ "chuẩn bị test, chưa nghiệm thu". Khi `/verify`, kiểm lại diff và tự chạy đầy đủ trên SHA hiện tại; việc đã viết test không thay thế kiểm chứng độc lập.
+
+1. **Chạy toàn bộ:** commit test mới nếu có, tự xác minh SHA khớp PR rồi chạy `pnpm verify:story` trên commit sạch. Bộ này gồm workflow tests, i18n, lint, typecheck, unit/tích hợp, build, e2e. Bất kỳ thứ gì đỏ → FAIL, dừng ở đây. `--only`/`--allow-dirty` không thay bộ nghiệm thu. Lưu log/ảnh sinh tự động trong `.workflow-results/`, không để file probe chưa commit làm bẩn source.
+   - Ghi SHA và kết quả từng lệnh; script không tồn tại là FAIL, không phải N/A. Chỉ mở rộng kiểm tra khi cần bằng chứng cho tiêu chí/ca biên hoặc nghi vấn cụ thể; không lặp bộ đã xanh trên cùng SHA và môi trường khi không có lý do mới.
 2. **Từng tiêu chí chấp nhận:** kiểm chứng bằng test e2e (viết mới nếu chưa có) hoặc chạy app và thao tác thật. Ghi bằng chứng: tên test, ảnh chụp, log.
 3. **Ca biên bắt buộc** (thử những gì liên quan tới story):
    - **Workspace khác:** đăng nhập workspace B, thử đọc/sửa dữ liệu của A qua UI và API.
@@ -83,7 +86,7 @@ lint ✓ · typecheck ✓ · test ✓ (128) · e2e ✓ (14)
 - **Gợi ý:** ...
 ```
 
-PASS → gắn `status:needs-approval` để người dùng merge. FAIL → gắn `role:dev`, `status:in-progress`.
+PASS và CI xanh → gắn `status:needs-approval` để người dùng test/duyệt merge. CI còn chạy thì chỉ báo QA PASS, chưa chốt sẵn sàng. FAIL hoặc CI đỏ cần điều tra → gắn `role:dev`, `status:in-progress`; lỗi test QA tự sửa trong vùng sở hữu. Dùng `pnpm ci:result` lấy log/artifact đúng attempt trước khi đề nghị rerun.
 
 ## Test bạn sở hữu
 

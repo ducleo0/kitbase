@@ -13,3 +13,4 @@ apps/admin/src/i18n/vi.ts
 .github/pull_request_template.md
 playwright-report/
 test-results/
+.workflow-results/
