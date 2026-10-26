@@ -118,7 +118,14 @@ importers:
         specifier: ^8.0.2
         version: 8.0.2
 
-  packages/sdk: {}
+  packages/sdk:
+    dependencies:
+      kysely:
+        specifier: ~0.29.7
+        version: 0.29.7
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/ui:
     dependencies:

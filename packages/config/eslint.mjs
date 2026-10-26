@@ -31,6 +31,37 @@ export default tseslint.config(
     },
   },
   {
+    files: [
+      '**/commands/**/*.{ts,tsx}',
+      'packages/platform/command/**/*.{ts,tsx}',
+    ],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message: 'Command handlers cannot call external services.',
+        },
+        'XMLHttpRequest',
+        'WebSocket',
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'MemberExpression[object.name=/^(globalThis|global|window)$/][property.name=/^(fetch|WebSocket|XMLHttpRequest)$/]',
+          message: 'Command handlers cannot call external services.',
+        },
+        {
+          selector: 'ImportExpression',
+          message:
+            'Use static imports so command I/O boundaries can be checked.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {

@@ -1,5 +1,16 @@
 module.exports = {
   forbidden: [
+    {
+      name: 'commands-have-no-external-clients',
+      severity: 'error',
+      from: {
+        path: '(^|/)commands/|^packages/platform/command/',
+        pathNot: '[.]test[.]ts$',
+      },
+      to: {
+        path: '(^|/)(connectors?|llm|mail|auth)/|(^|/)node_modules/(nodemailer|undici|axios|got|openai|@anthropic-ai)/|^(node:)?(http|https|http2|net|tls|child_process|worker_threads)$',
+      },
+    },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-unresolved',

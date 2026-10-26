@@ -1,3 +1,4 @@
+import { assertExternalEffectsAllowed } from '../effects/index.js';
 import nodemailer from 'nodemailer';
 import { vi } from '../i18n/vi.js';
 
@@ -20,6 +21,7 @@ export function smtpMailer(options: { host: string; port: number }): Mailer {
   });
   return {
     async send(message) {
+      assertExternalEffectsAllowed();
       await transport.sendMail({
         from: 'Kitbase <no-reply@kitbase.local>',
         ...message,

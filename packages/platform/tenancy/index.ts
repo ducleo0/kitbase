@@ -8,12 +8,13 @@ import { systemPurposeSchema, type SystemPurpose } from './system-tables.js';
 export type { SystemPurpose } from './system-tables.js';
 export type { Transaction } from 'kysely';
 
-// Identifier context follows ADR-002 §6 / ADR-014 §2. Permission checks arrive in S07.
+// C03 checks the current request permissions. C01-S07 populates them after membership validation.
 const actorSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('user'),
     accountId: z.uuid(),
     role: z.enum(['owner', 'staff']),
+    permissions: z.set(z.string()).optional(),
     via: z
       .object({
         kind: z.literal('agent'),
@@ -103,12 +104,15 @@ export async function createTenancy<Database>(
     async withWorkspace(workspaceId, actor, fn) {
       const validatedWorkspace = z.uuid().parse(workspaceId);
       const validatedActor = actorSchema.parse(actor);
-      return app.transaction().execute(async (tx) => {
-        await sql`select set_config('app.workspace_id', ${validatedWorkspace}, true), set_config('app.actor', ${JSON.stringify(validatedActor)}, true)`.execute(
-          tx,
-        );
-        return fn(tx);
-      });
+      return app
+        .transaction()
+        .setIsolationLevel('read committed')
+        .execute(async (tx) => {
+          await sql`select set_config('app.workspace_id', ${validatedWorkspace}, true), set_config('app.actor', ${JSON.stringify(validatedActor, (_key, value: unknown) => (value instanceof Set ? [...value].sort() : value))}, true)`.execute(
+            tx,
+          );
+          return fn(tx);
+        });
     },
     async withSystem(purpose, fn) {
       const validatedPurpose = systemPurposeSchema.parse(purpose);
