@@ -65,6 +65,8 @@ export interface CommandContext<Database> {
   readonly source: Source;
   readonly mode: 'apply';
   readonly db: Transaction<Database>;
+  // Await nested commands sequentially; they share this transaction.
+  execute(call: CommandCall): Promise<unknown>;
   newId(): string;
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;
@@ -80,6 +82,7 @@ export interface CommandDef<Input, Output, Database> {
   visibility: 'public' | 'internal';
   risk: 'write' | 'external';
   agent: 'propose' | 'forbidden';
+  audit?: { input?: readonly string[]; output?: readonly string[] };
   destructive?: boolean;
   emits: string[];
   external?: { connector: string; action: string; costly: boolean }[];
@@ -108,6 +111,10 @@ export interface RegisteredCommand<Database> {
   readonly visibility: 'public' | 'internal';
   readonly agent: 'propose' | 'forbidden';
   readonly emits: readonly string[];
+  readonly audit?: {
+    readonly input?: readonly string[];
+    readonly output?: readonly string[];
+  };
   parse(input: unknown): unknown;
   run(ctx: CommandContext<Database>, input: unknown): Promise<unknown>;
 }
@@ -132,6 +139,12 @@ const definitionSchema = z.object({
   risk: z.enum(['write', 'external']),
   agent: z.enum(['propose', 'forbidden']),
   emits: z.array(name),
+  audit: z
+    .object({
+      input: z.array(z.string()).optional(),
+      output: z.array(z.string()).optional(),
+    })
+    .optional(),
   destructive: z.boolean().optional(),
   external: z
     .array(
@@ -183,6 +196,18 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
   const { input: inputSchema, output: outputSchema, handler } = def;
   const command = Object.freeze({
     ...def,
+    ...(def.audit
+      ? {
+          audit: Object.freeze({
+            ...(def.audit.input
+              ? { input: Object.freeze([...def.audit.input]) }
+              : {}),
+            ...(def.audit.output
+              ? { output: Object.freeze([...def.audit.output]) }
+              : {}),
+          }),
+        }
+      : {}),
     sources: Object.freeze([...def.sources]) as Source['kind'][],
     emits: Object.freeze([...def.emits]) as string[],
     parse: (input: unknown) => inputSchema.parse(input),

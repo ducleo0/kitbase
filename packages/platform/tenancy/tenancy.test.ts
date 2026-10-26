@@ -112,7 +112,13 @@ describe('foundation migrations', () => {
     }>`select proname, prosecdef from pg_proc join pg_namespace on pronamespace = pg_namespace.oid where nspname = 'platform'`.execute(
       admin,
     );
-    expect(functions.rows).toHaveLength(2);
+    expect(functions.rows.map((row) => row.proname).sort()).toEqual([
+      'capture_change',
+      'current_workspace_id',
+      'register_business_table',
+      'register_tenant_table',
+      'require_command',
+    ]);
     expect(functions.rows.every((row) => !row.prosecdef)).toBe(true);
   });
 });

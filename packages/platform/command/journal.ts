@@ -1,0 +1,27 @@
+// Default deny: commands explicitly select necessary scalar history fields.
+// Structured values are excluded so a nested credential can never bypass a key filter.
+export function journalFields(
+  value: unknown,
+  fields: readonly string[] = [],
+): Record<string, string | number | boolean | null> {
+  if (value === null || typeof value !== 'object') return {};
+  const result: Record<string, string | number | boolean | null> = {};
+  for (const field of fields) {
+    if (
+      /(token|secret|password|credential|authorization|cookie|otp|email|phone|address)/i.test(
+        field,
+      ) ||
+      !Object.hasOwn(value, field)
+    )
+      continue;
+    const item: unknown = Reflect.get(value, field);
+    if (
+      item === null ||
+      typeof item === 'string' ||
+      typeof item === 'number' ||
+      typeof item === 'boolean'
+    )
+      result[field] = item;
+  }
+  return result;
+}
