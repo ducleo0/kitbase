@@ -181,6 +181,8 @@ export function WorkspaceApp({
   }, []);
   function createNew() {
     activeRequest.current?.abort();
+    activeRequest.current = null;
+    setLoading(false);
     selected.current = null;
     setSwitcher(false);
     setContext(undefined);
@@ -479,7 +481,7 @@ export function WorkspaceApp({
             </>
           ) : (
             <>
-              <div className="empty-workspace">
+              <div className="workspace-home-empty">
                 <span className="empty-icon" aria-hidden="true">
                   <WorkspaceIcon />
                 </span>

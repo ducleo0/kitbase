@@ -234,3 +234,99 @@ test('B4 staff sees a readonly name and cannot see rename; switching cancels a l
   ).toHaveCount(0);
   await expectNoOverflow(page);
 });
+
+test('QA regression: create another workspace while a real context response is still loading', async ({
+  page,
+}) => {
+  await loginByUI(page, newEmail());
+  const name = page.getByRole('textbox', {
+    name: vi['workspace.create.name_label'],
+    exact: true,
+  });
+  const create = page.getByRole('button', {
+    name: vi['workspace.create.submit'],
+    exact: true,
+  });
+  await name.fill('Doanh nghiệp trước');
+  await create.click();
+  await expect(
+    page.getByRole('heading', {
+      name: 'Doanh nghiệp trước chưa có ứng dụng nào',
+      exact: true,
+    }),
+  ).toBeVisible();
+  const workspaceId = /\/w\/([^/]+)/.exec(page.url())?.[1];
+  if (!workspaceId) throw new Error('Missing workspace fixture');
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let received = () => {};
+  const contextReceived = new Promise<void>((resolve) => {
+    received = resolve;
+  });
+  let delivered = () => {};
+  const deliveryComplete = new Promise<void>((resolve) => {
+    delivered = resolve;
+  });
+  const path = `**/api/w/${workspaceId}/me`;
+  await page.route(path, async (route) => {
+    // Fetch the real authenticated response, then hold delivery to the browser.
+    // No session, membership, permission or workspace payload is fabricated.
+    const response = await route.fetch();
+    received();
+    await delayed;
+    await route.fulfill({ response });
+    delivered();
+  });
+  try {
+    await page
+      .getByRole('button', { name: vi['nav.settings'], exact: true })
+      .click();
+    await contextReceived;
+    await expect(page.getByRole('status')).toHaveText(vi['common.loading']);
+    await page
+      .getByRole('button', {
+        name: vi['workspace.switcher.label'],
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole('menuitem', {
+        name: vi['workspace.switcher.create'],
+        exact: true,
+      })
+      .click();
+    await expect(page).toHaveURL(/\/workspaces\/new$/);
+    await expect(name).toBeVisible({ timeout: 3_000 });
+    await expect(create).toBeEnabled();
+    await expect(page.getByRole('status')).toHaveCount(0);
+    // Deliver the abandoned response; it must not replace B1 or its input.
+    await name.fill('Doanh nghiệp tiếp theo');
+    release();
+    await deliveryComplete;
+    await page.unroute(path);
+    await expect(name).toHaveValue('Doanh nghiệp tiếp theo');
+    await expect(page).toHaveURL(/\/workspaces\/new$/);
+    await create.click();
+    await expect(
+      page.getByRole('heading', {
+        name: 'Doanh nghiệp tiếp theo chưa có ứng dụng nào',
+        exact: true,
+      }),
+    ).toBeVisible();
+    const overview = await page.request.get('/api/me');
+    expect(await overview.json()).toMatchObject({
+      workspaces: expect.arrayContaining([
+        expect.objectContaining({ name: 'Doanh nghiệp trước', role: 'owner' }),
+        expect.objectContaining({
+          name: 'Doanh nghiệp tiếp theo',
+          role: 'owner',
+        }),
+      ]),
+    });
+    await expectNoOverflow(page);
+  } finally {
+    release();
+  }
+});
