@@ -34,6 +34,7 @@ const date = (value: string) =>
     timeStyle: 'short',
   }).format(new Date(value));
 type Pending = MemberList['pending'][number];
+type Member = MemberList['active'][number];
 function emailParts(email: string) {
   const at = email.lastIndexOf('@');
   return (
@@ -45,12 +46,16 @@ function emailParts(email: string) {
 }
 export function MembersPage({
   workspaceId,
+  workspaceName,
   canManage,
   onError,
+  onRoleChanged,
 }: {
   workspaceId: string;
+  workspaceName: string;
   canManage: boolean;
   onError: (error: unknown) => void;
+  onRoleChanged: () => Promise<void>;
 }) {
   const [list, setList] = useState<MemberList>();
   const [loading, setLoading] = useState(false);
@@ -63,6 +68,9 @@ export function MembersPage({
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<Pending>();
   const [revoke, setRevoke] = useState<Pending>();
+  const [memberMenu, setMemberMenu] = useState<Member>();
+  const [editRole, setEditRole] = useState<Member>();
+  const [remove, setRemove] = useState<Member>();
   const [notice, setNotice] = useState('');
   const [mailFailure, setMailFailure] = useState<{
     invitation: Pending;
@@ -73,6 +81,9 @@ export function MembersPage({
   const operation = useRef<{ signature: string; key: string } | null>(null);
   const closeMenu = useCallback(() => {
     setMenu(undefined);
+  }, []);
+  const closeMemberMenu = useCallback(() => {
+    setMemberMenu(undefined);
   }, []);
   function handle(error: unknown) {
     if (error instanceof RequestError && [401, 403, 404].includes(error.status))
@@ -227,6 +238,40 @@ export function MembersPage({
       if (alive.current) setBusy(false);
     }
   }
+  async function changeMember(member: Member, role?: 'owner' | 'staff') {
+    if (busy) return;
+    setBusy(true);
+    setOperationError('');
+    setNotice('');
+    try {
+      await run(role ? 'change_member_role' : 'remove_member', {
+        memberId: member.memberId,
+        ...(role ? { role } : {}),
+      });
+      if (!alive.current) return;
+      setEditRole(undefined);
+      setRemove(undefined);
+      setNotice(
+        t(role ? 'members.role_changed' : 'members.removed', {
+          name: member.email.split('@')[0] ?? member.email,
+          ...(role ? { role: t(`workspace.role.${role}`) } : {}),
+        }),
+      );
+      await load();
+      if (member.isMe && role === 'staff') await onRoleChanged();
+    } catch (error) {
+      if (!alive.current) return;
+      if (
+        error instanceof RequestError &&
+        error.code === 'members.error_last_owner'
+      ) {
+        setOperationError(t('members.error_last_owner'));
+        await load();
+      } else handle(error);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
   const pending = list?.pending ?? [];
   const header = (
     <div className="members-head">
@@ -314,6 +359,21 @@ export function MembersPage({
                   <span className="member-role">
                     {t(`workspace.role.${member.role}`)}
                   </span>
+                  {canManage && (
+                    <Button
+                      className="member-actions"
+                      aria-haspopup="menu"
+                      aria-label={t('members.actions_for', {
+                        name: member.email.split('@')[0] ?? member.email,
+                      })}
+                      onClick={() => {
+                        setOperationError('');
+                        setMemberMenu(member);
+                      }}
+                    >
+                      •••
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
@@ -542,6 +602,158 @@ export function MembersPage({
             {t('members.revoke')}
           </Button>
         </Menu>
+      )}
+      {memberMenu && (
+        <Menu
+          label={t('members.actions_for', {
+            name: memberMenu.email.split('@')[0] ?? memberMenu.email,
+          })}
+          onClose={closeMemberMenu}
+        >
+          <b>{memberMenu.email.split('@')[0]}</b>
+          <span>{t(`workspace.role.${memberMenu.role}`)}</span>
+          <hr />
+          <Button
+            role="menuitem"
+            aria-disabled={
+              memberMenu.role === 'owner' && list?.activeOwnerCount === 1
+            }
+            aria-describedby={
+              memberMenu.role === 'owner' && list?.activeOwnerCount === 1
+                ? 'last-owner-note'
+                : undefined
+            }
+            onClick={() => {
+              if (memberMenu.role === 'owner' && list?.activeOwnerCount === 1)
+                return;
+              setEditRole(memberMenu);
+              setMemberMenu(undefined);
+            }}
+          >
+            {t('members.change_role')}
+          </Button>
+          <hr />
+          <Button
+            role="menuitem"
+            tone="danger"
+            aria-disabled={
+              memberMenu.role === 'owner' && list?.activeOwnerCount === 1
+            }
+            aria-describedby={
+              memberMenu.role === 'owner' && list?.activeOwnerCount === 1
+                ? 'last-owner-note'
+                : undefined
+            }
+            onClick={() => {
+              if (memberMenu.role === 'owner' && list?.activeOwnerCount === 1)
+                return;
+              setRemove(memberMenu);
+              setMemberMenu(undefined);
+            }}
+          >
+            {t('members.remove')}
+          </Button>
+          {memberMenu.role === 'owner' && list?.activeOwnerCount === 1 && (
+            <p id="last-owner-note" className="fine">
+              {t('members.error_last_owner')}
+            </p>
+          )}
+        </Menu>
+      )}
+      {editRole && (
+        <Dialog
+          title={t('members.change_role')}
+          onClose={() => {
+            if (!busy) setEditRole(undefined);
+          }}
+        >
+          <p className="member-email">{emailParts(editRole.email)}</p>
+          <fieldset
+            className="field invite-roles"
+            aria-label={t('members.change_role')}
+          >
+            {(['staff', 'owner'] as const).map((role) => (
+              <label className="invite-role" key={role}>
+                <input
+                  type="radio"
+                  name="member-role"
+                  checked={editRole.role === role}
+                  disabled={busy}
+                  onChange={() => {
+                    void changeMember(editRole, role);
+                  }}
+                />
+                <span>
+                  <b>{t(`workspace.role.${role}`)}</b>
+                  <small>
+                    {t(
+                      role === 'owner'
+                        ? 'workspace.role.owner_desc'
+                        : 'workspace.role.staff_desc',
+                    )}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {operationError && (
+            <p role="alert" className="error">
+              {operationError}
+            </p>
+          )}
+          <div className="actions">
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setEditRole(undefined);
+              }}
+            >
+              {t('common.later')}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {remove && (
+        <Dialog
+          title={t('members.remove_confirm_title', {
+            name: remove.email.split('@')[0] ?? remove.email,
+            workspace: workspaceName,
+          })}
+          onClose={() => {
+            if (!busy) setRemove(undefined);
+          }}
+        >
+          <p>
+            {t('members.remove_confirm_body', {
+              name: remove.email.split('@')[0] ?? remove.email,
+            })}
+          </p>
+          {operationError && (
+            <p role="alert" className="error">
+              {operationError}
+            </p>
+          )}
+          <div className="actions">
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setRemove(undefined);
+              }}
+            >
+              {t('common.later')}
+            </Button>
+            <Button
+              tone="danger"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => {
+                void changeMember(remove);
+              }}
+            >
+              {t('members.remove')}
+            </Button>
+          </div>
+        </Dialog>
       )}
       {revoke && (
         <Dialog

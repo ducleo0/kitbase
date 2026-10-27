@@ -1,5 +1,6 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
 import { createInvitationDelivery } from '../../../packages/platform/identity/invitations.js';
+import { createMemberSessionRevocation } from '../../../packages/platform/identity/member-sessions.js';
 import {
   createWorkspaceAccess,
   workspaceCommands,
@@ -101,6 +102,7 @@ const app = createApp({
   workspaces: {
     access: createWorkspaceAccess(tenancy),
     bus,
+    revokeMemberSessions: createMemberSessionRevocation(tenancy),
     sendInvitations: createInvitationDelivery({
       tenancy,
       mailer,

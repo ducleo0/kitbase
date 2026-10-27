@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { acceptInvitation } from './accept-invitation.js';
+import { memberCommands, memberEvents } from './members.js';
 import { defineCommand, type CommandContext } from '../../command/index.js';
 import {
   invitationCommands,
@@ -118,8 +119,10 @@ export const workspaceCommands = [
   renameWorkspace,
   ...invitationCommands,
   acceptInvitation,
+  ...memberCommands,
 ];
 export const workspaceEvents = [
+  ...memberEvents,
   ...invitationEvents,
   {
     type: 'identity.workspace_created',
