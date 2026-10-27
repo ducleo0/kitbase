@@ -5,5 +5,6 @@
 # gh, git fetch and curl to localhost need the network. Without this every such
 # command asked for escalation and started an auto-review sub-session (~42% of
 # uncached tokens on PR #37). The sandbox still blocks docker.sock even with
-# network on; Docker commands run outside it via .codex/rules/kitbase.rules.
+# network on; Docker commands run outside it when sent plain with
+# sandbox_permissions="require_escalated" (auto-approved by .codex/rules/kitbase.rules).
 network_access = true
