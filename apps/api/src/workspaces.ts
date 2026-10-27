@@ -14,6 +14,11 @@ import { workspaceCommandRoutes } from './commands.js';
 export interface WorkspaceOptions {
   access: WorkspaceAccess;
   bus: Pick<CommandBus<unknown>, 'applyDirect'>;
+  revokeMemberSessions?: (
+    workspaceId: string,
+    runId: string,
+    actor: UserActor,
+  ) => Promise<void>;
   sendInvitations?: (
     workspaceId: string,
     actor: UserActor,
@@ -45,6 +50,9 @@ export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
     workspaceCommandRoutes({
       bus: options.bus,
       resolveActor: (request) => Promise.resolve(actors.get(request) ?? null),
+      ...(options.revokeMemberSessions
+        ? { afterCommit: options.revokeMemberSessions }
+        : {}),
       ...(options.sendInvitations
         ? { afterApply: options.sendInvitations }
         : {}),

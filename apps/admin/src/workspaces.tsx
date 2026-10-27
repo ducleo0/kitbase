@@ -489,7 +489,24 @@ export function WorkspaceApp({
             <MembersPage
               key={context.workspace.id}
               workspaceId={context.workspace.id}
+              workspaceName={context.workspace.name}
               canManage={can('identity.manage_members')}
+              onRoleChanged={async () => {
+                const id = context.workspace.id;
+                const controller = activeRequest.current;
+                const refreshed = await request<WorkspaceContext>(
+                  `/api/w/${id}/me`,
+                  {
+                    ...(controller ? { signal: controller.signal } : {}),
+                  },
+                );
+                if (
+                  selected.current === id &&
+                  activeRequest.current === controller &&
+                  !controller?.signal.aborted
+                )
+                  setContext(refreshed);
+              }}
               onError={(value) => {
                 void handleWorkspaceError(
                   value,

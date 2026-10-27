@@ -19,6 +19,11 @@ export interface WorkspaceCommandOptions<Database> {
     actor: UserActor,
     runId: string,
   ) => Promise<{ invitationId: string; emailFailed: boolean }[]>;
+  afterCommit?: (
+    workspaceId: string,
+    runId: string,
+    actor: UserActor,
+  ) => Promise<void>;
 }
 const requestSchema = z
   .object({
@@ -64,6 +69,7 @@ export function workspaceCommandRoutes<Database>(
       source: { kind: 'admin' },
     });
     if (result.status === 'applied') {
+      await options.afterCommit?.(workspace.data, result.runId, actor);
       if (result.replayed) context.header('Idempotent-Replay', 'true');
       let emailFailed = false;
       if (!result.replayed && options.afterApply) {
