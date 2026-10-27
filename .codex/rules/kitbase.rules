@@ -24,6 +24,11 @@ prefix_rule(pattern=["pnpm", "install", "--frozen-lockfile"], decision="allow", 
 prefix_rule(pattern=["python3", ["scripts/github.py", "scripts/check.py"]], decision="allow", justification="Read-only repo helper scripts.")
 prefix_rule(pattern=["docker", ["ps", "info"]], decision="allow", justification="Check that Docker is running for testcontainers.")
 
+# --- Output filters ------------------------------------------------------
+# Read-only. Listed so `pnpm exec vitest ... | tail -n 30` matches a rule in
+# every segment and runs outside the sandbox (the sandbox blocks docker.sock).
+prefix_rule(pattern=[["tail", "head", "wc"]], decision="allow", justification="Read-only output filters for piped checks.")
+
 # --- Always ask the user -------------------------------------------------
 # git push to a feature branch, gh pr create/comment/edit and gh issue edit/comment
 # stay on the default path (sandbox escalation + auto-review); they are a few

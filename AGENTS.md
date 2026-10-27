@@ -56,7 +56,7 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh. Đầu 
    pnpm exec playwright test <file> --reporter=line | tail -n 40
    ```
 
-   Cần giữ log đầy đủ thì dùng `| tee /tmp/kb-<tên>.log | tail -n 40`, rồi tra lỗi bằng `rg -n "FAIL|Error|expected" /tmp/kb-<tên>.log | head -n 40`.
+   Không dùng `| tee` (không có trong rules, lệnh sẽ chạy trong sandbox và không tới được Docker). Cần log đầy đủ thì chạy `pnpm verify:story --only <bước> --allow-dirty`: script tự lưu log trong `.workflow-results/`.
 4. Diff: chạy `git diff --stat` trước, rồi `git diff <base>...HEAD -- <file>` cho từng file cần xem. Không in toàn bộ diff một lần.
 5. Playwright: không in snapshot hay accessibility tree của cả trang. Chọn phần tử theo vai/nhãn và chỉ in kết quả kiểm (đúng/sai, chữ hiện ra).
 6. Script Python/Node tự viết: chỉ in tóm tắt (số lượng, đường dẫn, dòng lỗi). Không in nội dung file.
@@ -75,12 +75,22 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh. Đầu 
 
 ### 2.5 Quyền lệnh
 
-1. Lệnh khớp `.codex/rules/kitbase.rules` tự chạy ngoài sandbox, không hỏi, không qua auto-review. Gồm: `gh pr|issue|run view/list/diff`, `git status/log/diff/show/fetch/add/commit/switch`, `git worktree add`, `pnpm story:preflight|verify:story|ci:result|lint|typecheck|test|build|e2e`, `pnpm exec vitest|playwright|prettier|tsc|eslint`, `python3 scripts/github.py|check.py`, `docker ps`. Với các lệnh này **không** thêm `sandbox_permissions: "require_escalated"`.
-2. Rule chỉ khớp khi lệnh viết trơn. Lệnh có chuyển hướng (`>`, `>>`, `<`, `2>&1`), biến môi trường đứng trước (`FOO=bar cmd`), `$(...)` hoặc ký tự đại diện (`*`, `?`) **không** được xét theo rule. Với lệnh trong danh sách trên, viết trơn và cắt đầu ra bằng `| tail`/`| head` (pipe vẫn được xét).
-3. Sandbox đã bật mạng (`.codex/config.toml`): `curl http://127.0.0.1:...` và testcontainers chạy được trong sandbox, không cần xin quyền.
-4. Chỉ xin quyền khi lệnh thật sự bị sandbox chặn, hoặc khi ghi ra ngoài: `git push`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh issue edit`, `gh issue comment`. Không đề xuất `prefix_rule` cho các lệnh này.
-5. Gom thao tác ghi GitHub của một bước vào một lần, ví dụ một `gh issue edit` đổi mọi nhãn cùng lúc, một `gh pr comment --body-file <file>` cho cả báo cáo.
-6. `git push --force` và `git push origin main` bị rule chặn. Không tìm cách khác để làm việc đó.
+1. Lệnh khớp `.codex/rules/kitbase.rules` tự chạy ngoài sandbox, không hỏi, không qua auto-review. Gồm: `gh pr|issue|run view/list/diff`, `git status/log/diff/show/fetch/add/commit/switch`, `git worktree add`, `pnpm story:preflight|verify:story|ci:result|lint|typecheck|test|build|e2e`, `pnpm exec vitest|playwright|prettier|tsc|eslint`, `python3 scripts/github.py|check.py`, `docker ps`, và `tail`, `head`, `wc` để cắt đầu ra. Với các lệnh này **không** thêm `sandbox_permissions: "require_escalated"`.
+2. Rule chỉ khớp khi lệnh viết trơn. Lệnh có chuyển hướng (`>`, `>>`, `<`, `2>&1`), biến môi trường đứng trước (`FOO=bar cmd`), `$(...)`, heredoc (`<<'PY'`) hoặc ký tự đại diện (`*`, `?`) **không** được xét theo rule. Với lệnh trong danh sách trên, viết trơn; chỉ được nối thêm `| tail -n <số>` hoặc `| head -n <số>`.
+3. **Sandbox luôn chặn Docker** (`permission denied … docker.sock`), kể cả khi đã bật mạng. Lệnh cần Docker/testcontainers: `pnpm test`, `pnpm e2e`, `pnpm verify:story`, `pnpm exec vitest` (test tích hợp, `tests/contract/`), `pnpm exec playwright test`. Viết đúng một lệnh trơn, ví dụ:
+
+   ```sh
+   pnpm exec vitest run tests/contract/permissions.test.ts --reporter=dot | tail -n 30
+   pnpm exec playwright test tests/e2e/permissions.spec.ts --config packages/config/playwright.config.ts --reporter=line | tail -n 40
+   ```
+
+   Nếu vẫn gặp `Could not find a working container runtime` hoặc `docker.sock`: chạy lại **đúng lệnh đó** với `sandbox_permissions: "require_escalated"`, một lần, không thêm gì vào lệnh.
+4. **Không gộp sửa file với chạy test trong một lệnh.** Sửa file bằng `apply_patch`; chạy test bằng một lệnh riêng theo mục 3. Lệnh `python3 - <<'PY' … PY; pnpm exec …` luôn phải đi duyệt.
+5. `cat`, `rg`, `sed -n`, `wc`, `ls`, `git diff` và `apply_patch` trong repo **không bao giờ** cần `require_escalated`.
+6. Mạng đã bật trong sandbox (`.codex/config.toml`): `curl http://127.0.0.1:<cổng>` tới API/admin đang chạy không cần xin quyền.
+7. Chỉ xin quyền khi lệnh thật sự bị sandbox chặn, hoặc khi ghi ra ngoài: `git push`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh issue edit`, `gh issue comment`. Không đề xuất `prefix_rule` cho các lệnh này.
+8. Gom thao tác ghi GitHub của một bước vào một lần, ví dụ một `gh issue edit` đổi mọi nhãn cùng lúc, một `gh pr comment --body-file <file>` cho cả báo cáo.
+9. `git push --force` và `git push origin main` bị rule chặn. Không tìm cách khác để làm việc đó.
 
 ### 2.6 Trả lời
 
