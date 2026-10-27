@@ -13,9 +13,12 @@ Bỏ qua frontmatter (model, effort, tools, hooks) ở đầu dev.md: đó là c
 BƯỚC 2. Chạy: pnpm story:preflight --issue <số> --repo ducleo0/kitbase
   Thêm --continue nếu story đang in-progress trên đúng nhánh. Preflight lỗi thì dừng và báo đúng dòng lỗi.
 
-BƯỚC 3. Làm theo dev.md mục "Quy trình một story". Chỉ đọc các file trong lời giao việc và code của module sẽ chạm.
+BƯỚC 3. Đọc gói story (dòng "Gói story" trong lời giao việc) bằng một lệnh cat. Gói thay cho stories.md, task kỹ thuật, ADR, màn và copy: không mở lại các nguồn đó, trừ khi gói thiếu đúng chi tiết cần dùng; khi đó đọc đúng đoạn theo dòng "Nguồn" của gói. Không có gói thì tự chạy pnpm story:pack --story <mã>.
+  Code: dùng bản đồ file trong gói để chọn file, đọc đúng hàm sẽ sửa bằng rg/sed -n. Không cat cả thư mục module.
 
-BƯỚC 4. Trước khi bàn giao: commit sạch, chạy pnpm verify:story một lần, mở PR theo mẫu trong dev.md.
+BƯỚC 4. Làm theo dev.md mục "Quy trình một story".
+
+BƯỚC 5. Trước khi bàn giao: commit sạch, chạy pnpm verify:story một lần, mở PR theo mẫu trong dev.md.
 
 Chỉ nhận story status:ready đã đủ phê duyệt và ADR liên quan. Tự lập task kỹ thuật nếu không cần quyết định kiến trúc mới.
 Được ghi: apps/, packages/ (trừ packages/ui/tokens/), infra/, test tính năng trong tests/. File cấu hình gốc chỉ khi story được duyệt yêu cầu. Không ghi docs/.

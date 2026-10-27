@@ -20,6 +20,7 @@ import {
   referenceInstructions,
 } from './lib.mjs';
 import { preflight, storyConflicts } from './story-preflight.mjs';
+import { adrReferences, storyPack } from './story-pack.mjs';
 import { stages, verify } from './verify-story.mjs';
 
 async function temporary(t) {
@@ -343,4 +344,74 @@ test('command runner preserves real child exit codes and captures output without
   );
   assert.equal(result.code, 7);
   assert.equal((await readFile(log, 'utf8')).trim(), 'probe');
+});
+
+test('ADR references expand ranges and keep ADRs cited without sections', () => {
+  assert.deepEqual(
+    adrReferences(
+      'ADR-006 §3, §4; ADR-014 §1–§3 | ADR-015; ADR-003 §5, §7 (T1–T7)',
+    ),
+    [
+      { id: '006', parts: [3, 4] },
+      { id: '014', parts: [1, 2, 3] },
+      { id: '015', parts: [] },
+      { id: '003', parts: [5, 7] },
+    ],
+  );
+});
+
+test('story pack extracts only the story, cited ADR sections, its screens, copy and exports', async (t) => {
+  const root = await temporary(t);
+  const write = async (path, text) => {
+    await mkdir(join(root, path, '..'), { recursive: true });
+    await writeFile(join(root, path), text);
+  };
+  await write(
+    'docs/product/epics/X01-demo/stories.md',
+    '# X01\n\n### X01-S01 · Khác\n\nkhông lấy\n\n### X01-S02 · Nhận\n\n1. Given A, Then B.\n\n---\n\n### X01-S03 · Sau\n\nkhông lấy\n',
+  );
+  await write(
+    'docs/architecture/epics/X01.md',
+    '# X01\n\n| Story | Size | ADR có sẵn | ADR mới | Hở |\n|---|---|---|---|---|\n| S02 Nhận | core | ADR-009 §2 | — | — |\n\n## 6. Task\n\n### S02 · Nhận\n\n- **Chạm:** `packages/demo` (lệnh), dùng `demo.page.ok`.\n\n### S03 · Sau\n\nkhông lấy\n',
+  );
+  await write(
+    'docs/architecture/adr/ADR-009-demo.md',
+    '# ADR-009\n\n## Các phương án\n\n### 2. Phương án bị loại\n\nkhông lấy\n\n## Quyết định\n\n### 1. Một\n\nkhông lấy\n\n### 2. Hai\n\nluật hai\n\n### 3. Ba\n\nkhông lấy\n',
+  );
+  await write(
+    'docs/design/screens/src/X01-demo.tpl.html',
+    "const SCREENS = [\n  { id: 'A1', g: 'x', t: 'Khác', c: ['S01-1'], r: () => `${t('other.key')}` },\n  { id: 'D4', g: 'x', t: 'Lỗi', c: ['S02-1'], r: () => bad('expired') },\n];\nfunction bad(kind) {\n  return t('demo.bad.' + kind);\n}\n",
+  );
+  await write(
+    'docs/design/flows/X01.md',
+    '| Tiêu chí | Màn |\n|---|---|\n| S01-1 | A1 |\n| S02-1 | D4 |\n',
+  );
+  await write(
+    'docs/design/copy/vi.md',
+    '| Khoá | Chữ |\n|---|---|\n| `demo.page.ok` | Được |\n| `demo.bad.expired` | Hết hạn |\n| `other.key` | Không lấy |\n',
+  );
+  await write(
+    'packages/demo/index.ts',
+    'export function accept() {}\nexport const schema = 1;\nconst hidden = 2;\n',
+  );
+  const run = async (_program, args) =>
+    args[0] === 'rev-parse' ? 'abc123' : '';
+  const result = await storyPack({ story: 'X01-S02', root }, run);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(result.warnings, []);
+  const pack = await readFile(result.path, 'utf8');
+  assert.match(pack, /Given A, Then B/);
+  assert.match(pack, /### ADR-009 §2\. Hai\n\nluật hai/);
+  assert.match(pack, /\| S02-1 \| D4 \|/);
+  assert.doesNotMatch(pack, /\| S01-1/);
+  assert.match(pack, /\*\*D4\*\* Lỗi/);
+  assert.match(pack, /`demo\.bad\.expired` \| Hết hạn/);
+  assert.match(pack, /`demo\.page\.ok` \| Được/);
+  assert.match(pack, /`packages\/demo\/index\.ts` \(4 dòng\): accept, schema/);
+  assert.doesNotMatch(pack, /không lấy|Không lấy|hidden/);
+
+  const missing = await storyPack({ story: 'X01-S09', root }, run);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.path, null);
+  await assert.rejects(storyPack({ story: 'S02', root }, run), /--story/);
 });

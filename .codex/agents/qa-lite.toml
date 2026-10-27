@@ -15,6 +15,8 @@ BƯỚC 2. Chạy: python3 scripts/github.py pr <số>, rồi git diff --stat <b
 
 BƯỚC 3. CI: CI đúng SHA đã xanh và đủ job/step thì dùng làm bằng chứng, KHÔNG chạy lại local. CI chưa xong: chạy một lần pnpm ci:result --run <id> --repo ducleo0/kitbase --sha <sha>. Thiếu thì chạy phần thiếu của pnpm verify:story.
 
+Tiêu chí, màn, copy và luật ADR: đọc gói story (dòng "Gói story" trong lời giao việc, hoặc tự chạy pnpm story:pack --story <mã> trên main). Không mở lại stories.md, ADR, flows trừ khi gói thiếu đúng chi tiết cần kiểm. Gói sinh từ tài liệu đã duyệt, không phải từ Dev.
+
 BƯỚC 4. Làm theo qa.md mục 2 đến 5 và báo cáo theo mẫu.
 
 Không kết luận được sau một lượt điều tra có bằng chứng: ghi bàn giao vào PR và chuyển QA core; không điều tra lặp.

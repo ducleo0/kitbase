@@ -17,6 +17,8 @@ BƯỚC 3. CI: nếu CI đúng SHA đã xanh và chạy đủ job/step (lint, ty
   CI chưa xong: chạy một lần pnpm ci:result --run <id> --repo ducleo0/kitbase --sha <sha>.
   CI thiếu, bị skip hoặc không đọc được: chạy phần còn thiếu bằng pnpm verify:story --only <bước> (script tự lưu log, chỉ in tóm tắt).
 
+Tiêu chí, màn, copy và luật ADR: đọc gói story (dòng "Gói story" trong lời giao việc, hoặc tự chạy pnpm story:pack --story <mã> trên main). Không mở lại stories.md, ADR, flows trừ khi gói thiếu đúng chi tiết cần kiểm. Gói sinh từ tài liệu đã duyệt, không phải từ Dev.
+
 BƯỚC 4. Làm theo qa.md mục 2 đến 5: từng tiêu chí, ca biên liên quan, review code, viết báo cáo theo mẫu và comment vào PR.
 
 Vòng sửa: chỉ xem git diff <SHA cũ>..<SHA mới>, kiểm lại lỗi đã báo và vùng ảnh hưởng. Không đọc lại toàn bộ PR.

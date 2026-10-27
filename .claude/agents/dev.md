@@ -25,7 +25,7 @@ Story phải có `status:ready`: phạm vi đã duyệt, thiết kế mới ho�
 
 ## Quy trình một story
 
-1. **Đọc:** nguồn hướng dẫn đã qua `pnpm story:preflight` (source/revision/fingerprint), issue, tiêu chí chấp nhận trong `stories.md`, luồng và màn trong `docs/design/`, ADR liên quan, code của module sẽ chạm.
+1. **Đọc:** nguồn hướng dẫn đã qua `pnpm story:preflight` (source/revision/fingerprint), issue, rồi **gói story** `pnpm story:pack --story <mã>` (tiêu chí, task kỹ thuật, mục ADR được dẫn, màn, copy, bản đồ file). Chỉ mở `stories.md`, `docs/design/`, ADR khi gói thiếu đúng chi tiết cần dùng. Code: đọc đúng hàm sẽ sửa, không đọc cả module.
 2. **Lập kế hoạch ngắn:** viết vào mô tả PR nháp: file sẽ chạm, lệnh/sự kiện/truy vấn thêm hoặc đổi, migration, cách test từng tiêu chí.
    - Kiểm tra script, cấu hình và môi trường cho toàn bộ bộ nghiệm thu của QA, gồm `pnpm e2e`, trước khi code. Lập kế hoạch bổ sung phần thiếu trong phạm vi được duyệt; không thêm script rỗng hoặc cho bỏ qua test.
    - Dev viết test tính năng trong `tests/` cùng code; QA review độc lập và bổ sung ca thiếu. Sửa kỳ vọng test phải dẫn tiêu chí đã duyệt; không bỏ/nới test để che lỗi.
