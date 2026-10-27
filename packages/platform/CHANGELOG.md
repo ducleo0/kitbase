@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## C01-S07
+
+- SDK xuất `PermissionGrant`, `PermissionDeclaration`, schema quyền và `validatePermissionManifest`: kiểm quyền lệnh/truy vấn đã khai, namespace, danh sách `account` cố định, lệnh identity cấm agent, `all_members` chỉ ở nền tảng và kit không cấp `owner_only`. Các manifest nền tảng hiện có được kiểm trong bộ test; C02 dùng cùng validator khi đăng ký module/kit.
+- `defineQuery` kiểm tên/quyền ngay lúc khai báo, kiểm actor trước handler, hỗ trợ `public` cho customer và giữ policy độc lập với object khai báo ban đầu. `resolvePermissions` dùng kiểu SDK chung và nhãn quyền đúng kho i18n. Không thêm migration, lệnh hay sự kiện.
+- Admin dùng `can(key)` từ context hiện tại; mỗi lần đổi workspace hoặc nhận 403 tải lại tập quyền, bỏ phản hồi cũ khi chuyển workspace. Màn C7 theo demo C01 có biểu tượng khiên và đường về trang chính. Agent C08 phải dùng `UserActor.permissions` của người đang chat, không tự cấp quyền.
+
 ## C01-S03
 
 - Migration `0006_workspaces`: `identity.workspace` phân tách theo `id`, `identity.member` theo `workspace_id`, đăng ký RLS/guard/audit; `identity.account_state` toàn cục chỉ system đọc/ghi. System chỉ đọc `(id,name)` của workspace và thành viên; không ghi dữ liệu nghiệp vụ. Trigger khóa workspace khi sửa thành viên và kiểm hoãn còn ít nhất một Chủ đang hoạt động.
