@@ -4,6 +4,7 @@ import {
   type WorkspaceCommandOptions,
 } from './commands.js';
 import { Hono } from 'hono';
+import { invitationRoutes, type InvitationOptions } from './invitations.js';
 import { z } from 'zod';
 import {
   authLogger,
@@ -11,6 +12,8 @@ import {
   LoginLimiter,
   normalizeEmail,
   type Auth,
+  safeReturnPath,
+  withLoginReturnPath,
 } from '../../../packages/platform/auth/index.js';
 
 export function createApp<Database = Record<string, never>>(options?: {
@@ -20,6 +23,7 @@ export function createApp<Database = Record<string, never>>(options?: {
   canSignUp?: (email: string) => Promise<boolean>;
   commands?: WorkspaceCommandOptions<Database>;
   workspaces?: WorkspaceOptions;
+  invitations?: InvitationOptions;
 }) {
   const app = new Hono().get('/healthz', (context) =>
     context.json({ status: 'ok' }),
@@ -43,11 +47,13 @@ export function createApp<Database = Record<string, never>>(options?: {
   });
   if (options.workspaces)
     app.route('/', workspaceRoutes(auth, options.workspaces));
+  if (options.invitations)
+    app.route('/', invitationRoutes(auth, options.invitations));
   if (options.commands)
     app.route('/', workspaceCommandRoutes(options.commands));
   app.post('/api/auth/login/start', async (context) => {
     const parsed = z
-      .object({ email: emailSchema })
+      .object({ email: emailSchema, returnTo: z.string().max(512).optional() })
       .safeParse(await context.req.json().catch(() => null));
     if (!parsed.success) return context.json({ code: 'INVALID_EMAIL' }, 400);
     const { email } = parsed.data;
@@ -68,7 +74,9 @@ export function createApp<Database = Record<string, never>>(options?: {
     try {
       if (options.canSignUp && !(await options.canSignUp(email)))
         return context.json({ code: 'SIGNUP_NOT_ALLOWED' }, 403);
-      await auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } });
+      await withLoginReturnPath(safeReturnPath(parsed.data.returnTo), () =>
+        auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } }),
+      );
       authLogger.info({
         result: 'login_email_sent',
         subject: limiter.fingerprint(email),

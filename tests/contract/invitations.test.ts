@@ -128,6 +128,206 @@ async function row(id: string, workspace = a) {
 function tokenFor(id: string, seq: number) {
   return invitationToken(secret, id, seq);
 }
+it('S05 accepts only the invited account, records membership and rejects reuse and revoked links', async () => {
+  const id = output(
+    await invite('inviter-3@example.test', 'staff'),
+  ).invitationId;
+  const path = `/api/invitations/${tokenFor(id, 1)}`;
+  const opened = await call(path, undefined, 3);
+  expect(await opened.json()).toMatchObject({
+    status: 'valid',
+    sessionEmailMatches: true,
+  });
+  expect((await row(id)).status).toBe('pending');
+  expect((await call(`${path}/accept`, {})).status).toBe(403);
+  const accepted = await call(`${path}/accept`, {}, 3);
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toMatchObject({ workspaceId: a });
+  expect((await row(id)).status).toBe('accepted');
+  expect((await call(`${path}/accept`, {}, 3)).status).toBe(409);
+  const overview = await call('/api/me', undefined, 3);
+  expect(await overview.json()).toMatchObject({ lastWorkspaceId: a });
+  const members = await call(`/api/w/${a}/members`);
+  const memberList = (await members.json()) as {
+    active: { email: string; role: string }[];
+  };
+  expect(
+    memberList.active.find(
+      (member) => member.email === 'inviter-3@example.test',
+    ),
+  ).toMatchObject({ role: 'staff' });
+  const audit = await sql<{
+    name: string;
+    payload: unknown;
+  }>`select i.name,e.payload from platform.command_run_item i join platform.outbox_event e on e.workspace_id=i.workspace_id and e.command_run_id=i.command_run_id where i.workspace_id=${a} and i.name='identity.accept_invitation'`.execute(
+    admin,
+  );
+  expect(audit.rows).toHaveLength(1);
+  expect(JSON.stringify(audit.rows)).not.toContain(tokenFor(id, 1));
+  const revoked = output(await invite('revoked-s05@example.test')).invitationId;
+  await command('revoke_invitation', { invitationId: revoked });
+  const blocked = await call(
+    `/api/invitations/${tokenFor(revoked, 1)}/accept`,
+    {},
+    2,
+  );
+  expect(blocked.status).toBe(409);
+  const invalid = await call(`/api/invitations/${tokenFor(id, 1)}x`);
+  expect(await invalid.json()).toEqual({ status: 'invalid' });
+  expect(invalid.headers.get('Referrer-Policy')).toBe('no-referrer');
+});
+it('S05 allows invited signup at send and create-user hooks and denies a revoked invitation', async () => {
+  const policy = createSignupPolicy(tenancy, true);
+  let otp = '';
+  const auth = createAuth({
+    database: authDb,
+    origin,
+    secret,
+    canSignUp: policy,
+    mailer: {
+      send(message) {
+        otp = /\d{6}/.exec(message.subject)?.[0] ?? '';
+        return Promise.resolve();
+      },
+    },
+  });
+  const restricted = createApp({
+    auth,
+    origin,
+    secret,
+    canSignUp: policy,
+    invitations: { tenancy, secret, bus, access },
+  });
+  const request = (path: string, body: object) =>
+    restricted.request(path, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  expect(
+    (
+      await request('/api/auth/login/start', {
+        email: 'uninvited-s05@example.test',
+      })
+    ).status,
+  ).toBe(403);
+  const invited = output(await invite('new-s05@example.test')).invitationId;
+  expect(await policy(' NEW-S05@example.test ')).toBe(true);
+  expect(
+    (
+      await request('/api/auth/login/start', {
+        email: 'new-s05@example.test',
+        returnTo: `/invite/${tokenFor(invited, 1)}`,
+      })
+    ).status,
+  ).toBe(200);
+  const signed = await request('/api/auth/sign-in/email-otp', {
+    email: 'new-s05@example.test',
+    otp,
+  });
+  expect(signed.status).toBe(200);
+  const revoked = output(
+    await invite('revoked-signup-s05@example.test'),
+  ).invitationId;
+  expect(
+    (
+      await request('/api/auth/login/start', {
+        email: 'revoked-signup-s05@example.test',
+      })
+    ).status,
+  ).toBe(200);
+  await command('revoke_invitation', { invitationId: revoked });
+  const blocked = await request('/api/auth/sign-in/email-otp', {
+    email: 'revoked-signup-s05@example.test',
+    otp,
+  });
+  expect(blocked.status).toBe(403);
+  const users =
+    await sql`select id from auth."user" where email='revoked-signup-s05@example.test'`.execute(
+      admin,
+    );
+  expect(users.rows).toHaveLength(0);
+});
+it('S05 reactivates the same removed member with the newly invited role and RLS rejects another workspace', async () => {
+  const user = await sql<{
+    id: string;
+  }>`select id from auth."user" where email='inviter-3@example.test'`.execute(
+    admin,
+  );
+  const accountId = user.rows[0]?.id ?? '';
+  const before = await sql<{
+    id: string;
+  }>`select id from identity.member where workspace_id=${a} and account_id=${accountId}`.execute(
+    admin,
+  );
+  await admin.transaction().execute(async (db) => {
+    await sql`alter table identity.member disable trigger require_command`.execute(
+      db,
+    );
+    await sql`alter table identity.member disable trigger capture_change`.execute(
+      db,
+    );
+    await sql`update identity.member set status='removed',role='owner',removed_at=now() where workspace_id=${a} and account_id=${accountId}`.execute(
+      db,
+    );
+    await sql`set constraints all immediate`.execute(db);
+    await sql`alter table identity.member enable trigger require_command`.execute(
+      db,
+    );
+    await sql`alter table identity.member enable trigger capture_change`.execute(
+      db,
+    );
+  });
+  const id = output(
+    await invite('inviter-3@example.test', 'staff'),
+  ).invitationId;
+  const foreign = await bus.applyDirect({
+    workspaceId: b,
+    actor: { kind: 'account', accountId, email: 'inviter-3@example.test' },
+    source: { kind: 'admin' },
+    idempotencyKey: crypto.randomUUID(),
+    commands: [
+      {
+        name: 'identity.accept_invitation',
+        input: { invitationId: id, sendSeq: 1 },
+      },
+    ],
+  });
+  expect(foreign.status).toBe('rejected');
+  const accepted = await call(
+    `/api/invitations/${tokenFor(id, 1)}/accept`,
+    {},
+    3,
+  );
+  expect(accepted.status).toBe(200);
+  const after = await sql<{
+    id: string;
+    status: string;
+    role: string;
+    removed_at: Date | null;
+  }>`select id,status,role,removed_at from identity.member where workspace_id=${a} and account_id=${accountId}`.execute(
+    admin,
+  );
+  expect(after.rows).toEqual([
+    {
+      id: before.rows[0]?.id,
+      status: 'active',
+      role: 'staff',
+      removed_at: null,
+    },
+  ]);
+  expect(
+    await lookupInvitation(
+      tenancy,
+      secret,
+      tokenFor(
+        output(await invite('expires-s05@example.test')).invitationId,
+        1,
+      ),
+      new Date(Date.now() + 8 * 86400000),
+    ),
+  ).toMatchObject({ status: 'expired' });
+});
 beforeAll(async () => {
   container = await new PostgreSqlContainer('postgres:18').start();
   const adminUrl = container.getConnectionUri();
@@ -199,8 +399,9 @@ beforeAll(async () => {
     origin,
     secret,
     workspaces: { access, bus, sendInvitations },
+    invitations: { tenancy, secret, bus, access },
   });
-  for (let index = 0; index < 3; index++) {
+  for (let index = 0; index < 4; index++) {
     const email = `inviter-${String(index)}@example.test`;
     await call('/api/auth/login/start', { email });
     const response = await call('/api/auth/sign-in/email-otp', { email, otp });
