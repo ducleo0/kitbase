@@ -68,7 +68,10 @@ test.describe('C01-S01 email login', () => {
     expect(await getSession(page.request)).toBeNull();
     await submit.click();
     await expect(
-      page.getByRole('heading', { name: 'Trang chính', exact: true }),
+      page.getByRole('heading', {
+        name: 'Tạo doanh nghiệp của bạn',
+        exact: true,
+      }),
     ).toBeVisible();
     expect((await getSession(page.request))?.user.email).toBe(email);
     expect((await verifyCode(request, email, code)).ok()).toBe(false);

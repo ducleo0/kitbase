@@ -39,6 +39,7 @@ try {
       API_PORT: '3001',
       APP_ORIGIN: 'http://127.0.0.1:5174',
       DATABASE_SYS_URL: sysUrl,
+      DATABASE_APP_URL: roleUrl('kitbase_app'),
       SMTP_HOST: smtp.getHost(),
       SMTP_PORT: String(smtp.getMappedPort(1025)),
       AUTH_SECRET: 'e2e-isolated-test-server-secret-at-least-32-characters',

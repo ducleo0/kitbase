@@ -83,7 +83,11 @@ export function Menu({
         : null;
     const dialog = ref.current;
     dialog?.showModal();
-    dialog?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    dialog
+      ?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"], [role="menuitemradio"]',
+      )
+      ?.focus();
     return () => {
       dialog?.close();
       trigger?.focus();
@@ -101,7 +105,7 @@ export function Menu({
       onKeyDown={(event) => {
         const items = [
           ...(ref.current?.querySelectorAll<HTMLButtonElement>(
-            '[role="menuitem"]',
+            '[role="menuitem"], [role="menuitemradio"]',
           ) ?? []),
         ];
         const index = items.findIndex(
@@ -188,5 +192,43 @@ export function StateIcon({
         )}
       </svg>
     </span>
+  );
+}
+
+// Icons from the approved C01 B2/B3 screens.
+export function WorkspaceIcon({
+  kind = 'apps',
+}: {
+  kind?: 'apps' | 'down' | 'check' | 'plus';
+}) {
+  return (
+    <svg
+      className="action-icon"
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {kind === 'apps' ? (
+        <>
+          <rect width="7" height="7" x="3" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="14" rx="1" />
+          <rect width="7" height="7" x="3" y="14" rx="1" />
+        </>
+      ) : kind === 'down' ? (
+        <path d="m6 9 6 6 6-6" />
+      ) : kind === 'check' ? (
+        <path d="M20 6 9 17l-5-5" />
+      ) : (
+        <>
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
+        </>
+      )}
+    </svg>
   );
 }

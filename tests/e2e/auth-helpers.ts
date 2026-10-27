@@ -113,7 +113,11 @@ export async function loginByUI(page: Page, email: string) {
     .fill(message.code);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Trang chính', exact: true }),
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Tạo doanh nghiệp của bạn',
+      exact: true,
+    }),
   ).toBeVisible();
   const session = await getSession(page.request);
   expect(session?.user.email).toBe(email);

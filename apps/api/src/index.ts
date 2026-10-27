@@ -1,3 +1,10 @@
+import { CommandBus } from '../../../packages/platform/command/index.js';
+import {
+  createWorkspaceAccess,
+  workspaceCommands,
+  workspaceEvents,
+  workspaceAggregates,
+} from '../../../packages/platform/identity/workspaces.js';
 import { serve } from '@hono/node-server';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
@@ -6,6 +13,7 @@ import { createAuth } from '../../../packages/platform/auth/index.js';
 import {
   createAuthDatabase,
   createSystemTenancy,
+  createTenancy,
 } from '../../../packages/platform/tenancy/index.js';
 import { smtpMailer } from '../../../packages/platform/mail/index.js';
 import {
@@ -18,6 +26,11 @@ const env = z
     API_HOST: z.string().default('127.0.0.1'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
+    DATABASE_APP_URL: z
+      .url()
+      .default(
+        'postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase',
+      ),
     DATABASE_SYS_URL: z
       .url()
       .default(
@@ -55,7 +68,23 @@ const auth = createAuth({
   canSignUp,
   mailer: smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT }),
 });
-const app = createApp({ auth, origin: env.APP_ORIGIN, secret, canSignUp });
+const tenancy = await createTenancy<unknown>({
+  appUrl: env.DATABASE_APP_URL,
+  sysUrl: env.DATABASE_SYS_URL,
+});
+const bus = new CommandBus({
+  tenancy,
+  commands: () => workspaceCommands,
+  events: workspaceEvents,
+  aggregates: workspaceAggregates,
+});
+const app = createApp({
+  auth,
+  origin: env.APP_ORIGIN,
+  secret,
+  canSignUp,
+  workspaces: { access: createWorkspaceAccess(tenancy), bus },
+});
 const server = serve({
   fetch: app.fetch,
   hostname: env.API_HOST,
@@ -64,6 +93,6 @@ const server = serve({
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.on(signal, () => {
     server.close(() => {
-      void Promise.all([database.destroy(), system.close()]);
+      void Promise.all([database.destroy(), system.close(), tenancy.close()]);
     });
   });

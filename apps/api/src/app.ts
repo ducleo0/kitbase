@@ -1,3 +1,4 @@
+import { workspaceRoutes, type WorkspaceOptions } from './workspaces.js';
 import {
   workspaceCommandRoutes,
   type WorkspaceCommandOptions,
@@ -18,6 +19,7 @@ export function createApp<Database = Record<string, never>>(options?: {
   secret: string;
   canSignUp?: (email: string) => Promise<boolean>;
   commands?: WorkspaceCommandOptions<Database>;
+  workspaces?: WorkspaceOptions;
 }) {
   const app = new Hono().get('/healthz', (context) =>
     context.json({ status: 'ok' }),
@@ -39,6 +41,8 @@ export function createApp<Database = Record<string, never>>(options?: {
     }
     await next();
   });
+  if (options.workspaces)
+    app.route('/', workspaceRoutes(auth, options.workspaces));
   if (options.commands)
     app.route('/', workspaceCommandRoutes(options.commands));
   app.post('/api/auth/login/start', async (context) => {
