@@ -1,0 +1,8 @@
+# Project-level Codex config for Kitbase (loaded only when the project is trusted).
+# Check it is active: open Codex in this repo and run /debug-config.
+
+[sandbox_workspace_write]
+# gh, git fetch, pnpm/testcontainers (Docker) and curl to localhost need the
+# network. Without this every such command asked for escalation and started an
+# auto-review sub-session (~42% of uncached tokens on PR #37).
+network_access = true

@@ -7,6 +7,7 @@ disable-model-invocation: true
 
 Nghiệm thu: $ARGUMENTS
 
+0. Chat chính: nếu chưa đọc trong phiên này, đọc `.claude/skills/orchestrate/SKILL.md` (giao việc, chờ agent, vòng sửa). QA con không cần đọc file này.
 1. Dùng `python3 scripts/github.py pr <số-hoặc-nhánh>` lấy SHA, file đổi và CI. Script chỉ thu bằng chứng, không quyết định PASS hay phân loại rủi ro. QA đọc diff thực tế; tên file/nhãn routine không đủ kết luận an toàn.
 2. Routine không đụng auth, phiên, RLS/quyền, tiền, dữ liệu khách hoặc migration khó đảo ngược → `qa-lite`; còn lại hoặc chưa rõ → `qa`. Model/effort theo cấu hình vai; không đổi model đang chạy bằng lời nhắc.
 3. Giao QA mã PR/story, đường dẫn và mục tiêu chí, mẫu đã duyệt, worktree/cổng preview. Không gửi lịch sử Dev; thông tin vận hành không phải kết luận nghiệm thu. QA tự xác minh SHA và nguồn/revision/fingerprint hướng dẫn. Cùng story tiếp tục QA cũ, chỉ thêm lỗi và SHA mới.
