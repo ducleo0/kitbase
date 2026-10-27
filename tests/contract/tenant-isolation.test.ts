@@ -1,0 +1,585 @@
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../../apps/api/src/app.js';
+import { createAuth } from '../../packages/platform/auth/index.js';
+import {
+  CommandBus,
+  type UserActor,
+} from '../../packages/platform/command/index.js';
+import * as identity from '../../packages/platform/identity/workspaces.js';
+import {
+  createAuthDatabase,
+  createTenancy,
+  type Tenancy,
+} from '../../packages/platform/tenancy/index.js';
+import { withUnscopedAppTransaction } from '../../packages/platform/tenancy/internal/testing.js';
+import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
+import { systemTables } from '../../packages/platform/tenancy/system-tables.js';
+import {
+  inspectTenantCatalog,
+  missingTenantFixtures,
+} from './tenant-catalog.js';
+
+const origin = 'http://localhost:5173';
+let container: StartedPostgreSqlContainer;
+let admin: Kysely<unknown>;
+let authDb: Kysely<unknown>;
+let tenancy: Tenancy<unknown>;
+let app: ReturnType<typeof createApp>;
+let access: ReturnType<typeof identity.createWorkspaceAccess>;
+let a: string;
+let b: string;
+let actorA: UserActor;
+const cookies: string[] = [];
+
+// Each entry promises actual A/B rows seeded by the real create-workspace
+// command, not just an empty-table probe. Adding a tenant table requires its
+// fixture here and seed data below, otherwise T3 fails with that table's name.
+const tenantFixtures = new Set([
+  'identity.workspace',
+  'identity.member',
+  'platform.idempotency_key',
+  'platform.aggregate_seq',
+  'platform.outbox_event',
+  'platform.command_run',
+  'platform.command_run_item',
+  'platform.audit_change',
+]);
+
+async function request(
+  path: string,
+  method = 'GET',
+  body?: object,
+  account = 0,
+) {
+  return app.request(path, {
+    method,
+    headers: {
+      Origin: origin,
+      'Content-Type': 'application/json',
+      Cookie: cookies[account] ?? '',
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+async function snapshot(workspaceId: string) {
+  const { tables } = await inspectTenantCatalog(admin);
+  const rows: Record<string, unknown[]> = {};
+  for (const table of tables) {
+    const result = await sql<{
+      row: unknown;
+    }>`select to_jsonb(t) as row from ${sql.table(table.name)} t
+      where ${sql.ref(table.tenantColumn)}=${workspaceId} order by to_jsonb(t)::text`.execute(
+      admin,
+    );
+    rows[table.name] = result.rows.map(({ row }) => row);
+  }
+  return rows;
+}
+// Exercise the RLS WITH CHECK itself, rather than failing early at the business
+// write guard. These journal rows belong to A and this exact transaction, just
+// like the bus's own rows; all changes roll back on the expected INSERT error.
+async function activeCommand(db: Transaction<unknown>) {
+  const runId = crypto.randomUUID();
+  const itemId = crypto.randomUUID();
+  await sql`insert into platform.command_run
+    (workspace_id,id,source,actor,idempotency_key_hash,status,started_at)
+    values (${a},${runId},'{"kind":"admin"}',${JSON.stringify(actorA)}::jsonb,'rls-probe','applied',now())`.execute(
+    db,
+  );
+  await sql`insert into platform.command_run_item
+    (workspace_id,id,command_run_id,ordinal,depth,name,status)
+    values (${a},${itemId},${runId},0,0,'identity.rls_probe','applied')`.execute(
+    db,
+  );
+  await sql`select set_config('app.command_run_id',${runId},true),
+    set_config('app.command_run_item_id',${itemId},true)`.execute(db);
+}
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer('postgres:18').start();
+  const adminUrl = container.getConnectionUri();
+  const roleUrl = (role: string) => {
+    const url = new URL(adminUrl);
+    url.username = role;
+    url.password = `${role}_test`;
+    return url.toString();
+  };
+  const appUrl = roleUrl('kitbase_app');
+  const sysUrl = roleUrl('kitbase_sys');
+  await migrateDatabase({ adminUrl, appUrl, sysUrl });
+  admin = new Kysely({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: adminUrl }),
+    }),
+  });
+  tenancy = await createTenancy({
+    appUrl,
+    sysUrl,
+    appPoolSize: 1,
+    logger: { info: () => undefined },
+  });
+  authDb = await createAuthDatabase(sysUrl);
+  access = identity.createWorkspaceAccess(tenancy);
+  const bus = new CommandBus({
+    tenancy,
+    commands: () => identity.workspaceCommands,
+    events: identity.workspaceEvents,
+    aggregates: identity.workspaceAggregates,
+  });
+  let otp = '';
+  const auth = createAuth({
+    database: authDb,
+    origin,
+    secret: 'tenant-isolation-test-secret-32-characters',
+    mailer: {
+      send(message) {
+        otp = /\d{6}/.exec(message.subject)?.[0] ?? '';
+        return Promise.resolve();
+      },
+    },
+  });
+  app = createApp({
+    auth,
+    origin,
+    secret: 'tenant-isolation-test-secret-32-characters',
+    workspaces: { access, bus },
+  });
+  const workspaces: string[] = [];
+  for (let index = 0; index < 2; index++) {
+    const email = `tenant-${String(index)}@example.test`;
+    expect(
+      (await request('/api/auth/login/start', 'POST', { email })).status,
+    ).toBe(200);
+    const response = await request('/api/auth/sign-in/email-otp', 'POST', {
+      email,
+      otp,
+    });
+    expect(response.status).toBe(200);
+    cookies.push(
+      response.headers
+        .getSetCookie()
+        .map((cookie) => cookie.split(';')[0])
+        .join('; '),
+    );
+    const created = await request(
+      '/api/workspaces',
+      'POST',
+      { name: `Tenant ${String(index)}`, idempotencyKey: crypto.randomUUID() },
+      index,
+    );
+    expect(created.status).toBe(200);
+    workspaces.push(
+      ((await created.json()) as { workspaceId: string }).workspaceId,
+    );
+  }
+  const workspaceA = workspaces[0];
+  const workspaceB = workspaces[1];
+  if (!workspaceA || !workspaceB) throw new Error('Missing tenant workspaces');
+  a = workspaceA;
+  b = workspaceB;
+  const overview = (await (await request('/api/me')).json()) as {
+    email: string;
+  };
+  const account = await sql<{
+    account_id: string;
+  }>`select account_id from identity.member where workspace_id=${a} and email=${overview.email}`.execute(
+    admin,
+  );
+  const membership = await access.membership(
+    account.rows[0]?.account_id ?? '',
+    a,
+  );
+  if (membership?.status !== 'active') throw new Error('Missing tenant actor');
+  actorA = membership.actor;
+});
+afterAll(async () => {
+  await tenancy.close();
+  await authDb.destroy();
+  await admin.destroy();
+  await container.stop();
+});
+
+describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
+  it('T1/AC1 scans every migrated tenant table and business guard, unique, FK, view and function', async () => {
+    const { tables, violations } = await inspectTenantCatalog(admin);
+    expect(tables.length).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
+  });
+
+  it('T1 counterexample reports the exact unprotected table, including a global schema', async () => {
+    await admin.transaction().execute(async (db) => {
+      await sql`create table platform.s09_missing_rls (workspace_id uuid not null,id uuid not null)`.execute(
+        db,
+      );
+      await sql`create table auth.s09_missing_rls (workspace_id uuid not null,id uuid not null)`.execute(
+        db,
+      );
+      const { tables, violations } = await inspectTenantCatalog(db);
+      for (const name of ['platform.s09_missing_rls', 'auth.s09_missing_rls']) {
+        expect(violations).toContainEqual({
+          table: name,
+          condition: 'RLS disabled',
+        });
+        expect(violations).toContainEqual({
+          table: name,
+          condition: 'RLS not forced',
+        });
+        expect(missingTenantFixtures(tables, tenantFixtures)).toContain(
+          `Missing tenant fixture: ${name}`,
+        );
+      }
+      await sql`drop table platform.s09_missing_rls,auth.s09_missing_rls`.execute(
+        db,
+      );
+    });
+  });
+
+  it('T1 counterexamples catch unsafe unique/FK, missing triggers, views and definer functions', async () => {
+    await admin.transaction().execute(async (db) => {
+      await sql`create schema s09_probe`.execute(db);
+      await sql`create table s09_probe.parent(workspace_id uuid not null,id uuid not null unique,primary key(workspace_id,id))`.execute(
+        db,
+      );
+      await sql`create table s09_probe.child(workspace_id uuid not null,id uuid not null,parent_id uuid references s09_probe.parent(id),primary key(workspace_id,id))`.execute(
+        db,
+      );
+      await sql`select platform.register_tenant_table('s09_probe.parent'),platform.register_tenant_table('s09_probe.child')`.execute(
+        db,
+      );
+      await sql`create view s09_probe.unsafe_view as select * from s09_probe.parent`.execute(
+        db,
+      );
+      await sql`create function s09_probe.unsafe_function() returns integer language sql security definer as 'select 1'`.execute(
+        db,
+      );
+      const { violations } = await inspectTenantCatalog(db);
+      expect(violations).toEqual(
+        expect.arrayContaining([
+          {
+            table: 's09_probe.parent',
+            condition: 'unique index parent_id_key omits workspace_id',
+          },
+          {
+            table: 's09_probe.child',
+            condition:
+              'foreign key child_parent_id_fkey omits tenant pair to s09_probe.parent',
+          },
+          {
+            table: 's09_probe.child',
+            condition: 'missing or disabled require_command trigger',
+          },
+          {
+            table: 's09_probe.child',
+            condition: 'missing or disabled capture_change trigger',
+          },
+          {
+            table: 's09_probe.unsafe_view',
+            condition: 'view lacks security_invoker',
+          },
+          {
+            table: 's09_probe.unsafe_function',
+            condition: 'SECURITY DEFINER function',
+          },
+        ]),
+      );
+      await sql`drop schema s09_probe cascade`.execute(db);
+    });
+  });
+
+  it('T2/AC5 runtime roles are restricted and system grants match ADR-014 exactly', async () => {
+    const unsafeRoles =
+      await sql`select rolname from pg_roles r where rolname in ('kitbase_app','kitbase_sys')
+      and (rolsuper or rolbypassrls or rolcreaterole or rolcreatedb or rolinherit
+        or exists(select 1 from pg_auth_members where member=r.oid)
+        or exists(select 1 from pg_class where relowner=r.oid))`.execute(admin);
+    expect(unsafeRoles.rows).toEqual([]);
+    const tables = await sql<{
+      name: string;
+      columns: string[];
+    }>`select n.nspname||'.'||c.relname as name,
+      array(select a.attname::text from pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped) as columns
+      from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where c.relkind in ('r','p') and n.nspname<>'information_schema' and n.nspname not like 'pg_%'`.execute(
+      admin,
+    );
+    const grants = Object.entries(systemTables) as [
+      string,
+      readonly string[],
+    ][];
+    for (const table of tables.rows) {
+      const allowed =
+        grants.find(([pattern]) =>
+          pattern.endsWith('.*')
+            ? table.name.startsWith(pattern.slice(0, -1))
+            : pattern === table.name,
+        )?.[1] ?? [];
+      for (const privilege of [
+        'select',
+        'insert',
+        'update',
+        'delete',
+        'truncate',
+        'references',
+        'trigger',
+        'maintain',
+      ]) {
+        const result = await sql<{
+          allowed: boolean;
+        }>`select has_table_privilege('kitbase_sys',${table.name},${privilege}) as allowed`.execute(
+          admin,
+        );
+        expect(result.rows[0]?.allowed, `${table.name}: sys ${privilege}`).toBe(
+          allowed.includes(privilege),
+        );
+      }
+      for (const privilege of ['select', 'insert', 'update', 'references']) {
+        for (const column of table.columns) {
+          const expected =
+            allowed.includes(privilege) ||
+            allowed.some(
+              (grant) =>
+                grant.startsWith(`${privilege}:`) &&
+                grant
+                  .slice(privilege.length + 1)
+                  .split(',')
+                  .includes(column),
+            );
+          const result = await sql<{
+            allowed: boolean;
+          }>`select has_column_privilege('kitbase_sys',${table.name},${column},${privilege}) as allowed`.execute(
+            admin,
+          );
+          expect(
+            result.rows[0]?.allowed,
+            `${table.name}.${column}: sys ${privilege}`,
+          ).toBe(expected);
+        }
+      }
+    }
+    for (const name of [
+      'identity.account_state',
+      'identity.signup_allowlist',
+      'auth.user',
+    ]) {
+      for (const privilege of [
+        'select',
+        'insert',
+        'update',
+        'delete',
+        'truncate',
+        'references',
+        'trigger',
+      ]) {
+        const result = await sql<{
+          allowed: boolean;
+        }>`select has_any_column_privilege('kitbase_app',${name},'SELECT,INSERT,UPDATE,REFERENCES') or has_table_privilege('kitbase_app',${name},${privilege}) as allowed`.execute(
+          admin,
+        );
+        expect(result.rows[0]?.allowed, `${name}: app ${privilege}`).toBe(
+          false,
+        );
+      }
+    }
+    const moduleAccess =
+      await sql`select nspname from pg_namespace where nspname not in ('platform','identity','auth','public','information_schema')
+      and nspname not like 'pg_%' and has_schema_privilege('kitbase_sys',oid,'USAGE')`.execute(
+        admin,
+      );
+    expect(moduleAccess.rows).toEqual([]);
+    const sequenceAccess = await sql`select n.nspname||'.'||c.relname as name
+      from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='S'
+      and n.nspname not like 'pg_%'
+      and case when c.relkind='S' then has_sequence_privilege('kitbase_sys',c.oid,'USAGE,SELECT,UPDATE') else false end`.execute(
+      admin,
+    );
+    expect(sequenceAccess.rows).toEqual([]);
+  });
+
+  it('T3/AC1/3/4 requires fixtures for every catalog table, rejects foreign inserts and hides foreign updates/deletes', async () => {
+    const { tables } = await inspectTenantCatalog(admin);
+    expect(missingTenantFixtures(tables, tenantFixtures)).toEqual([]);
+    expect(
+      missingTenantFixtures(
+        [
+          {
+            name: 'future.new_table',
+            tenantColumn: 'workspace_id',
+            columns: [],
+          },
+        ],
+        tenantFixtures,
+      ),
+    ).toEqual(['Missing tenant fixture: future.new_table']);
+    const before = await snapshot(b);
+    for (const table of tables) {
+      const foreignRows = before[table.name];
+      expect(
+        foreignRows?.length,
+        `${table.name}: fixture B is required`,
+      ).toBeGreaterThan(0);
+      await tenancy.withWorkspace(a, actorA, async (db) => {
+        const visible = await sql<{
+          tenant: string;
+        }>`select ${sql.ref(table.tenantColumn)} as tenant from ${sql.table(table.name)}`.execute(
+          db,
+        );
+        expect(
+          visible.rows.length,
+          `${table.name}: fixture A is required`,
+        ).toBeGreaterThan(0);
+        expect(
+          visible.rows.every((row) => row.tenant === a),
+          `${table.name}: only A visible`,
+        ).toBe(true);
+        const count = await sql<{
+          count: string;
+        }>`select count(*) as count from ${sql.table(table.name)} where ${sql.ref(table.tenantColumn)}=${b}`.execute(
+          db,
+        );
+        expect(count.rows[0]?.count, `${table.name}: B count`).toBe('0');
+        const updated =
+          await sql`update ${sql.table(table.name)} set ${sql.ref(table.tenantColumn)}=${b} where ${sql.ref(table.tenantColumn)}=${b}`.execute(
+            db,
+          );
+        const deleted =
+          await sql`delete from ${sql.table(table.name)} where ${sql.ref(table.tenantColumn)}=${b}`.execute(
+            db,
+          );
+        expect(updated.numAffectedRows, `${table.name}: B UPDATE`).toBe(0n);
+        expect(deleted.numAffectedRows, `${table.name}: B DELETE`).toBe(0n);
+      });
+      await withUnscopedAppTransaction(tenancy, async (db) => {
+        const rows = await sql`select * from ${sql.table(table.name)}`.execute(
+          db,
+        );
+        expect(rows.rows, `${table.name}: no workspace context`).toEqual([]);
+      });
+      await expect(
+        tenancy.withWorkspace(a, actorA, async (db) => {
+          await activeCommand(db);
+          const columns = sql.join(
+            table.columns.map((column) => sql.ref(column)),
+          );
+          await sql`insert into ${sql.table(table.name)} (${columns})
+          select ${columns} from jsonb_populate_record(null::${sql.table(table.name)},${JSON.stringify(foreignRows?.[0])}::jsonb)`.execute(
+            db,
+          );
+        }),
+        `${table.name}: reject INSERT B by RLS`,
+      ).rejects.toMatchObject({
+        code: '42501',
+        message: expect.stringContaining('row-level security') as unknown,
+      });
+    }
+    expect(await snapshot(b)).toEqual(before);
+  });
+
+  it('T5/AC2 automatically checks every registered command and exported query against B', async () => {
+    const before = await snapshot(b);
+    const commandCases: Record<string, object> = {
+      'identity.create_workspace': { name: 'Foreign create' },
+      'identity.rename_workspace': { name: 'Foreign rename' },
+    };
+    expect(
+      identity.workspaceCommands.map((command) => command.name).sort(),
+    ).toEqual(Object.keys(commandCases).sort());
+    for (const command of identity.workspaceCommands) {
+      // The authenticated route binds the command bus to its workspace. Test
+      // A's real session with B's ID, including account commands which must
+      // never enter the workspace endpoint.
+      const result = await request(`/api/w/${b}/commands`, 'POST', {
+        idempotencyKey: crypto.randomUUID(),
+        commands: [{ name: command.name, input: commandCases[command.name] }],
+      });
+      expect(result.status, command.name).toBe(404);
+      expect(await result.json(), command.name).toEqual({ code: 'NOT_FOUND' });
+    }
+    const queryCases: Record<string, () => Promise<void>> = {
+      'identity.get_workspace_context': async () => {
+        await expect(
+          identity.getWorkspaceContext.execute(
+            { actor: actorA, tenancy },
+            { workspaceId: b },
+          ),
+        ).rejects.toThrow('NOT_FOUND');
+      },
+      'identity.get_account_overview': async () => {
+        const overview = await identity.getAccountOverview.execute(
+          {
+            actor: {
+              kind: 'account',
+              accountId: actorA.accountId,
+              email: 'tenant-0@example.test',
+            },
+            tenancy,
+          },
+          {},
+        );
+        expect(overview.workspaces.map((workspace) => workspace.id)).toEqual([
+          a,
+        ]);
+      },
+    };
+    const queries = Object.values(identity).filter(
+      (
+        value,
+      ): value is
+        | typeof identity.getWorkspaceContext
+        | typeof identity.getAccountOverview =>
+        typeof value === 'object' && 'execute' in value && 'name' in value,
+    );
+    expect(queries.map((query) => query.name).sort()).toEqual(
+      Object.keys(queryCases).sort(),
+    );
+    for (const query of queries) await queryCases[query.name]?.();
+    expect(await snapshot(b)).toEqual(before);
+  });
+
+  it('T5/AC2 enumerates every Hono workspace route with a real A session and B URL', async () => {
+    const before = await snapshot(b);
+    const routeCases: Record<string, object | undefined> = {
+      'GET /api/w/:workspaceId/me': undefined,
+      'POST /api/w/:workspaceId/commands': {
+        commands: [
+          {
+            name: 'identity.rename_workspace',
+            input: { name: 'Foreign rename' },
+          },
+        ],
+        idempotencyKey: crypto.randomUUID(),
+      },
+    };
+    const routes = app.routes.filter((route) =>
+      route.path.startsWith('/api/w/:'),
+    );
+    expect(
+      [
+        ...new Set(routes.map((route) => `${route.method} ${route.path}`)),
+      ].sort(),
+    ).toEqual(Object.keys(routeCases).sort());
+    for (const route of routes) {
+      const key = `${route.method} ${route.path}`;
+      const response = await request(
+        route.path.replace(/:[^/]+/g, b),
+        route.method,
+        routeCases[key],
+      );
+      expect(response.status, key).toBe(404);
+      expect(await response.json(), key).toEqual({ code: 'NOT_FOUND' });
+    }
+    expect(
+      (await request('/api/me/last-workspace', 'PUT', { workspaceId: b }))
+        .status,
+    ).toBe(404);
+    expect(await snapshot(b)).toEqual(before);
+    expect((await request(`/api/w/${b}/me`, 'GET', undefined, 1)).status).toBe(
+      200,
+    );
+  });
+});
