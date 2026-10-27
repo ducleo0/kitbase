@@ -2,6 +2,11 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { defineCommand, type CommandContext } from '../../command/index.js';
 import {
+  invitationCommands,
+  invitationEvents,
+  invitationAggregates,
+} from './invitations.js';
+import {
   normalizeWorkspaceName,
   workspaceNameError,
 } from '../workspace-name.js';
@@ -107,8 +112,13 @@ export const renameWorkspace = defineCommand({
     return {};
   },
 });
-export const workspaceCommands = [createWorkspace, renameWorkspace];
+export const workspaceCommands = [
+  createWorkspace,
+  renameWorkspace,
+  ...invitationCommands,
+];
 export const workspaceEvents = [
+  ...invitationEvents,
   {
     type: 'identity.workspace_created',
     version: 1,
@@ -136,6 +146,7 @@ export const workspaceEvents = [
   },
 ];
 export const workspaceAggregates = [
+  ...invitationAggregates,
   { type: 'workspace', table: 'identity.workspace' },
   { type: 'member', table: 'identity.member' },
 ];

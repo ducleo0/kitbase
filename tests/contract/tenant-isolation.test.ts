@@ -43,6 +43,7 @@ const cookies: string[] = [];
 const tenantFixtures = new Set([
   'identity.workspace',
   'identity.member',
+  'identity.invitation',
   'platform.idempotency_key',
   'platform.aggregate_seq',
   'platform.outbox_event',
@@ -183,6 +184,26 @@ beforeAll(async () => {
   if (!workspaceA || !workspaceB) throw new Error('Missing tenant workspaces');
   a = workspaceA;
   b = workspaceB;
+  for (const [index, workspaceId] of [a, b].entries()) {
+    const invitation = await request(
+      `/api/w/${workspaceId}/commands`,
+      'POST',
+      {
+        commands: [
+          {
+            name: 'identity.invite_member',
+            input: {
+              email: `tenant-invite-${String(index)}@example.test`,
+              role: 'staff',
+            },
+          },
+        ],
+        idempotencyKey: crypto.randomUUID(),
+      },
+      index,
+    );
+    expect(invitation.status).toBe(200);
+  }
   const overview = (await (await request('/api/me')).json()) as {
     email: string;
   };
@@ -493,6 +514,12 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
     const commandCases: Record<string, object> = {
       'identity.create_workspace': { name: 'Foreign create' },
       'identity.rename_workspace': { name: 'Foreign rename' },
+      'identity.invite_member': {
+        email: 'foreign-invite@example.test',
+        role: 'staff',
+      },
+      'identity.resend_invitation': { invitationId: crypto.randomUUID() },
+      'identity.revoke_invitation': { invitationId: crypto.randomUUID() },
     };
     expect(
       identity.workspaceCommands.map((command) => command.name).sort(),
@@ -509,6 +536,14 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       expect(await result.json(), command.name).toEqual({ code: 'NOT_FOUND' });
     }
     const queryCases: Record<string, () => Promise<void>> = {
+      'identity.list_members': async () => {
+        await expect(
+          identity.listMembers.execute(
+            { actor: actorA, tenancy },
+            { workspaceId: b },
+          ),
+        ).rejects.toThrow('NOT_FOUND');
+      },
       'identity.get_workspace_context': async () => {
         await expect(
           identity.getWorkspaceContext.execute(
@@ -553,6 +588,7 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
     const before = await snapshot(b);
     const routeCases: Record<string, object | undefined> = {
       'GET /api/w/:workspaceId/me': undefined,
+      'GET /api/w/:workspaceId/members': undefined,
       'POST /api/w/:workspaceId/commands': {
         commands: [
           {

@@ -1,4 +1,5 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
+import { createInvitationDelivery } from '../../../packages/platform/identity/invitations.js';
 import {
   createWorkspaceAccess,
   workspaceCommands,
@@ -37,6 +38,7 @@ const env = z
         'postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase',
       ),
     AUTH_SECRET: z.string().min(32).optional(),
+    INVITATION_TOKEN_SECRET: z.string().min(32).optional(),
     NODE_ENV: z.string().optional(),
     SIGNUP_ALLOWLIST_ENABLED: z.enum(['true', 'false']).optional(),
     SMTP_HOST: z.string().default('127.0.0.1'),
@@ -51,6 +53,15 @@ if (
   throw new Error('AUTH_SECRET is required outside localhost');
 // Local fallback intentionally rotates on restart. Configure AUTH_SECRET for persistent sessions.
 const secret = env.AUTH_SECRET ?? randomBytes(48).toString('base64url');
+if (
+  !env.INVITATION_TOKEN_SECRET &&
+  (env.NODE_ENV === 'production' ||
+    !['localhost', '127.0.0.1'].includes(new URL(env.APP_ORIGIN).hostname))
+)
+  throw new Error('INVITATION_TOKEN_SECRET is required outside localhost');
+const invitationSecret =
+  env.INVITATION_TOKEN_SECRET ?? randomBytes(32).toString('base64url');
+const mailer = smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT });
 const database = await createAuthDatabase(env.DATABASE_SYS_URL);
 const system = await createSystemTenancy(env.DATABASE_SYS_URL);
 const canSignUp = createSignupPolicy(
@@ -66,7 +77,7 @@ const auth = createAuth({
   origin: env.APP_ORIGIN,
   secret,
   canSignUp,
-  mailer: smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT }),
+  mailer,
 });
 const tenancy = await createTenancy<unknown>({
   appUrl: env.DATABASE_APP_URL,
@@ -83,7 +94,16 @@ const app = createApp({
   origin: env.APP_ORIGIN,
   secret,
   canSignUp,
-  workspaces: { access: createWorkspaceAccess(tenancy), bus },
+  workspaces: {
+    access: createWorkspaceAccess(tenancy),
+    bus,
+    sendInvitations: createInvitationDelivery({
+      tenancy,
+      mailer,
+      secret: invitationSecret,
+      origin: env.APP_ORIGIN,
+    }),
+  },
 });
 const server = serve({
   fetch: app.fetch,

@@ -14,6 +14,7 @@ import { workspaceCommands } from '../../packages/platform/identity/commands/wor
 import {
   getAccountOverview,
   getWorkspaceContext,
+  listMembers,
 } from '../../packages/platform/identity/workspaces.js';
 
 const identity = {
@@ -21,7 +22,7 @@ const identity = {
   platform: true,
   permissions: corePermissions,
   commands: workspaceCommands,
-  queries: [getAccountOverview, getWorkspaceContext],
+  queries: [getAccountOverview, getWorkspaceContext, listMembers],
 };
 const modulePermissions: PermissionDeclaration[] = [
   { key: 'probe.read', labelKey: 'probe.read' },
