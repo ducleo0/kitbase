@@ -655,7 +655,8 @@ function memberRow(m, i, owner) {
 }
 function membersBody(opts = {}) {
   const owner = state.role === 'owner' && !opts.staff;
-  const rows = MEMBERS.map((m, i) => memberRow(m, i, owner)).join('');
+  const members = opts.members || MEMBERS;
+  const rows = members.map((m) => memberRow(m, MEMBERS.findIndex((original) => original.email === m.email), owner)).join('');
   /* Lời mời: tiêu đề nhóm đã nói "đang chờ", dòng không lặp badge (KC7, KV8) */
   const base = opts.pendingRole ? PENDING.map((p) => ({ ...p, role: opts.pendingRole })) : PENDING;
   const pendList = opts.noPending ? [] : opts.withNew ? [NEW_INVITE, ...base] : base;
@@ -664,7 +665,7 @@ function membersBody(opts = {}) {
     <div class="end">${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for_invite', { email: p.email })}" data-anchor="p0" data-go="C3m">${ic('more', 'md')}</button>` : ''}</div></div>`).join('');
   return `<div class="page-head"><h1 class="page-title">${t('members.title')}</h1>${owner ? `<button type="button" class="btn primary" data-go="C2">${ic('plus')}${t('members.invite')}</button>` : ''}</div>
     ${owner ? '' : `<div class="notice">${ic('info')}<span>${t('members.owner_only')}</span></div>`}
-    <section><h2 class="section-title">${t('members.section_active')} · ${MEMBERS.length}</h2><div class="list">${rows}</div></section>
+    <section><h2 class="section-title">${t('members.section_active')} · ${members.length}</h2><div class="list">${rows}</div></section>
     <section><h2 class="section-title">${t('members.section_pending')} · ${pendList.length}</h2><div class="list">${pend || `<p class="list-empty">${t('members.empty_pending')}</p>`}</div></section>`;
 }
 
@@ -816,12 +817,12 @@ const SCREENS = [
     r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="cr-title">${t('members.change_role')}</h2><p>${KHOA.email}</p></div>
       <fieldset class="role-pick" aria-labelledby="cr-title">${roleOptions('cr-role', 'staff', 'C4r')}</fieldset>
       <div class="actions">${later('C1')}</div>`, 'cr-title')) },
-  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.role_changed', { name: KHOA.name, role: ROLE.owner })) },
+  { id: 'C4r', g: 'Thành viên', t: 'Đã đổi vai trò', c: ['S06-1'], hidden: true, r: () => appShell('members', membersBody({ members: MEMBERS.map((m) => m.email === KHOA.email ? { ...m, role: 'owner' } : m) })) + toast(t('members.role_changed', { name: KHOA.name, role: ROLE.owner })) },
   { id: 'C4c', g: 'Thành viên', t: 'Xác nhận gỡ thành viên', c: ['S06-2', 'S04-8'],
     r: () => withBack('C1', appShell('members', membersBody()) + sheet(`<div class="sheet-head"><h2 class="sheet-title" id="rm-title">${t('members.remove_confirm_title', { name: KHOA.name, workspace: WSN })}</h2>
       <p>${t('members.remove_confirm_body', { name: KHOA.name })}</p></div>
       <div class="actions">${later('C1')}<button type="button" class="btn danger" data-go="C4d">${t('members.remove')}</button></div>`, 'rm-title')) },
-  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody()) + toast(t('members.removed', { name: KHOA.name })) },
+  { id: 'C4d', g: 'Thành viên', t: 'Đã gỡ', c: ['S06-2'], hidden: true, r: () => appShell('members', membersBody({ members: MEMBERS.filter((m) => m.email !== KHOA.email) })) + toast(t('members.removed', { name: KHOA.name })) },
   { id: 'C4e', g: 'Thành viên', t: 'Không gỡ được Chủ cuối cùng', c: ['S06-3'], n: 'Lan là Chủ duy nhất. Hai thao tác khoá sẵn, lý do nằm ngay dưới trong menu (KTT11), không mở thêm hộp chỉ để báo (KO10).',
     r: () => withBack('C1', appShell('members', membersBody()) + menu(`<div class="mh"><b>${ME.name}</b>${ROLE.owner}</div><hr>
       <div class="mg"><button type="button" class="mi" role="menuitem" aria-disabled="true" aria-describedby="lo-note">${ic('swap')}${t('members.change_role')}</button>
@@ -914,11 +915,17 @@ function syncToggles() {
 function go(id) {
   const s = SCREEN(id);
   if (!s) return;
+  const closingMenu = document.querySelector('#screen .menu');
+  const returnAnchor = closingMenu && id === state.back ? menuReturnAnchor || closingMenu.dataset.for : null;
   if (id === 'C5' || id === 'C7') state.role = 'staff';
   if (['C2', 'C2e', 'C2f', 'C3', 'C3f', 'C3m', 'C4', 'C4v', 'C4c', 'C4e'].includes(id)) state.role = 'owner';
   if (id === 'C1' && state.role === 'staff') id = 'C5';
   state.id = id;
   render();
+  if (returnAnchor) {
+    document.querySelector(`#screen [data-anchor="${returnAnchor}"]`)?.focus({ preventScroll: true });
+    menuReturnAnchor = null;
+  }
 }
 
 function render() {
@@ -952,6 +959,7 @@ function render() {
   updateCounters(screen);
 }
 let userNavigated = false;
+let menuReturnAnchor = null;
 
 function placeMenu(frame, dev) {
   const m = frame.querySelector('.menu[data-for]');
@@ -991,7 +999,7 @@ function buildLists() {
 
 /* ---------- Sự kiện ---------- */
 document.addEventListener('click', (e) => {
-  const shot = e.target.closest('.shot'); if (shot) { userNavigated = false; go(shot.dataset.id); return; }
+  const shot = e.target.closest('.shot'); if (shot) { userNavigated = false; menuReturnAnchor = null; go(shot.dataset.id); return; }
   const dv = e.target.closest('[data-device]'); if (dv) { state.device = dv.dataset.device; try { localStorage.setItem('kb-c01-device', state.device); } catch (err) {} render(); return; }
   const rl = e.target.closest('[data-role]'); if (rl) { state.role = rl.dataset.role; if (state.id === 'C5' && state.role === 'owner') state.id = 'C1'; else if (state.id === 'C1' && state.role === 'staff') state.id = 'C5'; render(); return; }
   const th = e.target.closest('[data-theme-pick]'); if (th) { state.theme = th.dataset.themePick; try { localStorage.setItem('kb-c01-theme', state.theme); } catch (err) {} applyTheme(); syncToggles(); return; }
@@ -999,6 +1007,7 @@ document.addEventListener('click', (e) => {
   if (g && document.getElementById('screen').contains(g)) {
     e.preventDefault();
     if (g.getAttribute('aria-disabled') === 'true') return;
+    if (g.dataset.anchor) menuReturnAnchor = g.dataset.anchor;
     userNavigated = true; go(g.dataset.go);
   }
 });
@@ -1020,7 +1029,7 @@ document.addEventListener('keydown', (e) => {
     items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
   }
 });
-document.getElementById('pick').addEventListener('change', (e) => { userNavigated = false; go(e.target.value); });
+document.getElementById('pick').addEventListener('change', (e) => { userNavigated = false; menuReturnAnchor = null; go(e.target.value); });
 document.addEventListener('submit', (e) => {
   const f = e.target; e.preventDefault(); userNavigated = true;
   const to = f.dataset.submit;
