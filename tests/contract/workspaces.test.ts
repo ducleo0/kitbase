@@ -4,6 +4,7 @@ import {
 } from '@testcontainers/postgresql';
 import { Kysely, PostgresDialect, sql, type RawBuilder } from 'kysely';
 import pg from 'pg';
+import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/app.js';
 import { createAuth } from '../../packages/platform/auth/index.js';
@@ -25,7 +26,9 @@ import {
   workspaceEvents,
   workspaceAggregates,
   getWorkspaceContext,
+  workspaceContextSchema,
 } from '../../packages/platform/identity/workspaces.js';
+import { defineQuery } from '../../packages/platform/query/index.js';
 import { renameWorkspace } from '../../packages/platform/identity/commands/workspaces.js';
 const origin = 'http://localhost:5173';
 let container: StartedPostgreSqlContainer;
@@ -35,6 +38,7 @@ let tenancy: Tenancy<unknown>;
 let bus: CommandBus<unknown>;
 let app: ReturnType<typeof createApp>;
 let access: ReturnType<typeof createWorkspaceAccess>;
+let auth: ReturnType<typeof createAuth>;
 function sessionAt(index: number) {
   const result = sessions[index];
   if (!result) throw new Error('Missing session fixture');
@@ -135,7 +139,7 @@ beforeAll(async () => {
     aggregates: workspaceAggregates,
   });
   let otp = '';
-  const auth = createAuth({
+  auth = createAuth({
     database: authDb,
     origin,
     secret: 'workspace-contract-test-secret-32-characters',
@@ -429,6 +433,14 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
       role: 'staff',
       permissions: ['identity.view_workspace', 'identity.view_members'],
     });
+    const before =
+      await sql`select name from identity.workspace where id=${a}`.execute(
+        admin,
+      );
+    const effectsBefore =
+      await sql`select (select count(*) from platform.audit_change where workspace_id=${a}) as audit, (select count(*) from platform.outbox_event where workspace_id=${a}) as outbox`.execute(
+        admin,
+      );
     const response = await call(`/api/w/${a}/commands`, 2, {
       commands: [
         { name: 'identity.rename_workspace', input: { name: 'Denied' } },
@@ -444,6 +456,57 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
         admin,
       );
     expect(history.rows.length).toBeGreaterThan(0);
+    expect(
+      (
+        await sql`select name from identity.workspace where id=${a}`.execute(
+          admin,
+        )
+      ).rows,
+    ).toEqual(before.rows);
+    expect(
+      (
+        await sql`select (select count(*) from platform.audit_change where workspace_id=${a}) as audit, (select count(*) from platform.outbox_event where workspace_id=${a}) as outbox`.execute(
+          admin,
+        )
+      ).rows,
+    ).toEqual(effectsBefore.rows);
+    const privateQuery = defineQuery({
+      name: 'identity.test_owner_context',
+      permission: 'identity.manage_workspace',
+      input: z.object({ workspaceId: z.uuid() }),
+      output: workspaceContextSchema,
+      handler: ({ actor }: { actor: CommandActor }, input) =>
+        getWorkspaceContext.execute({ actor, tenancy }, input),
+    });
+    const privateApp = createApp({
+      auth,
+      origin,
+      secret: 'workspace-contract-test-secret-32-characters',
+      workspaces: {
+        bus,
+        access: {
+          ...access,
+          context: (actor, workspaceId) =>
+            privateQuery.execute({ actor }, { workspaceId }),
+        },
+      },
+    });
+    const runsBefore =
+      await sql`select count(*) from platform.command_run where workspace_id=${a}`.execute(
+        admin,
+      );
+    const deniedQuery = await privateApp.request(`/api/w/${a}/me`, {
+      headers: { Cookie: sessionAt(2).cookie },
+    });
+    expect(deniedQuery.status).toBe(403);
+    expect(await deniedQuery.json()).toEqual({ code: 'workspace.forbidden' });
+    expect(
+      (
+        await sql`select count(*) from platform.command_run where workspace_id=${a}`.execute(
+          admin,
+        )
+      ).rows,
+    ).toEqual(runsBefore.rows);
     await fixture(
       sql`update identity.member set role='owner' where workspace_id=${a} and account_id=${staff.accountId}`,
     );
@@ -456,6 +519,23 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
     await fixture(
       sql`update identity.member set role='staff' where workspace_id=${a} and account_id=${staff.accountId}`,
     );
+    expect(await (await call(`/api/w/${a}/me`, 2)).json()).toMatchObject({
+      role: 'staff',
+      permissions: ['identity.view_workspace', 'identity.view_members'],
+    });
+    expect(
+      (
+        await call(`/api/w/${a}/commands`, 2, {
+          commands: [
+            {
+              name: 'identity.rename_workspace',
+              input: { name: 'Denied after downgrade' },
+            },
+          ],
+          idempotencyKey: crypto.randomUUID(),
+        })
+      ).status,
+    ).toBe(403);
     const own = await create('Staff own business', 2);
     expect(
       await (await call(`/api/w/${own.workspaceId}/me`, 2)).json(),

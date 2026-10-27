@@ -1,5 +1,9 @@
 import type { z } from 'zod';
-import type { CommandActor } from '../../sdk/src/index.js';
+import {
+  permissionKeySchema,
+  permissionSchema,
+  type CommandActor,
+} from '../../sdk/src/index.js';
 export function defineQuery<
   Input,
   Output,
@@ -11,6 +15,9 @@ export function defineQuery<
   output: z.ZodType<Output>;
   handler: (context: Context, input: Input) => Promise<Output>;
 }) {
+  permissionKeySchema.parse(definition.name);
+  const { permission, handler, input: inputSchema, output } = definition;
+  permissionSchema.parse(permission);
   if (
     !definition.permission ||
     (definition.permission === 'account' &&
@@ -22,14 +29,13 @@ export function defineQuery<
     async execute(context: Context, input: unknown): Promise<Output> {
       const { actor } = context;
       const allowed =
-        definition.permission === 'account'
-          ? actor.kind === 'account'
-          : actor.kind === 'user' &&
-            actor.permissions.has(definition.permission);
+        permission === 'public'
+          ? actor.kind === 'customer'
+          : permission === 'account'
+            ? actor.kind === 'account'
+            : actor.kind === 'user' && actor.permissions.has(permission);
       if (!allowed) throw new Error('workspace.forbidden');
-      return definition.output.parse(
-        await definition.handler(context, definition.input.parse(input)),
-      );
+      return output.parse(await handler(context, inputSchema.parse(input)));
     },
   });
 }

@@ -1,5 +1,6 @@
 import type { Transaction } from 'kysely';
 import { z } from 'zod';
+import { permissionSchema } from './permission.js';
 
 export const sourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('admin') }).strict(),
@@ -121,7 +122,7 @@ export interface RegisteredCommand<Database> {
 const name = z.string().regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/);
 const definitionSchema = z.object({
   name,
-  permission: z.union([name, z.enum(['account', 'public'])]),
+  permission: permissionSchema,
   sources: z
     .array(
       z.enum([

@@ -105,6 +105,41 @@ export function WorkspaceApp({
       t(value instanceof RequestError ? 'common.retry' : 'common.offline'),
     );
   }
+  async function handleWorkspaceError(
+    value: unknown,
+    workspaceId: string,
+    controller: AbortController | null,
+  ) {
+    if (
+      selected.current !== workspaceId ||
+      activeRequest.current !== controller
+    )
+      return;
+    handleError(value);
+    if (!(value instanceof RequestError) || value.status !== 403) return;
+    // A denied operation may mean the role changed since this view was opened.
+    // Refresh once; an old workspace response must never replace the active one.
+    try {
+      const refreshed = await request<WorkspaceContext>(
+        `/api/w/${workspaceId}/me`,
+        {
+          ...(controller ? { signal: controller.signal } : {}),
+        },
+      );
+      if (
+        selected.current === workspaceId &&
+        activeRequest.current === controller &&
+        !controller?.signal.aborted
+      )
+        setContext(refreshed);
+    } catch (refreshError) {
+      if (
+        selected.current === workspaceId &&
+        activeRequest.current === controller
+      )
+        handleError(refreshError);
+    }
+  }
   async function openWorkspace(
     id: string,
     target: 'home' | 'settings' = 'home',
@@ -146,7 +181,8 @@ export function WorkspaceApp({
         `/w/${id}${target === 'settings' ? '/settings' : ''}`,
       );
     } catch (value) {
-      if (!controller.signal.aborted) handleError(value);
+      if (!controller.signal.aborted)
+        await handleWorkspaceError(value, id, controller);
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -208,6 +244,7 @@ export function WorkspaceApp({
     setNotice('');
     operationKey.current ??= crypto.randomUUID();
     const workspaceId = context?.workspace.id;
+    const workspaceRequest = activeRequest.current;
     try {
       if (page === 'create') {
         const result = await request<{ workspaceId: string }>(
@@ -247,32 +284,27 @@ export function WorkspaceApp({
       }
     } catch (value) {
       if (
+        workspaceId &&
+        (selected.current !== workspaceId ||
+          activeRequest.current !== workspaceRequest)
+      )
+        return;
+      if (
         value instanceof RequestError &&
         value.code.startsWith('workspace.create.error_')
       )
         setFieldError(t(value.code as keyof typeof vi));
       else {
-        handleError(value);
-        if (
-          value instanceof RequestError &&
-          value.status === 403 &&
-          workspaceId
-        ) {
-          try {
-            setContext(
-              await request<WorkspaceContext>(`/api/w/${workspaceId}/me`),
-            );
-          } catch (refreshError) {
-            handleError(refreshError);
-          }
-        }
+        if (workspaceId)
+          await handleWorkspaceError(value, workspaceId, workspaceRequest);
+        else handleError(value);
       }
     } finally {
       setBusy(false);
     }
   }
-  const canRename =
-    context?.permissions.includes('identity.manage_workspace') ?? false;
+  const can = (key: string) => context?.permissions.includes(key) ?? false;
+  const canRename = can('identity.manage_workspace');
   const field = (creating: boolean) => (
     <div className="field">
       <label htmlFor="workspace-name">
@@ -441,6 +473,9 @@ export function WorkspaceApp({
           </div>
         ) : forbidden ? (
           <div className="empty-workspace">
+            <span className="empty-icon" aria-hidden="true">
+              <WorkspaceIcon kind="shield" />
+            </span>
             <h1>{t('workspace.forbidden.title')}</h1>
             <p>
               {t('workspace.forbidden.body', {

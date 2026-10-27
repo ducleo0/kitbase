@@ -1,29 +1,28 @@
-export type PermissionGrant = 'kit' | 'owner_only' | 'all_members';
-export interface PermissionDeclaration {
-  key: string;
-  grant?: PermissionGrant;
-  labelKey: string;
-}
+import type { PermissionDeclaration } from '../../sdk/src/index.js';
+export type {
+  PermissionGrant,
+  PermissionDeclaration,
+} from '../../sdk/src/index.js';
 export const corePermissions: readonly PermissionDeclaration[] = [
   {
     key: 'identity.view_workspace',
     grant: 'all_members',
-    labelKey: 'workspace.switcher.label',
+    labelKey: 'permissions.identity.view_workspace',
   },
   {
     key: 'identity.view_members',
     grant: 'all_members',
-    labelKey: 'members.title',
+    labelKey: 'permissions.identity.view_members',
   },
   {
     key: 'identity.manage_workspace',
     grant: 'owner_only',
-    labelKey: 'workspace.settings.title',
+    labelKey: 'permissions.identity.manage_workspace',
   },
   {
     key: 'identity.manage_members',
     grant: 'owner_only',
-    labelKey: 'members.title',
+    labelKey: 'permissions.identity.manage_members',
   },
 ];
 export function resolvePermissions(input: {
