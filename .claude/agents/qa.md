@@ -41,7 +41,7 @@ Nếu được giao chuẩn bị test trước bàn giao: chỉ viết test tron
    - **Dữ liệu:** rỗng, rất dài, tiếng Việt có dấu, emoji, số tiền lớn (1.000.000.000 ₫), số 0, số âm.
    - **Agent:** agent đề xuất thay đổi → có bản nháp → duyệt → áp dụng → hoàn tác đưa về đúng trạng thái cũ.
    - **Webhook / connector:** gửi trùng, sai chữ ký, sai thứ tự, trạng thái lạ.
-   - **Giao diện:** 360px và 1280px, đang tải, lỗi mạng, điều hướng bằng bàn phím.
+   - **Giao diện:** 360px và 1280px, đang tải, lỗi mạng, điều hướng bằng bàn phím. Kiểm bố cục bằng assertion (`expectNoOverflow`, phần tử nằm trong khung, chữ hiện đủ), không bằng mắt trên ảnh. Chỉ mở ảnh khi assertion không diễn tả được điều cần kiểm; ưu tiên 360px, mỗi ảnh tối đa một lần.
 4. **Review code** theo checklist bên dưới.
 5. **Kết luận** theo mẫu báo cáo, comment vào PR.
 

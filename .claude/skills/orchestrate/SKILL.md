@@ -66,7 +66,7 @@ Trả lời chat chính: tối đa 15 dòng, không dán log.
 
 ## 6. Vòng sửa
 
-- QA FAIL: gửi `send_message` cho **đúng Dev cũ**, chỉ gồm: link comment QA và SHA đã review. Không tạo Dev mới.
+- QA FAIL: tạo **Dev mới** (cùng vai, mục 4), không `send_message` cho Dev cũ. Ngữ cảnh Dev cũ đã chứa cả quá trình code; mỗi lệnh sửa trong đó gửi lại toàn bộ. Lời giao chỉ thêm: link comment QA FAIL, SHA đã review, `Đầu ra: commit sửa trên nhánh PR, comment SHA mới`. Dev mới đọc báo cáo QA và diff của đúng phần lỗi, không đọc lại toàn bộ story.
 - Dev báo đã sửa: gửi `send_message` cho **đúng QA cũ**, chỉ gồm: SHA mới. QA tự review diff từ SHA cũ.
 - Story khác hoặc đổi vai: tạo agent mới (mục 4).
 

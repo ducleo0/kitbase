@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 export const origin = 'http://127.0.0.1:5174';
 export const mailpit = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8026';
@@ -116,27 +111,7 @@ export async function loginByUI(page: Page, email: string) {
   await page
     .getByRole('textbox', { name: 'Mã đăng nhập', exact: true })
     .fill(message.code);
-  const submit = async () => {
-    const response = page.waitForResponse(
-      (result) =>
-        new URL(result.url()).pathname === '/api/auth/sign-in/email-otp' &&
-        result.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    return response;
-  };
-  let response = await submit();
-  if (response.status() === 429) {
-    // All e2e clients share one API/IP. Respect the real OTP budget rather than
-    // disabling it; Better Auth may omit Retry-After, so use its 60s window.
-    const retryAfter = response.headers()['retry-after'];
-    const delay = (retryAfter ? Number(retryAfter) : 60) * 1000;
-    expect(Number.isFinite(delay) && delay > 0 && delay <= 60_000).toBe(true);
-    test.setTimeout(test.info().timeout + delay);
-    await page.waitForTimeout(delay);
-    response = await submit();
-  }
-  expect(response.status(), 'The real OTP sign-in must succeed').toBe(200);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(
     page.getByRole('heading', {
       level: 1,

@@ -39,6 +39,7 @@ const env = z
       ),
     AUTH_SECRET: z.string().min(32).optional(),
     INVITATION_TOKEN_SECRET: z.string().min(32).optional(),
+    AUTH_OTP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).optional(),
     NODE_ENV: z.string().optional(),
     SIGNUP_ALLOWLIST_ENABLED: z.enum(['true', 'false']).optional(),
     SMTP_HOST: z.string().default('127.0.0.1'),
@@ -51,6 +52,8 @@ if (
     !['localhost', '127.0.0.1'].includes(new URL(env.APP_ORIGIN).hostname))
 )
   throw new Error('AUTH_SECRET is required outside localhost');
+if (env.AUTH_OTP_RATE_LIMIT_MAX !== undefined && env.NODE_ENV === 'production')
+  throw new Error('AUTH_OTP_RATE_LIMIT_MAX is for the e2e server only');
 // Local fallback intentionally rotates on restart. Configure AUTH_SECRET for persistent sessions.
 const secret = env.AUTH_SECRET ?? randomBytes(48).toString('base64url');
 if (
@@ -78,6 +81,7 @@ const auth = createAuth({
   secret,
   canSignUp,
   mailer,
+  otpRateLimitMax: env.AUTH_OTP_RATE_LIMIT_MAX,
 });
 const tenancy = await createTenancy<unknown>({
   appUrl: env.DATABASE_APP_URL,

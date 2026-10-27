@@ -31,6 +31,9 @@ export interface AuthOptions {
   secret: string;
   mailer: Mailer;
   canSignUp?: (email: string) => Promise<boolean>;
+  // Per-IP OTP requests per minute. Only the e2e server raises it: every test
+  // client shares 127.0.0.1, so the production budget would throttle the suite.
+  otpRateLimitMax?: number | undefined;
 }
 export function createAuth(options: AuthOptions) {
   const url = new URL(options.origin);
@@ -94,7 +97,7 @@ export function createAuth(options: AuthOptions) {
     plugins: [
       emailOTP({
         otpLength: 6,
-        rateLimit: { window: 60, max: 30 },
+        rateLimit: { window: 60, max: options.otpRateLimitMax ?? 30 },
         expiresIn: 15 * 60,
         allowedAttempts: 5,
         storeOTP: 'hashed',

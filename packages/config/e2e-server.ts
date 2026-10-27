@@ -43,6 +43,9 @@ try {
       SMTP_HOST: smtp.getHost(),
       SMTP_PORT: String(smtp.getMappedPort(1025)),
       AUTH_SECRET: 'e2e-isolated-test-server-secret-at-least-32-characters',
+      // All e2e clients share 127.0.0.1; the per-email cooldown and hourly
+      // budget stay real and are still asserted in email-login.spec.ts.
+      AUTH_OTP_RATE_LIMIT_MAX: '1000',
     },
   });
   api.on('exit', () => {
