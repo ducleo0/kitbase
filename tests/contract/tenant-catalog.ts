@@ -35,6 +35,7 @@ export async function inspectTenantCatalog(db: Kysely<unknown>): Promise<{
     rls: boolean;
     forced: boolean;
     columns: string[];
+    has_workspace_id: boolean;
     tenant_not_null: boolean;
     policy: boolean;
   }>`
@@ -43,6 +44,8 @@ export async function inspectTenantCatalog(db: Kysely<unknown>): Promise<{
       array(select a.attname::text from pg_attribute a where a.attrelid=c.oid
         and a.attnum>0 and not a.attisdropped and a.attidentity='' and a.attgenerated=''
         order by a.attnum) as columns,
+      exists(select 1 from pg_attribute a where a.attrelid=c.oid
+        and a.attname='workspace_id' and a.attnum>0 and not a.attisdropped) as has_workspace_id,
       exists(select 1 from pg_attribute a where a.attrelid=c.oid
         and a.attname=case when n.nspname='identity' and c.relname='workspace' then 'id' else 'workspace_id' end
         and a.atttypid='uuid'::regtype and a.attnotnull and not a.attisdropped) as tenant_not_null,
@@ -61,7 +64,7 @@ export async function inspectTenantCatalog(db: Kysely<unknown>): Promise<{
     // AC1 includes a workspace_id table even if its schema is global (auth.*).
     if (
       row.name !== 'identity.workspace' &&
-      !row.columns.includes('workspace_id') &&
+      !row.has_workspace_id &&
       isGlobal(row.name)
     )
       continue;

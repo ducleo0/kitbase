@@ -220,8 +220,16 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       await sql`create table auth.s09_missing_rls (workspace_id uuid not null,id uuid not null)`.execute(
         db,
       );
+      await sql`create table auth.s09_generated_workspace (
+        workspace_id uuid generated always as ('00000000-0000-4000-8000-000000000009'::uuid) stored not null,
+        id uuid not null
+      )`.execute(db);
       const { tables, violations } = await inspectTenantCatalog(db);
-      for (const name of ['platform.s09_missing_rls', 'auth.s09_missing_rls']) {
+      for (const name of [
+        'platform.s09_missing_rls',
+        'auth.s09_missing_rls',
+        'auth.s09_generated_workspace',
+      ]) {
         expect(violations).toContainEqual({
           table: name,
           condition: 'RLS disabled',
@@ -234,7 +242,7 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
           `Missing tenant fixture: ${name}`,
         );
       }
-      await sql`drop table platform.s09_missing_rls,auth.s09_missing_rls`.execute(
+      await sql`drop table platform.s09_missing_rls,auth.s09_missing_rls,auth.s09_generated_workspace`.execute(
         db,
       );
     });
