@@ -6,6 +6,10 @@
   flex-direction: column;
   gap: var(--kb-space-6);
 }
+.members-page .sheet,
+.members-page .toast {
+  overflow-wrap: anywhere;
+}
 .members-head {
   display: flex;
   align-items: center;
