@@ -108,6 +108,12 @@ const app = createApp({
       origin: env.APP_ORIGIN,
     }),
   },
+  invitations: {
+    tenancy,
+    secret: invitationSecret,
+    bus,
+    access: createWorkspaceAccess(tenancy),
+  },
 });
 const server = serve({
   fetch: app.fetch,

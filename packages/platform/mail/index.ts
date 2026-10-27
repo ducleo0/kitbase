@@ -41,10 +41,12 @@ export function loginEmail(
   email: string,
   code: string,
   origin: string,
+  returnTo?: string,
 ): MailMessage {
   const url = new URL('/login/verify', origin);
   url.searchParams.set('email', email);
   url.searchParams.set('code', code);
+  if (returnTo && returnTo !== '/') url.searchParams.set('returnTo', returnTo);
   const body = vi['auth.email.body'].replace('{code}', code);
   return {
     to: email,

@@ -1,4 +1,9 @@
 import { WorkspaceApp } from './workspaces.js';
+import {
+  invitationPageSchema,
+  invitationAcceptedSchema,
+  type InvitationPage as Invitation,
+} from '../../../packages/platform/identity/invitation-schema.js';
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import {
@@ -44,7 +49,15 @@ async function api(path: string, body?: object): Promise<Result> {
   return { ...data, ok: response.ok };
 }
 const initial = new URL(window.location.href);
+const invitationPath = /^\/invite(?:\/|$)/.test(initial.pathname)
+  ? initial.pathname
+  : returnPath(initial.searchParams.get('returnTo'));
+const invitationToken = /^\/invite(?:\/|$)/.test(invitationPath)
+  ? invitationPath.slice('/invite/'.length) || 'invalid'
+  : undefined;
 function App() {
+  const [invitation, setInvitation] = useState<Invitation>();
+  const [welcome, setWelcome] = useState('');
   const [usingLink, setUsingLink] = useState(
     initial.pathname === '/login/verify',
   );
@@ -74,7 +87,18 @@ function App() {
   useEffect(() => {
     // Remove the secret from address/history immediately; no GET verifies a code.
     if (usingLink) window.history.replaceState({}, '', '/login/verify');
-    void api('get-session')
+    void (async () => {
+      if (invitationToken) {
+        const response = await fetch(
+          `/api/invitations/${encodeURIComponent(invitationToken)}`,
+        );
+        if (!response.ok) throw new Error('Invitation unavailable');
+        const value = invitationPageSchema.parse(await response.json());
+        setInvitation(value);
+        if (!usingLink && value.email) setEmail(value.email);
+      }
+      return api('get-session');
+    })()
       .then((data) => {
         if (data.user) {
           setAccount(data.user.email);
@@ -106,7 +130,10 @@ function App() {
     setBusy(true);
     setError('');
     try {
-      const result = await api('login/start', { email: normalized });
+      const result = await api('login/start', {
+        email: normalized,
+        ...(invitationToken ? { returnTo: invitationPath } : {}),
+      });
       if (result.ok) {
         setUsingLink(false);
         setEmail(normalized);
@@ -149,6 +176,10 @@ function App() {
     try {
       const result = await api('sign-in/email-otp', { email, otp: code });
       if (result.ok) {
+        if (invitationToken) {
+          await accept();
+          return;
+        }
         setAccount(email);
         setScreen('account');
         const target = returnPath(initial.searchParams.get('returnTo'));
@@ -181,12 +212,14 @@ function App() {
       }
       if (all) await api('sign-out', {});
       setScreen('email');
-      setEmail('');
+      setEmail(invitation?.email ?? '');
       setCode('');
       setAccount('');
       setMenu(false);
       setConfirmAll(false);
-      window.history.replaceState({}, '', '/login');
+      if (invitationToken)
+        window.location.assign(invitation ? invitationPath : '/login');
+      else window.history.replaceState({}, '', '/login');
     } catch {
       setError(t('common.offline'));
     } finally {
@@ -202,13 +235,48 @@ function App() {
     setCode('');
     window.history.replaceState({}, '', '/login');
   }
+  async function accept() {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(
+        `/api/invitations/${encodeURIComponent(invitationToken ?? '')}/accept`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        },
+      );
+      if (!response.ok) {
+        const refreshed = await fetch(
+          `/api/invitations/${encodeURIComponent(invitationToken ?? '')}`,
+        );
+        if (!refreshed.ok) throw new Error('Invitation unavailable');
+        const value = invitationPageSchema.parse(await refreshed.json());
+        setInvitation(value);
+        setScreen(value.sessionEmailMatches == null ? 'email' : 'account');
+        setError(t('common.retry'));
+        return;
+      }
+      const data = invitationAcceptedSchema.parse(await response.json());
+      setWelcome(t('invite.welcome', { workspace: data.workspace }));
+      setInvitation(undefined);
+      setAccount(email || invitation?.email || '');
+      setScreen('account');
+      window.history.replaceState({}, '', `/w/${data.workspaceId}`);
+    } catch {
+      setError(t('common.offline'));
+    } finally {
+      setBusy(false);
+    }
+  }
   if (loading)
     return (
       <AuthLayout>
         <p role="status">{t('common.loading')}</p>
       </AuthLayout>
     );
-  if (screen === 'account')
+  if (screen === 'account' && !invitation)
     return (
       <WorkspaceApp
         onExpired={() => {
@@ -226,6 +294,11 @@ function App() {
           </Button>
         }
       >
+        {welcome && (
+          <p role="status" className="toast">
+            {welcome}
+          </p>
+        )}
         {menu && (
           <Menu label={t('auth.account.menu')} onClose={closeMenu}>
             <p>{account}</p>
@@ -286,6 +359,88 @@ function App() {
         )}
       </WorkspaceApp>
     );
+  if (invitation && invitation.status !== 'valid') {
+    const kind =
+      invitation.status === 'invalid' ? 'unknown' : invitation.status;
+    return (
+      <AuthLayout>
+        <StateIcon kind="link" />
+        <h1 className="title">
+          {t(
+            kind === 'unknown'
+              ? 'invite.invalid.unknown_title'
+              : 'invite.invalid.title',
+          )}
+        </h1>
+        <p className="lead">
+          {t(`invite.invalid.${kind}`, {
+            workspace: invitation.workspace ?? '',
+            inviter: invitation.inviter ?? '',
+            date: invitation.expiresAt
+              ? new Date(invitation.expiresAt).toLocaleDateString('vi-VN', {
+                  timeZone: 'Asia/Ho_Chi_Minh',
+                })
+              : '',
+          })}
+        </p>
+        <Button
+          onClick={() => {
+            window.location.assign('/login');
+          }}
+        >
+          {t('invite.invalid.login')}
+        </Button>
+      </AuthLayout>
+    );
+  }
+  if (invitation && screen === 'account') {
+    const wrong = invitation.sessionEmailMatches === false;
+    return (
+      <AuthLayout>
+        <StateIcon />
+        <h1 className="title">
+          {t(wrong ? 'invite.wrong_account.title' : 'invite.page.title', {
+            inviter: invitation.inviter ?? '',
+            workspace: invitation.workspace ?? '',
+          })}
+        </h1>
+        <p className="lead">
+          {wrong
+            ? t('invite.wrong_account.body', {
+                current: invitation.sessionEmail ?? account,
+                invited: invitation.email ?? '',
+              })
+            : t('invite.page.role', {
+                role: t(`workspace.role.${invitation.role ?? 'staff'}`),
+              })}
+        </p>
+        <Button
+          tone="primary"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => {
+            void (wrong ? logout() : accept());
+          }}
+        >
+          {t(wrong ? 'invite.wrong_account.logout' : 'invite.page.accept')}
+        </Button>
+        {error && <p role="alert">{error}</p>}
+      </AuthLayout>
+    );
+  }
+  if (invitationToken && !invitation && screen !== 'account' && error)
+    return (
+      <AuthLayout>
+        <p role="alert">{error}</p>
+        <Button
+          onClick={() => {
+            window.location.reload();
+          }}
+        >
+          {t('common.retry')}
+        </Button>
+      </AuthLayout>
+    );
   if (screen === 'invalid')
     return (
       <AuthLayout>
@@ -313,11 +468,18 @@ function App() {
       {screen === 'code' && <StateIcon />}
       <div className="stack">
         <h1 className="title">
-          {t(screen === 'email' ? 'auth.login.title' : 'auth.code.title')}
+          {invitation && screen === 'email'
+            ? t('invite.page.title', {
+                inviter: invitation.inviter ?? '',
+                workspace: invitation.workspace ?? '',
+              })
+            : t(screen === 'email' ? 'auth.login.title' : 'auth.code.title')}
         </h1>
         <p className="lead">
           {screen === 'email'
-            ? t('auth.login.subtitle')
+            ? invitation
+              ? `${t('invite.page.role', { role: t(`workspace.role.${invitation.role ?? 'staff'}`) })} ${t('invite.page.login_as', { email })}`
+              : t('auth.login.subtitle')
             : t('auth.code.subtitle', { email })
                 .split('**')
                 .map((part, index) =>
@@ -345,6 +507,7 @@ function App() {
               inputMode="email"
               autoComplete="email"
               value={email}
+              readOnly={!!invitation}
               autoFocus
               aria-invalid={!!error && !isRateError}
               aria-describedby="field-error"
@@ -414,6 +577,13 @@ function App() {
           </Button>
         )}
       </form>
+      {invitation && screen === 'email' && (
+        <p className="fine">
+          {t('invite.page.after_login', {
+            workspace: invitation.workspace ?? '',
+          })}
+        </p>
+      )}
       {screen === 'code' && (
         <>
           <div className="row-btns">
@@ -428,9 +598,11 @@ function App() {
                 ? t('auth.code.resend_wait', { seconds })
                 : t('auth.code.resend')}
             </Button>
-            <Button tone="ghost" disabled={busy} onClick={changeEmail}>
-              {t('auth.code.change_email')}
-            </Button>
+            {!invitation && (
+              <Button tone="ghost" disabled={busy} onClick={changeEmail}>
+                {t('auth.code.change_email')}
+              </Button>
+            )}
           </div>
           <p className="fine">{t('auth.code.hint_spam')}</p>
         </>

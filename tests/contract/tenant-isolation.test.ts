@@ -520,6 +520,10 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       },
       'identity.resend_invitation': { invitationId: crypto.randomUUID() },
       'identity.revoke_invitation': { invitationId: crypto.randomUUID() },
+      'identity.accept_invitation': {
+        invitationId: crypto.randomUUID(),
+        sendSeq: 1,
+      },
     };
     expect(
       identity.workspaceCommands.map((command) => command.name).sort(),

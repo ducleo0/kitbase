@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 import { z } from 'zod';
+import { acceptInvitation } from './accept-invitation.js';
 import { defineCommand, type CommandContext } from '../../command/index.js';
 import {
   invitationCommands,
@@ -116,6 +117,7 @@ export const workspaceCommands = [
   createWorkspace,
   renameWorkspace,
   ...invitationCommands,
+  acceptInvitation,
 ];
 export const workspaceEvents = [
   ...invitationEvents,

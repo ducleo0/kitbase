@@ -1,5 +1,31 @@
 import { z } from 'zod';
 export { emailSchema } from './email.js';
+export const invitationPageSchema = z
+  .object({
+    status: z.enum([
+      'invalid',
+      'valid',
+      'expired',
+      'revoked',
+      'used',
+      'superseded',
+    ]),
+    invitationId: z.uuid().optional(),
+    workspaceId: z.uuid().optional(),
+    sendSeq: z.number().int().positive().optional(),
+    email: z.email().optional(),
+    workspace: z.string().optional(),
+    inviter: z.email().optional(),
+    role: z.enum(['owner', 'staff']).optional(),
+    expiresAt: z.iso.datetime().optional(),
+    sessionEmailMatches: z.boolean().nullable().optional(),
+    sessionEmail: z.email().optional(),
+  })
+  .strict();
+export type InvitationPage = z.infer<typeof invitationPageSchema>;
+export const invitationAcceptedSchema = z
+  .object({ workspaceId: z.uuid(), workspace: z.string() })
+  .strict();
 export const invitationAppliedSchema = z.object({
   status: z.literal('applied'),
   emailFailed: z.boolean().optional(),

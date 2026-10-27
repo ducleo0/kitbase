@@ -6,6 +6,12 @@ import { v7 as uuidv7 } from 'uuid';
 import type { Mailer } from '../mail/index.js';
 import { loginEmail } from '../mail/index.js';
 import { normalizeEmail } from './policy.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+const loginReturnPath = new AsyncLocalStorage<string>();
+export const withLoginReturnPath = <T>(
+  path: string,
+  operation: () => Promise<T>,
+) => loginReturnPath.run(path, operation);
 export {
   emailSchema,
   LoginLimiter,
@@ -106,7 +112,9 @@ export function createAuth(options: AuthOptions) {
             throw new APIError('BAD_REQUEST', {
               message: 'Unsupported OTP type',
             });
-          await options.mailer.send(loginEmail(email, otp, options.origin));
+          await options.mailer.send(
+            loginEmail(email, otp, options.origin, loginReturnPath.getStore()),
+          );
         },
       }),
     ],
