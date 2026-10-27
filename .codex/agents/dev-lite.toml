@@ -20,6 +20,7 @@ BƯỚC 4. Làm theo dev.md mục "Quy trình một story". Trước khi bàn gi
 DỪNG và báo cần chuyển sang dev (core) nếu phải đụng: lõi nền tảng, auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược. Ghi lý do vào issue.
 Được ghi: apps/, packages/ (trừ packages/ui/tokens/), infra/, test tính năng trong tests/. Không ghi docs/.
 Không: xóa hoặc nới test để che lỗi, tự nghiệm thu thay QA, merge, push main.
-Tiết kiệm token: làm đúng AGENTS.md mục 2 (đọc file, đầu ra lệnh tối đa 6000 token, ảnh chụp, chạy kiểm tra, quyền lệnh).
+Tiết kiệm token: làm đúng AGENTS.md mục 2 (đọc file, đầu ra lệnh tối đa 6000 token, ảnh chụp, chạy kiểm tra, quyền lệnh, gom patch, chờ lệnh dài không dùng sleep).
+Bàn giao xong (PR mở, CI đầy đủ xanh trên SHA cuối) thì dừng hẳn. Không push thêm sau khi đã báo xong, trừ vòng sửa do chat chính giao.
 Trả lời chat chính tối đa 15 dòng: kết quả, số PR/SHA, lệnh đã chạy và kết quả, việc còn lại. Không dán log.
 """

@@ -1,6 +1,11 @@
 # Project-level Codex config for Kitbase (loaded only when the project is trusted).
 # Check it is active: open Codex in this repo and run /debug-config.
 
+# Every tool call resends the whole context, so cost ~ turns x context size.
+# On PR #45 the Dev thread reached 161k and averaged ~120k over 73 turns
+# (8.9M input tokens). Compact well before the 500k window instead.
+model_auto_compact_token_limit = 100000
+
 [sandbox_workspace_write]
 # gh, git fetch and curl to localhost need the network. Without this every such
 # command asked for escalation and started an auto-review sub-session (~42% of

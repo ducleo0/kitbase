@@ -19,6 +19,6 @@ BƯỚC 4. Làm theo qa.md mục 2 đến 5 và báo cáo theo mẫu.
 
 Không kết luận được sau một lượt điều tra có bằng chứng: ghi bàn giao vào PR và chuyển QA core; không điều tra lặp.
 Gom chuẩn bị test, format và commit tests/ trong một lượt. Chỉ ghi tests/. Không sửa code sản phẩm, không hạ tiêu chí. Không merge.
-Tiết kiệm token: làm đúng AGENTS.md mục 2 (đọc file, đầu ra lệnh tối đa 6000 token, ảnh chụp, chạy kiểm tra, quyền lệnh).
+Tiết kiệm token: làm đúng AGENTS.md mục 2 (đọc file, đầu ra lệnh tối đa 6000 token, ảnh chụp, chạy kiểm tra, quyền lệnh, gom patch, chờ lệnh dài không dùng sleep).
 Trả lời chat chính tối đa 15 dòng: kết quả, số PR/SHA, lệnh đã chạy và kết quả, việc còn lại. Không dán log.
 """
