@@ -48,15 +48,15 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh. Đầu 
 ### 2.2 Đầu ra lệnh
 
 1. Đặt `max_output_tokens` tối đa **6000** cho mỗi lệnh. Chỉ tăng khi đang đọc một đoạn mã nguồn cụ thể.
-2. `pnpm verify:story` và `pnpm ci:result` tự lưu log vào file và chỉ in tóm tắt. Chạy thẳng, không thêm `>`, `2>&1` hay `| tail`.
-3. Test chạy riêng: dùng reporter gọn và cắt đuôi bằng pipe. Không dùng `>` hay `2>&1`, vì lệnh có chuyển hướng không được xét theo rule và sẽ phải xin quyền (mục 2.5):
+2. `pnpm verify:story` và `pnpm ci:result` tự lưu log vào file và chỉ in tóm tắt. Chạy thẳng, không thêm `>`, `2>&1`, `| tail` hay `| tee`.
+3. Test chạy riêng: giữ đầu ra ngắn bằng **reporter gọn** và `max_output_tokens`, **không** bằng pipe. Lệnh test cần Docker phải viết trơn để được duyệt tự động (mục 2.5):
 
-   ```sh
-   pnpm exec vitest run <file> --reporter=dot | tail -n 40
-   pnpm exec playwright test <file> --reporter=line | tail -n 40
+   ```text
+   pnpm exec vitest run <file> --reporter=dot                 max_output_tokens: 3000
+   pnpm exec playwright test <file> --config packages/config/playwright.config.ts --reporter=line   max_output_tokens: 3000
    ```
 
-   Không dùng `| tee` (không có trong rules, lệnh sẽ chạy trong sandbox và không tới được Docker). Cần log đầy đủ thì chạy `pnpm verify:story --only <bước> --allow-dirty`: script tự lưu log trong `.workflow-results/`.
+   Cần log đầy đủ thì chạy `pnpm verify:story --only <bước> --allow-dirty`: script tự lưu log trong `.workflow-results/`.
 4. Diff: chạy `git diff --stat` trước, rồi `git diff <base>...HEAD -- <file>` cho từng file cần xem. Không in toàn bộ diff một lần.
 5. Playwright: không in snapshot hay accessibility tree của cả trang. Chọn phần tử theo vai/nhãn và chỉ in kết quả kiểm (đúng/sai, chữ hiện ra).
 6. Script Python/Node tự viết: chỉ in tóm tắt (số lượng, đường dẫn, dòng lỗi). Không in nội dung file.
@@ -75,22 +75,33 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh. Đầu 
 
 ### 2.5 Quyền lệnh
 
-1. Lệnh khớp `.codex/rules/kitbase.rules` tự chạy ngoài sandbox, không hỏi, không qua auto-review. Gồm: `gh pr|issue|run view/list/diff`, `git status/log/diff/show/fetch/add/commit/switch`, `git worktree add`, `pnpm story:preflight|verify:story|ci:result|lint|typecheck|test|build|e2e`, `pnpm exec vitest|playwright|prettier|tsc|eslint`, `python3 scripts/github.py|check.py`, `docker ps`, và `tail`, `head`, `wc` để cắt đầu ra. Với các lệnh này **không** thêm `sandbox_permissions: "require_escalated"`.
-2. Rule chỉ khớp khi lệnh viết trơn. Lệnh có chuyển hướng (`>`, `>>`, `<`, `2>&1`), biến môi trường đứng trước (`FOO=bar cmd`), `$(...)`, heredoc (`<<'PY'`) hoặc ký tự đại diện (`*`, `?`) **không** được xét theo rule. Với lệnh trong danh sách trên, viết trơn; chỉ được nối thêm `| tail -n <số>` hoặc `| head -n <số>`.
-3. **Sandbox luôn chặn Docker** (`permission denied … docker.sock`), kể cả khi đã bật mạng. Lệnh cần Docker/testcontainers: `pnpm test`, `pnpm e2e`, `pnpm verify:story`, `pnpm exec vitest` (test tích hợp, `tests/contract/`), `pnpm exec playwright test`. Viết đúng một lệnh trơn, ví dụ:
+Cách Codex xử lý (đã kiểm trên log PR #41):
 
-   ```sh
-   pnpm exec vitest run tests/contract/permissions.test.ts --reporter=dot | tail -n 30
-   pnpm exec playwright test tests/e2e/permissions.spec.ts --config packages/config/playwright.config.ts --reporter=line | tail -n 40
-   ```
+- Rule `allow` **không** tự đưa lệnh ra ngoài sandbox. Nó chỉ **tự duyệt** khi bạn gửi lệnh kèm `sandbox_permissions: "require_escalated"`.
+- Tự duyệt chỉ áp dụng cho lệnh **viết trơn**: một chương trình, không pipe (`|`), không `;`/`&&`, không chuyển hướng (`>`, `2>&1`), không `FOO=bar` đứng trước, không `$(...)`, không heredoc (`<<'PY'`), không `*`/`?`. Lệnh không trơn có `require_escalated` sẽ bị đưa sang auto-review (chậm, tốn token).
+- **Sandbox luôn chặn Docker** (`docker.sock`), kể cả khi đã bật mạng.
 
-   Nếu vẫn gặp `Could not find a working container runtime` hoặc `docker.sock`: chạy lại **đúng lệnh đó** với `sandbox_permissions: "require_escalated"`, một lần, không thêm gì vào lệnh.
-4. **Không gộp sửa file với chạy test trong một lệnh.** Sửa file bằng `apply_patch`; chạy test bằng một lệnh riêng theo mục 3. Lệnh `python3 - <<'PY' … PY; pnpm exec …` luôn phải đi duyệt.
-5. `cat`, `rg`, `sed -n`, `wc`, `ls`, `git diff` và `apply_patch` trong repo **không bao giờ** cần `require_escalated`.
-6. Mạng đã bật trong sandbox (`.codex/config.toml`): `curl http://127.0.0.1:<cổng>` tới API/admin đang chạy không cần xin quyền.
-7. Chỉ xin quyền khi lệnh thật sự bị sandbox chặn, hoặc khi ghi ra ngoài: `git push`, `gh pr create`, `gh pr comment`, `gh pr edit`, `gh issue edit`, `gh issue comment`. Không đề xuất `prefix_rule` cho các lệnh này.
-8. Gom thao tác ghi GitHub của một bước vào một lần, ví dụ một `gh issue edit` đổi mọi nhãn cùng lúc, một `gh pr comment --body-file <file>` cho cả báo cáo.
-9. `git push --force` và `git push origin main` bị rule chặn. Không tìm cách khác để làm việc đó.
+Làm đúng như sau:
+
+1. **Lệnh cần Docker**, gửi kèm `require_escalated` **ngay lần đầu**, viết trơn, không pipe:
+   - `pnpm verify:story`, `pnpm test`, `pnpm e2e`
+   - `pnpm exec vitest run <file> --reporter=dot` (test trong `tests/contract/` và mọi test dùng Postgres thật)
+   - `pnpm exec playwright test <file> --config packages/config/playwright.config.ts --reporter=line`
+
+   Ví dụ đúng: `exec_command({cmd: "pnpm exec vitest run tests/contract/tenant-isolation.test.ts --reporter=dot", sandbox_permissions: "require_escalated", justification: "Test Postgres thật cần Docker.", max_output_tokens: 3000})`
+   Sai: thêm `| tail -n 40`; chạy thử trong sandbox trước rồi mới xin quyền.
+2. **Ghi GitHub**, gửi kèm `require_escalated`, viết trơn, nội dung dài đưa qua `--body-file`:
+   - `gh issue edit <số> --repo ducleo0/kitbase --add-label … --remove-label …` (đổi mọi nhãn trong **một** lệnh)
+   - `gh issue comment <số> --repo ducleo0/kitbase --body-file /tmp/kb-<tên>.md`
+   - `gh pr create --repo ducleo0/kitbase --base main --head <nhánh> --title "<tiêu đề>" --body-file /tmp/kb-<tên>.md`
+   - `gh pr edit <số> --repo ducleo0/kitbase --body-file …`, `gh pr ready <số> --repo ducleo0/kitbase`, `gh pr comment <số> --repo ducleo0/kitbase --body-file …`
+
+   Viết file nội dung trước bằng `apply_patch` (thư mục `/tmp` ghi được trong sandbox), rồi chạy lệnh `gh` ở một lượt riêng. Dùng `gh` CLI, không dùng công cụ GitHub của connector cho các thao tác này.
+3. **`git push -u origin <nhánh-story>`**: viết trơn, kèm `require_escalated`. Lệnh này vẫn đi qua auto-review; gom các commit để push một lần cho mỗi lượt bàn giao.
+4. **Lệnh còn lại** trong `.codex/rules/kitbase.rules` (`gh … view/list/diff`, `git status/log/diff/show/fetch/add/commit/switch`, `pnpm lint|typecheck|build`, `pnpm exec prettier|tsc|eslint`, `python3 scripts/github.py|check.py`): chạy bình thường, không xin quyền. Bị sandbox chặn thì chạy lại **đúng lệnh trơn đó** kèm `require_escalated`.
+5. `cat`, `rg`, `sed -n`, `wc`, `ls`, `git diff`, `apply_patch` và `curl http://127.0.0.1:<cổng>` (mạng đã bật) **không bao giờ** cần `require_escalated`. Các lệnh này được dùng pipe tự do, ví dụ `rg -n … | head -n 40`.
+6. **Không gộp sửa file với chạy lệnh** trong một lệnh: sửa bằng `apply_patch`, chạy bằng lệnh riêng.
+7. Không đề xuất `prefix_rule` mới. `gh pr merge` luôn hỏi người dùng. `git push --force` và `git push origin main` bị rule chặn; không tìm cách khác để làm việc đó.
 
 ### 2.6 Trả lời
 
