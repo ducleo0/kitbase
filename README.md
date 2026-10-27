@@ -52,7 +52,7 @@ Các workflow `.claude/skills/` được Codex đọc như tài liệu quy trìn
 
 Cấu hình Codex cấp dự án (chỉ có hiệu lực khi project đã được trust):
 
-- `.codex/config.toml`: bật mạng trong sandbox `workspace-write` để `gh`, `git fetch`, testcontainers và `curl localhost` không phải xin quyền.
+- `.codex/config.toml`: bật mạng trong sandbox `workspace-write` để `gh`, `git fetch` và `curl localhost` không phải xin quyền. Sandbox vẫn chặn Docker socket; lệnh cần testcontainers chạy ngoài sandbox nhờ rule `allow`.
 - `.codex/rules/kitbase.rules`: cho phép sẵn lệnh đọc GitHub, git cục bộ và script kiểm tra của repo; chặn force-push và push lên `main`. Kiểm một lệnh: `codex execpolicy check -r .codex/rules/kitbase.rules gh pr view 37`.
 - Kiểm đã nạp: mở Codex trong repo, chạy `/debug-config`; hoặc `codex debug prompt-input "x"` rồi tìm "Network access is enabled" và "Approved command prefixes".
 - Quy tắc điều phối (chờ agent, tạo agent, vòng sửa) nằm ở [.claude/skills/orchestrate/SKILL.md](.claude/skills/orchestrate/SKILL.md); quy tắc tiết kiệm token cho mọi vai ở [AGENTS.md](AGENTS.md) mục 2.
