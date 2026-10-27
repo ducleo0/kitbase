@@ -511,6 +511,13 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
 
   it('T5/AC2 automatically checks every registered command and exported query against B', async () => {
     const before = await snapshot(b);
+    const foreignMembers = await sql<{
+      id: string;
+    }>`select id from identity.member where workspace_id=${b} and status='active' limit 1`.execute(
+      admin,
+    );
+    const foreignMemberId = foreignMembers.rows[0]?.id;
+    if (!foreignMemberId) throw new Error('Missing tenant B member fixture');
     const commandCases: Record<string, object> = {
       'identity.create_workspace': { name: 'Foreign create' },
       'identity.rename_workspace': { name: 'Foreign rename' },
@@ -520,6 +527,11 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       },
       'identity.resend_invitation': { invitationId: crypto.randomUUID() },
       'identity.revoke_invitation': { invitationId: crypto.randomUUID() },
+      'identity.change_member_role': {
+        memberId: foreignMemberId,
+        role: 'staff',
+      },
+      'identity.remove_member': { memberId: foreignMemberId },
       'identity.accept_invitation': {
         invitationId: crypto.randomUUID(),
         sendSeq: 1,
