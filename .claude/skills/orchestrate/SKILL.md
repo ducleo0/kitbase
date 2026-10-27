@@ -15,7 +15,7 @@ Làm đúng từng bước. Khi một bước ghi giá trị cụ thể (ví d�
 - Mỗi bước của epic là một phiên riêng: spec, UI demo, ADR, mỗi story code. Repo và issue đã giữ đủ bối cảnh.
 - Một story (Dev → QA → vòng sửa → PASS) nằm trong cùng một phiên.
 - Khi bước đã xong (PR đã merge hoặc người dùng đã duyệt), **dừng**. Trả lời người dùng: "Bước <mã> xong. Mở phiên mới cho bước tiếp theo: <mã bước>." Không làm bước tiếp theo trong phiên cũ.
-- Phiên chỉ điều phối (không tự code) nên mở bằng **GPT-6 Luna · low**. File agent không tự đổi model chat chính.
+- Phiên chỉ điều phối (không tự code) nên mở bằng **GPT-6 Luna · Light** (giá trị cấu hình `low`). File agent không tự đổi model chat chính.
 
 ## 2. Trước khi giao
 
@@ -30,13 +30,14 @@ Làm đúng từng bước. Khi một bước ghi giá trị cụ thể (ví d�
 | Điều kiện | Vai | Model/effort (Codex) |
 |---|---|---|
 | Story `size:routine`, không đụng auth, phiên, phân quyền/RLS, tiền, dữ liệu khách, migration khó đảo ngược | `dev-lite`, rồi `qa-lite` | Luna · medium |
-| Mọi story còn lại hoặc chưa chắc | `dev`, rồi `qa` | Sol · high |
+| Mọi story còn lại hoặc chưa chắc | `dev`, rồi `qa` | Sol · medium |
 | Thiết kế mới | `ux` | Sol · medium |
 | Chỉnh theo mẫu đã duyệt | `ux-lite` | Luna · medium |
 | Quyết định kiến trúc mới (không phải mọi story core) | `tech-lead` | Sol · high |
 | Spec, story, roadmap | `pm` | Sol · high |
 
-- Model/effort lấy từ `.codex/agents/<vai>.toml`. Không tự đổi model đang chạy. Astra chỉ dùng khi người dùng tự chọn.
+- Model/effort lấy từ `.codex/agents/<vai>.toml`. Không tự đổi model đang chạy. Astra và Sol · high chỉ dùng khi người dùng tự chọn.
+- Dev mới vẫn FAIL QA ở cùng lỗi sau một vòng sửa: dừng, báo người dùng và đề xuất chạy vòng sau bằng Sol · high. Không tự lặp thêm vòng.
 - Mục tiêu: **một Dev + một QA cho một story.** Không tạo agent để nhắc tiến độ, format hay chạy lại lệnh.
 - Nếu model/effort của chat chính khớp vai Dev thì chat chính tự code, không tạo Dev con. Khi đó vẫn phải tạo một QA với ngữ cảnh mới.
 - Vai lite gặp rủi ro ngoài phạm vi: agent ghi bằng chứng vào issue/PR, chat chính chuyển sang vai core.
@@ -58,10 +59,12 @@ Trả lời chat chính: tối đa 15 dòng, không dán log.
 
 ## 5. Chờ agent và CI
 
+**Thứ tự cố định, không chạy song song:** Dev bàn giao → CI đầy đủ xanh trên SHA cuối (`pnpm ci:result` exit `0`) → mới tạo QA. Không tạo QA khi Dev còn đang chạy hoặc CI chưa xong. PR #45 tạo QA lúc Dev còn sửa và push SHA mới, nên QA phải kiểm lại và hai phiên lớn cùng tiêu hạn mức.
+
 - `wait_agent` luôn dùng `timeout_ms: 3600000`. Không dùng 1000, 10000, 50000, 60000, 120000 hay 300000.
 - Giữa hai lần `wait_agent`, không chạy `git status`, `gh pr view`, `gh run view` để xem tiến độ. Chỉ hành động khi `wait_agent` trả về.
 - `wait_agent` trả về: đọc câu trả lời ngắn của agent. Không mở lại log hay ngữ cảnh của agent.
-- Chờ CI: chạy **một lần** `pnpm ci:result --run <id> --repo ducleo0/kitbase --sha <sha>`. Lệnh này tự chờ (mặc định 900 giây). Exit `2` (còn chạy) thì chạy lại đúng lệnh đó; không dùng `gh run view` lặp.
+- Chờ CI: chạy **một lần** `pnpm ci:result --run <id> --repo ducleo0/kitbase --sha <sha>` kèm `yield_time_ms: 300000`. Lệnh này tự chờ (mặc định 900 giây). Exit `2` (còn chạy) thì chạy lại đúng lệnh đó; không dùng `gh run view` lặp, không dùng `sleep`.
 - CI đỏ: đọc đoạn lỗi script đã lưu, điều tra trước khi rerun.
 
 ## 6. Vòng sửa

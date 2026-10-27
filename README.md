@@ -14,12 +14,12 @@ Repo dùng 5 vai trò (8 cấu hình agent) trên Claude Code hoặc Codex, ngư
 | `ux`        | Opus · medium                         | GPT-6.1 Sol · medium | Luồng, màn hình, token, chữ                         | [.claude/agents/ux.md](.claude/agents/ux.md)               |
 | `ux-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Chỉnh theo mẫu đã duyệt                             | [.claude/agents/ux-lite.md](.claude/agents/ux-lite.md)     |
 | `tech-lead` | Opus · high                           | GPT-6.1 Sol · high   | Quyết định kiến trúc mới, ADR khi cần               | [.claude/agents/tech-lead.md](.claude/agents/tech-lead.md) |
-| `dev`       | Opus · high                           | GPT-6.1 Sol · high   | Story core, code, test, PR                          | [.claude/agents/dev.md](.claude/agents/dev.md)             |
+| `dev`       | Opus · high                           | GPT-6.1 Sol · medium | Story core, code, test, PR                          | [.claude/agents/dev.md](.claude/agents/dev.md)             |
 | `dev-lite`  | Sonnet · medium                       | GPT-6 Luna · medium  | Story routine theo khuôn có sẵn                     | [.claude/agents/dev-lite.md](.claude/agents/dev-lite.md)   |
-| `qa`        | Sonnet · high (Opus cho bảo mật/tiền) | GPT-6.1 Sol · high   | Nghiệm thu core, e2e, eval, review                  | [.claude/agents/qa.md](.claude/agents/qa.md)               |
+| `qa`        | Sonnet · high (Opus cho bảo mật/tiền) | GPT-6.1 Sol · medium | Nghiệm thu core, e2e, eval, review                  | [.claude/agents/qa.md](.claude/agents/qa.md)               |
 | `qa-lite`   | Sonnet · medium                       | GPT-6 Luna · medium  | Nghiệm thu routine; tái sử dụng CI đủ trên đúng SHA | [.claude/agents/qa-lite.md](.claude/agents/qa-lite.md)     |
 
-Quyết định kiến trúc đặc biệt khó có thể được người dùng chọn Astra/effort cao cho phiên riêng. Bảng trên là cấu hình mặc định, không khẳng định hai hãng có năng lực tương đương.
+Quyết định kiến trúc đặc biệt khó có thể được người dùng chọn Astra/effort cao cho phiên riêng. Dev/QA Codex để `medium` vì hạn mức 5 giờ: PR #45 chạy Sol · high tiêu khoảng 70% hạn mức trong 20 phút; cần sâu hơn thì người dùng tự chọn high cho phiên đó. Bảng trên là cấu hình mặc định, không khẳng định hai hãng có năng lực tương đương.
 
 Luật chung cho mọi agent: [CLAUDE.md](CLAUDE.md).
 
@@ -38,7 +38,7 @@ Mở Claude Code tại thư mục repo, rồi:
 
 Mở repo bằng Codex và bắt đầu phiên mới để nạp [AGENTS.md](AGENTS.md) cùng các [agent TOML](.codex/agents/). Cấu hình theo [tài liệu custom agent OpenAI](https://learn.chatgpt.com/docs/agent-configuration/subagents). Claude tiếp tục dùng cấu hình `.claude/` hiện có.
 
-Để giảm bàn giao, chat chính trực tiếp làm Dev khi model/effort phù hợp cấu hình vai, chỉ thêm QA độc lập khi nghiệm thu. Không bắt buộc thêm Dev con. Nếu chủ động dùng chat chỉ điều phối, có thể chọn **GPT-6 Luna · low** khi mở phiên mới; cách này vẫn có chi phí đọc và bàn giao riêng. Dùng `dev-lite`/`qa-lite` cho routine; auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược dùng vai core. Model trong TOML không đổi model chat chính hoặc agent đã chạy; mở phiên/agent mới để nạp cấu hình mới.
+Để giảm bàn giao, chat chính trực tiếp làm Dev khi model/effort phù hợp cấu hình vai, chỉ thêm QA độc lập khi nghiệm thu. Không bắt buộc thêm Dev con. Nếu chủ động dùng chat chỉ điều phối, có thể chọn **GPT-6 Luna · Light** (giá trị cấu hình `low`) khi mở phiên mới; cách này vẫn có chi phí đọc và bàn giao riêng. Dùng `dev-lite`/`qa-lite` cho routine; auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược dùng vai core. Model trong TOML không đổi model chat chính hoặc agent đã chạy; mở phiên/agent mới để nạp cấu hình mới.
 
 Trong Codex, yêu cầu bằng lời; chỉ gọi agent riêng khi cần vai/ngữ cảnh khác, ví dụ:
 

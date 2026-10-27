@@ -36,14 +36,15 @@ Codex không tự đăng ký slash command của Claude. Thay `$ARGUMENTS` trong
 
 ## 2. Tiết kiệm token (bắt buộc với mọi vai)
 
-Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh. Đầu ra lớn nằm lại trong ngữ cảnh tới hết phiên. Vì vậy:
+Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh, nên chi phí xấp xỉ **số lượt × độ lớn ngữ cảnh**. Đầu ra lớn nằm lại trong ngữ cảnh tới hết phiên. PR #45: Dev 73 lượt, ngữ cảnh trung bình khoảng 120k, tốn 8,9M token và hết hạn mức 5 giờ trong 20 phút. Vì vậy:
 
 ### 2.1 Đọc file
 
 1. File chưa biết độ dài: chạy `wc -l <file>` trước. Trên 200 dòng thì tìm vị trí bằng `rg -n "<từ khóa>" <file>`, rồi đọc đúng đoạn bằng `sed -n '<từ>,<đến>p' <file>`.
-2. Cần nhiều file: đọc trong **một** lệnh (`cat a b c` hoặc nhiều lệnh trong một `Promise.allSettled`). Không mỗi file một lượt.
+2. Cần nhiều file: đọc trong **một** lệnh (`cat a b c` hoặc nhiều lệnh trong một `Promise.allSettled`). Không mỗi file một lượt. Tổng đầu ra của **cả lượt** (mọi lệnh gộp lại) tối đa khoảng 6000 token: file code dài thì đọc hàm/đoạn cần sửa, không `cat` nguyên file.
 3. Không đọc lại file đã đọc trong phiên, trừ khi file vừa bị sửa.
 4. Không đọc: `pnpm-lock.yaml`, `node_modules/`, `test-results/`, `docs/design/references/` (chỉ tra mục bằng `rg`), log trong `.workflow-results/` (chỉ đọc `summary.json` hoặc đoạn lỗi).
+5. Đầu phiên chỉ đọc đủ để bắt tay vào việc đầu tiên. Đọc thêm khi tới phần cần dùng, không nạp trước toàn bộ code và tài liệu có thể liên quan.
 
 ### 2.2 Đầu ra lệnh
 
@@ -106,13 +107,29 @@ Làm đúng như sau:
 6. **Không gộp sửa file với chạy lệnh** trong một lệnh: sửa bằng `apply_patch`, chạy bằng lệnh riêng.
 7. Không đề xuất `prefix_rule` mới. `gh pr merge` luôn hỏi người dùng. `git push --force` và `git push origin main` bị rule chặn; không tìm cách khác để làm việc đó.
 
-### 2.6 Trả lời
+### 2.6 Sửa file
+
+1. Nghĩ xong thay đổi rồi mới sửa. Mọi thay đổi của một file, hoặc nhiều file cùng một ý (code + test của nó), nằm trong **một** `apply_patch`. Không vá từng vài dòng mỗi lượt.
+2. Patch sai thì sửa trong patch kế tiếp cùng các thay đổi còn lại; không chạy test sau mỗi patch nhỏ. Chạy ca liên quan sau khi xong một nhóm thay đổi.
+
+### 2.7 Chờ lệnh dài
+
+1. **Không dùng công cụ `sleep`** để chờ lệnh, test hay CI.
+2. Lệnh chạy lâu (`pnpm ci:result`, `pnpm verify:story`, vitest/playwright có Docker): gửi kèm `yield_time_ms: 300000`. Lệnh trả về khi chưa xong thì gọi `write_stdin` với `chars: ""` và `yield_time_ms: 300000`, không đặt 1000.
+3. `pnpm ci:result` tự chờ tới khi CI xong (mặc định 900 giây). Exit `2` (còn chạy) thì chạy lại đúng lệnh đó một lần.
+
+### 2.8 Ngân sách ngữ cảnh
+
+`.codex/config.toml` đặt `model_auto_compact_token_limit = 100000`: ngữ cảnh vượt khoảng 100k thì Codex tự tóm tắt. Trước khi bị nén, những gì cần giữ (SHA, việc còn lại, lệnh kiểm đã chạy) phải nằm trong commit, mô tả PR hoặc issue, không chỉ trong chat.
+
+### 2.9 Trả lời
 
 Agent con trả lời chat chính tối đa 15 dòng: kết quả, số PR/SHA, lệnh đã chạy và kết quả, việc còn lại. Không dán log; log để trong file và ghi đường dẫn.
 
 ## 3. Vai trò và model
 
 - Agent Codex khai báo trong `.codex/agents/*.toml`; model và effort lấy từ đó. Không tự đổi model trong phiên bằng lời nhắc. Model cần dùng không có thì báo rõ để người dùng chọn.
+- Effort Light trên giao diện Codex là giá trị `low` trong file cấu hình. Dev và QA core mặc định Sol · medium; high chỉ dùng khi người dùng tự chọn cho phiên đó.
 - Chọn vai theo bảng trong `.claude/skills/orchestrate/SKILL.md` mục 3. QA-lite phải đọc diff; auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược luôn chuyển QA core.
 - Chat chính được trực tiếp làm Dev nếu model/effort phù hợp; khi đó QA phải là agent có ngữ cảnh độc lập.
 
