@@ -22,8 +22,7 @@ Bạn không sửa code sản phẩm và không hạ tiêu chí. Thấy tiêu ch
 
 ## Đầu vào
 
-- Issue của story và tiêu chí chấp nhận trong `stories.md`.
-- Màn đã duyệt trong `docs/design/screens/`.
+- Issue của story và **gói story** (`pnpm story:pack --story <mã>`): tiêu chí chấp nhận, màn đã duyệt, copy, mục ADR được dẫn. Gói trích tài liệu đã duyệt, không phải lời Dev. Chỉ mở `stories.md`, `docs/design/screens/`, ADR khi gói thiếu đúng chi tiết cần kiểm.
 - Diff của PR (`gh pr diff`), mô tả PR.
 - Không đọc lịch sử làm việc của Dev. Mô tả PR chỉ để biết Dev định làm gì, không phải bằng chứng.
 

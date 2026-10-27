@@ -44,7 +44,7 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh, nên ch
 2. Cần nhiều file: đọc trong **một** lệnh (`cat a b c` hoặc nhiều lệnh trong một `Promise.allSettled`). Không mỗi file một lượt. Tổng đầu ra của **cả lượt** (mọi lệnh gộp lại) tối đa khoảng 6000 token: file code dài thì đọc hàm/đoạn cần sửa, không `cat` nguyên file.
 3. Không đọc lại file đã đọc trong phiên, trừ khi file vừa bị sửa.
 4. Không đọc: `pnpm-lock.yaml`, `node_modules/`, `test-results/`, `docs/design/references/` (chỉ tra mục bằng `rg`), log trong `.workflow-results/` (chỉ đọc `summary.json` hoặc đoạn lỗi).
-5. Đầu phiên chỉ đọc đủ để bắt tay vào việc đầu tiên. Đọc thêm khi tới phần cần dùng, không nạp trước toàn bộ code và tài liệu có thể liên quan.
+5. Đầu phiên chỉ đọc đủ để bắt tay vào việc đầu tiên (Dev/QA: gói story, mục 5). Đọc thêm khi tới phần cần dùng, không nạp trước toàn bộ code và tài liệu có thể liên quan.
 
 ### 2.2 Đầu ra lệnh
 
@@ -146,4 +146,5 @@ Agent con trả lời chat chính tối đa 15 dòng: kết quả, số PR/SHA, 
 - `python3 scripts/github.py pr <số-hoặc-nhánh>`: snapshot PR, SHA và CI, chỉ đọc; không tự kết luận PASS.
 - `python3 scripts/check.py repo|product`: chạy kiểm tra, lưu log ngoài repo, tóm tắt JSON.
 - `pnpm ci:result --run <id> --repo ducleo0/kitbase --sha <sha>`: chờ CI một lần, lưu log lỗi đúng attempt.
+- `pnpm story:pack --story <mã>`: ghi `.workflow-results/pack-<mã>.md` (khoảng 5–8k token) gồm tiêu chí, task kỹ thuật, mục ADR được dẫn, màn, copy, bản đồ file. Dev/QA đọc gói này thay cho tự tìm trong `docs/`.
 - Dev viết test tính năng trong `tests/`; QA review và bổ sung test độc lập. Không xóa hoặc nới test để che lỗi.

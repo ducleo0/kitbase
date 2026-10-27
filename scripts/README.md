@@ -29,3 +29,20 @@ python3 scripts/check.py product --only lint typecheck
 - `worktree_dirty=true` nghĩa là kết quả chưa chứng minh commit HEAD. Chốt commit và có CI hoặc chạy lại trên checkout sạch trước nghiệm thu. Công cụ không khóa checkout; không sửa file đồng thời khi chạy kiểm tra.
 
 Không thay việc phán đoán tiêu chí, review UI hay kiểm bảo mật bằng script. Ưu tiên tự động hóa thao tác lặp có đầu vào/đầu ra xác định.
+
+## Gói story
+
+```sh
+pnpm story:pack --story C01-S05
+```
+
+Ghi `.workflow-results/pack-<mã>.md` để Dev/QA đọc một lần thay cho tự tìm trong `docs/`. Gói trích:
+
+1. Mục `### <mã>` trong `docs/product/epics/<epic>-*/stories.md`.
+2. Dòng `| SNN …` của bảng "Story → ADR áp dụng" và mục `### SNN` trong `docs/architecture/epics/<epic>.md`.
+3. Từng mục `### N.` dưới "## Quyết định" của ADR được dẫn (`ADR-014 §1–§4`). ADR dẫn không kèm mục chỉ ghi đường dẫn.
+4. Màn trong `docs/design/screens/src/<epic>-demo.tpl.html` có tiêu chí `SNN-*`, kèm khoá copy màn dùng.
+5. Dòng của các khoá đó trong `docs/design/copy/vi.md`.
+6. File trong dòng **Chạm:** của task: số dòng và tên export, không có thân hàm.
+
+Không tìm thấy story thì `ok: false`, không ghi file. Thiếu nguồn khác thì ghi vào `warnings`. Gói chỉ là trích dẫn; tài liệu gốc vẫn là nguồn sự thật. Đổi cấu trúc tài liệu (tên mục, bảng ADR, sổ màn) thì cập nhật script và test trong `workflow-tools.test.mjs`.

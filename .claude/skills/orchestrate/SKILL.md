@@ -23,7 +23,8 @@ Làm đúng từng bước. Khi một bước ghi giá trị cụ thể (ví d�
 2. Chạy `pnpm story:preflight --issue <số> --repo ducleo0/kitbase`; thêm `--continue` nếu story đang `status:in-progress` trên đúng nhánh.
 3. Preflight báo lỗi: dừng, báo người dùng đúng dòng lỗi. Không giao việc.
 4. Preflight đạt: ghi lại `source`, `revision` và `fingerprint` để đưa vào lời giao việc.
-5. Nếu đang dùng bộ hướng dẫn local chưa commit, thêm `--instructions-from <checkout>` và xử lý lệch trước khi giao. Khi đang sửa chính bộ hướng dẫn, commit rồi dùng `--instructions-ref HEAD`.
+5. Trong worktree của story, chạy `pnpm story:pack --story <mã>` (ví dụ `C01-S05`). Lệnh ghi `.workflow-results/pack-<mã>.md` gồm tiêu chí chấp nhận, task kỹ thuật, mục ADR được dẫn, màn đã duyệt, dòng copy và bản đồ file trong vùng chạm. `ok: false` thì dừng và báo lỗi. Có `warnings` thì ghi vào lời giao việc. Ghi lại `path` (đường dẫn tuyệt đối) để đưa vào lời giao việc.
+6. Nếu đang dùng bộ hướng dẫn local chưa commit, thêm `--instructions-from <checkout>` và xử lý lệch trước khi giao. Khi đang sửa chính bộ hướng dẫn, commit rồi dùng `--instructions-ref HEAD`.
 
 ## 3. Chọn vai
 
@@ -51,7 +52,8 @@ Làm đúng từng bước. Khi một bước ghi giá trị cụ thể (ví d�
 Vai: <dev|dev-lite|qa|qa-lite|ux|ux-lite|pm|tech-lead>
 Việc: <C01-S03> · issue #<số> · PR #<số nếu có> · nhánh <c01/s03-ten-ngan> · SHA <nếu giao QA>
 Hướng dẫn: <source> @ <revision> · fingerprint <fingerprint>
-Đọc thêm: <đường dẫn + mục, ví dụ docs/product/epics/C01-.../stories.md mục C01-S03; docs/design/screens/C01-*.html; docs/architecture/adr/ADR-014-*.md>
+Gói story: <path từ pnpm story:pack>
+Đọc thêm: <chỉ thứ gói chưa có, ví dụ comment QA FAIL; để trống nếu không có>
 Vùng ghi: <theo vai>
 Đầu ra: <PR mở vào main | comment QA PASS/FAIL/BLOCKED trên PR | file ...>
 Trả lời chat chính: tối đa 15 dòng, không dán log.

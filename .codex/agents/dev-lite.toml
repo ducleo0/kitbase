@@ -15,7 +15,9 @@ BƯỚC 2. Kiểm nhãn issue: phải có status:ready và size:routine. Thiếu
 BƯỚC 3. Chạy: pnpm story:preflight --issue <số> --repo ducleo0/kitbase
   Thêm --continue nếu story đang in-progress trên đúng nhánh. Preflight lỗi thì dừng và báo đúng dòng lỗi.
 
-BƯỚC 4. Làm theo dev.md mục "Quy trình một story". Trước khi bàn giao: commit sạch, chạy pnpm verify:story một lần, mở PR theo mẫu trong dev.md.
+BƯỚC 4. Đọc gói story (dòng "Gói story" trong lời giao việc) bằng một lệnh cat. Gói thay cho stories.md, task kỹ thuật, ADR, màn và copy; chỉ mở nguồn khi gói thiếu đúng chi tiết cần dùng. Không có gói thì tự chạy pnpm story:pack --story <mã>. Code: đọc đúng hàm sẽ sửa theo bản đồ file trong gói.
+
+BƯỚC 5. Làm theo dev.md mục "Quy trình một story". Trước khi bàn giao: commit sạch, chạy pnpm verify:story một lần, mở PR theo mẫu trong dev.md.
 
 DỪNG và báo cần chuyển sang dev (core) nếu phải đụng: lõi nền tảng, auth, phiên, phân quyền/RLS, tiền, dữ liệu khách hoặc migration khó đảo ngược. Ghi lý do vào issue.
 Được ghi: apps/, packages/ (trừ packages/ui/tokens/), infra/, test tính năng trong tests/. Không ghi docs/.
