@@ -63,15 +63,18 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh. Đầu 
 
 ### 2.3 Ảnh chụp màn hình
 
-1. Chỉ `view_image` khi đang kiểm một tiêu chí giao diện.
-2. Mỗi lần gọi xem **một** ảnh. Xem xong ghi kết luận ngay; không xem lại ảnh đã kiểm.
-3. Ảnh chỉ để lưu bằng chứng thì lưu file và ghi đường dẫn, không mở ra xem.
+Ảnh đã mở nằm trong ngữ cảnh tới hết phiên; một ảnh 1280px tốn như đọc vài file mã nguồn.
+
+1. **Mặc định không `view_image`.** Bố cục kiểm bằng assertion trong e2e: `expectNoOverflow(page)`, phần tử nằm trong khung (`boundingBox`), chữ hiện đủ (`toHaveText`, `toBeVisible`). Ảnh 360px/1280px vẫn chụp và lưu cho người dùng duyệt; ghi đường dẫn, không mở ra xem.
+2. Chỉ mở ảnh khi assertion không diễn tả được điều cần kiểm (màu, căn chỉnh so với màn đã duyệt) hoặc test giao diện fail mà log chưa rõ nguyên nhân. Mở **ảnh 360px** trước; chỉ mở 1280px khi lỗi chỉ có ở khổ rộng.
+3. Mỗi ảnh mở **tối đa một lần** trong phiên. Xem xong ghi kết luận ngay.
 
 ### 2.4 Chạy kiểm tra
 
-1. `pnpm verify:story` (bộ đầy đủ) tối đa **một lần cho mỗi SHA**.
-2. Trong vòng sửa chỉ chạy ca liên quan: `pnpm exec vitest run <file>`, `pnpm exec playwright test <file>`, hoặc `pnpm verify:story --only <bước> --allow-dirty`.
-3. CI đầy đủ đã xanh trên đúng SHA thì không chạy lại local.
+1. CI chạy bộ đầy đủ trên mọi SHA được push. Trên máy **không** chạy `pnpm verify:story` đầy đủ trước khi push; chỉ chạy lint, typecheck và ca liên quan tới phần đang sửa: `pnpm exec vitest run <file>`, `pnpm exec playwright test <file>`, hoặc `pnpm verify:story --only <bước> --allow-dirty`.
+2. Push rồi chờ CI bằng `pnpm ci:result` (mục 5). CI đỏ: đọc đoạn lỗi đã lưu, tái hiện đúng ca đó trên máy.
+3. Chỉ chạy `pnpm verify:story` đầy đủ trên máy khi CI không chạy, bị skip hoặc thiếu job; tối đa **một lần cho mỗi SHA**.
+4. CI đầy đủ đã xanh trên đúng SHA thì không chạy lại local.
 
 ### 2.5 Quyền lệnh
 

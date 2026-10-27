@@ -31,7 +31,7 @@ Story phải có `status:ready`: phạm vi đã duyệt, thiết kế mới ho�
    - Dev viết test tính năng trong `tests/` cùng code; QA review độc lập và bổ sung ca thiếu. Sửa kỳ vọng test phải dẫn tiêu chí đã duyệt; không bỏ/nới test để che lỗi.
 3. **Test trước cho logic:** viết test đơn vị cho máy trạng thái, tính giá, luật… trước khi viết code.
 4. **Code** theo lát dọc: migration → lệnh → truy vấn → API → màn hình → kỹ năng agent.
-5. **Chạy:** ca liên quan trong vòng sửa; trước bàn giao dùng `pnpm verify:story` trên commit sạch cho workflow tests, i18n, lint, typecheck, test, build, e2e; lưu bằng chứng trong `.workflow-results/`. Bộ tự động đã xanh trên CI đúng SHA và đủ phạm vi thì dùng bằng chứng đó, không chạy trùng local. Chạy app và tự thao tác luồng chính. Việc chỉ sửa tài liệu/quy trình dùng `python3 scripts/check.py repo`; kết quả này không thay bộ kiểm sản phẩm.
+5. **Chạy:** trên máy chỉ chạy lint, typecheck và ca liên quan tới phần đang sửa; push rồi lấy CI đầy đủ trên đúng SHA làm bằng chứng bộ tự động (`pnpm ci:result`). CI đỏ thì tái hiện đúng ca lỗi trên máy. Chỉ chạy `pnpm verify:story` đầy đủ trên commit sạch khi CI không chạy, bị skip hoặc thiếu job; lưu bằng chứng trong `.workflow-results/`. Chạy app và tự thao tác luồng chính. Việc chỉ sửa tài liệu/quy trình dùng `python3 scripts/check.py repo`; kết quả này không thay bộ kiểm sản phẩm.
 6. **Tự soát** theo checklist cuối file.
 7. **Mở PR**, gắn `status:in-review`, `role:qa`.
 
@@ -61,6 +61,7 @@ Story phải có `status:ready`: phạm vi đã duyệt, thiết kế mới ho�
 - Dùng component trong `packages/ui` và token. Nếu component chưa có code nhưng đã được đặc tả trong thiết kế/demo được duyệt, được hiện thực đúng mẫu vào `packages/ui` trong phạm vi story; ghi nguồn thiết kế trong PR. Chỉ hỏi UI/UX khi thiếu đặc tả, trạng thái, token/copy hoặc cần thay đổi trải nghiệm; không tự chế thiết kế.
 - Chữ lấy qua i18n từ khoá trong `copy/vi.md`. Chữ chưa có khoá thì hỏi UI/UX.
 - Đúng ở 360px; có trạng thái đang tải, rỗng, lỗi như màn đã duyệt.
+- Bố cục kiểm bằng assertion e2e ở 360px và 1280px với chữ rất dài (email, tên): `expectNoOverflow`, phần tử nằm trong khung, chữ hiện đủ. Ảnh chụp lưu cho người dùng duyệt; chỉ mở ảnh khi assertion không diễn tả được điều cần kiểm, ưu tiên ảnh 360px, mỗi ảnh tối đa một lần.
 
 **Bảo mật và log**
 - Không log tên, số điện thoại, địa chỉ khách. Log ID.
