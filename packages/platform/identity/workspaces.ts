@@ -5,6 +5,8 @@ import type { Tenancy } from '../tenancy/index.js';
 import type { CommandActor, UserActor } from '../command/index.js';
 import { defineQuery } from '../query/index.js';
 import { resolvePermissions } from './permissions.js';
+import { listMembers } from './invitations.js';
+export { listMembers } from './invitations.js';
 export {
   workspaceCommands,
   workspaceEvents,
@@ -145,6 +147,8 @@ export function createWorkspaceAccess(tenancy: Context['tenancy']) {
       getAccountOverview.execute({ actor, tenancy }, {}),
     context: (actor: UserActor, workspaceId: string) =>
       getWorkspaceContext.execute({ actor, tenancy }, { workspaceId }),
+    members: (actor: UserActor, workspaceId: string) =>
+      listMembers.execute({ actor, tenancy }, { workspaceId }),
   };
 }
 export type WorkspaceAccess = ReturnType<typeof createWorkspaceAccess>;

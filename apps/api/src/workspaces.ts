@@ -14,6 +14,11 @@ import { workspaceCommandRoutes } from './commands.js';
 export interface WorkspaceOptions {
   access: WorkspaceAccess;
   bus: Pick<CommandBus<unknown>, 'applyDirect'>;
+  sendInvitations?: (
+    workspaceId: string,
+    actor: UserActor,
+    runId: string,
+  ) => Promise<{ invitationId: string; emailFailed: boolean }[]>;
 }
 export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
   const routes = new Hono();
@@ -40,8 +45,26 @@ export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
     workspaceCommandRoutes({
       bus: options.bus,
       resolveActor: (request) => Promise.resolve(actors.get(request) ?? null),
+      ...(options.sendInvitations
+        ? { afterApply: options.sendInvitations }
+        : {}),
     }),
   );
+  routes.get('/api/w/:workspaceId/members', async (context) => {
+    const actor = actors.get(context.req.raw);
+    if (!actor) return context.json({ code: 'NOT_FOUND' }, 404);
+    try {
+      return context.json(
+        await options.access.members(actor, context.req.param('workspaceId')),
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message === 'workspace.forbidden')
+        return context.json({ code: error.message }, 403);
+      if (error instanceof Error && error.message === 'NOT_FOUND')
+        return context.json({ code: error.message }, 404);
+      throw error;
+    }
+  });
   routes.get('/api/w/:workspaceId/me', async (context) => {
     const actor = actors.get(context.req.raw);
     if (!actor) return context.json({ code: 'NOT_FOUND' }, 404);

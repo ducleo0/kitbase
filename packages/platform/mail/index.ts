@@ -53,3 +53,36 @@ export function loginEmail(
     html: `<html lang="vi"><body><h1>kitbase</h1><p>${escapeHtml(body)}</p><p><a href="${escapeHtml(url.toString())}">${vi['auth.email.button']}</a></p></body></html>`,
   };
 }
+export function invitationEmail(value: {
+  email: string;
+  inviter: string;
+  workspace: string;
+  role: 'owner' | 'staff';
+  expiresAt: Date;
+  token: string;
+  origin: string;
+}): MailMessage {
+  const values = {
+    inviter: value.inviter,
+    workspace: value.workspace,
+    role: vi[`workspace.role.${value.role}`],
+    date: new Intl.DateTimeFormat('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }).format(value.expiresAt),
+  };
+  const text = (key: 'invite.email.subject' | 'invite.email.body') =>
+    Object.entries(values).reduce<string>(
+      (result, [name, item]) => result.replaceAll(`{${name}}`, item),
+      vi[key],
+    );
+  const url = new URL(`/invite/${value.token}`, value.origin).toString();
+  const body = text('invite.email.body');
+  return {
+    to: value.email,
+    subject: text('invite.email.subject'),
+    text: `${body}\n${url}`,
+    html: `<html lang="vi"><body><h1>kitbase</h1><p>${escapeHtml(body)}</p><p><a href="${escapeHtml(url)}">${vi['invite.email.button']}</a></p></body></html>`,
+  };
+}
