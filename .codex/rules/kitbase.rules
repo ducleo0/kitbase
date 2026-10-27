@@ -1,0 +1,36 @@
+# Codex execpolicy for Kitbase.
+# allow  = run without asking (and without an auto-review sub-session).
+# prompt = always ask the user.
+# forbidden = never run.
+# Commands not listed here keep the default sandbox/approval behaviour.
+# Check a command with:
+#   codex execpolicy check -r .codex/rules/kitbase.rules <command...>
+
+# --- GitHub, read only ---------------------------------------------------
+prefix_rule(pattern=["gh", "pr", ["view", "diff", "list", "status"]], decision="allow", justification="Read-only GitHub PR data.")
+prefix_rule(pattern=["gh", "issue", ["view", "list", "status"]], decision="allow", justification="Read-only GitHub issue data.")
+prefix_rule(pattern=["gh", "run", ["view", "list", "watch", "download"]], decision="allow", justification="Read-only CI data.")
+prefix_rule(pattern=["gh", "label", "list"], decision="allow", justification="Read-only label list.")
+
+# --- Git, local or read only ---------------------------------------------
+prefix_rule(pattern=["git", ["status", "log", "diff", "show", "rev-parse", "branch", "fetch", "ls-files", "merge-base", "blame"]], decision="allow", justification="Read-only git or fetch.")
+prefix_rule(pattern=["git", ["add", "commit", "switch", "restore"]], decision="allow", justification="Local branch work; never touches the remote.")
+prefix_rule(pattern=["git", "worktree", ["list", "add"]], decision="allow", justification="Create or list an isolated worktree.")
+
+# --- Repo scripts and checks ---------------------------------------------
+prefix_rule(pattern=["pnpm", ["story:preflight", "verify:story", "ci:result", "test:workflow", "lint", "typecheck", "test", "build", "e2e", "format", "i18n:generate", "db:migrate"]], decision="allow", justification="Repo check scripts from package.json.")
+prefix_rule(pattern=["pnpm", "exec", ["vitest", "playwright", "prettier", "tsc", "eslint"]], decision="allow", justification="Test and lint tools.")
+prefix_rule(pattern=["pnpm", "install", "--frozen-lockfile"], decision="allow", justification="Install exactly the locked dependencies.")
+prefix_rule(pattern=["python3", ["scripts/github.py", "scripts/check.py"]], decision="allow", justification="Read-only repo helper scripts.")
+prefix_rule(pattern=["docker", ["ps", "info"]], decision="allow", justification="Check that Docker is running for testcontainers.")
+
+# --- Always ask the user -------------------------------------------------
+# git push to a feature branch, gh pr create/comment/edit and gh issue edit/comment
+# stay on the default path (sandbox escalation + auto-review); they are a few
+# calls per story and publish to GitHub.
+prefix_rule(pattern=["gh", "pr", "merge"], decision="prompt", justification="Merge only after the user says merge.")
+
+# --- Never ---------------------------------------------------------------
+prefix_rule(pattern=["git", "push", ["--force", "-f", "--force-with-lease"]], decision="forbidden", justification="No force-push (CLAUDE.md).")
+prefix_rule(pattern=["git", "push", "origin", "main"], decision="forbidden", justification="Never push to main (CLAUDE.md).")
+prefix_rule(pattern=["git", ["reset", "rebase"]], decision="prompt", justification="Rewrites history; ask the user.")

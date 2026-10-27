@@ -50,6 +50,13 @@ Trong Codex, yêu cầu bằng lời; chỉ gọi agent riêng khi cần vai/ng�
 
 Các workflow `.claude/skills/` được Codex đọc như tài liệu quy trình; slash command Claude không tự đăng ký trong Codex. Model trong TOML áp dụng cho agent được gọi, không tự đổi model của chat chính. Nếu phiên Codex chưa nhận custom agent hoặc không có model được cấu hình, báo rõ; có thể mở chat mới, chọn model/effort trong bảng và yêu cầu đọc file vai tương ứng, không âm thầm đổi model.
 
+Cấu hình Codex cấp dự án (chỉ có hiệu lực khi project đã được trust):
+
+- `.codex/config.toml`: bật mạng trong sandbox `workspace-write` để `gh`, `git fetch`, testcontainers và `curl localhost` không phải xin quyền.
+- `.codex/rules/kitbase.rules`: cho phép sẵn lệnh đọc GitHub, git cục bộ và script kiểm tra của repo; chặn force-push và push lên `main`. Kiểm một lệnh: `codex execpolicy check -r .codex/rules/kitbase.rules gh pr view 37`.
+- Kiểm đã nạp: mở Codex trong repo, chạy `/debug-config`; hoặc `codex debug prompt-input "x"` rồi tìm "Network access is enabled" và "Approved command prefixes".
+- Quy tắc điều phối (chờ agent, tạo agent, vòng sửa) nằm ở [.claude/skills/orchestrate/SKILL.md](.claude/skills/orchestrate/SKILL.md); quy tắc tiết kiệm token cho mọi vai ở [AGENTS.md](AGENTS.md) mục 2.
+
 Hook và quyền trong `.claude/settings.json` chỉ chạy ở Claude. Codex tuân thủ hướng dẫn vùng ghi, bí mật và merge trong `AGENTS.md`, nhưng chưa có cơ chế chặn file theo vai tương đương hook Claude. Hai công cụ dùng chung issue/PR; nếu chạy đồng thời phải dùng worktree riêng.
 
 ## Công cụ workflow
