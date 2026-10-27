@@ -1,5 +1,14 @@
 # Thay đổi hợp đồng nền tảng
 
+## C01-S04
+
+- Migration `0007_invitations` thêm `identity.invitation` với RLS, guard/audit, email đánh dấu PII, unique `(workspace_id,email)` cho lời mời pending và quyền system chỉ SELECT. Hạn 7 ngày tính lại khi mời/gửi lại; lời mời pending quá hạn vẫn được dùng lại, nhưng không xuất hiện trong danh sách đang chờ.
+- Ba lệnh admin, cấm agent: `identity.invite_member({email,role}) → {invitationId,expiresAt,reused,roleChanged}`, `identity.resend_invitation({invitationId}) → {expiresAt}`, `identity.revoke_invitation({invitationId}) → {}`. Mời/gửi lại là external với hiệu ứng email; cả ba không hoàn tác, chỉ có thao tác ngược huỷ/mời lại. `roleChanged` hỗ trợ thông báo C2v đã duyệt. Ba sự kiện v1: `identity.member_invited {invitationId,role,sendSeq,reused}`, `identity.invitation_resent {invitationId,sendSeq}`, `identity.invitation_revoked {invitationId}`; aggregate `invitation`; không có email/token trong payload.
+- `identity.list_members` / `GET /api/w/:workspaceId/members` kiểm `identity.view_members`, trả active, pending và activeOwnerCount trong một transaction. Query kiểm thành viên đang hoạt động của workspace trước khi đọc. Danh sách hiển thị email đầy đủ; tên dùng phần trước `@`.
+- Token HMAC-SHA256 theo ADR-014 §3 có số lần gửi và so sánh thời gian hằng; không lưu token hay băm. API dựng email từ intent outbox đúng run/sequence sau commit, không gửi lại khi replay; phản hồi lệnh thêm `emailFailed`. Mailer lỗi không rollback lời mời; Chủ gửi lại được. `INVITATION_TOKEN_SECRET` riêng mỗi môi trường; local bỏ trống dùng khoá tạm, khởi động lại làm liên kết cũ hết hiệu lực.
+- SDK thêm `ctx.recordAuditInput(values)` và `audit.piiInput: ['email']`, chỉ cho phép khai ở đúng ba lệnh mời theo ADR-002 §7 / S04-7. Journal giữ email đã chuẩn hoá, vai trò và invitationId trong input cả gửi lại/huỷ, mặc định vẫn loại PII/secret và giá trị có cấu trúc. Không thay bộ lọc audit trigger hoặc log ứng dụng. Mã từ chối chấp nhận khoá i18n nhiều phân đoạn để trả đúng `invite.form.error_member`.
+- Tách chuẩn hoá email vào `identity/email.ts` dùng chung backend/frontend; hợp đồng auth hiện có giữ nguyên. Admin dùng dialog/menu sẵn có theo demo C01 C1–C5; Escape qua handler đóng để không đóng dialog khi đang gửi.
+
 ## C01-S07
 
 - SDK xuất `PermissionGrant`, `PermissionDeclaration`, schema quyền và `validatePermissionManifest`: kiểm quyền lệnh/truy vấn đã khai, namespace, danh sách `account` cố định, lệnh identity cấm agent, `all_members` chỉ ở nền tảng và kit không cấp `owner_only`. Các manifest nền tảng hiện có được kiểm trong bộ test; C02 dùng cùng validator khi đăng ký module/kit.

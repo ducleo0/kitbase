@@ -56,7 +56,10 @@ export function Dialog({
       ref={ref}
       className="sheet"
       aria-labelledby="dialog-title"
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
     >
       <h2 id="dialog-title" className="sheet-title">
         {title}

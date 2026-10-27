@@ -23,6 +23,8 @@ import type {
   WorkspaceContext,
 } from '../../../packages/platform/identity/workspaces.js';
 import { vi } from './i18n/vi.js';
+import { request, RequestError } from './request.js';
+import { MembersPage } from './members.js';
 const t = (
   key: keyof typeof vi,
   values: Record<string, string | number> = {},
@@ -31,33 +33,6 @@ const t = (
     (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
     vi[key],
   );
-class RequestError extends Error {
-  constructor(
-    readonly code: string,
-    readonly status: number,
-    readonly workspaceName?: string,
-  ) {
-    super(code);
-  }
-}
-async function request<Result>(
-  path: string,
-  options: RequestInit = {},
-): Promise<Result> {
-  const headers = new Headers(options.headers);
-  headers.set('Content-Type', 'application/json');
-  const response = await fetch(path, { ...options, headers });
-  const body: unknown = await response.json();
-  if (!response.ok) {
-    const error = body as { code?: string; name?: string };
-    throw new RequestError(
-      error.code ?? 'common.retry',
-      response.status,
-      error.name,
-    );
-  }
-  return body as Result;
-}
 export function WorkspaceApp({
   children,
   accountButton,
@@ -69,7 +44,9 @@ export function WorkspaceApp({
 }) {
   const [overview, setOverview] = useState<AccountOverview>();
   const [context, setContext] = useState<WorkspaceContext>();
-  const [page, setPage] = useState<'home' | 'settings' | 'create'>('home');
+  const [page, setPage] = useState<'home' | 'settings' | 'members' | 'create'>(
+    'home',
+  );
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [fieldError, setFieldError] = useState('');
@@ -142,7 +119,7 @@ export function WorkspaceApp({
   }
   async function openWorkspace(
     id: string,
-    target: 'home' | 'settings' = 'home',
+    target: 'home' | 'settings' | 'members' = 'home',
     remember = false,
   ) {
     activeRequest.current?.abort();
@@ -178,7 +155,7 @@ export function WorkspaceApp({
       window.history.replaceState(
         {},
         '',
-        `/w/${id}${target === 'settings' ? '/settings' : ''}`,
+        `/w/${id}${target === 'home' ? '' : `/${target}`}`,
       );
     } catch (value) {
       if (!controller.signal.aborted)
@@ -193,11 +170,19 @@ export function WorkspaceApp({
     try {
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
-      const route = /^\/w\/([^/]+)(\/settings)?$/.exec(
+      const route = /^\/w\/([^/]+)(\/(?:settings|members))?$/.exec(
         window.location.pathname,
       );
       const id = route?.[1] ?? result.lastWorkspaceId;
-      if (id) await openWorkspace(id, route?.[2] ? 'settings' : 'home');
+      if (id)
+        await openWorkspace(
+          id,
+          route?.[2] === '/members'
+            ? 'members'
+            : route?.[2] === '/settings'
+              ? 'settings'
+              : 'home',
+        );
       else {
         setPage('create');
         setName('');
@@ -453,6 +438,15 @@ export function WorkspaceApp({
           >
             {t('nav.settings')}
           </Button>
+          <Button
+            aria-current={page === 'members' ? 'page' : undefined}
+            disabled={busy || !context}
+            onClick={() => {
+              if (context) void openWorkspace(context.workspace.id, 'members');
+            }}
+          >
+            {t('members.title')}
+          </Button>
         </nav>
         <div className="sidebar-account">{overview?.email}</div>
       </aside>
@@ -491,7 +485,20 @@ export function WorkspaceApp({
             </Button>
           </div>
         ) : context ? (
-          page === 'settings' ? (
+          page === 'members' ? (
+            <MembersPage
+              key={context.workspace.id}
+              workspaceId={context.workspace.id}
+              canManage={can('identity.manage_members')}
+              onError={(value) => {
+                void handleWorkspaceError(
+                  value,
+                  context.workspace.id,
+                  activeRequest.current,
+                );
+              }}
+            />
+          ) : page === 'settings' ? (
             <>
               <h1>{t('workspace.settings.title')}</h1>
               <form

@@ -14,6 +14,11 @@ export interface WorkspaceCommandOptions<Database> {
     request: Request,
     workspaceId: string,
   ): Promise<UserActor | null>;
+  afterApply?: (
+    workspaceId: string,
+    actor: UserActor,
+    runId: string,
+  ) => Promise<{ invitationId: string; emailFailed: boolean }[]>;
 }
 const requestSchema = z
   .object({
@@ -60,17 +65,29 @@ export function workspaceCommandRoutes<Database>(
     });
     if (result.status === 'applied') {
       if (result.replayed) context.header('Idempotent-Replay', 'true');
-      return context.json(result);
+      let emailFailed = false;
+      if (!result.replayed && options.afterApply) {
+        try {
+          emailFailed = (
+            await options.afterApply(workspace.data, actor, result.runId)
+          ).some((item) => item.emailFailed);
+        } catch {
+          emailFailed = true;
+        }
+      }
+      return context.json({ ...result, emailFailed });
     }
     if (result.status === 'failed') return context.json(result, 500);
     return context.json(
       result,
       result.code === 'command.idempotency_conflict'
         ? 409
-        : result.code === 'command.invalid_input' ||
-            result.code === 'command.invalid_reference'
-          ? 400
-          : 403,
+        : result.code === 'workspace.not_found'
+          ? 404
+          : result.code === 'command.invalid_input' ||
+              result.code === 'command.invalid_reference'
+            ? 400
+            : 403,
     );
   });
   return routes;

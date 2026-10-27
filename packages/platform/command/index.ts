@@ -318,6 +318,7 @@ export class CommandBus<Database> {
                   throw new Rejection('command.nesting_limit');
                 const itemId = newId();
                 const itemOrdinal = ordinal++;
+                const auditInput: Record<string, unknown> = {};
                 await sql`insert into platform.command_run_item(workspace_id,id,command_run_id,ordinal,parent_item_id,depth,name,status) values (${batch.workspaceId},${itemId},${runId},${itemOrdinal},${parentId},${depth},${command.name},'applied')`.execute(
                   tx,
                 );
@@ -331,6 +332,9 @@ export class CommandBus<Database> {
                   mode: 'apply',
                   db: tx,
                   newId,
+                  recordAuditInput: (values) => {
+                    Object.assign(auditInput, values);
+                  },
                   execute: async (nestedCall) => {
                     // ADR-002 §3: the top-level command owns authorization for its nested calls.
                     try {
@@ -385,11 +389,10 @@ export class CommandBus<Database> {
                     });
                   },
                   reject: (code) => {
-                    const error = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(
-                      code,
-                    )
-                      ? new Rejection(code)
-                      : new Error('Invalid rejection code');
+                    const error =
+                      /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(code)
+                        ? new Rejection(code)
+                        : new Error('Invalid rejection code');
                     attemptFailure ??= { error };
                     throw attemptFailure.error;
                   },
@@ -424,7 +427,11 @@ export class CommandBus<Database> {
                   throw originalFailure(error);
                 }
                 assertHealthy();
-                await sql`update platform.command_run_item set input=${JSON.stringify(journalFields(commandInput, command.audit?.input))}::jsonb, output=${JSON.stringify(journalFields(output, command.audit?.output))}::jsonb where workspace_id=${batch.workspaceId} and id=${itemId}`.execute(
+                const historyInput =
+                  typeof commandInput === 'object' && commandInput !== null
+                    ? { ...commandInput, ...auditInput }
+                    : auditInput;
+                await sql`update platform.command_run_item set input=${JSON.stringify(journalFields(historyInput, command.audit?.input, command.audit?.piiInput))}::jsonb, output=${JSON.stringify(journalFields(output, command.audit?.output))}::jsonb where workspace_id=${batch.workspaceId} and id=${itemId}`.execute(
                   tx,
                 );
                 return output;

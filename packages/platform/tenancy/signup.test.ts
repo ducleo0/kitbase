@@ -5,7 +5,7 @@ import {
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { Kysely, PostgresDialect, sql } from 'kysely';
+import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../auth/index.js';
@@ -237,33 +237,61 @@ describe('signup allowlist on real restricted Postgres', () => {
     expect(result.stderr).toBe('$ tsc --noEmit -p tsconfig.json\n');
   });
   it('uses live invitation status and expiry across workspaces once S04 provides the facility', async () => {
-    // Minimal S04-shaped fixture only; no invitation table is shipped by S08.
-    await sql`create table identity.invitation(email text, workspace_id uuid, status text, expires_at timestamptz)`.execute(
-      owner,
-    );
-    await sql`alter table identity.invitation owner to kitbase_owner`.execute(
-      owner,
-    );
-    await sql`alter table identity.invitation enable row level security`.execute(
-      owner,
-    );
-    await sql`alter table identity.invitation force row level security`.execute(
-      owner,
-    );
-    await sql`grant select on identity.invitation to kitbase_sys`.execute(
-      owner,
-    );
-    await sql`create policy sys_lookup on identity.invitation to kitbase_sys using (true)`.execute(
-      owner,
-    );
-    await sql`insert into identity.invitation values
-      ('invited@example.com', '0a30da9e-6fc0-4c92-8f34-26d77808e091', 'pending', now() + interval '1 hour'),
-      ('expired@example.com', '0a30da9e-6fc0-4c92-8f34-26d77808e091', 'pending', now()),
-      ('revoked@example.com', 'af8e74d4-a001-4c58-a004-1f58d22441ce', 'revoked', now() + interval '1 hour'),
-      ('accepted@example.com', 'af8e74d4-a001-4c58-a004-1f58d22441ce', 'accepted', now() + interval '1 hour'),
-      ('invited@example.com', 'af8e74d4-a001-4c58-a004-1f58d22441ce', 'revoked', now() + interval '1 hour')`.execute(
-      owner,
-    );
+    // S04 now ships the real table. Seed its required account/workspace rows;
+    // temporarily bypass only command journaling for this isolated fixture.
+    const workspaceA = crypto.randomUUID(),
+      workspaceB = crypto.randomUUID(),
+      inviter = crypto.randomUUID();
+    const fixtures = (action: (db: Transaction<unknown>) => Promise<void>) =>
+      owner.transaction().execute(async (db) => {
+        for (const table of [
+          'identity.workspace',
+          'identity.member',
+          'identity.invitation',
+        ]) {
+          await sql`alter table ${sql.table(table)} disable trigger require_command`.execute(
+            db,
+          );
+          await sql`alter table ${sql.table(table)} disable trigger capture_change`.execute(
+            db,
+          );
+        }
+        await action(db);
+        await sql`set constraints all immediate`.execute(db);
+        for (const table of [
+          'identity.workspace',
+          'identity.member',
+          'identity.invitation',
+        ]) {
+          await sql`alter table ${sql.table(table)} enable trigger require_command`.execute(
+            db,
+          );
+          await sql`alter table ${sql.table(table)} enable trigger capture_change`.execute(
+            db,
+          );
+        }
+      });
+    await fixtures(async (db) => {
+      await sql`insert into auth."user"(id,name,email,"emailVerified") values (${inviter},'Invitation fixture','invitation-owner@example.test',true)`.execute(
+        db,
+      );
+      for (const workspaceId of [workspaceA, workspaceB]) {
+        await sql`insert into identity.workspace(id,name,created_by) values (${workspaceId},'Invitation fixture',${inviter})`.execute(
+          db,
+        );
+        await sql`insert into identity.member(workspace_id,id,account_id,email,role) values (${workspaceId},${crypto.randomUUID()},${inviter},'invitation-owner@example.test','owner')`.execute(
+          db,
+        );
+      }
+      await sql`insert into identity.invitation(id,workspace_id,email,role,status,expires_at,invited_by) values
+        (${crypto.randomUUID()},${workspaceA},'invited@example.com','staff','pending',now()+interval '1 hour',${inviter}),
+        (${crypto.randomUUID()},${workspaceA},'expired@example.com','staff','pending',now(),${inviter}),
+        (${crypto.randomUUID()},${workspaceB},'revoked@example.com','staff','revoked',now()+interval '1 hour',${inviter}),
+        (${crypto.randomUUID()},${workspaceB},'accepted@example.com','staff','accepted',now()+interval '1 hour',${inviter}),
+        (${crypto.randomUUID()},${workspaceB},'invited@example.com','staff','revoked',now()+interval '1 hour',${inviter})`.execute(
+        db,
+      );
+    });
     try {
       const allowed = createSignupPolicy(system, true);
       expect(await allowed(' INVITED@EXAMPLE.COM ')).toBe(true);
@@ -291,16 +319,20 @@ describe('signup allowlist on real restricted Postgres', () => {
           body: { email: 'invited@example.com', otp },
         }),
       ).toHaveProperty('user.email', 'invited@example.com');
-      await sql`insert into identity.invitation values ('revoked-during-login@example.com', 'af8e74d4-a001-4c58-a004-1f58d22441ce', 'pending', now() + interval '1 hour')`.execute(
-        owner,
-      );
+      await fixtures(async (db) => {
+        await sql`insert into identity.invitation(id,workspace_id,email,role,status,expires_at,invited_by) values (${crypto.randomUUID()},${workspaceB},'revoked-during-login@example.com','staff','pending',now()+interval '1 hour',${inviter})`.execute(
+          db,
+        );
+      });
       expect(await allowed('revoked-during-login@example.com')).toBe(true);
       await auth.api.sendVerificationOTP({
         body: { email: 'revoked-during-login@example.com', type: 'sign-in' },
       });
-      await sql`update identity.invitation set status = 'revoked'`.execute(
-        owner,
-      );
+      await fixtures(async (db) => {
+        await sql`update identity.invitation set status='revoked' where workspace_id in (${workspaceA},${workspaceB})`.execute(
+          db,
+        );
+      });
       await expect(
         auth.api.signInEmailOTP({
           body: { email: 'revoked-during-login@example.com', otp },
@@ -310,13 +342,26 @@ describe('signup allowlist on real restricted Postgres', () => {
         body: { code: 'SIGNUP_NOT_ALLOWED' },
       });
       expect(await allowed('revoked-during-login@example.com')).toBe(false);
-      await sql`update identity.invitation set status = 'revoked' where email = 'invited@example.com'`.execute(
-        owner,
-      );
+      await fixtures(async (db) => {
+        await sql`update identity.invitation set status='revoked' where email='invited@example.com' and workspace_id in (${workspaceA},${workspaceB})`.execute(
+          db,
+        );
+      });
       // Existing invited accounts remain eligible after the invitation is revoked.
       expect(await allowed('invited@example.com')).toBe(true);
     } finally {
-      await sql`drop table identity.invitation`.execute(owner);
+      await fixtures(async (db) => {
+        await sql`delete from identity.invitation where workspace_id in (${workspaceA},${workspaceB})`.execute(
+          db,
+        );
+        await sql`delete from identity.member where workspace_id in (${workspaceA},${workspaceB})`.execute(
+          db,
+        );
+        await sql`delete from identity.workspace where id in (${workspaceA},${workspaceB})`.execute(
+          db,
+        );
+        await sql`delete from auth."user" where id=${inviter}`.execute(db);
+      });
     }
   });
   it('audits only the fixed system purpose without personal data', () => {

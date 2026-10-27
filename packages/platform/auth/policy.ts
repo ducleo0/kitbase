@@ -1,9 +1,7 @@
 import { createHmac } from 'node:crypto';
-import { z } from 'zod';
 
-export const normalizeEmail = (email: string): string =>
-  email.trim().toLowerCase();
-export const emailSchema = z.string().transform(normalizeEmail).pipe(z.email());
+import { normalizeEmail } from '../identity/email.js';
+export { normalizeEmail, emailSchema } from '../identity/email.js';
 export function safeReturnPath(path: string | null | undefined): string {
   if (
     !path ||

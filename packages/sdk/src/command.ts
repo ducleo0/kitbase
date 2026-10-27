@@ -72,6 +72,7 @@ export interface CommandContext<Database> {
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;
   emit(type: string, payload: unknown, aggregate: AggregateRef): void;
+  recordAuditInput(values: Record<string, unknown>): void;
   reject(code: string): never;
 }
 export interface CommandDef<Input, Output, Database> {
@@ -83,7 +84,11 @@ export interface CommandDef<Input, Output, Database> {
   visibility: 'public' | 'internal';
   risk: 'write' | 'external';
   agent: 'propose' | 'forbidden';
-  audit?: { input?: readonly string[]; output?: readonly string[] };
+  audit?: {
+    input?: readonly string[];
+    output?: readonly string[];
+    piiInput?: readonly 'email'[];
+  };
   destructive?: boolean;
   emits: string[];
   external?: { connector: string; action: string; costly: boolean }[];
@@ -115,6 +120,7 @@ export interface RegisteredCommand<Database> {
   readonly audit?: {
     readonly input?: readonly string[];
     readonly output?: readonly string[];
+    readonly piiInput?: readonly 'email'[];
   };
   parse(input: unknown): unknown;
   run(ctx: CommandContext<Database>, input: unknown): Promise<unknown>;
@@ -144,6 +150,7 @@ const definitionSchema = z.object({
     .object({
       input: z.array(z.string()).optional(),
       output: z.array(z.string()).optional(),
+      piiInput: z.array(z.literal('email')).optional(),
     })
     .optional(),
   destructive: z.boolean().optional(),
@@ -194,6 +201,17 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
     throw new Error('Invalid account command');
   if (def.risk === 'external' && !def.external?.length)
     throw new Error('External command requires effects');
+  if (
+    def.audit?.piiInput?.length &&
+    ![
+      'identity.invite_member',
+      'identity.resend_invitation',
+      'identity.revoke_invitation',
+    ].includes(def.name)
+  )
+    throw new Error(
+      'PII history is restricted to approved invitation commands',
+    );
   const { input: inputSchema, output: outputSchema, handler } = def;
   const command = Object.freeze({
     ...def,
@@ -205,6 +223,9 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
               : {}),
             ...(def.audit.output
               ? { output: Object.freeze([...def.audit.output]) }
+              : {}),
+            ...(def.audit.piiInput
+              ? { piiInput: Object.freeze([...def.audit.piiInput]) }
               : {}),
           }),
         }

@@ -19,6 +19,14 @@ const definition = (): CommandDef<
   handler: (_ctx, input) => Promise.resolve(input),
 });
 describe('command declarations', () => {
+  it('restricts PII history declarations to the three approved invitation commands', () => {
+    expect(() =>
+      defineCommand({
+        ...definition(),
+        audit: { input: ['email'], piiInput: ['email'] },
+      }),
+    ).toThrow('PII history');
+  });
   it('requires all safety declarations at registration time', () => {
     for (const key of [
       'name',
