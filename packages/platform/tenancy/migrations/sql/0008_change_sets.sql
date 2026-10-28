@@ -13,4 +13,6 @@ CREATE TABLE platform.changeset (
   CHECK (expires_at = created_at + interval '7 days')
 );
 SELECT platform.register_tenant_table('platform.changeset'::regclass);
+GRANT SELECT, UPDATE ON platform.changeset TO kitbase_sys;
+CREATE POLICY draft_maintenance ON platform.changeset TO kitbase_sys USING (true) WITH CHECK (true);
 CREATE INDEX changeset_pending ON platform.changeset(workspace_id, expires_at) WHERE status = 'draft';
