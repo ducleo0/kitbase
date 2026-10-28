@@ -32,7 +32,9 @@ export async function readHistory<Database>(
     await sql<HistoryRun>`select ${columns} from platform.command_run
     where workspace_id=${workspaceId}
     ${cursor ? sql`and (started_at,id)<(${cursor.startedAt}::timestamptz,${cursor.id}::uuid)` : sql``}
-    order by platform.command_run.started_at desc,id desc limit ${limit + 1}`.execute(tx);
+    order by platform.command_run.started_at desc,id desc limit ${limit + 1}`.execute(
+      tx,
+    );
   const runs = rows.slice(0, limit);
   const last = runs.at(-1);
   return {
