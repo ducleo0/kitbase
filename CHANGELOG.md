@@ -2,6 +2,12 @@
 
 Ghi các bản phát hành của Kitbase. Thay đổi hợp đồng nền tảng (lệnh, sự kiện, migration) ghi chi tiết ở `packages/platform/CHANGELOG.md`.
 
+## v0.1.1 · 28/10/2026
+
+Bản sửa lỗi cho v0.1.0.
+
+- **C03-S06 · Nhật ký** hiện tên người làm (phần trước `@` của email, chỉ trong cùng doanh nghiệp) thay cho mã tài khoản, thêm dòng tóm tắt từng lệnh và bố cục dòng/chi tiết theo demo đã duyệt (#54, #55).
+
 ## v0.1.0 · 28/10/2026
 
 Bản đầu tiên của lõi nền tảng: **C01 · Tài khoản, workspace, thành viên** và **C03 · Lớp lệnh**. Chưa có server hay staging (thuộc C14); bản này chạy trên máy theo hướng dẫn trong `README.md`.
