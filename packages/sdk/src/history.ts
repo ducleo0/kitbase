@@ -19,7 +19,15 @@ export const historyInputSchema = z
   .strict();
 export const historyRunSchema = z.object({
   id: z.uuid(),
-  actor: z.object({ kind: z.string(), id: z.string().nullable() }),
+  // `name` is the display name of a member of this workspace; it is null for
+  // non-human actors and for accounts that are not members of the workspace.
+  actor: z.object({ kind: z.string(), name: z.string().nullable() }),
+  // `command` selects the summary sentence in copy; `name` fills its {name}
+  // placeholder and is only set for commands that approve it.
+  summary: z.object({
+    command: z.string().nullable(),
+    name: z.string().nullable(),
+  }),
   source: z.string(),
   status: z.enum(['applied', 'rejected', 'failed']),
   error_code: z.string().nullable(),

@@ -1,5 +1,6 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
 import { createInvitationDelivery } from '../../../packages/platform/identity/invitations.js';
+import { memberDisplayNames } from '../../../packages/platform/identity/member-names.js';
 import { createMemberSessionRevocation } from '../../../packages/platform/identity/member-sessions.js';
 import {
   createWorkspaceAccess,
@@ -93,6 +94,7 @@ const bus = new CommandBus({
   commands: () => workspaceCommands,
   events: workspaceEvents,
   aggregates: workspaceAggregates,
+  actorNames: memberDisplayNames,
 });
 const app = createApp({
   auth,

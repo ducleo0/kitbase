@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
-import { jsonHeaders, loginByUI, newEmail } from './auth-helpers.js';
+import {
+  expectNoOverflow,
+  getSession,
+  jsonHeaders,
+  loginByUI,
+  newEmail,
+} from './auth-helpers.js';
 
 // Give this feature's browser/API client its own IP bucket instead of sharing
 // the auth endpoint budget with every unrelated spec on the loopback server.
@@ -10,7 +16,10 @@ test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.33' } });
 test('C03-S06: journal pages, safe before/after, draft and undo links, mobile layout', async ({
   page,
 }, testInfo) => {
-  await loginByUI(page, newEmail());
+  const email = newEmail();
+  await loginByUI(page, email);
+  // Member-list convention (C01-S04): the part before "@" is the display name.
+  const actorName = email.split('@')[0] ?? email;
   const name = `Doanh nghiệp ${'dài '.repeat(10)}`.trim();
   await page
     .getByRole('textbox', {
@@ -115,16 +124,62 @@ test('C03-S06: journal pages, safe before/after, draft and undo links, mobile la
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  await expectNoOverflow(page);
+  // L1: the person's name and a summary sentence, never the account UUID.
+  const approvedRow = page.locator(`#history-${applied.runId}`);
+  await expect(approvedRow.locator('.history-summary')).toHaveText(
+    vi['commands.history.rename_workspace'].replace(
+      '{name}',
+      'Tên sau khi duyệt',
+    ),
+  );
+  await expect(approvedRow.locator('.history-state')).toHaveText(
+    vi['commands.history.applied'],
+  );
+  await expect(approvedRow.locator('.history-meta')).toContainText(actorName);
+  await expect(approvedRow.locator('.history-meta')).toContainText(
+    vi['commands.history.source_admin'],
+  );
+  await expect(approvedRow.locator('.history-meta .history-mono')).toHaveText(
+    vi['commands.history.run'].replace('{id}', applied.runId),
+  );
+  await expect(approvedRow.locator('.history-icon svg')).toBeVisible();
+  await expect(approvedRow.locator('.history-arrow svg')).toBeVisible();
+  const session = await getSession(page.request);
+  if (!session) throw new Error('Missing session');
+  await expect(page.locator('.history-page')).not.toContainText(
+    session.user.id,
+  );
+  // The workspace creation row uses the approved creation sentence.
+  await expect(
+    page.locator('.history-summary').filter({
+      hasText: vi['commands.history.workspace_created'].replace('{name}', name),
+    }),
+  ).toBeVisible();
+  const box = await approvedRow.boundingBox();
+  const viewport = page.viewportSize();
+  expect(
+    box && viewport && box.x >= 0 && box.x + box.width <= viewport.width,
+  ).toBe(true);
   await page.screenshot({
     path: testInfo.outputPath(`history-${testInfo.project.name}.png`),
     fullPage: true,
   });
-  await page
-    .getByRole('button', {
-      name: `${vi['commands.history.view']} ${applied.runId}`,
-      exact: true,
-    })
-    .click();
+  await approvedRow.click();
+  // L2: state badge, bold summary and the same person/time/source/run lines.
+  await expect(page.locator('.history-badge')).toHaveText(
+    vi['commands.history.applied'],
+  );
+  await expect(page.locator('.history-head h2')).toHaveText(
+    vi['commands.history.rename_workspace'].replace(
+      '{name}',
+      'Tên sau khi duyệt',
+    ),
+  );
+  await expect(page.locator('.history-head .history-meta')).toContainText(
+    actorName,
+  );
+  await expectNoOverflow(page);
   await expect(
     page.getByText('Tên sau khi duyệt', { exact: false }).last(),
   ).toBeVisible();
