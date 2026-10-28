@@ -4,6 +4,7 @@
 > Cập nhật 24/10/2026 theo quyết định ở bước kỹ thuật C01 (PR #12): C01 chia hai đợt quanh C03; bảng sự kiện chờ phát chuyển từ C04 sang C03; thêm ADR-014, 015.
 > Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006, 014, 015. Không làm: `non-goals.md`.
 > Roadmap kit Bán lẻ ngày 23/10 và task chi tiết của các epic chưa tới lượt đã bỏ (dọn repo 24/10); nội dung cũ còn trong lịch sử git.
+> Đề xuất trong spec C02 ngày 28/10/2026 **chờ duyệt**: C02 giữ S01–S07 + S10, nghiệm thu API/test, không cần UX; chuyển thực thi seed (S08) và màn quản lý cài đặt (S09) sang C06 cùng kit thật. Sau duyệt spec, Tech Lead cập nhật ADR-005 hoặc ADR thay thế; chỉ tạo issue sau khi người dùng duyệt ADR.
 
 ## 1. Quy trình mỗi epic
 
@@ -69,11 +70,11 @@ Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu 
 | Mã | Epic | Size | ADR | Mục tiêu | Spec |
 |---|---|---|---|---|---|
 | C01 | Tài khoản, workspace, thành viên | M | 003, 006, 014, 015 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu. Hai đợt: S00, S01, S08 trước C03; S03–S07, S09 sau C03-S01, S02 | `epics/C01-tai-khoan-workspace/` (spec, UI demo, ADR đã duyệt) |
-| C02 | Module, kit và manifest | M | 005 | Module và kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi | chưa |
+| C02 | Module, kit và manifest | M | 005 (cần cập nhật hoặc thay thế) | Module/kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi; đề xuất S01–S07 + S10, kiểm bằng API/test, không cần UX; seed thực thi và màn quản lý chuyển C06 | `epics/C02-module-kit/` (spec chờ duyệt; tạo issue sau duyệt ADR) |
 | C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng. **C01 đợt 2 cần từ C03-S01, S02:** lệnh kiểm quyền theo `actor.permissions` (ADR-015 §4); endpoint lệnh chung từ chối lệnh của actor `account` (ADR-014 §1); `register_business_table` có biến thể cột phân tách `id` (cho `identity.workspace`); ghi nhật ký cả lần bị từ chối vì quyền; bảng `outbox_event` và `ctx.emit` ghi sự kiện cùng transaction | chưa |
 | C04 | Sự kiện và việc nền | M | 004 | Chuyển phát sự kiện từ outbox (bảng outbox làm ở C03), subscriber, việc nền có thử lại, việc theo lịch, webhook vào | chưa |
 | C05 | Truy vấn và admin tự sinh | L | cần 009 | Danh sách, chi tiết, form, kanban sinh từ manifest, dùng được trên điện thoại | chưa |
-| C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi | chưa |
+| C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi; đề xuất nhận thực thi seed tuỳ chọn và màn quản lý cài đặt từ C02-S08/S09, kiểm cùng kit thật; phạm vi/UX trình khi spec C06 | chưa |
 | C07 | Cổng LLM | M | cần 007 | Mọi lượt gọi LLM qua một cổng, đếm chi phí, hạn mức, che dữ liệu cá nhân | chưa |
 | C08 | Agent v0 | L | | Chat đọc dữ liệu và soạn bản nháp trong quyền của người đang chat | chưa |
 | C09 | Tự động hoá | M | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai báo, bật/tắt được | chưa |
