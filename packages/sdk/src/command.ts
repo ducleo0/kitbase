@@ -68,6 +68,7 @@ export interface RowChange {
   after?: Record<string, unknown>;
 }
 export interface ChangeSetPreview {
+  undoWarnings?: Array<{ connector: string; action: string }>;
   results: Array<
     { ref?: string; name: string } & (
       { ok: true; output: unknown } | { ok: false; code: string }
@@ -163,6 +164,11 @@ export interface RegisteredCommand<Database> {
     costly: boolean;
   }[];
   readonly inverse: { kind: 'none'; reason: string } | { kind: 'command' };
+  buildInverse(args: {
+    input: unknown;
+    output: unknown;
+    changes: RowChange[];
+  }): CommandCall[];
   readonly audit?: {
     readonly input?: readonly string[];
     readonly output?: readonly string[];
@@ -262,6 +268,18 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
   const command = Object.freeze({
     ...def,
     inverse: Object.freeze({ ...def.inverse }),
+    buildInverse: (args: {
+      input: unknown;
+      output: unknown;
+      changes: RowChange[];
+    }) => {
+      if (def.inverse.kind !== 'command') throw new Error('Missing inverse');
+      return def.inverse.build({
+        ...args,
+        input: args.input as Input,
+        output: args.output as Output,
+      });
+    },
     ...(def.external
       ? {
           external: Object.freeze(
@@ -295,4 +313,9 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
 }
 export type AgentCommandBus = Readonly<{
   dryRun(batch: CommandBatch): Promise<DryRunResult>;
+  undo(
+    workspaceId: string,
+    actor: UserActor,
+    runId: string,
+  ): Promise<DryRunResult | ApplyResult>;
 }>;

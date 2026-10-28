@@ -1,5 +1,6 @@
 import { journalFields } from './journal.js';
 import { previewFingerprint } from './preview.js';
+import { checkUndo, loadUndo, UndoRejection } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
 import { createHash, randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -39,6 +40,7 @@ export type {
 } from '../../sdk/src/index.js';
 
 interface DryRunState {
+  undoAuthorized?: boolean;
   allocations: string[];
   replay: boolean;
   preview: ChangeSetPreview;
@@ -177,6 +179,8 @@ export class CommandBus<Database> {
   }
   forAgent(): AgentCommandBus {
     return Object.freeze({
+      undo: (workspaceId: string, actor: UserActor, runId: string) =>
+        this.undo(workspaceId, actor, runId),
       dryRun: (batch: CommandBatch) =>
         this.dryRun({ ...batch, source: { kind: 'agent' } }),
     });
@@ -185,18 +189,129 @@ export class CommandBus<Database> {
     return this.runBatch(input);
   }
   async dryRun(input: CommandBatch): Promise<DryRunResult> {
+    return this.createDraft(input);
+  }
+  async undo(
+    workspaceId: string,
+    actor: UserActor,
+    runId: string,
+  ): Promise<DryRunResult | ApplyResult> {
+    if (
+      !z.uuid().safeParse(workspaceId).success ||
+      !z.uuid().safeParse(runId).success ||
+      !commandActorSchema.safeParse(actor).success
+    )
+      return { status: 'rejected', code: 'command.invalid_input' };
+    try {
+      const history = await this.options.tenancy.withWorkspace(
+        workspaceId,
+        actor,
+        (tx) => checkUndo(tx, workspaceId, actor, runId),
+      );
+      if (history.run.undone_by_run_id)
+        return {
+          status: 'applied',
+          runId: history.run.undone_by_run_id,
+          outputs: [],
+          replayed: true,
+        };
+      const registry = new Map(
+        this.options
+          .commands(workspaceId)
+          .map((command) => [command.name, command]),
+      );
+      const commands: CommandBatch['commands'] = [];
+      for (const item of history.items) {
+        const command = registry.get(item.name);
+        if (item.inverse_reason) throw new UndoRejection(item.inverse_reason);
+        if (!command) throw new UndoRejection('command.not_available');
+        if (command.inverse.kind === 'none')
+          throw new UndoRejection(command.inverse.reason);
+        commands.push(
+          ...command.buildInverse({
+            input: item.input,
+            output: item.output,
+            changes: history.changes
+              .filter((change) => change.command_run_item_id === item.id)
+              .map((change) => ({
+                table: change.table_name,
+                rowId: change.row_id,
+                op: change.op,
+                ...(change.before ? { before: change.before } : {}),
+                ...(change.after ? { after: change.after } : {}),
+              })),
+          }),
+        );
+      }
+      return await this.createDraft(
+        {
+          workspaceId,
+          actor,
+          source: { kind: 'undo', runId },
+          commands,
+          idempotencyKey: `undo:${runId}`,
+        },
+        true,
+      );
+    } catch (error) {
+      if (error instanceof UndoRejection)
+        return {
+          status: 'rejected',
+          code: error.code,
+          ...(error.paths ? { details: { paths: error.paths } } : {}),
+        };
+      return { status: 'failed', code: 'command.failed', traceId: runId };
+    }
+  }
+  async getRun(workspaceId: string, actor: UserActor, runId: string) {
+    if (
+      !z.uuid().safeParse(workspaceId).success ||
+      !z.uuid().safeParse(runId).success
+    )
+      return null;
+    try {
+      return await this.options.tenancy.withWorkspace(
+        workspaceId,
+        actor,
+        async (tx) => {
+          await loadUndo(tx, workspaceId, actor, runId);
+          const {
+            rows: [run],
+          } = await sql<{
+            id: string;
+            undo_of_run_id: string | null;
+            undone_by_run_id: string | null;
+          }>`select id,undo_of_run_id,undone_by_run_id from platform.command_run where workspace_id=${workspaceId} and id=${runId}`.execute(
+            tx,
+          );
+          return run ?? null;
+        },
+      );
+    } catch {
+      return null;
+    }
+  }
+  private async createDraft(
+    input: CommandBatch,
+    undoAuthorized = false,
+  ): Promise<DryRunResult> {
     const parsed = batchSchema.safeParse(input);
     if (!parsed.success)
       return { status: 'rejected', code: 'command.invalid_input' };
     const batch = parsed.data;
     const state: DryRunState = {
+      undoAuthorized,
       allocations: [],
       replay: false,
       preview: emptyPreview(),
       current: 0,
     };
     const result = await this.runBatch(batch, state);
-    if (result.status === 'failed') return result;
+    if (
+      result.status === 'failed' ||
+      (batch.source.kind === 'undo' && result.status === 'rejected')
+    )
+      return result;
     const createdAt = new Date();
     const draft: ChangeSet = {
       id: uuidv7(),
@@ -289,6 +404,7 @@ export class CommandBus<Database> {
     if (draft.status !== 'draft')
       return { status: 'rejected', code: 'command.draft_expired' };
     const state: DryRunState = {
+      undoAuthorized: draft.batch.source.kind === 'undo',
       allocations: [...draft.idAllocations],
       replay: true,
       preview: emptyPreview(),
@@ -323,6 +439,7 @@ export class CommandBus<Database> {
     if (draft.status !== 'draft' && draft.status !== 'applied')
       return { status: 'rejected', code: `command.draft_${draft.status}` };
     const state: DryRunState = {
+      undoAuthorized: draft.batch.source.kind === 'undo',
       allocations: [...draft.idAllocations],
       replay: true,
       preview: emptyPreview(),
@@ -333,8 +450,14 @@ export class CommandBus<Database> {
       {
         ...draft.batch,
         actor,
-        source: { kind: 'admin' },
-        idempotencyKey: `changeset:${id}`,
+        source:
+          draft.batch.source.kind === 'undo'
+            ? draft.batch.source
+            : { kind: 'admin' },
+        idempotencyKey:
+          draft.batch.source.kind === 'undo'
+            ? `undo:${draft.batch.source.runId}`
+            : `changeset:${id}`,
       },
       state,
     );
@@ -434,6 +557,8 @@ export class CommandBus<Database> {
       );
     };
     try {
+      if (batch.source.kind === 'undo' && !dry?.undoAuthorized)
+        throw new Rejection('command.source_forbidden');
       if (
         !previewOnly &&
         (batch.source.kind === 'agent' ||
@@ -454,7 +579,10 @@ export class CommandBus<Database> {
       const commands = batch.commands.map((call, index) => {
         if (dry) dry.current = index;
         const command = registry.get(call.name);
-        if (!command || command.visibility !== 'public')
+        if (
+          !command ||
+          (command.visibility !== 'public' && batch.source.kind !== 'undo')
+        )
           throw new Rejection('command.not_available');
         if (call.ref && refs.has(call.ref))
           throw new Rejection('command.invalid_reference');
@@ -552,6 +680,32 @@ export class CommandBus<Database> {
               if (dry) {
                 dry.preview = emptyPreview();
                 dry.current = 0;
+              }
+              if (batch.source.kind === 'undo') {
+                if (batch.actor.kind !== 'user')
+                  throw new Rejection('workspace.forbidden');
+                const history = await checkUndo(
+                  tx,
+                  batch.workspaceId,
+                  batch.actor,
+                  batch.source.runId,
+                );
+                if (history.run.undone_by_run_id) {
+                  if (dry?.apply)
+                    await sql`update platform.changeset set status='applied' where workspace_id=${batch.workspaceId} and id=${dry.apply.id}`.execute(
+                      tx,
+                    );
+                  return {
+                    status: 'applied',
+                    runId: history.run.undone_by_run_id,
+                    outputs: [],
+                    replayed: true,
+                  };
+                }
+                if (dry)
+                  dry.preview.undoWarnings = history.items.flatMap(
+                    (item) => item.external_effects,
+                  );
               }
               await sql`select set_config('app.command_run_id', ${runId}, true), set_config('statement_timeout', '5s', true), set_config('lock_timeout', '3s', true)`.execute(
                 tx,
@@ -747,6 +901,9 @@ export class CommandBus<Database> {
                 await sql`update platform.command_run_item set input=${JSON.stringify(journalFields(historyInput, command.audit?.input, command.audit?.piiInput))}::jsonb, output=${JSON.stringify(journalFields(output, command.audit?.output))}::jsonb where workspace_id=${batch.workspaceId} and id=${itemId}`.execute(
                   tx,
                 );
+                await sql`update platform.command_run_item set external_effects=${JSON.stringify(command.external ?? [])}::jsonb,inverse_reason=${command.inverse.kind === 'none' ? command.inverse.reason : null} where workspace_id=${batch.workspaceId} and id=${itemId}`.execute(
+                  tx,
+                );
                 return output;
               };
               for (const [index, command] of commands.entries()) {
@@ -853,6 +1010,14 @@ export class CommandBus<Database> {
                 runId,
                 outputs,
               };
+              if (batch.source.kind === 'undo') {
+                await sql`update platform.command_run set undo_of_run_id=${batch.source.runId} where workspace_id=${batch.workspaceId} and id=${runId}`.execute(
+                  tx,
+                );
+                await sql`update platform.command_run set undone_by_run_id=${runId} where workspace_id=${batch.workspaceId} and id=${batch.source.runId}`.execute(
+                  tx,
+                );
+              }
               await sql`update platform.idempotency_key set response=${JSON.stringify(response)}::jsonb where workspace_id=${batch.workspaceId} and key=${batch.idempotencyKey}`.execute(
                 tx,
               );
@@ -861,6 +1026,9 @@ export class CommandBus<Database> {
               );
               return response;
             },
+            batch.source.kind === 'undo'
+              ? { isolationLevel: 'serializable' }
+              : undefined,
           );
         } catch (error) {
           if (
@@ -913,7 +1081,7 @@ export class CommandBus<Database> {
           return { status: 'failed', code: 'command.failed', traceId: runId };
         }
       }
-      if (error instanceof Rejection)
+      if (error instanceof Rejection || error instanceof UndoRejection)
         return {
           status: 'rejected',
           code: error.code,

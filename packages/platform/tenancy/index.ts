@@ -37,6 +37,7 @@ export interface Tenancy<Database> {
     workspaceId: string,
     actor: Actor,
     fn: (tx: Transaction<Database>) => Promise<Result>,
+    options?: { isolationLevel: 'serializable' },
   ): Promise<Result>;
   withSystem<Result>(
     purpose: SystemPurpose,
@@ -101,12 +102,12 @@ export async function createTenancy<Database>(
   }
   const logger = options.logger ?? pino();
   const tenancy: Tenancy<Database> = {
-    async withWorkspace(workspaceId, actor, fn) {
+    async withWorkspace(workspaceId, actor, fn, options) {
       const validatedWorkspace = z.uuid().parse(workspaceId);
       const validatedActor = actorSchema.parse(actor);
       return app
         .transaction()
-        .setIsolationLevel('read committed')
+        .setIsolationLevel(options?.isolationLevel ?? 'read committed')
         .execute(async (tx) => {
           await sql`select set_config('app.workspace_id', ${validatedWorkspace}, true), set_config('app.actor', ${JSON.stringify(validatedActor, (_key, value: unknown) => (value instanceof Set ? [...value].sort() : value))}, true)`.execute(
             tx,

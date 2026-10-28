@@ -12,6 +12,8 @@ export interface WorkspaceCommandOptions<Database> {
       Pick<
         CommandBus<Database>,
         | 'dryRun'
+        | 'undo'
+        | 'getRun'
         | 'getChangeSet'
         | 'replayChangeSet'
         | 'applyChangeSet'
@@ -63,6 +65,39 @@ export function workspaceCommandRoutes<Database>(
     );
     return actor.success && actor.data.kind === 'user' ? actor.data : null;
   };
+  routes.post('/api/w/:workspaceId/runs/:id/undo', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.undo)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    const result = await options.bus.undo(
+      workspaceId,
+      actor,
+      context.req.param('id'),
+    );
+    return context.json(
+      result,
+      result.status === 'failed'
+        ? 500
+        : result.status === 'rejected'
+          ? 409
+          : 200,
+    );
+  });
+  routes.get('/api/w/:workspaceId/runs/:id', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.getRun)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    const result = await options.bus.getRun(
+      workspaceId,
+      actor,
+      context.req.param('id'),
+    );
+    return result
+      ? context.json(result)
+      : context.json({ code: 'NOT_FOUND' }, 404);
+  });
   for (const action of ['apply', 'discard'] as const) {
     routes.post(
       `/api/w/:workspaceId/changesets/:id/${action}`,
