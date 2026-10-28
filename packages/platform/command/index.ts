@@ -1,4 +1,9 @@
 import { journalFields } from './journal.js';
+import {
+  parseHistoryInput,
+  readHistory,
+  readHistoryDetail,
+} from './history.js';
 import { previewFingerprint } from './preview.js';
 import { checkUndo, loadUndo, UndoRejection } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
@@ -290,6 +295,35 @@ export class CommandBus<Database> {
     } catch {
       return null;
     }
+  }
+  async listHistory(
+    workspaceId: string,
+    actor: UserActor,
+    input: unknown = {},
+  ) {
+    if (!actor.permissions.has('commands.view_history'))
+      throw new Error('workspace.forbidden');
+    const parsed = parseHistoryInput(input);
+    return this.options.tenancy.withWorkspace(workspaceId, actor, (tx) =>
+      readHistory(tx, workspaceId, parsed),
+    );
+  }
+  async getHistoryRun(workspaceId: string, actor: UserActor, runId: string) {
+    if (!actor.permissions.has('commands.view_history'))
+      throw new Error('workspace.forbidden');
+    const run = await this.options.tenancy.withWorkspace(
+      workspaceId,
+      actor,
+      (tx) => readHistoryDetail(tx, workspaceId, runId),
+    );
+    if (!run) return null;
+    // Follow-up resources have their own access checks, independent of history.
+    if (
+      run.changeset_id &&
+      !(await this.getChangeSet(workspaceId, actor, run.changeset_id))
+    )
+      run.changeset_id = null;
+    return run;
   }
   private async createDraft(
     input: CommandBatch,

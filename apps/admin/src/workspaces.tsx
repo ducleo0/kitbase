@@ -25,6 +25,7 @@ import type {
 import { vi } from './i18n/vi.js';
 import { request, RequestError } from './request.js';
 import { MembersPage } from './members.js';
+import { HistoryPage } from './history.js';
 const t = (
   key: keyof typeof vi,
   values: Record<string, string | number> = {},
@@ -44,9 +45,9 @@ export function WorkspaceApp({
 }) {
   const [overview, setOverview] = useState<AccountOverview>();
   const [context, setContext] = useState<WorkspaceContext>();
-  const [page, setPage] = useState<'home' | 'settings' | 'members' | 'create'>(
-    'home',
-  );
+  const [page, setPage] = useState<
+    'home' | 'settings' | 'members' | 'history' | 'create'
+  >('home');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [fieldError, setFieldError] = useState('');
@@ -119,7 +120,7 @@ export function WorkspaceApp({
   }
   async function openWorkspace(
     id: string,
-    target: 'home' | 'settings' | 'members' = 'home',
+    target: 'home' | 'settings' | 'members' | 'history' = 'home',
     remember = false,
   ) {
     activeRequest.current?.abort();
@@ -155,7 +156,10 @@ export function WorkspaceApp({
       window.history.replaceState(
         {},
         '',
-        `/w/${id}${target === 'home' ? '' : `/${target}`}`,
+        target === 'history' &&
+          window.location.pathname.startsWith(`/w/${id}/history/`)
+          ? window.location.pathname
+          : `/w/${id}${target === 'home' ? '' : `/${target}`}`,
       );
     } catch (value) {
       if (!controller.signal.aborted)
@@ -170,18 +174,21 @@ export function WorkspaceApp({
     try {
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
-      const route = /^\/w\/([^/]+)(\/(?:settings|members))?$/.exec(
-        window.location.pathname,
-      );
+      const route =
+        /^\/w\/([^/]+)(\/(?:settings|members|history))?(?:\/.*)?$/.exec(
+          window.location.pathname,
+        );
       const id = route?.[1] ?? result.lastWorkspaceId;
       if (id)
         await openWorkspace(
           id,
-          route?.[2] === '/members'
-            ? 'members'
-            : route?.[2] === '/settings'
-              ? 'settings'
-              : 'home',
+          route?.[2] === '/history'
+            ? 'history'
+            : route?.[2] === '/members'
+              ? 'members'
+              : route?.[2] === '/settings'
+                ? 'settings'
+                : 'home',
         );
       else {
         setPage('create');
@@ -420,6 +427,18 @@ export function WorkspaceApp({
           <div className="workspace-account">{accountButton}</div>
         </div>
         <nav aria-label={t('commands.nav.label')}>
+          {can('commands.view_history') && (
+            <Button
+              aria-current={page === 'history' ? 'page' : undefined}
+              disabled={busy || !context}
+              onClick={() => {
+                if (context)
+                  void openWorkspace(context.workspace.id, 'history');
+              }}
+            >
+              {t('commands.nav.history')}
+            </Button>
+          )}
           <Button
             aria-current={page === 'home' ? 'page' : undefined}
             disabled={busy || !context}
@@ -485,7 +504,12 @@ export function WorkspaceApp({
             </Button>
           </div>
         ) : context ? (
-          page === 'members' ? (
+          page === 'history' ? (
+            <HistoryPage
+              key={context.workspace.id}
+              workspaceId={context.workspace.id}
+            />
+          ) : page === 'members' ? (
             <MembersPage
               key={context.workspace.id}
               workspaceId={context.workspace.id}

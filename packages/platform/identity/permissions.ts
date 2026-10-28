@@ -5,6 +5,11 @@ export type {
 } from '../../sdk/src/index.js';
 export const corePermissions: readonly PermissionDeclaration[] = [
   {
+    key: 'commands.view_history',
+    grant: 'kit',
+    labelKey: 'commands.history.title',
+  },
+  {
     key: 'identity.view_workspace',
     grant: 'all_members',
     labelKey: 'permissions.identity.view_workspace',

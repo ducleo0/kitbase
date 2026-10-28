@@ -1,4 +1,7 @@
-import { commandActorSchema } from '../../../packages/sdk/src/index.js';
+import {
+  commandActorSchema,
+  historyInputSchema,
+} from '../../../packages/sdk/src/index.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type {
@@ -14,6 +17,8 @@ export interface WorkspaceCommandOptions<Database> {
         | 'dryRun'
         | 'undo'
         | 'getRun'
+        | 'listHistory'
+        | 'getHistoryRun'
         | 'getChangeSet'
         | 'replayChangeSet'
         | 'applyChangeSet'
@@ -65,6 +70,42 @@ export function workspaceCommandRoutes<Database>(
     );
     return actor.success && actor.data.kind === 'user' ? actor.data : null;
   };
+  routes.get('/api/w/:workspaceId/history', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.listHistory)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    if (!actor.permissions.has('commands.view_history'))
+      return context.json({ code: 'workspace.forbidden' }, 403);
+    const input = historyInputSchema.safeParse(context.req.query());
+    if (!input.success)
+      return context.json({ code: 'command.invalid_input' }, 400);
+    try {
+      return context.json(
+        await options.bus.listHistory(workspaceId, actor, input.data),
+      );
+    } catch (error) {
+      if (error instanceof SyntaxError || error instanceof z.ZodError)
+        return context.json({ code: 'command.invalid_input' }, 400);
+      throw error;
+    }
+  });
+  routes.get('/api/w/:workspaceId/history/:id', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.getHistoryRun)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    if (!actor.permissions.has('commands.view_history'))
+      return context.json({ code: 'workspace.forbidden' }, 403);
+    const result = await options.bus.getHistoryRun(
+      workspaceId,
+      actor,
+      context.req.param('id'),
+    );
+    return result
+      ? context.json(result)
+      : context.json({ code: 'NOT_FOUND' }, 404);
+  });
   routes.post('/api/w/:workspaceId/runs/:id/undo', async (context) => {
     const workspaceId = context.req.param('workspaceId');
     const actor = await resolve(context.req.raw, workspaceId);
