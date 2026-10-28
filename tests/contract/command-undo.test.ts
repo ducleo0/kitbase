@@ -208,7 +208,9 @@ it('S05-1/2/6 builds reversed nested commands, requires human approval, emits an
     ],
   });
   if (original.status !== 'applied') throw new Error(JSON.stringify(original));
-  const first = await draft(original.runId);
+  const first = await bus().forAgent().undo(workspaceId, actor, original.runId);
+  expect(first.status).toBe('draft');
+  if (first.status !== 'draft') throw new Error(JSON.stringify(first));
   const second = await draft(original.runId);
   expect(first.batch.commands.map((call) => call.input)).toEqual([
     { id, value: 2 },
