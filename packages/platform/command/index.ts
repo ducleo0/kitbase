@@ -18,6 +18,7 @@ import {
   type ChangeSet,
   type ChangeSetPreview,
   type DryRunResult,
+  type ChangeSetApplyResult,
   type UserActor,
   type RegisteredCommand,
 } from '../../sdk/src/index.js';
@@ -34,6 +35,7 @@ export type {
   ChangeSet,
   ChangeSetPreview,
   DryRunResult,
+  ChangeSetApplyResult,
 } from '../../sdk/src/index.js';
 
 interface DryRunState {
@@ -41,6 +43,8 @@ interface DryRunState {
   replay: boolean;
   preview: ChangeSetPreview;
   current: number;
+  apply?: ChangeSet;
+  replacement?: ChangeSet;
 }
 class PreviewRollback extends Error {}
 const emptyPreview = (): ChangeSetPreview => ({
@@ -298,6 +302,94 @@ export class CommandBus<Database> {
       fingerprint: previewFingerprint(state.preview),
     };
   }
+  async applyChangeSet(
+    workspaceId: string,
+    actor: UserActor,
+    id: string,
+  ): Promise<ChangeSetApplyResult> {
+    const parsedActor = commandActorSchema.safeParse(actor);
+    if (!parsedActor.success || parsedActor.data.kind !== 'user' || actor.via)
+      return { status: 'rejected', code: 'command.agent_cannot_apply' };
+    const draft = await this.getChangeSet(workspaceId, actor, id);
+    if (!draft) return { status: 'rejected', code: 'command.draft_not_found' };
+    if (
+      actor.role !== 'owner' &&
+      !(
+        draft.createdBy.kind === 'user' &&
+        draft.createdBy.accountId === actor.accountId
+      )
+    )
+      return { status: 'rejected', code: 'workspace.forbidden' };
+    if (draft.status !== 'draft' && draft.status !== 'applied')
+      return { status: 'rejected', code: `command.draft_${draft.status}` };
+    const state: DryRunState = {
+      allocations: [...draft.idAllocations],
+      replay: true,
+      preview: emptyPreview(),
+      current: 0,
+      apply: draft,
+    };
+    const result = await this.runBatch(
+      {
+        ...draft.batch,
+        actor,
+        source: { kind: 'admin' },
+        idempotencyKey: `changeset:${id}`,
+      },
+      state,
+    );
+    return state.replacement
+      ? { status: 'needs_reapproval', changeSet: state.replacement }
+      : result;
+  }
+  async discardChangeSet(
+    workspaceId: string,
+    actor: UserActor,
+    id: string,
+  ): Promise<ApplyResult | { status: 'discarded' }> {
+    const parsedActor = commandActorSchema.safeParse(actor);
+    if (!parsedActor.success || parsedActor.data.kind !== 'user' || actor.via)
+      return { status: 'rejected', code: 'command.agent_cannot_apply' };
+    if (
+      !z.uuid().safeParse(id).success ||
+      !z.uuid().safeParse(workspaceId).success
+    )
+      return { status: 'rejected', code: 'command.draft_not_found' };
+    return this.options.tenancy.withWorkspace(
+      workspaceId,
+      actor,
+      async (tx) => {
+        const {
+          rows: [row],
+        } = await sql<{
+          status: string;
+          created_by: CommandBatch['actor'];
+          expires_at: Date;
+        }>`select status,created_by,expires_at from platform.changeset where workspace_id=${workspaceId} and id=${id} for update`.execute(
+          tx,
+        );
+        if (!row)
+          return { status: 'rejected', code: 'command.draft_not_found' };
+        if (
+          actor.role !== 'owner' &&
+          !(
+            row.created_by.kind === 'user' &&
+            row.created_by.accountId === actor.accountId
+          )
+        )
+          return { status: 'rejected', code: 'workspace.forbidden' };
+        if (row.status !== 'draft' || row.expires_at <= new Date())
+          return {
+            status: 'rejected',
+            code: `command.draft_${row.status === 'draft' ? 'expired' : row.status}`,
+          };
+        await sql`update platform.changeset set status='discarded' where workspace_id=${workspaceId} and id=${id}`.execute(
+          tx,
+        );
+        return { status: 'discarded' };
+      },
+    );
+  }
   private async runBatch(
     input: CommandBatch,
     dry?: DryRunState,
@@ -314,6 +406,7 @@ export class CommandBus<Database> {
     const batch = parsed.data;
     const runId = uuidv7();
     const allocations: string[] = dry?.allocations ?? [];
+    const previewOnly = dry !== undefined && !dry.apply;
     const knownCommands = new Set<string>();
     const now = new Date();
     const recordRun = async (
@@ -342,7 +435,7 @@ export class CommandBus<Database> {
     };
     try {
       if (
-        !dry &&
+        !previewOnly &&
         (batch.source.kind === 'agent' ||
           (batch.actor.kind === 'user' && batch.actor.via))
       )
@@ -384,7 +477,7 @@ export class CommandBus<Database> {
             throw new Rejection('workspace.forbidden');
         } else if (actor.kind === 'user') {
           if (
-            !['admin', 'undo', ...(dry ? ['agent'] : [])].includes(
+            !['admin', 'undo', ...(previewOnly ? ['agent'] : [])].includes(
               batch.source.kind,
             ) ||
             !actor.permissions.has(command.permission)
@@ -426,6 +519,36 @@ export class CommandBus<Database> {
             batch.workspaceId,
             batch.actor,
             async (tx) => {
+              if (dry) delete dry.replacement;
+              if (dry?.apply) {
+                const {
+                  rows: [row],
+                } = await sql<{
+                  status: string;
+                  expires_at: Date;
+                }>`select status,expires_at from platform.changeset where workspace_id=${batch.workspaceId} and id=${dry.apply.id} for update`.execute(
+                  tx,
+                );
+                if (!row) throw new Rejection('command.draft_not_found');
+                if (row.status !== 'draft' && row.status !== 'applied')
+                  throw new Rejection(`command.draft_${row.status}`);
+                if (row.status === 'draft' && row.expires_at <= new Date())
+                  throw new Rejection('command.draft_expired');
+                if (row.status === 'applied') {
+                  const {
+                    rows: [previous],
+                  } = await sql<{
+                    response: ApplyResult;
+                  }>`select response from platform.idempotency_key where workspace_id=${batch.workspaceId} and key=${batch.idempotencyKey}`.execute(
+                    tx,
+                  );
+                  if (!previous || previous.response.status !== 'applied')
+                    throw new Error('Missing ChangeSet result');
+                  return { ...previous.response, replayed: true };
+                }
+                // Hold the ChangeSet lock while rolling back speculative business writes.
+                await sql`savepoint changeset_execution`.execute(tx);
+              }
               if (dry) {
                 dry.preview = emptyPreview();
                 dry.current = 0;
@@ -435,7 +558,7 @@ export class CommandBus<Database> {
               );
               // The unique index serializes same-key requests. A rollback releases the
               // reservation; a commit makes its response visible to waiting requests.
-              const claimed = dry
+              const claimed = previewOnly
                 ? { rows: [{ key: batch.idempotencyKey }] }
                 : await sql<{
                     key: string;
@@ -454,13 +577,17 @@ export class CommandBus<Database> {
                 const response = previous.rows[0].response;
                 if (response.status !== 'applied')
                   throw new Error('Incomplete idempotency reservation');
+                // An applied ChangeSet was handled above under its row lock.
+                // A client-supplied direct key cannot impersonate an approval.
+                if (dry?.apply)
+                  throw new Rejection('command.idempotency_conflict');
                 return { ...response, replayed: true };
               }
               await recordRun(tx, 'applied');
               let allocation = 0;
               const newId = () => {
                 const index = allocation++;
-                if (dry?.replay && !allocations[index])
+                if (dry?.replay && !dry.apply && !allocations[index])
                   throw new Rejection('command.id_allocation_mismatch');
                 return allocations[index] ?? (allocations[index] = uuidv7());
               };
@@ -502,7 +629,7 @@ export class CommandBus<Database> {
                   workspaceId: batch.workspaceId,
                   actor: batch.actor,
                   source: batch.source,
-                  mode: dry ? 'dry_run' : 'apply',
+                  mode: previewOnly ? 'dry_run' : 'apply',
                   db: tx,
                   newId,
                   recordAuditInput: (values) => {
@@ -656,7 +783,11 @@ export class CommandBus<Database> {
                 );
               }
               if (dry) {
-                if (dry.replay && allocation !== allocations.length)
+                if (
+                  dry.replay &&
+                  !dry.apply &&
+                  allocation !== allocations.length
+                )
                   throw new Rejection('command.id_allocation_mismatch');
                 const changes = await sql<{
                   table_name: string;
@@ -677,7 +808,45 @@ export class CommandBus<Database> {
                 dry.preview.events = pendingEvents.map(
                   ({ type, aggregate }) => ({ type, aggregate }),
                 );
-                throw new PreviewRollback();
+                if (!dry.apply) throw new PreviewRollback();
+                if (
+                  allocation !== dry.apply.idAllocations.length ||
+                  previewFingerprint(dry.preview) !== dry.apply.fingerprint
+                ) {
+                  await sql`rollback to savepoint changeset_execution`.execute(
+                    tx,
+                  );
+                  const createdAt = new Date();
+                  const replacement: ChangeSet = {
+                    ...dry.apply,
+                    id: uuidv7(),
+                    status: 'draft',
+                    batch,
+                    idAllocations: allocations.slice(0, allocation),
+                    createdBy: batch.actor,
+                    preview: dry.preview,
+                    fingerprint: previewFingerprint(dry.preview),
+                    createdAt,
+                    expiresAt: new Date(createdAt.getTime() + 7 * 86400000),
+                  };
+                  await sql`insert into platform.changeset(workspace_id,id,status,batch,id_allocations,preview,fingerprint,created_by,created_at,expires_at) values (${batch.workspaceId},${replacement.id},'draft',${encode(batch)}::jsonb,${encode(replacement.idAllocations)}::jsonb,${encode(replacement.preview)}::jsonb,${replacement.fingerprint},${encode(batch.actor)}::jsonb,${createdAt},${replacement.expiresAt})`.execute(
+                    tx,
+                  );
+                  await sql`update platform.changeset set status='superseded' where workspace_id=${batch.workspaceId} and id=${dry.apply.id}`.execute(
+                    tx,
+                  );
+                  dry.replacement = replacement;
+                  return {
+                    status: 'rejected',
+                    code: 'command.needs_reapproval',
+                  };
+                }
+                await sql`update platform.changeset set status='applied' where workspace_id=${batch.workspaceId} and id=${dry.apply.id}`.execute(
+                  tx,
+                );
+                await sql`update platform.command_run set changeset_id=${dry.apply.id} where workspace_id=${batch.workspaceId} and id=${runId}`.execute(
+                  tx,
+                );
               }
               const response: ApplyResult = {
                 status: 'applied',
@@ -720,7 +889,7 @@ export class CommandBus<Database> {
         }));
       }
       if (
-        !dry &&
+        !previewOnly &&
         error instanceof Rejection &&
         error.code === 'workspace.forbidden'
       ) {

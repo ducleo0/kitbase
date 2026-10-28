@@ -9,7 +9,14 @@ import type {
 export interface WorkspaceCommandOptions<Database> {
   bus: Pick<CommandBus<Database>, 'applyDirect'> &
     Partial<
-      Pick<CommandBus<Database>, 'dryRun' | 'getChangeSet' | 'replayChangeSet'>
+      Pick<
+        CommandBus<Database>,
+        | 'dryRun'
+        | 'getChangeSet'
+        | 'replayChangeSet'
+        | 'applyChangeSet'
+        | 'discardChangeSet'
+      >
     >;
   // Implemented by the workspace session/membership middleware in C01-S07.
   // This server capability must calculate permissions on every request.
@@ -56,6 +63,46 @@ export function workspaceCommandRoutes<Database>(
     );
     return actor.success && actor.data.kind === 'user' ? actor.data : null;
   };
+  for (const action of ['apply', 'discard'] as const) {
+    routes.post(
+      `/api/w/:workspaceId/changesets/:id/${action}`,
+      async (context) => {
+        const workspaceId = context.req.param('workspaceId');
+        const actor = await resolve(context.req.raw, workspaceId);
+        const operation =
+          action === 'apply'
+            ? options.bus.applyChangeSet?.bind(options.bus)
+            : options.bus.discardChangeSet?.bind(options.bus);
+        if (!actor || !operation)
+          return context.json({ code: 'NOT_FOUND' }, 404);
+        const result = await operation(
+          workspaceId,
+          actor,
+          context.req.param('id'),
+        );
+        if (result.status === 'applied') {
+          if (result.replayed) context.header('Idempotent-Replay', 'true');
+          await options.afterCommit?.(workspaceId, result.runId, actor);
+          if (!result.replayed && options.afterApply) {
+            try {
+              await options.afterApply(workspaceId, actor, result.runId);
+            } catch {
+              // Delivery is outside the committed business transaction.
+              return context.json({ ...result, emailFailed: true });
+            }
+          }
+        }
+        return context.json(
+          result,
+          result.status === 'failed'
+            ? 500
+            : result.status === 'rejected'
+              ? 409
+              : 200,
+        );
+      },
+    );
+  }
   routes.post('/api/w/:workspaceId/commands/dry-run', async (context) => {
     const workspaceId = context.req.param('workspaceId');
     const actor = await resolve(context.req.raw, workspaceId);

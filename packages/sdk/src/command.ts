@@ -98,6 +98,8 @@ export interface ChangeSet {
 }
 export type DryRunResult =
   ChangeSet | Exclude<ApplyResult, { status: 'applied' }>;
+export type ChangeSetApplyResult =
+  ApplyResult | { status: 'needs_reapproval'; changeSet: ChangeSet };
 export interface CommandContext<Database> {
   readonly workspaceId: string;
   readonly actor: CommandActor;
