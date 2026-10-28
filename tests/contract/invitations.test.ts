@@ -733,7 +733,7 @@ describe('C01-S04 invitations with real Postgres, sessions and post-commit deliv
       idempotencyKey: crypto.randomUUID(),
     });
     expect(result.status).toBe('rejected');
-    expect(Object.keys(bus.forAgent())).toHaveLength(0);
+    expect(Object.keys(bus.forAgent())).toEqual(['dryRun']);
   });
   it('serializes duplicate concurrent requests and idempotent replay sends no duplicate email', async () => {
     const before = messages.length;

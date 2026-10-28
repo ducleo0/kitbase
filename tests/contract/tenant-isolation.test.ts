@@ -50,6 +50,7 @@ const tenantFixtures = new Set([
   'platform.command_run',
   'platform.command_run_item',
   'platform.audit_change',
+  'platform.changeset',
 ]);
 
 async function request(
@@ -203,6 +204,21 @@ beforeAll(async () => {
       index,
     );
     expect(invitation.status).toBe(200);
+    const draft = await request(
+      `/api/w/${workspaceId}/commands/dry-run`,
+      'POST',
+      {
+        commands: [
+          {
+            name: 'identity.rename_workspace',
+            input: { name: `Preview ${String(index)}` },
+          },
+        ],
+        idempotencyKey: crypto.randomUUID(),
+      },
+      index,
+    );
+    expect(draft.status).toBe(200);
   }
   const overview = (await (await request('/api/me')).json()) as {
     email: string;
@@ -605,6 +621,17 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
     const routeCases: Record<string, object | undefined> = {
       'GET /api/w/:workspaceId/me': undefined,
       'GET /api/w/:workspaceId/members': undefined,
+      'GET /api/w/:workspaceId/changesets/:id': undefined,
+      'POST /api/w/:workspaceId/changesets/:id/preview': undefined,
+      'POST /api/w/:workspaceId/commands/dry-run': {
+        commands: [
+          {
+            name: 'identity.rename_workspace',
+            input: { name: 'Foreign preview' },
+          },
+        ],
+        idempotencyKey: crypto.randomUUID(),
+      },
       'POST /api/w/:workspaceId/commands': {
         commands: [
           {
