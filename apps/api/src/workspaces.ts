@@ -1,19 +1,19 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Auth } from '../../../packages/platform/auth/index.js';
-import type {
-  CommandBus,
-  UserActor,
-} from '../../../packages/platform/command/index.js';
+import type { UserActor } from '../../../packages/platform/command/index.js';
 import {
   newWorkspaceId,
   type WorkspaceAccess,
 } from '../../../packages/platform/identity/workspaces.js';
 import { workspaceNameError } from '../../../packages/platform/identity/workspace-name.js';
-import { workspaceCommandRoutes } from './commands.js';
+import {
+  workspaceCommandRoutes,
+  type WorkspaceCommandOptions,
+} from './commands.js';
 export interface WorkspaceOptions {
   access: WorkspaceAccess;
-  bus: Pick<CommandBus<unknown>, 'applyDirect'>;
+  bus: WorkspaceCommandOptions<unknown>['bus'];
   revokeMemberSessions?: (
     workspaceId: string,
     runId: string,

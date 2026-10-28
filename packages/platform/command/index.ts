@@ -1,4 +1,5 @@
 import { journalFields } from './journal.js';
+import { previewFingerprint } from './preview.js';
 import { runCommandHandler } from '../effects/index.js';
 import { createHash, randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,6 +15,10 @@ import {
   type ApplyResult,
   type CommandBatch,
   type CommandContext,
+  type ChangeSet,
+  type ChangeSetPreview,
+  type DryRunResult,
+  type UserActor,
   type RegisteredCommand,
 } from '../../sdk/src/index.js';
 import type { Tenancy } from '../tenancy/index.js';
@@ -26,7 +31,29 @@ export type {
   CommandContext,
   RegisteredCommand,
   UserActor,
+  ChangeSet,
+  ChangeSetPreview,
+  DryRunResult,
 } from '../../sdk/src/index.js';
+
+interface DryRunState {
+  allocations: string[];
+  replay: boolean;
+  preview: ChangeSetPreview;
+  current: number;
+}
+class PreviewRollback extends Error {}
+const emptyPreview = (): ChangeSetPreview => ({
+  results: [],
+  changes: [],
+  events: [],
+  followUps: [],
+  irreversible: [],
+});
+const encode = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item instanceof Set ? [...item] : item,
+  );
 
 const callSchema = z
   .object({
@@ -145,9 +172,136 @@ export class CommandBus<Database> {
     }
   }
   forAgent(): AgentCommandBus {
-    return Object.freeze({});
+    return Object.freeze({
+      dryRun: (batch: CommandBatch) =>
+        this.dryRun({ ...batch, source: { kind: 'agent' } }),
+    });
   }
   async applyDirect(input: CommandBatch): Promise<ApplyResult> {
+    return this.runBatch(input);
+  }
+  async dryRun(input: CommandBatch): Promise<DryRunResult> {
+    const parsed = batchSchema.safeParse(input);
+    if (!parsed.success)
+      return { status: 'rejected', code: 'command.invalid_input' };
+    const batch = parsed.data;
+    const state: DryRunState = {
+      allocations: [],
+      replay: false,
+      preview: emptyPreview(),
+      current: 0,
+    };
+    const result = await this.runBatch(batch, state);
+    if (result.status === 'failed') return result;
+    const createdAt = new Date();
+    const draft: ChangeSet = {
+      id: uuidv7(),
+      workspaceId: batch.workspaceId,
+      status: 'draft',
+      batch,
+      idAllocations: state.allocations,
+      preview: state.preview,
+      fingerprint: previewFingerprint(state.preview),
+      createdBy: batch.actor,
+      createdAt,
+      expiresAt: new Date(createdAt.getTime() + 7 * 86400000),
+    };
+    try {
+      await this.options.tenancy.withWorkspace(
+        batch.workspaceId,
+        batch.actor,
+        async (tx) => {
+          await sql`insert into platform.changeset(workspace_id,id,status,batch,id_allocations,preview,fingerprint,created_by,created_at,expires_at) values (${draft.workspaceId},${draft.id},${draft.status},${encode(batch)}::jsonb,${encode(draft.idAllocations)}::jsonb,${encode(draft.preview)}::jsonb,${draft.fingerprint},${encode(draft.createdBy)}::jsonb,${draft.createdAt},${draft.expiresAt})`.execute(
+            tx,
+          );
+        },
+      );
+      return draft;
+    } catch {
+      return { status: 'failed', code: 'command.failed', traceId: draft.id };
+    }
+  }
+  async getChangeSet(
+    workspaceId: string,
+    actor: UserActor,
+    id: string,
+  ): Promise<ChangeSet | null> {
+    if (
+      !z.uuid().safeParse(id).success ||
+      !z.uuid().safeParse(workspaceId).success
+    )
+      return null;
+    return this.options.tenancy.withWorkspace(
+      workspaceId,
+      actor,
+      async (tx) => {
+        const result = await sql<{
+          id: string;
+          workspace_id: string;
+          status: ChangeSet['status'];
+          batch: CommandBatch;
+          id_allocations: string[];
+          preview: ChangeSetPreview;
+          fingerprint: string;
+          created_by: CommandBatch['actor'];
+          created_at: Date;
+          expires_at: Date;
+        }>`select * from platform.changeset where workspace_id=${workspaceId} and id=${id}`.execute(
+          tx,
+        );
+        const row = result.rows[0];
+        if (!row) return null;
+        const restoreActor = (saved: CommandBatch['actor']) =>
+          commandActorSchema.parse(
+            saved.kind === 'user'
+              ? { ...saved, permissions: new Set(saved.permissions) }
+              : saved,
+          );
+        return {
+          id: row.id,
+          workspaceId: row.workspace_id,
+          status:
+            row.status === 'draft' && row.expires_at <= new Date()
+              ? 'expired'
+              : row.status,
+          batch: { ...row.batch, actor: restoreActor(row.batch.actor) },
+          idAllocations: row.id_allocations,
+          preview: row.preview,
+          fingerprint: row.fingerprint,
+          createdBy: restoreActor(row.created_by),
+          createdAt: row.created_at,
+          expiresAt: row.expires_at,
+        };
+      },
+    );
+  }
+  async replayChangeSet(
+    workspaceId: string,
+    actor: UserActor,
+    id: string,
+  ): Promise<DryRunResult | null> {
+    const draft = await this.getChangeSet(workspaceId, actor, id);
+    if (!draft) return null;
+    if (draft.status !== 'draft')
+      return { status: 'rejected', code: 'command.draft_expired' };
+    const state: DryRunState = {
+      allocations: [...draft.idAllocations],
+      replay: true,
+      preview: emptyPreview(),
+      current: 0,
+    };
+    const result = await this.runBatch({ ...draft.batch, actor }, state);
+    if (result.status === 'failed') return result;
+    return {
+      ...draft,
+      preview: state.preview,
+      fingerprint: previewFingerprint(state.preview),
+    };
+  }
+  private async runBatch(
+    input: CommandBatch,
+    dry?: DryRunState,
+  ): Promise<ApplyResult> {
     const parsed = batchSchema.safeParse(input);
     if (!parsed.success)
       return {
@@ -159,7 +313,7 @@ export class CommandBus<Database> {
       };
     const batch = parsed.data;
     const runId = uuidv7();
-    const allocations: string[] = [];
+    const allocations: string[] = dry?.allocations ?? [];
     const knownCommands = new Set<string>();
     const now = new Date();
     const recordRun = async (
@@ -188,8 +342,9 @@ export class CommandBus<Database> {
     };
     try {
       if (
-        batch.source.kind === 'agent' ||
-        (batch.actor.kind === 'user' && batch.actor.via)
+        !dry &&
+        (batch.source.kind === 'agent' ||
+          (batch.actor.kind === 'user' && batch.actor.via))
       )
         throw new Rejection('command.agent_cannot_apply');
       Object.freeze(batch.actor);
@@ -203,7 +358,8 @@ export class CommandBus<Database> {
         knownCommands.add(command.name);
       }
       const refs = new Set<string>();
-      const commands = batch.commands.map((call) => {
+      const commands = batch.commands.map((call, index) => {
+        if (dry) dry.current = index;
         const command = registry.get(call.name);
         if (!command || command.visibility !== 'public')
           throw new Rejection('command.not_available');
@@ -212,6 +368,13 @@ export class CommandBus<Database> {
         if (call.ref) refs.add(call.ref);
         if (!command.sources.includes(batch.source.kind))
           throw new Rejection('command.source_forbidden');
+        if (
+          dry &&
+          (batch.source.kind === 'agent' ||
+            (batch.actor.kind === 'user' && batch.actor.via)) &&
+          command.agent === 'forbidden'
+        )
+          throw new Rejection('command.agent_forbidden');
         const actor = batch.actor;
         if (command.permission === 'account') {
           if (actor.kind !== 'account' || batch.source.kind !== 'admin')
@@ -221,7 +384,9 @@ export class CommandBus<Database> {
             throw new Rejection('workspace.forbidden');
         } else if (actor.kind === 'user') {
           if (
-            !['admin', 'undo'].includes(batch.source.kind) ||
+            !['admin', 'undo', ...(dry ? ['agent'] : [])].includes(
+              batch.source.kind,
+            ) ||
             !actor.permissions.has(command.permission)
           )
             throw new Rejection('workspace.forbidden');
@@ -261,16 +426,22 @@ export class CommandBus<Database> {
             batch.workspaceId,
             batch.actor,
             async (tx) => {
+              if (dry) {
+                dry.preview = emptyPreview();
+                dry.current = 0;
+              }
               await sql`select set_config('app.command_run_id', ${runId}, true), set_config('statement_timeout', '5s', true), set_config('lock_timeout', '3s', true)`.execute(
                 tx,
               );
               // The unique index serializes same-key requests. A rollback releases the
               // reservation; a commit makes its response visible to waiting requests.
-              const claimed = await sql<{
-                key: string;
-              }>`insert into platform.idempotency_key(workspace_id,key,request_hash,command_run_id) values (${batch.workspaceId},${batch.idempotencyKey},${requestHash},${runId}) on conflict do nothing returning key`.execute(
-                tx,
-              );
+              const claimed = dry
+                ? { rows: [{ key: batch.idempotencyKey }] }
+                : await sql<{
+                    key: string;
+                  }>`insert into platform.idempotency_key(workspace_id,key,request_hash,command_run_id) values (${batch.workspaceId},${batch.idempotencyKey},${requestHash},${runId}) on conflict do nothing returning key`.execute(
+                    tx,
+                  );
               if (!claimed.rows.length) {
                 const previous = await sql<{
                   request_hash: string;
@@ -289,6 +460,8 @@ export class CommandBus<Database> {
               let allocation = 0;
               const newId = () => {
                 const index = allocation++;
+                if (dry?.replay && !allocations[index])
+                  throw new Rejection('command.id_allocation_mismatch');
                 return allocations[index] ?? (allocations[index] = uuidv7());
               };
               const outputs: unknown[] = [];
@@ -329,7 +502,7 @@ export class CommandBus<Database> {
                   workspaceId: batch.workspaceId,
                   actor: batch.actor,
                   source: batch.source,
-                  mode: 'apply',
+                  mode: dry ? 'dry_run' : 'apply',
                   db: tx,
                   newId,
                   recordAuditInput: (values) => {
@@ -427,6 +600,19 @@ export class CommandBus<Database> {
                   throw originalFailure(error);
                 }
                 assertHealthy();
+                if (dry) {
+                  for (const effect of command.external ?? [])
+                    dry.preview.followUps.push({
+                      ...effect,
+                      kind: 'external',
+                      reversible: false,
+                    });
+                  if (command.inverse.kind === 'none')
+                    dry.preview.irreversible.push({
+                      name: command.name,
+                      reason: command.inverse.reason,
+                    });
+                }
                 const historyInput =
                   typeof commandInput === 'object' && commandInput !== null
                     ? { ...commandInput, ...auditInput }
@@ -437,10 +623,18 @@ export class CommandBus<Database> {
                 return output;
               };
               for (const [index, command] of commands.entries()) {
+                if (dry) dry.current = index;
                 const call = batch.commands[index];
                 if (!call) throw new Error('Missing command call');
                 const output = await execute(command, call, null, 0);
                 outputs.push(output);
+                if (dry)
+                  dry.preview.results.push({
+                    name: command.name,
+                    ...(call.ref ? { ref: call.ref } : {}),
+                    ok: true,
+                    output,
+                  });
                 if (call.ref) references.set(call.ref, output);
               }
               assertHealthy();
@@ -460,6 +654,30 @@ export class CommandBus<Database> {
                 await sql`insert into platform.outbox_event(event_id,workspace_id,type,version,aggregate_type,aggregate_id,aggregate_seq,payload,source,actor_account_id,command_run_id,occurred_at) values (${newId()},${batch.workspaceId},${event.type},${event.version},${emitted.aggregate.type},${emitted.aggregate.id},${seq},${JSON.stringify(emitted.payload)}::jsonb,${JSON.stringify(batch.source)}::jsonb,${'accountId' in batch.actor ? batch.actor.accountId : null},${runId},${now})`.execute(
                   tx,
                 );
+              }
+              if (dry) {
+                if (dry.replay && allocation !== allocations.length)
+                  throw new Rejection('command.id_allocation_mismatch');
+                const changes = await sql<{
+                  table_name: string;
+                  row_id: string;
+                  op: 'insert' | 'update' | 'delete';
+                  before: Record<string, unknown> | null;
+                  after: Record<string, unknown> | null;
+                }>`select table_name,row_id,op,before,after from platform.audit_change where workspace_id=${batch.workspaceId} and command_run_id=${runId} order by id`.execute(
+                  tx,
+                );
+                dry.preview.changes = changes.rows.map((row) => ({
+                  table: row.table_name,
+                  rowId: row.row_id,
+                  op: row.op,
+                  ...(row.before ? { before: row.before } : {}),
+                  ...(row.after ? { after: row.after } : {}),
+                }));
+                dry.preview.events = pendingEvents.map(
+                  ({ type, aggregate }) => ({ type, aggregate }),
+                );
+                throw new PreviewRollback();
               }
               const response: ApplyResult = {
                 status: 'applied',
@@ -485,7 +703,27 @@ export class CommandBus<Database> {
         }
       }
     } catch (error) {
-      if (error instanceof Rejection && error.code === 'workspace.forbidden') {
+      if (error instanceof PreviewRollback)
+        return { status: 'applied', runId, outputs: [] };
+      if (dry && error instanceof Rejection) {
+        const successful = dry.preview.results;
+        dry.preview = emptyPreview();
+        dry.preview.results = batch.commands.map((call, index) => ({
+          name: call.name,
+          ...(call.ref ? { ref: call.ref } : {}),
+          ...(index === dry.current
+            ? { ok: false as const, code: error.code }
+            : (successful[index] ?? {
+                ok: false as const,
+                code: 'command.batch_aborted',
+              })),
+        }));
+      }
+      if (
+        !dry &&
+        error instanceof Rejection &&
+        error.code === 'workspace.forbidden'
+      ) {
         // This transaction begins only after the business transaction has rolled back,
         // or after pre-handler authorization denied the batch. Never use the sys role.
         try {

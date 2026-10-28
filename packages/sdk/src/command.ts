@@ -60,11 +60,49 @@ export type ApplyResult =
   | { status: 'applied'; runId: string; outputs: unknown[]; replayed?: boolean }
   | { status: 'rejected'; code: string; details?: { paths: string[] } }
   | { status: 'failed'; code: 'command.failed'; traceId: string };
+export interface RowChange {
+  table: string;
+  rowId: string;
+  op: 'insert' | 'update' | 'delete';
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}
+export interface ChangeSetPreview {
+  results: Array<
+    { ref?: string; name: string } & (
+      { ok: true; output: unknown } | { ok: false; code: string }
+    )
+  >;
+  changes: RowChange[];
+  events: Array<{ type: string; aggregate: AggregateRef }>;
+  followUps: Array<{
+    kind: 'external';
+    connector: string;
+    action: string;
+    costly: boolean;
+    reversible: false;
+  }>;
+  irreversible: Array<{ name: string; reason: string }>;
+}
+export interface ChangeSet {
+  id: string;
+  workspaceId: string;
+  status: 'draft' | 'applied' | 'discarded' | 'superseded' | 'expired';
+  batch: CommandBatch;
+  idAllocations: string[];
+  preview: ChangeSetPreview;
+  fingerprint: string;
+  createdBy: CommandActor;
+  createdAt: Date;
+  expiresAt: Date;
+}
+export type DryRunResult =
+  ChangeSet | Exclude<ApplyResult, { status: 'applied' }>;
 export interface CommandContext<Database> {
   readonly workspaceId: string;
   readonly actor: CommandActor;
   readonly source: Source;
-  readonly mode: 'apply';
+  readonly mode: 'apply' | 'dry_run';
   readonly db: Transaction<Database>;
   // Await nested commands sequentially; they share this transaction.
   execute(call: CommandCall): Promise<unknown>;
@@ -117,6 +155,12 @@ export interface RegisteredCommand<Database> {
   readonly visibility: 'public' | 'internal';
   readonly agent: 'propose' | 'forbidden';
   readonly emits: readonly string[];
+  readonly external?: readonly {
+    connector: string;
+    action: string;
+    costly: boolean;
+  }[];
+  readonly inverse: { kind: 'none'; reason: string } | { kind: 'command' };
   readonly audit?: {
     readonly input?: readonly string[];
     readonly output?: readonly string[];
@@ -215,6 +259,14 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
   const { input: inputSchema, output: outputSchema, handler } = def;
   const command = Object.freeze({
     ...def,
+    inverse: Object.freeze({ ...def.inverse }),
+    ...(def.external
+      ? {
+          external: Object.freeze(
+            def.external.map((effect) => Object.freeze({ ...effect })),
+          ) as { connector: string; action: string; costly: boolean }[],
+        }
+      : {}),
     ...(def.audit
       ? {
           audit: Object.freeze({
@@ -239,5 +291,6 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
   registrations.add(command);
   return command;
 }
-// S01 exposes no apply capability to agent packages. Dry-run arrives in S03.
-export type AgentCommandBus = Readonly<Record<string, never>>;
+export type AgentCommandBus = Readonly<{
+  dryRun(batch: CommandBatch): Promise<DryRunResult>;
+}>;

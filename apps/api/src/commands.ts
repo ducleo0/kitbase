@@ -7,7 +7,10 @@ import type {
 } from '../../../packages/platform/command/index.js';
 
 export interface WorkspaceCommandOptions<Database> {
-  bus: Pick<CommandBus<Database>, 'applyDirect'>;
+  bus: Pick<CommandBus<Database>, 'applyDirect'> &
+    Partial<
+      Pick<CommandBus<Database>, 'dryRun' | 'getChangeSet' | 'replayChangeSet'>
+    >;
   // Implemented by the workspace session/membership middleware in C01-S07.
   // This server capability must calculate permissions on every request.
   resolveActor(
@@ -46,6 +49,73 @@ export function workspaceCommandRoutes<Database>(
   options: WorkspaceCommandOptions<Database>,
 ) {
   const routes = new Hono();
+  const resolve = async (request: Request, workspaceId: string) => {
+    if (!z.uuid().safeParse(workspaceId).success) return null;
+    const actor = commandActorSchema.safeParse(
+      await options.resolveActor(request, workspaceId),
+    );
+    return actor.success && actor.data.kind === 'user' ? actor.data : null;
+  };
+  routes.post('/api/w/:workspaceId/commands/dry-run', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.dryRun)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    const parsed = requestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.success)
+      return context.json({ code: 'command.invalid_input' }, 400);
+    const result = await options.bus.dryRun({
+      ...parsed.data,
+      workspaceId,
+      actor,
+      source: { kind: 'admin' },
+    });
+    return context.json(
+      result,
+      result.status === 'failed'
+        ? 500
+        : result.status === 'rejected'
+          ? 400
+          : 200,
+    );
+  });
+  routes.get('/api/w/:workspaceId/changesets/:id', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.getChangeSet)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    const draft = await options.bus.getChangeSet(
+      workspaceId,
+      actor,
+      context.req.param('id'),
+    );
+    return draft
+      ? context.json(draft)
+      : context.json({ code: 'NOT_FOUND' }, 404);
+  });
+  routes.post('/api/w/:workspaceId/changesets/:id/preview', async (context) => {
+    const workspaceId = context.req.param('workspaceId');
+    const actor = await resolve(context.req.raw, workspaceId);
+    if (!actor || !options.bus.replayChangeSet)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    const draft = await options.bus.replayChangeSet(
+      workspaceId,
+      actor,
+      context.req.param('id'),
+    );
+    return draft
+      ? context.json(
+          draft,
+          draft.status === 'failed'
+            ? 500
+            : draft.status === 'rejected'
+              ? 409
+              : 200,
+        )
+      : context.json({ code: 'NOT_FOUND' }, 404);
+  });
   routes.post('/api/w/:workspaceId/commands', async (context) => {
     const workspace = z.uuid().safeParse(context.req.param('workspaceId'));
     if (!workspace.success) return context.json({ code: 'NOT_FOUND' }, 404);
