@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
 import { jsonHeaders, loginByUI, newEmail } from './auth-helpers.js';
 
+// Give this feature's browser/API client its own IP bucket instead of sharing
+// the auth endpoint budget with every unrelated spec on the loopback server.
+// The real limiter, OTP cooldown and all authentication assertions stay active.
+test.use({ extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.33' } });
+
 test('C03-S06: journal pages, safe before/after, draft and undo links, mobile layout', async ({
   page,
 }, testInfo) => {
