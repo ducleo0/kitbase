@@ -148,6 +148,20 @@ pnpm dev:admin
 
 API: http://127.0.0.1:3000/healthz → `{"status":"ok"}`. Admin: http://127.0.0.1:5173, trang khung “Trang chính”, dùng được ở 360px; chưa có đăng nhập hoặc màn nghiệp vụ. Chữ được sinh từ `docs/design/copy/vi.md` bằng `pnpm i18n:generate`, token đọc từ `packages/ui/tokens/tokens.css`.
 
+### Mở Kitbase local khi cổng 3000 đã được ứng dụng khác dùng
+
+Nếu trang Admin hiện “Mất kết nối mạng”, kiểm tra `http://127.0.0.1:3000/healthz`. Cổng 3000 có thể đang trả lời ứng dụng khác; khi đó chạy API Kitbase ở 3001 và trỏ proxy Admin vào API này. Sau khi Docker/Postgres đã chạy như hướng dẫn trên, mở hai terminal tại gốc repo:
+
+```sh
+env API_PORT=3001 pnpm dev:api
+```
+
+```sh
+env API_PROXY_TARGET=http://127.0.0.1:3001 pnpm dev:admin
+```
+
+Xác nhận API Kitbase trả `{"status":"ok"}` tại http://127.0.0.1:3001/healthz, rồi mở Admin tại http://127.0.0.1:5173. Giữ cả hai terminal chạy trong lúc sử dụng. Khi cổng 3000 trống, dùng lệnh mặc định `pnpm dev:api` và `pnpm dev:admin` ở trên.
+
 `pnpm test` mặc định tự tạo và huỷ container Postgres 18 riêng. Test T2 kiểm role không superuser/BYPASSRLS/DDL; T4 dùng pool một kết nối, xen kẽ 100 transaction A/B và đọc không ngữ cảnh, thêm rollback và ghi chéo. CI chạy các kiểm tra trên mọi PR. Chỉ khi không có Docker mới đặt `TEST_DATABASE_URL` tới **database test riêng, chỉ có dữ liệu giả**: test tạo/xoá schema `tenancy_test` và chạy migration nền. Không trỏ tới database đang dùng.
 
 Khởi tạo lại nền local (xoá schema auth, identity, platform; không dùng với dữ liệu cần giữ):
