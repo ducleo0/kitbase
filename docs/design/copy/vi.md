@@ -322,3 +322,14 @@ Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) khôn
 | `commands.draft.pending_other` | Chờ người có quyền duyệt |
 | `commands.demo.revoked` | D16 · Quyền duyệt vừa bị thu hồi |
 | `commands.history.workspace_created` | Tạo doanh nghiệp {name} |
+| `commands.history.rename_workspace` | Đổi tên doanh nghiệp thành {name} |
+| `commands.history.invite_member` | Mời một thành viên vào doanh nghiệp |
+| `commands.history.resend_invitation` | Gửi lại lời mời thành viên |
+| `commands.history.revoke_invitation` | Thu hồi một lời mời thành viên |
+| `commands.history.accept_invitation` | Chấp nhận lời mời vào doanh nghiệp |
+| `commands.history.change_member_role` | Đổi vai trò của một thành viên |
+| `commands.history.remove_member` | Xoá một thành viên khỏi doanh nghiệp |
+| `commands.history.unknown` | Thay đổi dữ liệu doanh nghiệp |
+| `commands.history.actor_system` | Hệ thống |
+| `commands.history.actor_agent` | Agent |
+| `commands.history.actor_unknown` | Người dùng không xác định |
