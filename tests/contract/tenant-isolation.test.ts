@@ -623,6 +623,8 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       'GET /api/w/:workspaceId/members': undefined,
       'GET /api/w/:workspaceId/changesets/:id': undefined,
       'POST /api/w/:workspaceId/changesets/:id/preview': undefined,
+      'POST /api/w/:workspaceId/changesets/:id/apply': undefined,
+      'POST /api/w/:workspaceId/changesets/:id/discard': undefined,
       'POST /api/w/:workspaceId/commands/dry-run': {
         commands: [
           {
