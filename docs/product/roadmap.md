@@ -69,7 +69,7 @@ Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu 
 | Mã | Epic | Size | ADR | Mục tiêu | Spec |
 |---|---|---|---|---|---|
 | C01 | Tài khoản, workspace, thành viên | M | 003, 006, 014, 015 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu. Hai đợt: S00, S01, S08 trước C03; S03–S07, S09 sau C03-S01, S02 | `epics/C01-tai-khoan-workspace/` (spec, UI demo, ADR đã duyệt) |
-| C02 | Module, kit và manifest | M | 005 | Module và kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi | chưa |
+| C02 | Module, kit và manifest | M | 005 | Module và kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi | `epics/C02-module-kit/` (spec chờ duyệt) |
 | C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng. **C01 đợt 2 cần từ C03-S01, S02:** lệnh kiểm quyền theo `actor.permissions` (ADR-015 §4); endpoint lệnh chung từ chối lệnh của actor `account` (ADR-014 §1); `register_business_table` có biến thể cột phân tách `id` (cho `identity.workspace`); ghi nhật ký cả lần bị từ chối vì quyền; bảng `outbox_event` và `ctx.emit` ghi sự kiện cùng transaction | chưa |
 | C04 | Sự kiện và việc nền | M | 004 | Chuyển phát sự kiện từ outbox (bảng outbox làm ở C03), subscriber, việc nền có thử lại, việc theo lịch, webhook vào | chưa |
 | C05 | Truy vấn và admin tự sinh | L | cần 009 | Danh sách, chi tiết, form, kanban sinh từ manifest, dùng được trên điện thoại | chưa |
