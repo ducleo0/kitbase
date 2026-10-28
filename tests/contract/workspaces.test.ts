@@ -29,7 +29,6 @@ import {
   workspaceContextSchema,
 } from '../../packages/platform/identity/workspaces.js';
 import { defineQuery } from '../../packages/platform/query/index.js';
-import { renameWorkspace } from '../../packages/platform/identity/commands/workspaces.js';
 const origin = 'http://localhost:5173';
 let container: StartedPostgreSqlContainer;
 let admin: Kysely<unknown>;
@@ -276,7 +275,7 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
       lastWorkspaceId: a,
     });
   });
-  it('AC5 records rename before/after and supports conflict-safe inverse', async () => {
+  it('AC5 records rename before/after and supports approved undo', async () => {
     const batch = {
       workspaceId: a,
       actor: await actor(a),
@@ -305,31 +304,12 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
         after: { name: 'Renamed A' },
       }),
     ]);
-    const inverse = renameWorkspace.inverse;
-    if (inverse.kind !== 'command') throw new Error('Missing inverse');
-    const commands = inverse.build({
-      input: { name: 'Renamed A' },
-      output: {},
-      changes: changes.rows,
+    const undo = await bus.undo(a, batch.actor, result.runId);
+    expect(undo.status).toBe('draft');
+    if (undo.status !== 'draft') throw new Error('Undo proposal failed');
+    expect(await bus.applyChangeSet(a, batch.actor, undo.id)).toMatchObject({
+      status: 'applied',
     });
-    expect(
-      (
-        await bus.applyDirect({
-          ...batch,
-          commands,
-          source: { kind: 'undo', runId: result.runId },
-          idempotencyKey: crypto.randomUUID(),
-        })
-      ).status,
-    ).toBe('applied');
-    expect(
-      await bus.applyDirect({
-        ...batch,
-        commands,
-        source: { kind: 'undo', runId: result.runId },
-        idempotencyKey: crypto.randomUUID(),
-      }),
-    ).toMatchObject({ status: 'rejected', code: 'command.undo_conflict' });
     expect(await (await call(`/api/w/${a}/me`)).json()).toMatchObject({
       workspace: { name: 'Tiệm A' },
     });

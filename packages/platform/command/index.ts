@@ -179,8 +179,6 @@ export class CommandBus<Database> {
   }
   forAgent(): AgentCommandBus {
     return Object.freeze({
-      undo: (workspaceId: string, actor: UserActor, runId: string) =>
-        this.undo(workspaceId, actor, runId),
       dryRun: (batch: CommandBatch) =>
         this.dryRun({ ...batch, source: { kind: 'agent' } }),
     });

@@ -313,9 +313,4 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
 }
 export type AgentCommandBus = Readonly<{
   dryRun(batch: CommandBatch): Promise<DryRunResult>;
-  undo(
-    workspaceId: string,
-    actor: UserActor,
-    runId: string,
-  ): Promise<DryRunResult | ApplyResult>;
 }>;

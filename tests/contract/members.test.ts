@@ -242,15 +242,17 @@ describe('C01-S06 members, real Postgres + sessions + HTTP', () => {
       source: { kind: 'undo' as const, runId: result.runId },
     };
     expect(
-      (await bus.applyDirect({ ...batch, idempotencyKey: crypto.randomUUID() }))
-        .status,
-    ).toBe('applied');
+      await bus.applyDirect({ ...batch, idempotencyKey: crypto.randomUUID() }),
+    ).toMatchObject({ status: 'rejected', code: 'command.source_forbidden' });
+    const undoDraft = await bus.undo(id, await actor(id, 0), result.runId);
+    expect(undoDraft.status).toBe('draft');
+    if (undoDraft.status !== 'draft') throw new Error('Missing undo draft');
+    expect(
+      await bus.applyChangeSet(id, await actor(id, 0), undoDraft.id),
+    ).toMatchObject({ status: 'applied' });
     expect(await (await call(`/api/w/${id}/me`, 1)).json()).toMatchObject({
       role: 'staff',
     });
-    expect(
-      await bus.applyDirect({ ...batch, idempotencyKey: crypto.randomUUID() }),
-    ).toMatchObject({ status: 'rejected', code: 'command.undo_conflict' });
   });
   it('AC3: direct API rejects demotion/removal/self-removal of last owner and isolates tenants', async () => {
     const { id, ownerId } = await setup();
