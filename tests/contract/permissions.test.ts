@@ -20,7 +20,9 @@ import {
 const identity = {
   id: 'identity',
   platform: true,
-  permissions: corePermissions,
+  permissions: corePermissions.filter((permission) =>
+    permission.key.startsWith('identity.'),
+  ),
   commands: workspaceCommands,
   queries: [getAccountOverview, getWorkspaceContext, listMembers],
 };
@@ -45,6 +47,15 @@ describe('S07 permission contracts', () => {
     }>();
     expect(() => {
       validatePermissionManifest(identity);
+      validatePermissionManifest({
+        id: 'commands',
+        platform: true,
+        permissions: corePermissions.filter((permission) =>
+          permission.key.startsWith('commands.'),
+        ),
+        commands: [],
+        queries: [],
+      });
     }).not.toThrow();
     for (const definition of [...identity.commands, ...identity.queries]) {
       const missing = Object.fromEntries(
@@ -111,6 +122,7 @@ describe('S07 permission contracts', () => {
         kitStaffGrants: declared.map((p) => p.key).concat('unknown.key'),
       }),
     ]).toEqual([
+      'commands.view_history',
       'identity.view_workspace',
       'identity.view_members',
       'probe.read',
