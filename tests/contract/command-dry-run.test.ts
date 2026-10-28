@@ -255,7 +255,7 @@ it('previews nested commands in the same rollback transaction and replays their 
 });
 
 it('allows agents only to propose and blocks forbidden agent commands', async () => {
-  expect(Object.keys(bus().forAgent())).toEqual(['dryRun']);
+  expect(Object.keys(bus().forAgent())).toEqual(['undo', 'dryRun']);
   expect(
     await bus()
       .forAgent()

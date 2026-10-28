@@ -11,7 +11,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 export function previewFingerprint(
-  preview: Pick<ChangeSetPreview, 'changes' | 'events' | 'followUps'>,
+  preview: Pick<
+    ChangeSetPreview,
+    'changes' | 'events' | 'followUps' | 'undoWarnings'
+  >,
 ): string {
   const fields = (value: Record<string, unknown> | undefined) =>
     value &&
@@ -33,6 +36,7 @@ export function previewFingerprint(
         changes,
         events: preview.events,
         followUps: preview.followUps,
+        ...(preview.undoWarnings ? { undoWarnings: preview.undoWarnings } : {}),
       }),
     )
     .digest('hex');

@@ -661,7 +661,7 @@ describe('C03-S02 command journal and business table protection', () => {
       });
       await expect(
         tenancy.withWorkspace(workspaceB, actor, async (tx) =>
-          sql`insert into ${sql.table(table)} select * from jsonb_populate_record(null::${sql.table(table)},${JSON.stringify(logs[['platform.command_run', 'platform.command_run_item', 'platform.audit_change'].indexOf(table)]?.[0])}::jsonb)`.execute(
+          sql`insert into ${sql.table(table)} overriding system value select * from jsonb_populate_record(null::${sql.table(table)},${JSON.stringify(logs[['platform.command_run', 'platform.command_run_item', 'platform.audit_change'].indexOf(table)]?.[0])}::jsonb)`.execute(
             tx,
           ),
         ),
