@@ -1,12 +1,12 @@
 # ADR-016 · Registry lõi và vòng đời module, kit trong C02
 
-Trạng thái: **đề xuất — chờ người dùng duyệt, chưa áp dụng vào sản phẩm**
+Trạng thái: **đã duyệt** · người dùng · 28/10/2026 (PR #58). Chưa áp dụng vào sản phẩm; triển khai qua các story C02.
 Ngày: 2026-10-28
 Liên quan: [ADR-005](ADR-005-manifest-module-kit.md) §1–6, [ADR-015](ADR-015-khoa-quyen-loi.md) §1–5, [ADR-014](ADR-014-thao-tac-ngoai-workspace.md) §1–4, [PDR-004](../../product/decisions/PDR-004-xay-loi-truoc.md), luật kiến trúc 1–4 trong `CLAUDE.md`.
 
 ## Bối cảnh
 
-Spec C02 tại [PR #57](https://github.com/ducleo0/kitbase/pull/57), [bản đầu vào `d8db486`](https://github.com/ducleo0/kitbase/blob/d8db486e8d26ac2fa188e9ddd544777087ddfd5f/docs/product/epics/C02-module-kit/brief.md), còn **8 story: S01–S07 và S10**. [Review](https://github.com/ducleo0/kitbase/pull/57#issuecomment-6471561917) yêu cầu giải quyết gộp Q1/Q3–Q7 trước khi tạo issue. Tại lần sửa ADR ngày 28/10/2026, #57 vẫn mở, chưa merge; link theo SHA là đầu vào đề xuất, không phải spec trên `main` đã được duyệt. Cổng duyệt vẫn là spec → ADR → tạo issue: sau khi người dùng duyệt/merge #57, cập nhật nhánh ADR theo `main`, đối chiếu spec đã merge rồi đổi link sang tài liệu trên `main` trước khi trình duyệt ADR. Việc lập ADR không phải duyệt phạm vi thay người dùng.
+Spec C02 đã duyệt và merge tại [PR #57](https://github.com/ducleo0/kitbase/pull/57): [brief](../../product/epics/C02-module-kit/brief.md), [stories](../../product/epics/C02-module-kit/stories.md), **8 story: S01–S07 và S10**. [Review](https://github.com/ducleo0/kitbase/pull/57#issuecomment-6471561917) yêu cầu giải quyết gộp Q1/Q3–Q7 trước khi tạo issue; người dùng duyệt phạm vi spec tại [comment duyệt](https://github.com/ducleo0/kitbase/pull/57#issuecomment-6473646770).
 
 ADR-005 còn ví dụ Bán lẻ, `customers` luôn được cài và cài kit tạo luật/site ngay. PDR-004 đã chọn lõi trước, module Liên hệ/Công việc và kit “Khởi đầu” ở C06. C02 cần chứng minh cơ chế bằng fixture trung lập, không phụ thuộc C04/C05/C06.
 
@@ -28,9 +28,9 @@ ADR-005 còn ví dụ Bán lẻ, `customers` luôn được cài và cài kit t�
 | Kit | Nhiều kit và hợp nhất tự động ngay | Linh hoạt | Cần chính sách xung đột chưa có nhu cầu; chi phí cao |
 | Kit | **Một kit/workspace, snapshot cài bất biến, code tương thích theo semver, preset chưa chạy** | Đủ kiểm C02, nâng minor/patch không kẹt deploy | Chưa chuyển/nâng kit hoặc major module; muốn mở rộng phải có ADR |
 
-## Quyết định đề xuất
+## Quyết định
 
-Phần này chỉ có hiệu lực **sau khi người dùng duyệt ADR**. Khi đó thay phần liên quan của ADR-005 §3–5 và bổ sung §1/§2/§6; làm rõ ADR-015 §3 về tập module/kit đã cài và việc đọc trạng thái hiện tại. Các quyết định A1/B1/C3/D2/E1, ngoại lệ account của ADR-014 và quy tắc cấp quyền của ADR-015 được giữ.
+Có hiệu lực từ ngày duyệt 28/10/2026: thay phần liên quan của ADR-005 §3–5 và bổ sung §1/§2/§6; làm rõ ADR-015 §3 về tập module/kit đã cài và việc đọc trạng thái hiện tại. Các quyết định A1/B1/C3/D2/E1, ngoại lệ account của ADR-014 và quy tắc cấp quyền của ADR-015 được giữ.
 
 ### 1. Phạm vi và ranh giới hợp đồng
 
@@ -97,7 +97,7 @@ Hai loại hash phục vụ hai việc khác nhau:
 
 ### 6. Ngoại lệ Lớp lệnh cho metadata deploy toàn nền tảng (Q5)
 
-**Ngoại lệ đề xuất của luật kiến trúc 1–3 chỉ gồm đăng ký snapshot vào `platform.module_version` và `platform.kit_version`.** Đây là metadata code phát hành dùng chung, không là dữ liệu nghiệp vụ của workspace: không thêm `workspace_id`, không giả actor/workspace để gọi lệnh. Không đăng ký hai bảng này là bảng nghiệp vụ C03; không tạo audit/outbox theo workspace cho thao tác deploy. Bằng chứng là snapshot bất biến và log/bằng chứng deploy gồm người khởi chạy, build, hash, thời điểm và kết quả, không có dữ liệu cá nhân.
+**Ngoại lệ đã duyệt của luật kiến trúc 1–3 chỉ gồm đăng ký snapshot vào `platform.module_version` và `platform.kit_version`.** Đây là metadata code phát hành dùng chung, không là dữ liệu nghiệp vụ của workspace: không thêm `workspace_id`, không giả actor/workspace để gọi lệnh. Không đăng ký hai bảng này là bảng nghiệp vụ C03; không tạo audit/outbox theo workspace cho thao tác deploy. Bằng chứng là snapshot bất biến và log/bằng chứng deploy gồm người khởi chạy, build, hash, thời điểm và kết quả, không có dữ liệu cá nhân.
 
 | Chủ thể / role | Quyền và thời điểm |
 |---|---|
@@ -140,14 +140,14 @@ Các kiểm chứng sau thuộc PR triển khai, **chưa được thực hiện 
 - Nâng code 1.0.0 → 1.0.1 hoặc 1.1.0 tương thích: workspace đang cài 1.0.0 tiếp tục chạy, version/config đã ghi không đổi; bản nháp còn mới qua patch cùng `contract_hash`, cần làm mới khi hợp đồng đổi. Startup từ chối thiếu code/snapshot hoặc major chưa có chuyển đổi; gate từ chối code thấp hơn bản đã cài. Preset tra đúng snapshot, preview nói rõ chưa chạy; yêu cầu seed bị từ chối không để lại ghi nghiệp vụ.
 - Fixture nghiệm thu trọn vòng đăng ký → cài → dùng trong quyền → gỡ → bị chặn → cài lại giữ dữ liệu; không cần C04/C05/C06 và không đăng ký fixture ở production.
 
-## Nội dung người dùng cần duyệt
+## Nội dung người dùng đã duyệt (28/10/2026)
 
 1. Giới hạn một kit/workspace, không nâng/chuyển/gỡ kit; cùng phiên bản là no-op kể cả khi đã tắt một module.
 2. Ba manifest lõi active ngầm định, không ghi `module_install` theo workspace, và phạm vi gate §2/§7; bảo toàn mọi hành vi C01, không mặc định module Liên hệ là core.
 3. Ngoại lệ hai bảng snapshot ngoài Lớp lệnh, ghi bằng kết nối migration sau migration và quyền DB ở §6; không áp ngoại lệ cho dữ liệu workspace, chưa thêm role deploy.
 4. Lưu preset chưa chạy, seed/màn quản lý chuyển C06; cài kit không có inverse trọn gói; code tương thích cùng major theo §5, không tự đổi version/config đã cài, chưa làm nâng cấp/overlay editor trong C02.
 
-Giả định: CI kiểm tương thích cùng major với các snapshot đã đăng ký; một build chỉ có một bản code cho mỗi module. C02 dùng quy trình local migrate → khởi động, chưa giả định có staging hoặc pipeline deploy. Không còn câu hỏi kỹ thuật giao Dev tự chốt trong Q1/Q3–Q7; các lựa chọn trên là **đề xuất chờ duyệt**, không phải quyết định đã được tự thông qua. Sau duyệt spec và ADR mới tạo issue; không tạo issue hoặc áp dụng sản phẩm trong PR này.
+Giả định: CI kiểm tương thích cùng major với các snapshot đã đăng ký; một build chỉ có một bản code cho mỗi module. C02 dùng quy trình local migrate → khởi động, chưa giả định có staging hoặc pipeline deploy. Không còn câu hỏi kỹ thuật giao Dev tự chốt trong Q1/Q3–Q7; người dùng đã duyệt cả bốn mục trên. Issue story C02 tạo sau khi PR này merge; PR này không áp dụng sản phẩm.
 
 ## Khi nào xem lại
 

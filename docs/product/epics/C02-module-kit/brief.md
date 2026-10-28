@@ -1,6 +1,6 @@
 # C02 · Module, kit và manifest
 
-> Trạng thái: **spec chờ duyệt** · PM · 28/10/2026 · Nguồn: `origin/main` tại `d3f8ef04c02441addf80504dae57ce9a157ed836`.
+> Trạng thái: **spec đã duyệt** (người dùng, 28/10/2026, PR #57; kỹ thuật theo ADR-016) · PM · 28/10/2026 · Nguồn: `origin/main` tại `d3f8ef04c02441addf80504dae57ce9a157ed836`.
 > Chưa tạo issue. Các đề xuất trong mục câu hỏi cần người dùng duyệt; sau duyệt spec, Tech Lead cập nhật ADR-005 hoặc ADR thay thế và trình duyệt trước khi tạo issue. C02 không có giao diện, không cần UX.
 
 ## Vấn đề
