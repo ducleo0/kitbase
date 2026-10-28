@@ -1,5 +1,6 @@
 import { journalFields } from './journal.js';
 import {
+  type ActorNameResolver,
   parseHistoryInput,
   readHistory,
   readHistoryDetail,
@@ -109,6 +110,8 @@ export interface CommandBusOptions<Database> {
   events?: readonly EventDefinition[];
   aggregates?: readonly AggregateDefinition[];
   connectorCommands?: Readonly<Record<string, readonly string[]>>;
+  // Display names of this workspace's members for the history view.
+  actorNames?: ActorNameResolver<Database>;
 }
 class Rejection extends Error {
   constructor(
@@ -305,7 +308,7 @@ export class CommandBus<Database> {
       throw new Error('workspace.forbidden');
     const parsed = parseHistoryInput(input);
     return this.options.tenancy.withWorkspace(workspaceId, actor, (tx) =>
-      readHistory(tx, workspaceId, parsed),
+      readHistory(tx, workspaceId, parsed, this.options.actorNames),
     );
   }
   async getHistoryRun(workspaceId: string, actor: UserActor, runId: string) {
@@ -314,7 +317,8 @@ export class CommandBus<Database> {
     const run = await this.options.tenancy.withWorkspace(
       workspaceId,
       actor,
-      (tx) => readHistoryDetail(tx, workspaceId, runId),
+      (tx) =>
+        readHistoryDetail(tx, workspaceId, runId, this.options.actorNames),
     );
     if (!run) return null;
     // Follow-up resources have their own access checks, independent of history.

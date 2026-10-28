@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '../../../packages/ui/src/index.js';
+import { Button, HistoryIcon } from '../../../packages/ui/src/index.js';
 import {
   historyDetailSchema,
   historyDraftSchema,
@@ -54,35 +54,108 @@ function Diff({ changes }: { changes: HistoryDetail['changes'] }) {
     </div>
   );
 }
-function Metadata({ run }: { run: HistoryRun }) {
+// Summary sentences come from copy; commands without one use the fallback.
+const summaryKeys = new Map<string, keyof typeof vi>([
+  ['identity.create_workspace', 'commands.history.workspace_created'],
+  ['identity.rename_workspace', 'commands.history.rename_workspace'],
+  ['identity.invite_member', 'commands.history.invite_member'],
+  ['identity.resend_invitation', 'commands.history.resend_invitation'],
+  ['identity.revoke_invitation', 'commands.history.revoke_invitation'],
+  ['identity.accept_invitation', 'commands.history.accept_invitation'],
+  ['identity.change_member_role', 'commands.history.change_member_role'],
+  ['identity.remove_member', 'commands.history.remove_member'],
+]);
+function summaryText(run: HistoryRun) {
+  const key = run.summary.command
+    ? summaryKeys.get(run.summary.command)
+    : undefined;
+  if (!key) return t('commands.history.unknown');
+  const text = t(key);
+  if (!text.includes('{name}')) return text;
+  return run.summary.name
+    ? text.replace('{name}', run.summary.name)
+    : t('commands.history.unknown');
+}
+function actorName(run: HistoryRun) {
+  return run.actor.kind === 'system'
+    ? t('commands.history.actor_system')
+    : run.actor.kind === 'agent'
+      ? t('commands.history.actor_agent')
+      : (run.actor.name ?? t('commands.history.actor_unknown'));
+}
+const statusKey = (run: HistoryRun) =>
+  run.undone_by_run_id
+    ? 'commands.history.undone'
+    : (`commands.history.${run.status}` as const);
+const sourceKey = (run: HistoryRun) =>
+  run.source === 'agent'
+    ? 'commands.history.source_agent'
+    : run.source === 'undo'
+      ? 'commands.history.source_undo'
+      : 'commands.history.source_admin';
+function Meta({ run }: { run: HistoryRun }) {
   return (
-    <>
-      <strong>
-        {t(
-          run.undone_by_run_id
-            ? 'commands.history.undone'
-            : `commands.history.${run.status}`,
-        )}
-      </strong>
+    <span className="history-meta">
       <span>
-        {run.actor.id ?? run.actor.kind} · {date(run.started_at)}
+        {actorName(run)} · {date(run.started_at)}
       </span>
-      <span>
-        {t(
-          run.source === 'agent'
-            ? 'commands.history.source_agent'
-            : run.source === 'undo'
-              ? 'commands.history.source_undo'
-              : 'commands.history.source_admin',
-        )}
+      <span>{t(sourceKey(run))}</span>
+      <span className="history-mono">
+        {t('commands.history.run').replace('{id}', run.id)}
       </span>
-      <span>{t('commands.history.run').replace('{id}', run.id)}</span>
       {run.error_code && (
-        <span>
+        <span className="history-mono">
           {t('commands.history.reason_code').replace('{code}', run.error_code)}
         </span>
       )}
-    </>
+    </span>
+  );
+}
+const failed = (run: HistoryRun) =>
+  run.status === 'rejected' || run.status === 'failed';
+// L1 row: state icon, small state, bold summary, meta, arrow.
+function RunRow({ run, onOpen }: { run: HistoryRun; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      id={`history-${run.id}`}
+      className="history-row"
+      onClick={onOpen}
+      aria-label={`${t('commands.history.view')} ${run.id}`}
+    >
+      <span className={`history-icon${failed(run) ? ' danger' : ''}`}>
+        <HistoryIcon
+          kind={
+            failed(run) ? 'alert' : run.source === 'undo' ? 'undo' : 'applied'
+          }
+        />
+      </span>
+      <span className="history-body">
+        <span className="history-state">{t(statusKey(run))}</span>
+        <strong className="history-summary">{summaryText(run)}</strong>
+        <Meta run={run} />
+      </span>
+      <span className="history-arrow">
+        <HistoryIcon kind="next" />
+      </span>
+    </button>
+  );
+}
+// L2 header: state badge, bold summary, meta.
+function RunHead({ run }: { run: HistoryRun }) {
+  return (
+    <header className="history-head">
+      <span className={`history-badge${failed(run) ? ' danger' : ''}`}>
+        <HistoryIcon
+          kind={
+            failed(run) ? 'alert' : run.undone_by_run_id ? 'undo' : 'applied'
+          }
+        />
+        {t(statusKey(run))}
+      </span>
+      <h2>{summaryText(run)}</h2>
+      <Meta run={run} />
+    </header>
   );
 }
 export function HistoryPage({ workspaceId }: { workspaceId: string }) {
@@ -270,8 +343,8 @@ export function HistoryPage({ workspaceId }: { workspaceId: string }) {
           />
         </section>
       ) : run ? (
-        <section className="workspace-panel stack">
-          <Metadata run={run} />
+        <section className="history-card stack">
+          <RunHead run={run} />
           <h2>{t('commands.history.fields')}</h2>
           <Diff changes={run.changes} />
           {run.changeset_id && (
@@ -309,21 +382,18 @@ export function HistoryPage({ workspaceId }: { workspaceId: string }) {
         </section>
       ) : (
         <>
-          <div className="stack">
+          <ol className="history-list">
             {list.runs.map((item) => (
-              <Button
-                id={`history-${item.id}`}
-                className="history-row"
-                key={item.id}
-                onClick={() => {
-                  open(item.id);
-                }}
-                aria-label={`${t('commands.history.view')} ${item.id}`}
-              >
-                <Metadata run={item} />
-              </Button>
+              <li key={item.id}>
+                <RunRow
+                  run={item}
+                  onOpen={() => {
+                    open(item.id);
+                  }}
+                />
+              </li>
             ))}
-          </div>
+          </ol>
           {moreError && <p role="alert">{t('commands.history.error_body')}</p>}
           {list.nextCursor && (
             <Button

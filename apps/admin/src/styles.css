@@ -658,14 +658,120 @@ h1 {
 .history-page:focus {
   outline: none;
 }
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-lg);
+  overflow: hidden;
+}
+.history-list li + li {
+  border-top: 1px solid var(--kb-line);
+}
 .history-row {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
-  height: auto;
+  gap: var(--kb-space-3);
+  width: 100%;
+  min-height: var(--kb-touch);
+  padding: var(--kb-space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   text-align: left;
   white-space: normal;
-  gap: var(--kb-space-2);
+  cursor: pointer;
+}
+.history-row:hover {
+  background: var(--kb-hover);
+}
+.history-row:active {
+  background: var(--kb-pressed);
+}
+.history-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--kb-avatar-sm);
+  height: var(--kb-avatar-sm);
+  border-radius: var(--kb-radius-full);
+  background: var(--kb-surface-2);
+}
+.history-icon.danger {
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
+}
+.history-icon-glyph {
+  flex: none;
+}
+.history-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.history-state {
+  font-size: var(--kb-text-xs);
+  color: var(--kb-text-muted);
+}
+.history-summary {
+  margin-block: var(--kb-space-2);
+  font-weight: var(--kb-weight-medium);
+}
+.history-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-1);
+  font-size: var(--kb-text-xs);
+  line-height: var(--kb-leading-relaxed);
+  color: var(--kb-text-muted);
+  overflow-wrap: anywhere;
+}
+.history-mono {
+  font-family: var(--kb-font-mono);
+}
+.history-arrow {
+  align-self: center;
+  flex: none;
+  color: var(--kb-text-muted);
+}
+.history-card {
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-lg);
+  padding: var(--kb-space-4);
+}
+.history-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-3);
+  padding-bottom: var(--kb-space-4);
+  border-bottom: 1px solid var(--kb-line);
+}
+.history-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--kb-space-1-5);
+  padding: var(--kb-space-1) var(--kb-space-2);
+  border-radius: var(--kb-radius-full);
+  background: var(--kb-surface-2);
+  color: var(--kb-text-muted);
+  font-size: var(--kb-text-xs);
+  font-weight: var(--kb-weight-medium);
+}
+.history-badge.danger {
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
+}
+@media (min-width: 768px) {
+  .history-card {
+    padding: var(--kb-space-6);
+  }
 }
 .history-field {
   display: grid;
