@@ -1,0 +1,454 @@
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import { Kysely, PostgresDialect, sql } from 'kysely';
+import pg from 'pg';
+import { readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { defineModule } from '../../packages/sdk/src/module.js';
+import type { DB as FixtureDB } from './fixtures/module-base/database.js';
+import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
+import { inspectModuleContract } from '../../packages/platform/tenancy/module-contract.js';
+import { validateModuleMigration } from '../../packages/platform/tenancy/module-migration.js';
+import {
+  assertModuleTypes,
+  generateModuleTypes,
+} from '../../packages/platform/tenancy/module-types.js';
+
+const base = defineModule({
+  id: 'contract_base',
+  version: '1.0.0',
+  labelKey: 'fixture',
+  dependsOn: {},
+  permissions: [],
+  commands: [],
+  queries: [],
+  events: [],
+  migrations: './migrations',
+  tables: {
+    record: {
+      labelKey: 'fixture',
+      columns: {
+        workspace_id: { kind: 'id' },
+        id: { kind: 'id' },
+        value: { kind: 'int' },
+      },
+    },
+  },
+});
+const extra = defineModule({
+  ...base,
+  id: 'contract_extra',
+  dependsOn: { contract_base: '*' },
+  tables: {
+    detail: {
+      labelKey: 'fixture',
+      columns: {
+        workspace_id: { kind: 'id' },
+        id: { kind: 'ref', ref: 'contract_base.record' },
+        value: { kind: 'text' },
+      },
+    },
+  },
+  extends: [
+    {
+      entity: 'contract_base.record',
+      table: 'detail',
+      namespace: 'contract_extra',
+      fields: ['value'],
+    },
+  ],
+});
+let container: StartedPostgreSqlContainer;
+let db: Kysely<unknown>;
+beforeAll(async () => {
+  container = await new PostgreSqlContainer('postgres:18').start();
+  const adminUrl = container.getConnectionUri();
+  const roleUrl = (name: string) => {
+    const url = new URL(adminUrl);
+    url.username = name;
+    url.password = `${name}_test`;
+    return url.toString();
+  };
+  await migrateDatabase({
+    adminUrl,
+    appUrl: roleUrl('kitbase_app'),
+    sysUrl: roleUrl('kitbase_sys'),
+    moduleMigrations: [
+      {
+        manifest: base,
+        directory: new URL('./fixtures/module-base/', import.meta.url),
+      },
+      {
+        manifest: extra,
+        directory: new URL('./fixtures/module-extra/', import.meta.url),
+      },
+    ],
+  });
+  db = new Kysely({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: adminUrl }),
+    }),
+  });
+});
+afterAll(async () => {
+  await db.destroy();
+  await container.stop();
+});
+
+it('migrates and compares both schemas before any workspace installation', async () => {
+  expect(
+    (await sql`select * from platform.module_install`.execute(db)).rows,
+  ).toEqual([]);
+  for (const manifest of [base, extra])
+    expect(await inspectModuleContract(db, manifest, [base, extra])).toEqual(
+      [],
+    );
+});
+it('reports exact table/column mismatches in both directions', async () => {
+  const changed = {
+    ...base,
+    tables: {
+      record: {
+        ...base.tables.record,
+        columns: {
+          workspace_id: { kind: 'id' as const },
+          id: { kind: 'id' as const },
+          phantom: { kind: 'text' as const },
+        },
+      },
+      phantom: base.tables.record,
+    },
+  };
+  const errors = await inspectModuleContract(db, changed);
+  expect(errors).toContain(
+    'contract_base.record.value: missing column metadata',
+  );
+  expect(errors).toContain(
+    'contract_base.record.phantom: missing database column',
+  );
+  expect(errors).toContain('contract_base.phantom: missing database table');
+  expect(await inspectModuleContract(db, { ...base, tables: {} })).toContain(
+    'contract_base.record: missing table metadata',
+  );
+});
+it('requires a public extension entity, declared dependency and owned one-to-one FK', async () => {
+  expect(
+    await inspectModuleContract(db, { ...extra, dependsOn: {} }, [base]),
+  ).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('undeclared dependency'),
+      expect.stringContaining('public entity and dependency'),
+    ]),
+  );
+  expect(await inspectModuleContract(db, extra, [])).toEqual(
+    expect.arrayContaining([expect.stringContaining('public entity')]),
+  );
+  expect(
+    await inspectModuleContract(
+      db,
+      {
+        ...extra,
+        extends: [{ ...extra.extends[0], table: 'contract_base.record' }],
+      },
+      [base],
+    ),
+  ).toEqual(expect.arrayContaining([expect.stringContaining('must belong')]));
+  await db.transaction().execute(async (tx) => {
+    await sql`alter table contract_extra.detail drop constraint detail_workspace_id_id_fkey`.execute(
+      tx,
+    );
+    expect(await inspectModuleContract(tx, extra, [base])).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('one-to-one workspace foreign key'),
+      ]),
+    );
+    // Restore within this transaction so subsequent checks use the same schema.
+    await sql`alter table contract_extra.detail add foreign key(workspace_id,id) references contract_base.record(workspace_id,id)`.execute(
+      tx,
+    );
+  });
+});
+it.each([
+  [
+    'alter table contract_base.record disable row level security',
+    'RLS disabled',
+  ],
+  [
+    'alter table contract_base.record no force row level security',
+    'RLS not forced',
+  ],
+  [
+    'drop policy tenant_isolation on contract_base.record',
+    'missing tenant isolation',
+  ],
+  [
+    'alter table contract_base.record disable trigger require_command',
+    'require_command',
+  ],
+  [
+    'alter table contract_base.record disable trigger capture_change',
+    'capture_change',
+  ],
+])('detects a missing protection: %s', async (mutation, message) => {
+  await expect(
+    db.transaction().execute(async (tx) => {
+      await sql.raw(mutation).execute(tx);
+      expect(await inspectModuleContract(tx, base)).toEqual(
+        expect.arrayContaining([expect.stringContaining(message)]),
+      );
+      throw new Error('rollback fixture');
+    }),
+  ).rejects.toThrow('rollback fixture');
+});
+it('uses the C03-S02 guard to reject a direct business write', async () => {
+  await expect(
+    db.transaction().execute(async (tx) => {
+      await sql`set local role kitbase_app`.execute(tx);
+      await sql`select set_config('app.workspace_id', ${crypto.randomUUID()}, true)`.execute(
+        tx,
+      );
+      await sql`insert into contract_base.record(workspace_id,id,value) values(platform.current_workspace_id(),${crypto.randomUUID()},1)`.execute(
+        tx,
+      );
+    }),
+  ).rejects.toThrow('Business writes require an active command');
+});
+it('generates schema-scoped Kysely types and detects committed output drift', async () => {
+  const generated = await generateModuleTypes(db, base.id);
+  expect(generated).toContain("'contract_base.record'");
+  expect(generated).not.toContain('contract_extra');
+  expect(generated).not.toContain('identity');
+  const committed = await readFile(
+    new URL('./fixtures/module-base/database.d.ts', import.meta.url),
+    'utf8',
+  );
+  expect(committed).toBe(generated);
+  await expect(
+    assertModuleTypes(db, base.id, committed),
+  ).resolves.toBeUndefined();
+  await expect(
+    db.transaction().execute(async (tx) => {
+      await sql`alter table contract_base.record add column new_value boolean`.execute(
+        tx,
+      );
+      await expect(assertModuleTypes(tx, base.id, generated)).rejects.toThrow(
+        'types are stale',
+      );
+      throw new Error('rollback fixture');
+    }),
+  ).rejects.toThrow('rollback fixture');
+});
+
+it.each([
+  ['create table foreign_schema.item(id uuid)', 'outside owned schema'],
+  [
+    'alter table foreign_schema.item add column value text',
+    'outside owned schema',
+  ],
+  ['create table item(id uuid)', 'schema-qualified'],
+  [
+    'create table contract_base.item(id uuid references other.item(id))',
+    'undeclared dependency',
+  ],
+  ['create index contract_base.idx on other.item(id)', 'outside owned schema'],
+  [
+    'create schema contract_base create table other.item(id uuid)',
+    'owned schema',
+  ],
+  ['alter table contract_base.record set schema other', 'moving'],
+  [
+    "do $$ begin execute 'create table other.item(id uuid)'; end $$",
+    'unsupported',
+  ],
+  [
+    'create table contract_base.item as select * from other.item',
+    'unsupported',
+  ],
+  [
+    "select platform.register_business_table('other.item'::regclass)",
+    'outside owned schema',
+  ],
+  ['drop table contract_base.record, other.item', 'one qualified object'],
+])('rejects unsafe migration before execution: %s', (source, expected) => {
+  expect(() => {
+    validateModuleMigration(base, source);
+  }).toThrow(expected);
+});
+it('accepts qualified DDL, quoted identifiers, dependency FKs and identity.workspace', () => {
+  for (const source of [
+    '/* other.table */ CREATE TABLE "contract_base"."item"(id uuid REFERENCES identity.workspace(id), value text DEFAULT \'other.fake;\');',
+    'CREATE TABLE contract_extra.item(workspace_id uuid, id uuid, FOREIGN KEY(workspace_id,id) REFERENCES contract_base.record(workspace_id,id));',
+    'CREATE UNIQUE INDEX contract_extra.idx ON contract_extra.item(workspace_id,id);',
+  ])
+    expect(() => {
+      validateModuleMigration(
+        source.includes('contract_extra') ? extra : base,
+        source,
+      );
+    }).not.toThrow();
+});
+
+// Compile-time guard: generated module DB has no dependency's private tables.
+type HasForeignTable = 'contract_extra.detail' extends keyof FixtureDB
+  ? true
+  : false;
+const hasForeignTable: HasForeignTable = false;
+it('excludes dependency table keys at compile time', () => {
+  expect(hasForeignTable).toBe(false);
+});
+
+it('rejects executable DEFAULT expressions that mutate another schema', async () => {
+  await db.transaction().execute(async (tx) => {
+    await sql`set local role kitbase_owner`.execute(tx);
+    await sql`create sequence identity.qa_foreign_sequence`.execute(tx);
+    await sql`create table contract_base.qa_default_probe(id integer)`.execute(
+      tx,
+    );
+    await sql`insert into contract_base.qa_default_probe values (1)`.execute(
+      tx,
+    );
+    const migration =
+      "alter table contract_base.qa_default_probe add column stolen bigint default pg_catalog.nextval('identity.qa_foreign_sequence'::regclass)";
+    // Prove PostgreSQL executes this expression during migration, with the
+    // same owner role as migrateDatabase, before checking the required gate.
+    await sql.raw(migration).execute(tx);
+    const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_foreign_sequence
+    `.execute(tx);
+    expect(sequence.rows[0]?.is_called).toBe(true);
+    expect(() => {
+      validateModuleMigration(base, migration);
+    }).toThrow();
+  });
+});
+
+it.each([
+  "alter table contract_base.qa_expression_probe add column stolen bigint default pg_catalog.nextval('identity.qa_expression_sequence'::regclass)",
+  "create table contract_base.qa_new_probe(id bigint default nextval('identity.qa_expression_sequence'))",
+  "alter table contract_base.qa_expression_probe alter column id set default (nextval('identity.qa_expression_sequence'))",
+  "alter table contract_base.qa_expression_probe add check (pg_catalog.nextval('identity.qa_expression_sequence') > 0)",
+  "create index contract_base.qa_expression_index on contract_base.qa_expression_probe ((pg_catalog.nextval('identity.qa_expression_sequence')))",
+  "alter table contract_base.qa_expression_probe alter column id type bigint using pg_catalog.nextval('identity.qa_expression_sequence')",
+  "create table contract_base.qa_new_probe(id bigint default 1 + pg_catalog.nextval('identity.qa_expression_sequence'))",
+  "create table contract_base.qa_new_probe(id bigint default '1'::other.custom_type)",
+  "alter table contract_base.qa_expression_probe add check (id > other.custom_type '1')",
+])(
+  'blocks executable expressions before their side effects: %s',
+  async (migration) => {
+    await db.transaction().execute(async (tx) => {
+      await sql`set local role kitbase_owner`.execute(tx);
+      await sql`create sequence identity.qa_expression_sequence`.execute(tx);
+      await sql`create table contract_base.qa_expression_probe(id integer)`.execute(
+        tx,
+      );
+      await sql`insert into contract_base.qa_expression_probe values (1)`.execute(
+        tx,
+      );
+      await expect(async () => {
+        validateModuleMigration(base, migration);
+        await sql.raw(migration).execute(tx);
+      }).rejects.toThrow('migration:');
+      const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_expression_sequence
+    `.execute(tx);
+      expect(sequence.rows[0]?.is_called).toBe(false);
+      await sql`drop table contract_base.qa_expression_probe`.execute(tx);
+      await sql`drop sequence identity.qa_expression_sequence`.execute(tx);
+    });
+  },
+);
+
+it.each([
+  "create table contract_base.safe_defaults(id integer default -1, name text default 'nextval(''identity.sequence'')', enabled boolean default true, value integer default ((0)))",
+  'alter table contract_base.record add column value numeric(12, 2) default 0 not null check (value >= 0)',
+  'alter table contract_base.record alter column value set default 1',
+  "select platform.register_business_table('contract_base.record'::regclass)",
+])('retains safe literal defaults and registration: %s', (migration) => {
+  expect(() => {
+    validateModuleMigration(base, migration);
+  }).not.toThrow();
+});
+
+it('rejects a literal DEFAULT invoking a foreign domain constraint', async () => {
+  await db.transaction().execute(async (tx) => {
+    await sql`set local role kitbase_owner`.execute(tx);
+    await sql`create sequence identity.qa_domain_sequence`.execute(tx);
+    await sql`create domain identity.qa_side_effect_domain as integer
+      check (pg_catalog.nextval('identity.qa_domain_sequence'::regclass) > 0)`.execute(
+      tx,
+    );
+    await sql`create table contract_base.qa_domain_probe(id integer)`.execute(
+      tx,
+    );
+    await sql`insert into contract_base.qa_domain_probe values (1)`.execute(tx);
+    const migration =
+      'alter table contract_base.qa_domain_probe add column stolen identity.qa_side_effect_domain default 1';
+    await sql.raw(migration).execute(tx);
+    const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_domain_sequence
+    `.execute(tx);
+    expect(sequence.rows[0]?.is_called).toBe(true);
+    expect(() => {
+      validateModuleMigration(base, migration);
+    }).toThrow();
+  });
+});
+
+it.each([
+  'create table contract_base.qa_typed_probe(value identity.qa_implicit_domain default 1)',
+  'create table contract_base.qa_typed_probe(id numeric(12, 2), value identity.qa_implicit_domain default 1)',
+  'alter table contract_base.qa_typed_probe add value identity.qa_implicit_domain default 1',
+  'alter table contract_base.qa_typed_probe add column if not exists value identity.qa_implicit_domain default 1',
+  'alter table contract_base.qa_typed_probe add value text, add stolen identity.qa_implicit_domain default 1',
+  'alter table contract_base.qa_typed_probe alter column id type identity.qa_implicit_domain',
+  'alter table contract_base.qa_typed_probe alter id set data type identity.qa_implicit_domain',
+  'alter table contract_base.qa_typed_probe alter column id type contract_base.qa_owned_domain',
+  'alter table contract_base.qa_typed_probe add value identity.qa_implicit_domain[]',
+])(
+  'blocks implicit domain execution before side effects: %s',
+  async (migration) => {
+    await db.transaction().execute(async (tx) => {
+      await sql`set local role kitbase_owner`.execute(tx);
+      await sql`create sequence identity.qa_implicit_sequence`.execute(tx);
+      await sql`create domain identity.qa_implicit_domain as integer
+      check (pg_catalog.nextval('identity.qa_implicit_sequence'::regclass) > 0)`.execute(
+        tx,
+      );
+      await sql`create domain contract_base.qa_owned_domain as integer
+      check (pg_catalog.nextval('identity.qa_implicit_sequence'::regclass) > 0)`.execute(
+        tx,
+      );
+      await sql`create table contract_base.qa_typed_probe(id integer)`.execute(
+        tx,
+      );
+      await sql`insert into contract_base.qa_typed_probe values (1)`.execute(
+        tx,
+      );
+      await expect(async () => {
+        validateModuleMigration(base, migration);
+        await sql.raw(migration).execute(tx);
+      }).rejects.toThrow('unsupported column type');
+      const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_implicit_sequence
+    `.execute(tx);
+      expect(sequence.rows[0]?.is_called).toBe(false);
+      await sql`drop table contract_base.qa_typed_probe`.execute(tx);
+      await sql`drop domain identity.qa_implicit_domain`.execute(tx);
+      await sql`drop domain contract_base.qa_owned_domain`.execute(tx);
+      await sql`drop sequence identity.qa_implicit_sequence`.execute(tx);
+    });
+  },
+);
+
+it.each([
+  'create table contract_base.safe_types(id pg_catalog.int4, value numeric(12, 2), label character varying(100), created_at timestamp(3) with time zone, tags text[])',
+  'alter table contract_base.record add column value pg_catalog.int4 default 0, add label text',
+  'alter table contract_base.record alter column value type bigint',
+  'alter table contract_base.record alter value set data type numeric(12, 2)',
+])('retains known built-in column types: %s', (migration) => {
+  expect(() => {
+    validateModuleMigration(base, migration);
+  }).not.toThrow();
+});
