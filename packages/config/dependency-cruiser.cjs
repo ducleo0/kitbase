@@ -1,6 +1,15 @@
 module.exports = {
   forbidden: [
     {
+      name: 'kits-only-import-sdk-and-contracts',
+      severity: 'error',
+      from: { path: '^packages/kits/' },
+      to: {
+        pathNot:
+          '^packages/(sdk/|modules/[^/]+/(contract(?:/|[.]ts$)|src/contract(?:/|[.]ts$)))',
+      },
+    },
+    {
       name: 'commands-have-no-external-clients',
       severity: 'error',
       from: {
