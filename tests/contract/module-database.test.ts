@@ -298,3 +298,75 @@ const hasForeignTable: HasForeignTable = false;
 it('excludes dependency table keys at compile time', () => {
   expect(hasForeignTable).toBe(false);
 });
+
+it('rejects executable DEFAULT expressions that mutate another schema', async () => {
+  await db.transaction().execute(async (tx) => {
+    await sql`set local role kitbase_owner`.execute(tx);
+    await sql`create sequence identity.qa_foreign_sequence`.execute(tx);
+    await sql`create table contract_base.qa_default_probe(id integer)`.execute(
+      tx,
+    );
+    await sql`insert into contract_base.qa_default_probe values (1)`.execute(
+      tx,
+    );
+    const migration =
+      "alter table contract_base.qa_default_probe add column stolen bigint default pg_catalog.nextval('identity.qa_foreign_sequence'::regclass)";
+    // Prove PostgreSQL executes this expression during migration, with the
+    // same owner role as migrateDatabase, before checking the required gate.
+    await sql.raw(migration).execute(tx);
+    const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_foreign_sequence
+    `.execute(tx);
+    expect(sequence.rows[0]?.is_called).toBe(true);
+    expect(() => {
+      validateModuleMigration(base, migration);
+    }).toThrow();
+  });
+});
+
+it.each([
+  "alter table contract_base.qa_expression_probe add column stolen bigint default pg_catalog.nextval('identity.qa_expression_sequence'::regclass)",
+  "create table contract_base.qa_new_probe(id bigint default nextval('identity.qa_expression_sequence'))",
+  "alter table contract_base.qa_expression_probe alter column id set default (nextval('identity.qa_expression_sequence'))",
+  "alter table contract_base.qa_expression_probe add check (pg_catalog.nextval('identity.qa_expression_sequence') > 0)",
+  "create index contract_base.qa_expression_index on contract_base.qa_expression_probe ((pg_catalog.nextval('identity.qa_expression_sequence')))",
+  "alter table contract_base.qa_expression_probe alter column id type bigint using pg_catalog.nextval('identity.qa_expression_sequence')",
+  "create table contract_base.qa_new_probe(id bigint default 1 + pg_catalog.nextval('identity.qa_expression_sequence'))",
+  "create table contract_base.qa_new_probe(id bigint default '1'::other.custom_type)",
+  "alter table contract_base.qa_expression_probe add check (id > other.custom_type '1')",
+])(
+  'blocks executable expressions before their side effects: %s',
+  async (migration) => {
+    await db.transaction().execute(async (tx) => {
+      await sql`set local role kitbase_owner`.execute(tx);
+      await sql`create sequence identity.qa_expression_sequence`.execute(tx);
+      await sql`create table contract_base.qa_expression_probe(id integer)`.execute(
+        tx,
+      );
+      await sql`insert into contract_base.qa_expression_probe values (1)`.execute(
+        tx,
+      );
+      await expect(async () => {
+        validateModuleMigration(base, migration);
+        await sql.raw(migration).execute(tx);
+      }).rejects.toThrow('migration:');
+      const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_expression_sequence
+    `.execute(tx);
+      expect(sequence.rows[0]?.is_called).toBe(false);
+      await sql`drop table contract_base.qa_expression_probe`.execute(tx);
+      await sql`drop sequence identity.qa_expression_sequence`.execute(tx);
+    });
+  },
+);
+
+it.each([
+  "create table contract_base.safe_defaults(id integer default -1, name text default 'nextval(''identity.sequence'')', enabled boolean default true, value integer default ((0)))",
+  'alter table contract_base.record add column value numeric(12, 2) default 0 not null check (value >= 0)',
+  'alter table contract_base.record alter column value set default 1',
+  "select platform.register_business_table('contract_base.record'::regclass)",
+])('retains safe literal defaults and registration: %s', (migration) => {
+  expect(() => {
+    validateModuleMigration(base, migration);
+  }).not.toThrow();
+});

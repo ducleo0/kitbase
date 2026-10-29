@@ -38,6 +38,7 @@ export function validateModuleMigration(
   }
   statements.push(current);
   for (const statement of statements.filter((part) => part.length)) {
+    const structuralParens = new Set<number>();
     const qualified = (at: number, reference = false): number => {
       const owner = identifier(statement[at]);
       const object = identifier(statement[at + 2]);
@@ -57,6 +58,7 @@ export function validateModuleMigration(
         fail(
           `${reference ? 'undeclared dependency' : 'outside owned schema'}: ${label}`,
         );
+      structuralParens.add(at + 3);
       return at + 3;
     };
     const skipExists = (at: number) =>
@@ -139,6 +141,83 @@ export function validateModuleMigration(
     for (let index = at; index < statement.length; index++) {
       if (statement[index] === 'references') qualified(index + 1, true);
       if (statement[index] === 'like') qualified(index + 1);
+    }
+    // DDL expressions run with the migration owner's privileges. Checking the
+    // target table alone cannot contain calls such as nextval, including calls
+    // buried in CHECKs, index expressions or ALTER ... USING. Only grammatical
+    // column lists, constraints and numeric type modifiers may look like calls.
+    for (let index = at; index < statement.length; index++) {
+      const token = statement[index];
+      if (token === ':') fail('casts in DDL expressions are unsupported');
+      if (
+        token?.startsWith("'") &&
+        identifier(statement[index - 1]) &&
+        statement[index - 1] !== 'default'
+      )
+        fail('typed literals in DDL expressions are unsupported');
+      if (token === 'default') {
+        let end = index + 1;
+        let depth = 0;
+        while (statement[end] === '(') {
+          structuralParens.add(end);
+          depth++;
+          end++;
+        }
+        if (['+', '-'].includes(statement[end] ?? '')) end++;
+        const literal = statement[end++];
+        if (
+          !literal ||
+          !/^(?:'(?:''|[^'])*'|[0-9]+|true|false|null)$/.test(literal)
+        )
+          fail('DEFAULT accepts only literal values');
+        while (depth > 0 && statement[end] === ')') {
+          depth--;
+          end++;
+        }
+        if (
+          depth !== 0 ||
+          (end < statement.length &&
+            ![
+              ',',
+              ')',
+              'not',
+              'null',
+              'primary',
+              'unique',
+              'references',
+              'check',
+              'constraint',
+            ].includes(statement[end] ?? ''))
+        )
+          fail('DEFAULT accepts only literal values');
+      }
+      if (token !== '(' || structuralParens.has(index)) continue;
+      const previous = statement[index - 1];
+      if (!identifier(previous)) continue;
+      if (
+        ['check', 'unique'].includes(previous ?? '') ||
+        (previous === 'key' &&
+          ['primary', 'foreign'].includes(statement[index - 2] ?? ''))
+      )
+        continue;
+      if (
+        [
+          'numeric',
+          'decimal',
+          'varchar',
+          'char',
+          'timestamp',
+          'time',
+          'interval',
+          'bit',
+        ].includes(previous ?? '') &&
+        statement[index - 2] !== '.' &&
+        /^[0-9]+(?: , [0-9]+)?$/.test(
+          statement.slice(index + 1, statement.indexOf(')', index)).join(' '),
+        )
+      )
+        continue;
+      fail(`executable expression is unsupported: ${previous ?? '<missing>'}`);
     }
   }
 }
