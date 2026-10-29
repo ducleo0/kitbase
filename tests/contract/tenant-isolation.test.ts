@@ -24,6 +24,10 @@ import {
   inspectTenantCatalog,
   missingTenantFixtures,
 } from './tenant-catalog.js';
+import { registerDeployment } from '../../packages/platform/registry/deployment.js';
+import { createModuleRegistry } from '../../packages/platform/registry/index.js';
+import { defineModule } from '../../packages/sdk/src/module.js';
+import { createWorkspaceRegistryQuery } from '../../packages/platform/registry/workspace.js';
 
 const origin = 'http://localhost:5173';
 let container: StartedPostgreSqlContainer;
@@ -51,6 +55,9 @@ const tenantFixtures = new Set([
   'platform.command_run_item',
   'platform.audit_change',
   'platform.changeset',
+  'platform.module_install',
+  'platform.kit_install',
+  'platform.workspace_overlay',
 ]);
 
 async function request(
@@ -86,17 +93,17 @@ async function snapshot(workspaceId: string) {
 // Exercise the RLS WITH CHECK itself, rather than failing early at the business
 // write guard. These journal rows belong to A and this exact transaction, just
 // like the bus's own rows; all changes roll back on the expected INSERT error.
-async function activeCommand(db: Transaction<unknown>) {
+async function activeCommand(db: Transaction<unknown>, workspaceId = a) {
   const runId = crypto.randomUUID();
   const itemId = crypto.randomUUID();
   await sql`insert into platform.command_run
     (workspace_id,id,source,actor,idempotency_key_hash,status,started_at)
-    values (${a},${runId},'{"kind":"admin"}',${JSON.stringify(actorA)}::jsonb,'rls-probe','applied',now())`.execute(
+    values (${workspaceId},${runId},'{"kind":"admin"}',${JSON.stringify(actorA)}::jsonb,'rls-probe','applied',now())`.execute(
     db,
   );
   await sql`insert into platform.command_run_item
     (workspace_id,id,command_run_id,ordinal,depth,name,status)
-    values (${a},${itemId},${runId},0,0,'identity.rls_probe','applied')`.execute(
+    values (${workspaceId},${itemId},${runId},0,0,'identity.rls_probe','applied')`.execute(
     db,
   );
   await sql`select set_config('app.command_run_id',${runId},true),
@@ -234,6 +241,53 @@ beforeAll(async () => {
   );
   if (membership?.status !== 'active') throw new Error('Missing tenant actor');
   actorA = membership.actor;
+  const registry = createModuleRegistry(
+    [
+      defineModule({
+        id: 'tenant_probe',
+        version: '1.0.0',
+        labelKey: 'probe.label',
+        dependsOn: {},
+        permissions: [],
+        tables: {},
+        commands: [],
+        queries: [],
+        events: [],
+        migrations: './migrations',
+        configDefaults: { nested: { kept: true, value: 'default' } },
+      }),
+    ],
+    [
+      {
+        id: 'tenant_kit',
+        version: '1.0.0',
+        modules: { tenant_probe: '*' },
+        config: { tenant_probe: { nested: { value: 'kit', kit: true } } },
+      },
+    ],
+  );
+  await registerDeployment(admin, {
+    registry,
+    build: 'tenant-test',
+    actor: 'test',
+  });
+  for (const workspaceId of [a, b])
+    await admin.transaction().execute(async (db) => {
+      // Fixture writes retain the real guard/audit path and journal references.
+      await activeCommand(db, workspaceId);
+      await sql`select set_config('app.workspace_id',${workspaceId},true)`.execute(
+        db,
+      );
+      await sql`insert into platform.module_install(workspace_id,module_id,version,status) values (${workspaceId},'tenant_probe','1.0.0','active')`.execute(
+        db,
+      );
+      await sql`insert into platform.kit_install(workspace_id,kit_id,version) values (${workspaceId},'tenant_kit','1.0.0')`.execute(
+        db,
+      );
+      await sql`insert into platform.workspace_overlay(workspace_id,module_id,config) values (${workspaceId},'tenant_probe',${JSON.stringify({ nested: { value: workspaceId } })}::jsonb)`.execute(
+        db,
+      );
+    });
 });
 afterAll(async () => {
   await tenancy.close();
@@ -243,6 +297,68 @@ afterAll(async () => {
 });
 
 describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
+  it('C02-S03 reads installed snapshots and private config with permission and membership', async () => {
+    const code = defineModule({
+      id: 'tenant_probe',
+      version: '1.1.0',
+      labelKey: 'probe.label',
+      dependsOn: {},
+      permissions: [],
+      tables: {},
+      commands: [],
+      queries: [],
+      events: [],
+      migrations: './migrations',
+      configDefaults: { replaced: true },
+    });
+    const query = createWorkspaceRegistryQuery(createModuleRegistry([code]));
+    const result = await query.execute(
+      { actor: actorA, tenancy },
+      { workspaceId: a },
+    );
+    expect(result.modules[0]).toMatchObject({
+      installedVersion: '1.0.0',
+      codeVersion: '1.1.0',
+      unavailableReason: null,
+      config: { nested: { kept: true, kit: true, value: a } },
+    });
+    await expect(
+      query.execute({ actor: actorA, tenancy }, { workspaceId: b }),
+    ).rejects.toThrow('workspace.forbidden');
+    await expect(
+      query.execute(
+        { actor: { ...actorA, permissions: new Set() }, tenancy },
+        { workspaceId: a },
+      ),
+    ).rejects.toThrow('workspace.forbidden');
+    const missing = await createWorkspaceRegistryQuery(
+      createModuleRegistry([]),
+    ).execute({ actor: actorA, tenancy }, { workspaceId: a });
+    expect(missing.modules[0]?.unavailableReason).toBe('code_missing');
+    for (const [version, reason] of [
+      ['2.0.0', 'major_mismatch'],
+      ['0.9.0', 'major_mismatch'],
+      ['1.0.0-beta.1', 'code_older_than_installed'],
+    ]) {
+      const incompatible = createWorkspaceRegistryQuery(
+        createModuleRegistry([{ ...code, version }]),
+      );
+      const read = await incompatible.execute(
+        { actor: actorA, tenancy },
+        { workspaceId: a },
+      );
+      expect(read.modules[0]?.unavailableReason).toBe(reason);
+      expect(read.modules[0]?.installedVersion).toBe('1.0.0');
+    }
+    for (const table of ['module_install', 'kit_install', 'workspace_overlay'])
+      await expect(
+        tenancy.withWorkspace(a, actorA, (db) =>
+          sql`update ${sql.table(`platform.${table}`)} set workspace_id=${a}`.execute(
+            db,
+          ),
+        ),
+      ).rejects.toThrow();
+  });
   it('T1/AC1 scans every migrated tenant table and business guard, unique, FK, view and function', async () => {
     const { tables, violations } = await inspectTenantCatalog(admin);
     expect(tables.length).toBeGreaterThan(0);

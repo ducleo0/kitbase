@@ -13,7 +13,10 @@ import {
 } from 'kysely/migration';
 import pg from 'pg';
 import { z } from 'zod';
-import { registerDeployment, type Deployment } from '../../registry/deployment.js';
+import {
+  registerDeployment,
+  type Deployment,
+} from '../../registry/deployment.js';
 
 export interface MigrationOptions {
   adminUrl: string;

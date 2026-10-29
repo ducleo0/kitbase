@@ -16,7 +16,11 @@ const options = {
   adminUrl: env.MIGRATION_DATABASE_URL,
   appUrl: env.DATABASE_APP_URL,
   sysUrl: env.DATABASE_SYS_URL,
-  deployment: { registry: createModuleRegistry(platformModules), build: env.BUILD_SHA, actor: env.DEPLOY_ACTOR },
+  deployment: {
+    registry: createModuleRegistry(platformModules),
+    build: env.BUILD_SHA,
+    actor: env.DEPLOY_ACTOR,
+  },
 };
 const operation = process.argv[2];
 if (operation === 'migrate') {

@@ -99,7 +99,11 @@ export async function createTenancy<Database>(
   try {
     await assertRuntimeRole(app, 'kitbase_app');
     await assertRuntimeRole(sys, 'kitbase_sys');
-    if (options.registrySnapshots) await assertDeploymentReady(app as Kysely<unknown>, options.registrySnapshots);
+    if (options.registrySnapshots)
+      await assertDeploymentReady(
+        app as Kysely<unknown>,
+        options.registrySnapshots,
+      );
   } catch (error) {
     await Promise.all([app.destroy(), sys.destroy()]);
     throw error;

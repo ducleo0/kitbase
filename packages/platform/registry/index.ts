@@ -11,7 +11,10 @@ import { satisfies } from './semver.js';
 import { snapshotModule, snapshotKit } from './snapshot.js';
 
 /** Build atomically from the composition root's declarations; no I/O or consumers. */
-export function createModuleRegistry(declarations: readonly unknown[], kitDeclarations: readonly unknown[] = []) {
+export function createModuleRegistry(
+  declarations: readonly unknown[],
+  kitDeclarations: readonly unknown[] = [],
+) {
   const modules = new Map<string, ModuleManifest>();
   const errors: string[] = [];
   const kits = new Map<string, KitManifest>();
@@ -29,53 +32,108 @@ export function createModuleRegistry(declarations: readonly unknown[], kitDeclar
   );
   for (const declaration of declarations) {
     try {
-    const manifest = validateModuleManifest(declaration, {
-      tableReferences,
-      platform:
-        typeof declaration === 'object' &&
-        declaration !== null &&
-        isPlatformModule(declaration),
-    });
-    const previous = modules.get(manifest.id);
-    if (previous) {
-      if (snapshotModule(previous).manifestHash !== snapshotModule(manifest).manifestHash)
-        errors.push(`Module ${manifest.id}: id: duplicate module/version with different content`);
-      continue;
+      const manifest = validateModuleManifest(declaration, {
+        tableReferences,
+        platform:
+          typeof declaration === 'object' &&
+          declaration !== null &&
+          isPlatformModule(declaration),
+      });
+      const previous = modules.get(manifest.id);
+      if (previous) {
+        if (
+          snapshotModule(previous).manifestHash !==
+          snapshotModule(manifest).manifestHash
+        )
+          errors.push(
+            `Module ${manifest.id}: id: duplicate module/version with different content`,
+          );
+        continue;
+      }
+      modules.set(manifest.id, defineModule(manifest));
+    } catch (error) {
+      errors.push(String(error));
     }
-    modules.set(manifest.id, defineModule(manifest));
-    } catch (error) { errors.push(String(error)); }
   }
-  for (const manifest of modules.values()) for (const [id, range] of Object.entries(manifest.dependsOn)) {
-    const target = modules.get(id);
-    if (!target) errors.push(`${manifest.id}: missing dependency ${id}`);
-    else if (!satisfies(target.version, range)) errors.push(`${manifest.id}: dependency version ${id}@${target.version} does not satisfy ${range}`);
-  }
-  const ordered: ModuleManifest[] = [], visited = new Set<string>(), visiting = new Set<string>();
+  for (const manifest of modules.values())
+    for (const [id, range] of Object.entries(manifest.dependsOn)) {
+      const target = modules.get(id);
+      if (!target) errors.push(`${manifest.id}: missing dependency ${id}`);
+      else if (!satisfies(target.version, range))
+        errors.push(
+          `${manifest.id}: dependency version ${id}@${target.version} does not satisfy ${range}`,
+        );
+    }
+  const ordered: ModuleManifest[] = [],
+    visited = new Set<string>(),
+    visiting = new Set<string>();
   const visit = (id: string): void => {
-    if (visiting.has(id)) { errors.push(`dependency cycle: ${[...visiting, id].join(' -> ')}`); return; }
+    if (visiting.has(id)) {
+      errors.push(`dependency cycle: ${[...visiting, id].join(' -> ')}`);
+      return;
+    }
     if (visited.has(id)) return;
     const manifest = modules.get(id);
     if (!manifest) return;
     visiting.add(id);
     for (const target of Object.keys(manifest.dependsOn).sort()) visit(target);
-    visiting.delete(id); visited.add(id); ordered.push(manifest);
+    visiting.delete(id);
+    visited.add(id);
+    ordered.push(manifest);
   };
   for (const id of [...modules.keys()].sort()) visit(id);
-  for (const declaration of kitDeclarations) try {
-    const kit = validateKitManifest(declaration, [...modules.values()]);
-    for (const [id, range] of Object.entries(kit.modules)) {
-      const target = modules.get(id);
-      if (target && !satisfies(target.version, range)) errors.push(`Kit ${kit.id}: dependency version ${id} does not satisfy ${range}`);
+  for (const declaration of kitDeclarations)
+    try {
+      const kit = validateKitManifest(
+        declaration,
+        [...modules.values()].map((module) => ({
+          id: module.id,
+          permissions: module.permissions,
+          commands: module.commands,
+          queries: module.queries,
+          events: module.events,
+          ...(module.rules ? { rules: module.rules } : {}),
+          ...(module.storefront?.sections
+            ? { storefront: { sections: module.storefront.sections } }
+            : {}),
+        })),
+      );
+      for (const [id, range] of Object.entries(kit.modules)) {
+        const target = modules.get(id);
+        if (target && !satisfies(target.version, range))
+          errors.push(
+            `Kit ${kit.id}: dependency version ${id} does not satisfy ${range}`,
+          );
+      }
+      const previous = kits.get(kit.id);
+      if (
+        previous &&
+        snapshotKit(previous).manifestHash !== snapshotKit(kit).manifestHash
+      )
+        errors.push(
+          `Kit ${kit.id}: duplicate kit/version with different content`,
+        );
+      kits.set(kit.id, kit);
+    } catch (error) {
+      errors.push(String(error));
     }
-    const previous = kits.get(kit.id);
-    if (previous && snapshotKit(previous).manifestHash !== snapshotKit(kit).manifestHash) errors.push(`Kit ${kit.id}: duplicate kit/version with different content`);
-    kits.set(kit.id, kit);
-  } catch (error) { errors.push(String(error)); }
-  if (errors.length) throw new Error(`Registry rejected:\n${errors.join('\n')}`);
-  const snapshots = [...ordered.map(snapshotModule), ...[...kits.values()].sort((a,b) => a.id.localeCompare(b.id)).map(snapshotKit)];
+  if (errors.length)
+    throw new Error(`Registry rejected:\n${errors.join('\n')}`);
+  const snapshots = [
+    ...ordered.map(snapshotModule),
+    ...[...kits.values()]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(snapshotKit),
+  ];
   return Object.freeze({
-    get: (id: string, version?: string) => { const module = modules.get(id); return !version || module?.version === version ? module : undefined; },
-    getKit: (id: string, version?: string) => { const kit = kits.get(id); return !version || kit?.version === version ? kit : undefined; },
+    get: (id: string, version?: string) => {
+      const module = modules.get(id);
+      return !version || module?.version === version ? module : undefined;
+    },
+    getKit: (id: string, version?: string) => {
+      const kit = kits.get(id);
+      return !version || kit?.version === version ? kit : undefined;
+    },
     order: () => [...ordered],
     snapshots: () => structuredClone(snapshots),
     list: () => [...modules.values()],
