@@ -72,7 +72,8 @@ export function satisfies(version: string, range: string): boolean {
     return tokens.every((token) => {
       const op = /^(<=|>=|<|>|=|~|\^)/.exec(token)?.[0] ?? '';
       const p = partial(token.slice(op.length));
-      if (!p.length) return true;
+      // Exclusive comparisons against an all-version wildcard have no matches.
+      if (!p.length) return op !== '<' && op !== '>';
       const c = compareVersions(version, p.version);
       const upper = next(p.nums, p.length - 1);
       if (op === '^') {
