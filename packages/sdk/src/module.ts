@@ -18,7 +18,7 @@ export const moduleVersionSchema = z
 // Validate range syntax here; dependency resolution belongs to S02 planning.
 const partialVersion =
   /^(?:0|[1-9]\d*|[xX*])(?:\.(?:0|[1-9]\d*|[xX*])){0,2}(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-const range = z
+export const moduleVersionRangeSchema = z
   .string()
   .min(1)
   .refine(
@@ -125,7 +125,7 @@ export const moduleManifestSchema = z.strictObject({
   version: moduleVersionSchema,
   core: z.boolean().optional(),
   labelKey: text,
-  dependsOn: z.record(id, range),
+  dependsOn: z.record(id, moduleVersionRangeSchema),
   permissions: z.array(permissionDeclarationSchema),
   tables: z.record(id, table),
   // The state machine runtime and its detailed contract belong to C04.
