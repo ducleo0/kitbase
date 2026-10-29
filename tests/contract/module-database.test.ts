@@ -370,3 +370,85 @@ it.each([
     validateModuleMigration(base, migration);
   }).not.toThrow();
 });
+
+it('rejects a literal DEFAULT invoking a foreign domain constraint', async () => {
+  await db.transaction().execute(async (tx) => {
+    await sql`set local role kitbase_owner`.execute(tx);
+    await sql`create sequence identity.qa_domain_sequence`.execute(tx);
+    await sql`create domain identity.qa_side_effect_domain as integer
+      check (pg_catalog.nextval('identity.qa_domain_sequence'::regclass) > 0)`.execute(
+      tx,
+    );
+    await sql`create table contract_base.qa_domain_probe(id integer)`.execute(
+      tx,
+    );
+    await sql`insert into contract_base.qa_domain_probe values (1)`.execute(tx);
+    const migration =
+      'alter table contract_base.qa_domain_probe add column stolen identity.qa_side_effect_domain default 1';
+    await sql.raw(migration).execute(tx);
+    const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_domain_sequence
+    `.execute(tx);
+    expect(sequence.rows[0]?.is_called).toBe(true);
+    expect(() => {
+      validateModuleMigration(base, migration);
+    }).toThrow();
+  });
+});
+
+it.each([
+  'create table contract_base.qa_typed_probe(value identity.qa_implicit_domain default 1)',
+  'create table contract_base.qa_typed_probe(id numeric(12, 2), value identity.qa_implicit_domain default 1)',
+  'alter table contract_base.qa_typed_probe add value identity.qa_implicit_domain default 1',
+  'alter table contract_base.qa_typed_probe add column if not exists value identity.qa_implicit_domain default 1',
+  'alter table contract_base.qa_typed_probe add value text, add stolen identity.qa_implicit_domain default 1',
+  'alter table contract_base.qa_typed_probe alter column id type identity.qa_implicit_domain',
+  'alter table contract_base.qa_typed_probe alter id set data type identity.qa_implicit_domain',
+  'alter table contract_base.qa_typed_probe alter column id type contract_base.qa_owned_domain',
+  'alter table contract_base.qa_typed_probe add value identity.qa_implicit_domain[]',
+])(
+  'blocks implicit domain execution before side effects: %s',
+  async (migration) => {
+    await db.transaction().execute(async (tx) => {
+      await sql`set local role kitbase_owner`.execute(tx);
+      await sql`create sequence identity.qa_implicit_sequence`.execute(tx);
+      await sql`create domain identity.qa_implicit_domain as integer
+      check (pg_catalog.nextval('identity.qa_implicit_sequence'::regclass) > 0)`.execute(
+        tx,
+      );
+      await sql`create domain contract_base.qa_owned_domain as integer
+      check (pg_catalog.nextval('identity.qa_implicit_sequence'::regclass) > 0)`.execute(
+        tx,
+      );
+      await sql`create table contract_base.qa_typed_probe(id integer)`.execute(
+        tx,
+      );
+      await sql`insert into contract_base.qa_typed_probe values (1)`.execute(
+        tx,
+      );
+      await expect(async () => {
+        validateModuleMigration(base, migration);
+        await sql.raw(migration).execute(tx);
+      }).rejects.toThrow('unsupported column type');
+      const sequence = await sql<{ is_called: boolean }>`
+      select is_called from identity.qa_implicit_sequence
+    `.execute(tx);
+      expect(sequence.rows[0]?.is_called).toBe(false);
+      await sql`drop table contract_base.qa_typed_probe`.execute(tx);
+      await sql`drop domain identity.qa_implicit_domain`.execute(tx);
+      await sql`drop domain contract_base.qa_owned_domain`.execute(tx);
+      await sql`drop sequence identity.qa_implicit_sequence`.execute(tx);
+    });
+  },
+);
+
+it.each([
+  'create table contract_base.safe_types(id pg_catalog.int4, value numeric(12, 2), label character varying(100), created_at timestamp(3) with time zone, tags text[])',
+  'alter table contract_base.record add column value pg_catalog.int4 default 0, add label text',
+  'alter table contract_base.record alter column value type bigint',
+  'alter table contract_base.record alter value set data type numeric(12, 2)',
+])('retains known built-in column types: %s', (migration) => {
+  expect(() => {
+    validateModuleMigration(base, migration);
+  }).not.toThrow();
+});

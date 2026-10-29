@@ -63,6 +63,106 @@ export function validateModuleMigration(
     };
     const skipExists = (at: number) =>
       statement[at] === 'if' ? at + (statement[at + 1] === 'not' ? 3 : 2) : at;
+    // Even a literal invokes a domain's CHECK or a custom type's input function.
+    // Accept only known catalog types, including their SQL aliases; ownership of
+    // a custom type cannot prove that its implicit execution is contained.
+    const columnType = (start: number): void => {
+      let end = start;
+      if (statement[end + 1] === '.') {
+        if (identifier(statement[end]) !== 'pg_catalog')
+          fail(
+            `unsupported column type: ${statement.slice(start, start + 3).join('')}`,
+          );
+        end += 2;
+      }
+      const name = identifier(statement[end++]) ?? '';
+      if (
+        !name ||
+        ![
+          'uuid',
+          'text',
+          'boolean',
+          'bool',
+          'smallint',
+          'int2',
+          'integer',
+          'int',
+          'int4',
+          'bigint',
+          'int8',
+          'numeric',
+          'decimal',
+          'real',
+          'float4',
+          'double',
+          'float8',
+          'character',
+          'char',
+          'varchar',
+          'bpchar',
+          'date',
+          'time',
+          'timetz',
+          'timestamp',
+          'timestamptz',
+          'interval',
+          'bytea',
+          'json',
+          'jsonb',
+        ].includes(name)
+      )
+        fail(`unsupported column type: ${statement[start] ?? '<missing>'}`);
+      if (name === 'double') {
+        if (statement[end++] !== 'precision') fail('expected DOUBLE PRECISION');
+      } else if (
+        ['character', 'char'].includes(name) &&
+        statement[end] === 'varying'
+      )
+        end++;
+      if (statement[end] === '(') {
+        const close = statement.indexOf(')', end);
+        if (
+          !/^[0-9]+(?: , [0-9]+)?$/.test(
+            statement.slice(end + 1, close).join(' '),
+          )
+        )
+          fail('column type modifiers accept only numeric literals');
+        structuralParens.add(end);
+        end = close + 1;
+      }
+      if (
+        ['time', 'timestamp'].includes(name) &&
+        ['with', 'without'].includes(statement[end] ?? '')
+      ) {
+        if (statement[end + 1] !== 'time' || statement[end + 2] !== 'zone')
+          fail('expected WITH/WITHOUT TIME ZONE');
+        end += 3;
+      }
+      while (statement[end] === '[' && statement[end + 1] === ']') end += 2;
+      if (
+        end < statement.length &&
+        ![
+          ',',
+          ')',
+          'not',
+          'null',
+          'default',
+          'primary',
+          'unique',
+          'references',
+          'check',
+          'constraint',
+          'using',
+        ].includes(statement[end] ?? '')
+      )
+        fail(
+          `unsupported column type clause: ${statement[end] ?? '<missing>'}`,
+        );
+    };
+    const tableConstraint = (start: number) =>
+      ['constraint', 'primary', 'foreign', 'unique', 'check'].includes(
+        statement[start] ?? '',
+      );
     const [verb, kind] = statement;
     // The sole executable call is the existing C03-S02 registration API.
     if (verb === 'select') {
@@ -85,6 +185,7 @@ export function validateModuleMigration(
       )
     )
       fail(`unsupported statement: ${statement.slice(0, 3).join(' ')}`);
+    if (kind === 'type') fail('custom types are unsupported');
     // Reject escape hatches, implicit objects and embedded queries rather than
     // guessing the semantics of arbitrary PostgreSQL SQL.
     for (const token of statement)
@@ -141,6 +242,52 @@ export function validateModuleMigration(
     for (let index = at; index < statement.length; index++) {
       if (statement[index] === 'references') qualified(index + 1, true);
       if (statement[index] === 'like') qualified(index + 1);
+    }
+    if (kind === 'table' && verb !== 'drop') {
+      const checkColumn = (start: number) => {
+        if (!identifier(statement[start])) fail('expected column name');
+        columnType(start + 1);
+      };
+      if (verb === 'create') {
+        if (statement[at] !== '(')
+          fail('CREATE TABLE requires explicit columns');
+        let depth = 0;
+        for (let index = at + 1; index < statement.length; index++) {
+          if (
+            index === at + 1 ||
+            (statement[index - 1] === ',' && depth === 0)
+          ) {
+            if (statement[index] === 'like')
+              fail('copied column types are unsupported');
+            if (!tableConstraint(index)) checkColumn(index);
+          }
+          if (statement[index] === '(') depth++;
+          if (statement[index] === ')') depth--;
+        }
+      } else {
+        let depth = 0;
+        for (let index = at; index < statement.length; index++) {
+          if (index === at || (statement[index - 1] === ',' && depth === 0)) {
+            let cursor = index + 1;
+            if (statement[index] === 'add') {
+              if (statement[cursor] === 'column') cursor++;
+              cursor = skipExists(cursor);
+              if (!tableConstraint(cursor)) checkColumn(cursor);
+            } else if (statement[index] === 'alter') {
+              if (statement[cursor] === 'column') cursor++;
+              cursor++; // column name
+              if (
+                statement[cursor] === 'set' &&
+                statement[cursor + 1] === 'data'
+              )
+                cursor += 2;
+              if (statement[cursor] === 'type') columnType(cursor + 1);
+            }
+          }
+          if (statement[index] === '(') depth++;
+          if (statement[index] === ')') depth--;
+        }
+      }
     }
     // DDL expressions run with the migration owner's privileges. Checking the
     // target table alone cannot contain calls such as nextval, including calls
