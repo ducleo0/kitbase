@@ -33,7 +33,7 @@ function metadata(value: unknown, key = '', parent = ''): Json {
     return z.json().parse(z.toJSONSchema(value, { io: 'input' }));
   if (typeof value === 'function') {
     // The surrounding subscription/operation name is the stable code reference.
-    if (key === 'handler') return `${parent}.handler`;
+    if (key === 'handler' || key === 'build') return `${parent}.${key}`;
     throw new Error(`Unsupported executable metadata: ${key}`);
   }
   if (Array.isArray(value)) {

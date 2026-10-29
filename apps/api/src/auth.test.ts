@@ -65,6 +65,8 @@ beforeAll(async () => {
       MIGRATION_DATABASE_URL: adminUrl,
       DATABASE_SYS_URL: sysUrl,
       DATABASE_APP_URL: roleUrl('kitbase_app'),
+      BUILD_SHA: 'auth-integration-test',
+      DEPLOY_ACTOR: 'auth-test-runner',
     },
   });
   database = await createAuthDatabase(sysUrl);
