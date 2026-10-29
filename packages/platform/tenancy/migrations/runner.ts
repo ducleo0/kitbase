@@ -13,6 +13,9 @@ import {
 } from 'kysely/migration';
 import pg from 'pg';
 import { z } from 'zod';
+import type { ModuleManifest } from '../../../sdk/src/module.js';
+import { inspectModuleContract } from '../module-contract.js';
+import { validateModuleMigration } from '../module-migration.js';
 import {
   registerDeployment,
   type Deployment,
@@ -23,19 +26,33 @@ export interface MigrationOptions {
   appUrl: string;
   sysUrl: string;
   deployment?: Deployment;
+  moduleMigrations?: readonly {
+    manifest: ModuleManifest;
+    directory: URL;
+  }[];
 }
 
 // Add each approved package migration directory here; names must sort globally.
 const migrationDirectories = [new URL('./sql/', import.meta.url)];
-async function collectMigrations(): Promise<Record<string, Migration>> {
+async function collectMigrations(
+  options: MigrationOptions,
+): Promise<Record<string, Migration>> {
   const migrations: Record<string, Migration> = {};
-  for (const directory of migrationDirectories) {
+  const sources = [
+    ...migrationDirectories.map((directory) => ({
+      directory,
+      manifest: undefined,
+    })),
+    ...(options.moduleMigrations ?? []),
+  ];
+  for (const { directory, manifest } of sources) {
     for (const file of (await readdir(directory))
       .filter((entry) => entry.endsWith('.sql'))
       .sort()) {
-      const name = file.replace(/\.sql$/, '');
+      const name = `${file.replace(/\.sql$/, '')}${manifest ? `_${manifest.id}` : ''}`;
       if (migrations[name]) throw new Error(`Duplicate migration: ${name}`);
       const source = await readFile(new URL(file, directory), 'utf8');
+      if (manifest) validateModuleMigration(manifest, source);
       migrations[name] = {
         async up(db: Kysely<unknown>) {
           await sql.raw(source).execute(db);
@@ -126,13 +143,20 @@ export async function migrateDatabase(
     const migrator = new Migrator({
       db: owner,
       migrationTableSchema: 'platform',
-      provider: { getMigrations: collectMigrations },
+      provider: { getMigrations: () => collectMigrations(options) },
     });
     const { error, results } = await migrator.migrateToLatest();
     if (error)
       throw error instanceof Error
         ? error
         : new Error('Migration failed', { cause: error });
+    const modules =
+      options.moduleMigrations?.map(({ manifest }) => manifest) ?? [];
+    for (const manifest of modules) {
+      const errors = await inspectModuleContract(owner, manifest, modules);
+      if (errors.length)
+        throw new Error(`Module contract rejected:\n${errors.join('\n')}`);
+    }
     if (options.deployment) {
       const evidence = await registerDeployment(owner, options.deployment);
       console.info(JSON.stringify({ event: 'registry.deployed', ...evidence }));
