@@ -1,6 +1,7 @@
 import {
   defineModule,
   moduleAgentTools,
+  moduleManifestSchema,
   validateModuleManifest,
   type ModuleManifest,
 } from '../../sdk/src/module.js';
@@ -9,8 +10,21 @@ import { isPlatformModule } from './core.js';
 /** Build atomically from the composition root's declarations; no I/O or consumers. */
 export function createModuleRegistry(declarations: readonly unknown[]) {
   const modules = new Map<string, ModuleManifest>();
+  // Collect targets before validation so cross-module references are order independent.
+  // Invalid declarations are diagnosed by validateModuleManifest below, atomically.
+  const tableReferences = new Set(
+    declarations.flatMap((declaration) => {
+      const parsed = moduleManifestSchema.safeParse(declaration);
+      return parsed.success
+        ? Object.keys(parsed.data.tables).map(
+            (key) => `${parsed.data.id}.${key}`,
+          )
+        : [];
+    }),
+  );
   for (const declaration of declarations) {
     const manifest = validateModuleManifest(declaration, {
+      tableReferences,
       platform:
         typeof declaration === 'object' &&
         declaration !== null &&

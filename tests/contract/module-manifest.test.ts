@@ -104,6 +104,77 @@ function fixture() {
 }
 
 describe('module public manifests', () => {
+  it('validates table references across the complete declaration set', () => {
+    const { manifest } = fixture();
+    const extension = {
+      ...manifest,
+      tables: {
+        record: {
+          ...manifest.tables.record,
+          columns: { value: { kind: 'ref', ref: 'other.record' } },
+        },
+      },
+      extends: [
+        {
+          entity: 'other.record',
+          table: 'record',
+          namespace: 'sample',
+          fields: ['value'],
+        },
+      ],
+    };
+    const other = {
+      id: 'other',
+      version: '1.0.0',
+      labelKey: 'other.label',
+      dependsOn: {},
+      permissions: [],
+      tables: manifest.tables,
+      commands: [],
+      queries: [],
+      events: [],
+      migrations: './migrations',
+    };
+    expect(() => createModuleRegistry([extension, other])).not.toThrow();
+    expect(() => createModuleRegistry([extension])).toThrow(
+      /sample.*ref.*other.record/s,
+    );
+    expect(() =>
+      createModuleRegistry([{ ...extension, tables: manifest.tables }]),
+    ).toThrow(/sample.*extends.entity.*other.record/s);
+    expect(() =>
+      createModuleRegistry([
+        {
+          ...extension,
+          tables: manifest.tables,
+          extends: [{ ...extension.extends[0], entity: 'sample.missing' }],
+        },
+      ]),
+    ).toThrow(/sample.*extends.entity.*sample.missing/s);
+  });
+  it('accepts state machine metadata and checks view references without running it', () => {
+    const { manifest, handler } = fixture();
+    expect(() =>
+      createModuleRegistry([{ ...manifest, stateMachines: {} }]),
+    ).not.toThrow();
+    const withMachine = {
+      ...manifest,
+      stateMachines: { status: { description: 'declaration only' } },
+      admin: {
+        views: [
+          { ...manifest.admin.views[0], moveWith: 'stateMachine:status' },
+        ],
+      },
+    };
+    expect(() => createModuleRegistry([withMachine])).not.toThrow();
+    expect(() =>
+      createModuleRegistry([{ ...withMachine, stateMachines: {} }]),
+    ).toThrow(/sample.*moveWith.*status/s);
+    expect(() =>
+      createModuleRegistry([{ ...manifest, stateMachines: { status: null } }]),
+    ).toThrow(/sample.*stateMachines/s);
+    expect(handler).not.toHaveBeenCalled();
+  });
   it('registers metadata without running consumers and derives tool risk', () => {
     const { manifest, handler } = fixture();
     const registry = createModuleRegistry([manifest]);

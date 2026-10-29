@@ -128,6 +128,9 @@ export const moduleManifestSchema = z.strictObject({
   dependsOn: z.record(id, range),
   permissions: z.array(permissionDeclarationSchema),
   tables: z.record(id, table),
+  // The state machine runtime and its detailed contract belong to C04.
+  // Here definitions are inert metadata records, including an empty declaration set.
+  stateMachines: z.record(id, z.record(text, z.unknown())).optional(),
   commands: z.array(command),
   queries: z.array(query),
   events: z.array(event),
@@ -250,7 +253,7 @@ export function defineModule<const T extends ModuleManifest>(definition: T): T {
 /** The trusted composition registry supplies platform status, never manifest data. */
 export function validateModuleManifest(
   value: unknown,
-  options: { platform?: boolean } = {},
+  options: { platform?: boolean; tableReferences?: ReadonlySet<string> } = {},
 ): ModuleManifest {
   const moduleId =
     typeof value === 'object' && value !== null && 'id' in value
@@ -341,6 +344,17 @@ export function validateModuleManifest(
       new Set(Object.keys(manifest.tables)),
     );
   };
+  const declaredTables =
+    options.tableReferences ??
+    new Set(Object.keys(manifest.tables).map((key) => `${manifest.id}.${key}`));
+  for (const [tableName, table] of Object.entries(manifest.tables))
+    for (const [columnName, column] of Object.entries(table.columns))
+      if (column.ref)
+        reference(
+          `tables.${tableName}.columns.${columnName}.ref`,
+          column.ref,
+          declaredTables,
+        );
   const permissionRef = (field: string, key: string) => {
     reference(field, key, new Set(manifest.permissions.map((p) => p.key)));
   };
@@ -361,8 +375,16 @@ export function validateModuleManifest(
       reference('admin.views.columns', c, columns);
     for (const t of v.related ?? [])
       tableRef('admin.views.related', `${manifest.id}.${t}`);
-    if (v.moveWith)
-      fail('admin.views.moveWith', 'state machine contract is not declared');
+    if (v.moveWith) {
+      const prefix = 'stateMachine:';
+      if (!v.moveWith.startsWith(prefix))
+        fail('admin.views.moveWith', `invalid reference ${v.moveWith}`);
+      reference(
+        'admin.views.moveWith',
+        v.moveWith.slice(prefix.length),
+        new Set(Object.keys(manifest.stateMachines ?? {})),
+      );
+    }
   }
   unique(
     'admin.screens',
@@ -402,6 +424,7 @@ export function validateModuleManifest(
     reference('checks.query', c.query, queries);
   }
   for (const e of manifest.extends ?? []) {
+    reference('extends.entity', e.entity, declaredTables);
     if (e.namespace !== manifest.id)
       fail('extends.namespace', `invalid namespace ${e.namespace}`);
     tableRef('extends.table', `${manifest.id}.${e.table}`);
