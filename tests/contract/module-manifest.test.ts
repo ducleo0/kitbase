@@ -6,6 +6,7 @@ import {
   defineQuery,
 } from '../../packages/sdk/src/index.js';
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
+import { validateModuleManifest } from '../../packages/sdk/src/module.js';
 import { platformModules } from '../../packages/platform/registry/core.js';
 import { corePermissions } from '../../packages/platform/identity/permissions.js';
 import { workspaceCommands } from '../../packages/platform/identity/workspaces.js';
@@ -291,9 +292,10 @@ describe('module public manifests', () => {
       '~1.2 || ^2.0.0',
     ])
       expect(
-        createModuleRegistry([
-          { ...manifest, dependsOn: { catalog: version } },
-        ]).get('sample')?.dependsOn,
+        validateModuleManifest({
+          ...manifest,
+          dependsOn: { catalog: version },
+        }).dependsOn,
       ).toEqual({ catalog: version });
     for (const version of ['latest', 'banana', '1.2.3.4', '||', '^'])
       expect(() =>

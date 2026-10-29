@@ -126,6 +126,7 @@ export const moduleManifestSchema = z.strictObject({
   core: z.boolean().optional(),
   labelKey: text,
   dependsOn: z.record(id, moduleVersionRangeSchema),
+  configDefaults: z.record(text, z.json()).optional(),
   permissions: z.array(permissionDeclarationSchema),
   tables: z.record(id, table),
   // The state machine runtime and its detailed contract belong to C04.

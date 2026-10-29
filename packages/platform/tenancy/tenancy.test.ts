@@ -115,6 +115,7 @@ describe('foundation migrations', () => {
     expect(functions.rows.map((row) => row.proname).sort()).toEqual([
       'capture_change',
       'current_workspace_id',
+      'immutable_snapshot',
       'register_business_table',
       'register_tenant_table',
       'require_command',

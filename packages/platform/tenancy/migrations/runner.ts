@@ -13,11 +13,16 @@ import {
 } from 'kysely/migration';
 import pg from 'pg';
 import { z } from 'zod';
+import {
+  registerDeployment,
+  type Deployment,
+} from '../../registry/deployment.js';
 
 export interface MigrationOptions {
   adminUrl: string;
   appUrl: string;
   sysUrl: string;
+  deployment?: Deployment;
 }
 
 // Add each approved package migration directory here; names must sort globally.
@@ -128,6 +133,10 @@ export async function migrateDatabase(
       throw error instanceof Error
         ? error
         : new Error('Migration failed', { cause: error });
+    if (options.deployment) {
+      const evidence = await registerDeployment(owner, options.deployment);
+      console.info(JSON.stringify({ event: 'registry.deployed', ...evidence }));
+    }
     return results ?? [];
   } finally {
     await owner.destroy();

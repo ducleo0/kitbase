@@ -29,6 +29,8 @@ try {
       MIGRATION_DATABASE_URL: adminUrl,
       DATABASE_APP_URL: roleUrl('kitbase_app'),
       DATABASE_SYS_URL: sysUrl,
+      BUILD_SHA: 'e2e-build',
+      DEPLOY_ACTOR: 'e2e-runner',
     },
   });
   api = spawn('pnpm', ['exec', 'tsx', 'apps/api/src/index.ts'], {
