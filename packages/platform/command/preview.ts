@@ -13,7 +13,7 @@ function canonical(value: unknown): string {
 export function previewFingerprint(
   preview: Pick<
     ChangeSetPreview,
-    'changes' | 'events' | 'followUps' | 'undoWarnings'
+    'changes' | 'events' | 'followUps' | 'undoWarnings' | 'preconditions'
   >,
 ): string {
   const fields = (value: Record<string, unknown> | undefined) =>
@@ -37,6 +37,9 @@ export function previewFingerprint(
         events: preview.events,
         followUps: preview.followUps,
         ...(preview.undoWarnings ? { undoWarnings: preview.undoWarnings } : {}),
+        ...(preview.preconditions
+          ? { preconditions: preview.preconditions }
+          : {}),
       }),
     )
     .digest('hex');

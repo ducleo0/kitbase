@@ -827,6 +827,12 @@ export class CommandBus<Database> {
                   recordAuditInput: (values) => {
                     Object.assign(auditInput, values);
                   },
+                  recordPrecondition: (value) => {
+                    if (dry)
+                      (dry.preview.preconditions ??= []).push(
+                        z.json().parse(value),
+                      );
+                  },
                   execute: async (nestedCall) => {
                     // ADR-002 §3: the top-level command owns authorization for its nested calls.
                     try {

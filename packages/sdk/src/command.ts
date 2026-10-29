@@ -68,6 +68,7 @@ export interface RowChange {
   after?: Record<string, unknown>;
 }
 export interface ChangeSetPreview {
+  preconditions?: unknown[];
   undoWarnings?: Array<{ connector: string; action: string }>;
   results: Array<
     { ref?: string; name: string } & (
@@ -114,6 +115,7 @@ export interface CommandContext<Database> {
   lock(ref: AggregateRef): Promise<void>;
   emit(type: string, payload: unknown, aggregate: AggregateRef): void;
   recordAuditInput(values: Record<string, unknown>): void;
+  recordPrecondition?(value: unknown): void;
   reject(code: string): never;
 }
 export interface CommandDef<Input, Output, Database> {
