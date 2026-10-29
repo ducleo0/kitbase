@@ -1,4 +1,6 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
+import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
+import { platformModules } from '../../../packages/platform/registry/core.js';
 import { createInvitationDelivery } from '../../../packages/platform/identity/invitations.js';
 import { memberDisplayNames } from '../../../packages/platform/identity/member-names.js';
 import { createMemberSessionRevocation } from '../../../packages/platform/identity/member-sessions.js';
@@ -89,6 +91,8 @@ const tenancy = await createTenancy<unknown>({
   appUrl: env.DATABASE_APP_URL,
   sysUrl: env.DATABASE_SYS_URL,
 });
+// Validate the complete composition before serving; core requires no workspace install rows.
+createModuleRegistry(platformModules);
 const bus = new CommandBus({
   tenancy,
   commands: () => workspaceCommands,

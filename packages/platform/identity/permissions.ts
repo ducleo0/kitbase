@@ -1,14 +1,10 @@
 import type { PermissionDeclaration } from '../../sdk/src/index.js';
+import { commandPermissions } from '../command/permissions.js';
 export type {
   PermissionGrant,
   PermissionDeclaration,
 } from '../../sdk/src/index.js';
-export const corePermissions: readonly PermissionDeclaration[] = [
-  {
-    key: 'commands.view_history',
-    grant: 'kit',
-    labelKey: 'commands.history.title',
-  },
+export const identityPermissions: readonly PermissionDeclaration[] = [
   {
     key: 'identity.view_workspace',
     grant: 'all_members',
@@ -29,6 +25,11 @@ export const corePermissions: readonly PermissionDeclaration[] = [
     grant: 'owner_only',
     labelKey: 'permissions.identity.manage_members',
   },
+];
+// Compatibility facade: each namespace has one canonical declaration source.
+export const corePermissions: readonly PermissionDeclaration[] = [
+  ...commandPermissions,
+  ...identityPermissions,
 ];
 export function resolvePermissions(input: {
   role: 'owner' | 'staff';

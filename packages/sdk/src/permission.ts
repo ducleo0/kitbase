@@ -43,8 +43,8 @@ export function validatePermissionManifest(
   const declared = new Map(
     [...platformPermissions, ...parsed.permissions].map((p) => [p.key, p]),
   );
-  const invalid = () => {
-    throw new Error('Invalid permission manifest');
+  const invalid = (field: string) => {
+    throw new Error(`Invalid permission manifest ${parsed.id}: ${field}`);
   };
   const seen = new Set<string>();
   for (const permission of parsed.permissions) {
@@ -53,7 +53,7 @@ export function validatePermissionManifest(
       seen.has(permission.key) ||
       (!parsed.platform && permission.grant === 'all_members')
     )
-      invalid();
+      invalid(`permissions.${permission.key}`);
     seen.add(permission.key);
   }
   for (const [kind, operations] of [
@@ -61,28 +61,31 @@ export function validatePermissionManifest(
     ['query', parsed.queries],
   ] as const) {
     for (const operation of operations) {
-      if (!operation.name.startsWith(`${parsed.id}.`)) invalid();
+      if (!operation.name.startsWith(`${parsed.id}.`))
+        invalid(`${kind}.${operation.name}.name`);
       if (operation.permission === 'account') {
         const allowed =
           kind === 'command'
             ? ['identity.create_workspace', 'identity.accept_invitation']
             : ['identity.get_account_overview'];
-        if (!parsed.platform || !allowed.includes(operation.name)) invalid();
+        if (!parsed.platform || !allowed.includes(operation.name))
+          invalid(`${kind}.${operation.name}.permission.account`);
       } else if (
         operation.permission !== 'public' &&
         !declared.has(operation.permission)
       )
-        invalid();
+        invalid(`${kind}.${operation.name}.permission.${operation.permission}`);
       if (
         kind === 'command' &&
         parsed.id === 'identity' &&
         operation.agent !== 'forbidden'
       )
-        invalid();
+        invalid(`${kind}.${operation.name}.agent`);
     }
   }
   for (const key of options.staffGrants ?? []) {
     const permission = declared.get(key);
-    if (!permission || permission.grant === 'owner_only') invalid();
+    if (!permission || permission.grant === 'owner_only')
+      invalid(`staffGrants.${key}`);
   }
 }

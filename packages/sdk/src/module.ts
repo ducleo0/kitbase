@@ -1,0 +1,431 @@
+import { z } from 'zod';
+import { isRegisteredCommand, type Source } from './command.js';
+import { isRegisteredQuery } from './query.js';
+import {
+  permissionDeclarationSchema,
+  permissionKeySchema,
+  validatePermissionManifest,
+} from './permission.js';
+
+const id = z.string().regex(/^[a-z][a-z0-9_]*$/);
+const text = z.string().min(1);
+const name = permissionKeySchema;
+export const moduleVersionSchema = z
+  .string()
+  .regex(
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/,
+  );
+// Validate range syntax here; dependency resolution belongs to S02 planning.
+const partialVersion =
+  /^(?:0|[1-9]\d*|[xX*])(?:\.(?:0|[1-9]\d*|[xX*])){0,2}(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const range = z
+  .string()
+  .min(1)
+  .refine(
+    (value) =>
+      value.split('||').every((branch) => {
+        const part = branch.trim();
+        if (!part) return false;
+        const endpoints = part.split(/\s+-\s+/);
+        if (endpoints.length === 2)
+          return endpoints.every((version) => partialVersion.test(version));
+        return part
+          .split(/\s+/)
+          .every((comparator) =>
+            partialVersion.test(
+              comparator.replace(/^(?:<=|>=|<|>|=|~|\^)/, ''),
+            ),
+          );
+      }),
+    'Invalid dependency version range',
+  );
+const schema = z.instanceof(z.ZodType);
+export interface ModuleCommand {
+  readonly name: string;
+  readonly permission: string;
+  readonly input: z.ZodType;
+  readonly output: z.ZodType;
+  readonly sources: readonly Source['kind'][];
+  readonly visibility: 'public' | 'internal';
+  readonly agent: 'propose' | 'forbidden';
+  readonly risk: 'write' | 'external';
+  readonly emits: readonly string[];
+  readonly inverse:
+    | { readonly kind: 'none'; readonly reason: string }
+    | { readonly kind: 'command' };
+}
+export interface ModuleQuery {
+  readonly name: string;
+  readonly permission: string;
+  readonly input: z.ZodType;
+  readonly output: z.ZodType;
+}
+const command = z.custom<ModuleCommand>(
+  (value: unknown) =>
+    typeof value === 'object' && value !== null && isRegisteredCommand(value),
+  'Expected a defineCommand contract',
+);
+const query = z.custom<ModuleQuery>(
+  (value: unknown) =>
+    typeof value === 'object' && value !== null && isRegisteredQuery(value),
+  'Expected a defineQuery contract',
+);
+const column = z.strictObject({
+  kind: z.enum([
+    'id',
+    'ref',
+    'text',
+    'longtext',
+    'int',
+    'money',
+    'bool',
+    'enum',
+    'datetime',
+    'phone',
+    'email',
+    'address',
+    'json',
+  ]),
+  labelKey: text.optional(),
+  pii: z.boolean().optional(),
+  enumValues: z.array(text).optional(),
+  ref: name.optional(),
+  searchable: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
+});
+const table = z.strictObject({
+  labelKey: text,
+  aggregateRoot: z.boolean().optional(),
+  columns: z.record(id, column),
+});
+const tool = z.strictObject({
+  use: name,
+  descriptionKey: text.optional(),
+  needsPii: z.array(text).optional(),
+});
+const view = z.strictObject({
+  entity: name,
+  kind: z.enum(['list', 'detail', 'form', 'kanban']),
+  permission: name,
+  columns: z.array(id).optional(),
+  filters: z.array(id).optional(),
+  related: z.array(id).optional(),
+  groupBy: id.optional(),
+  moveWith: text.optional(),
+  defaultSort: z.record(id, z.enum(['asc', 'desc'])).optional(),
+});
+const event = z.strictObject({
+  type: name,
+  version: z.number().int().positive(),
+  aggregateType: id,
+  payload: schema,
+});
+export const moduleManifestSchema = z.strictObject({
+  id,
+  version: moduleVersionSchema,
+  core: z.boolean().optional(),
+  labelKey: text,
+  dependsOn: z.record(id, range),
+  permissions: z.array(permissionDeclarationSchema),
+  tables: z.record(id, table),
+  commands: z.array(command),
+  queries: z.array(query),
+  events: z.array(event),
+  migrations: text,
+  extends: z
+    .array(
+      z.strictObject({
+        entity: name,
+        table: id,
+        namespace: id,
+        fields: z.array(id),
+      }),
+    )
+    .optional(),
+  subscriptions: z
+    .array(
+      z.strictObject({
+        id: name,
+        on: z.array(name).min(1),
+        ordered: z.boolean(),
+        kind: z.enum(['internal', 'external']),
+        retry: z.enum(['internal', 'external']),
+        handler: z.custom<(...args: never[]) => unknown>(
+          (value) => typeof value === 'function',
+        ),
+      }),
+    )
+    .optional(),
+  admin: z
+    .strictObject({
+      views: z.array(view),
+      screens: z
+        .array(z.strictObject({ id: name, labelKey: text, permission: name }))
+        .optional(),
+    })
+    .optional(),
+  storefront: z
+    .strictObject({
+      sections: z
+        .array(
+          z.strictObject({
+            id: name,
+            component: text,
+            settings: schema,
+            queries: z.array(name),
+          }),
+        )
+        .optional(),
+      locked: z.array(name).optional(),
+    })
+    .optional(),
+  agent: z
+    .strictObject({
+      descriptionFile: text.optional(),
+      playbookFile: text.optional(),
+      tools: z.array(tool),
+      contextProviders: z.array(name).optional(),
+      needsPii: z.array(text).optional(),
+    })
+    .optional(),
+  rules: z
+    .strictObject({
+      triggers: z.array(name),
+      conditionFields: z.array(text),
+      actions: z.array(name),
+    })
+    .optional(),
+  checks: z
+    .array(
+      z.strictObject({
+        id: name,
+        target: z.union([name, z.literal('site')]),
+        severity: z.enum(['block', 'warn']),
+        query: name,
+        messageKey: text,
+      }),
+    )
+    .optional(),
+  slots: z
+    .record(id, z.strictObject({ interface: text, required: z.boolean() }))
+    .optional(),
+  operationAdapters: z
+    .array(
+      z.strictObject({
+        name,
+        kind: z.enum(['command', 'query']),
+        target: text,
+        input: schema,
+        output: schema.optional(),
+        permission: name.optional(),
+        permissionFrom: z.literal('target_commands').optional(),
+        agent: z.literal('forbidden'),
+        risk: z.literal('write').optional(),
+      }),
+    )
+    .optional(),
+});
+export type ModuleManifest = z.infer<typeof moduleManifestSchema>;
+export type AgentToolMetadata = z.infer<typeof tool> & {
+  risk: 'read' | 'write' | 'external';
+};
+
+/** Declaration only: registration validates references without running consumers. */
+export function defineModule<const T extends ModuleManifest>(definition: T): T {
+  const freeze = (value: unknown): void => {
+    if (typeof value !== 'object' || value === null) return;
+    // Schemas retain their own implementation state; only freeze plain metadata.
+    if (
+      !Array.isArray(value) &&
+      Object.getPrototypeOf(value) !== Object.prototype
+    )
+      return;
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  };
+  freeze(definition);
+  return definition;
+}
+
+/** The trusted composition registry supplies platform status, never manifest data. */
+export function validateModuleManifest(
+  value: unknown,
+  options: { platform?: boolean } = {},
+): ModuleManifest {
+  const moduleId =
+    typeof value === 'object' && value !== null && 'id' in value
+      ? String(value.id)
+      : '<unknown>';
+  const fail = (field: string, detail: string): never => {
+    throw new Error(`Module ${moduleId}: ${field}: ${detail}`);
+  };
+  const parsed = moduleManifestSchema.safeParse(value);
+  if (!parsed.success) {
+    return fail(
+      parsed.error.issues.map((i) => i.path.join('.')).join(', '),
+      parsed.error.message,
+    );
+  }
+  const manifest = parsed.data;
+  if (manifest.core && !options.platform)
+    fail('core', 'requires trusted platform source');
+  if (
+    manifest.operationAdapters?.length &&
+    (!options.platform || manifest.id !== 'commands')
+  )
+    fail('operationAdapters', 'requires trusted commands manifest');
+  const local = (field: string, key: string) => {
+    if (!name.safeParse(key).success || !key.startsWith(`${manifest.id}.`))
+      fail(field, `invalid namespace ${key}`);
+  };
+  const unique = (field: string, names: readonly string[]) => {
+    const seen = new Set<string>();
+    for (const key of names) {
+      local(field, key);
+      if (seen.has(key)) fail(field, `duplicate ${key}`);
+      seen.add(key);
+    }
+  };
+  unique('commands/queries/events', [
+    ...manifest.commands.map((c) => c.name),
+    ...manifest.queries.map((q) => q.name),
+    ...manifest.events.map((e) => e.type),
+    ...(manifest.operationAdapters ?? []).map((a) => a.name),
+  ]);
+  unique(
+    'permissions',
+    manifest.permissions.map((p) => p.key),
+  );
+  try {
+    validatePermissionManifest({
+      ...manifest,
+      platform: options.platform ?? false,
+    });
+  } catch (error) {
+    fail(
+      'permissions/commands/queries',
+      error instanceof Error ? error.message : 'invalid permission',
+    );
+  }
+  const events = new Set(manifest.events.map((e) => e.type));
+  const commands = new Map(manifest.commands.map((c) => [c.name, c]));
+  const queries = new Map(manifest.queries.map((q) => [q.name, q]));
+  unique(
+    'agent.tools',
+    (manifest.agent?.tools ?? []).map((t) => t.use),
+  );
+  const reference = (
+    field: string,
+    key: string,
+    available: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+  ) => {
+    if (!available.has(key)) fail(field, `unknown reference ${key}`);
+  };
+  for (const c of manifest.commands)
+    for (const emitted of c.emits)
+      reference(`commands.${c.name}.emits`, emitted, events);
+  for (const t of manifest.agent?.tools ?? []) {
+    const target = commands.get(t.use);
+    if (target?.agent === 'forbidden' || target?.visibility === 'internal')
+      fail(`agent.tools.${t.use}`, 'command is forbidden to agents');
+    if (!target && !queries.has(t.use))
+      fail('agent.tools', `unknown reference ${t.use}`);
+  }
+  for (const q of manifest.agent?.contextProviders ?? [])
+    reference('agent.contextProviders', q, queries);
+  const tableRef = (field: string, key: string) => {
+    local(field, key);
+    reference(
+      field,
+      key.slice(manifest.id.length + 1),
+      new Set(Object.keys(manifest.tables)),
+    );
+  };
+  const permissionRef = (field: string, key: string) => {
+    reference(field, key, new Set(manifest.permissions.map((p) => p.key)));
+  };
+  for (const v of manifest.admin?.views ?? []) {
+    tableRef('admin.views.entity', v.entity);
+    permissionRef('admin.views.permission', v.permission);
+    const columns = new Set(
+      Object.keys(
+        manifest.tables[v.entity.slice(manifest.id.length + 1)]?.columns ?? {},
+      ),
+    );
+    for (const c of [
+      ...(v.columns ?? []),
+      ...(v.filters ?? []),
+      ...(v.groupBy ? [v.groupBy] : []),
+      ...Object.keys(v.defaultSort ?? {}),
+    ])
+      reference('admin.views.columns', c, columns);
+    for (const t of v.related ?? [])
+      tableRef('admin.views.related', `${manifest.id}.${t}`);
+    if (v.moveWith)
+      fail('admin.views.moveWith', 'state machine contract is not declared');
+  }
+  unique(
+    'admin.screens',
+    (manifest.admin?.screens ?? []).map((s) => s.id),
+  );
+  for (const s of manifest.admin?.screens ?? [])
+    permissionRef('admin.screens.permission', s.permission);
+  unique(
+    'subscriptions',
+    (manifest.subscriptions ?? []).map((s) => s.id),
+  );
+  for (const s of manifest.subscriptions ?? [])
+    for (const e of s.on) reference('subscriptions.on', e, events);
+  unique(
+    'storefront.sections',
+    (manifest.storefront?.sections ?? []).map((s) => s.id),
+  );
+  for (const s of manifest.storefront?.sections ?? [])
+    for (const q of s.queries)
+      reference('storefront.sections.queries', q, queries);
+  for (const s of manifest.storefront?.locked ?? [])
+    reference(
+      'storefront.locked',
+      s,
+      new Set((manifest.storefront?.sections ?? []).map((s) => s.id)),
+    );
+  for (const e of manifest.rules?.triggers ?? [])
+    reference('rules.triggers', e, events);
+  for (const c of manifest.rules?.actions ?? [])
+    reference('rules.actions', c, commands);
+  unique(
+    'checks',
+    (manifest.checks ?? []).map((c) => c.id),
+  );
+  for (const c of manifest.checks ?? []) {
+    if (c.target !== 'site') tableRef('checks.target', c.target);
+    reference('checks.query', c.query, queries);
+  }
+  for (const e of manifest.extends ?? []) {
+    if (e.namespace !== manifest.id)
+      fail('extends.namespace', `invalid namespace ${e.namespace}`);
+    tableRef('extends.table', `${manifest.id}.${e.table}`);
+    for (const c of e.fields)
+      reference(
+        'extends.fields',
+        c,
+        new Set(Object.keys(manifest.tables[e.table]?.columns ?? {})),
+      );
+  }
+  return manifest;
+}
+
+export function moduleAgentTools(
+  manifest: ModuleManifest,
+): AgentToolMetadata[] {
+  return (manifest.agent?.tools ?? []).map((t) => {
+    const c = manifest.commands.find((c) => c.name === t.use);
+    if (c?.agent === 'forbidden' || c?.visibility === 'internal')
+      throw new Error(`Module ${manifest.id}: agent.tools.${t.use}: forbidden`);
+    if (!c && !manifest.queries.some((q) => q.name === t.use))
+      throw new Error(
+        `Module ${manifest.id}: agent.tools.${t.use}: unknown reference`,
+      );
+    return { ...t, risk: c?.risk ?? 'read' };
+  });
+}
