@@ -1,6 +1,10 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
 import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
 import { platformModules } from '../../../packages/platform/registry/core.js';
+import {
+  createModuleCommands,
+  moduleLifecycleEvents,
+} from '../../../packages/platform/registry/install.js';
 import { createInvitationDelivery } from '../../../packages/platform/identity/invitations.js';
 import { memberDisplayNames } from '../../../packages/platform/identity/member-names.js';
 import { createMemberSessionRevocation } from '../../../packages/platform/identity/member-sessions.js';
@@ -96,8 +100,11 @@ const tenancy = await createTenancy<unknown>({
 // Validate the complete composition before serving; core requires no workspace install rows.
 const bus = new CommandBus({
   tenancy,
-  commands: () => workspaceCommands,
-  events: workspaceEvents,
+  commands: () => [
+    ...workspaceCommands,
+    ...createModuleCommands(() => registry),
+  ],
+  events: [...workspaceEvents, ...moduleLifecycleEvents],
   aggregates: workspaceAggregates,
   actorNames: memberDisplayNames,
 });

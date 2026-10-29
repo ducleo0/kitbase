@@ -1,4 +1,4 @@
-import { defineModule } from '../../sdk/src/module.js';
+import { platformManifest } from './manifest.js';
 import { identityManifest } from '../identity/manifest.js';
 import { commandManifest } from '../command/manifest.js';
 
@@ -6,19 +6,7 @@ import { commandManifest } from '../command/manifest.js';
 export const platformModules = Object.freeze([
   identityManifest,
   commandManifest,
-  defineModule({
-    id: 'platform',
-    version: '1.0.0',
-    core: true,
-    labelKey: 'nav.settings',
-    dependsOn: {},
-    permissions: [],
-    tables: {},
-    commands: [],
-    queries: [],
-    events: [],
-    migrations: '../tenancy/migrations/sql',
-  }),
+  platformManifest,
 ]);
 const trusted = new WeakSet<object>(platformModules);
 export const isPlatformModule = (value: object): boolean => trusted.has(value);

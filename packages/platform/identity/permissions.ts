@@ -1,5 +1,6 @@
 import type { PermissionDeclaration } from '../../sdk/src/index.js';
 import { commandPermissions } from '../command/permissions.js';
+import { platformPermissions } from '../registry/permissions.js';
 export type {
   PermissionGrant,
   PermissionDeclaration,
@@ -30,6 +31,7 @@ export const identityPermissions: readonly PermissionDeclaration[] = [
 export const corePermissions: readonly PermissionDeclaration[] = [
   ...commandPermissions,
   ...identityPermissions,
+  ...platformPermissions,
 ];
 export function resolvePermissions(input: {
   role: 'owner' | 'staff';
