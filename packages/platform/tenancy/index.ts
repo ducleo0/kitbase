@@ -4,6 +4,8 @@ import pino from 'pino';
 import { z } from 'zod';
 import { appDatabases } from './internal/state.js';
 import { systemPurposeSchema, type SystemPurpose } from './system-tables.js';
+import { assertDeploymentReady } from '../registry/deployment.js';
+import type { ManifestSnapshot } from '../registry/snapshot.js';
 
 export type { SystemPurpose } from './system-tables.js';
 export type { Transaction } from 'kysely';
@@ -37,7 +39,7 @@ export interface Tenancy<Database> {
     workspaceId: string,
     actor: Actor,
     fn: (tx: Transaction<Database>) => Promise<Result>,
-    options?: { isolationLevel: 'serializable' },
+    options?: { isolationLevel: 'serializable' | 'repeatable read' },
   ): Promise<Result>;
   withSystem<Result>(
     purpose: SystemPurpose,
@@ -46,6 +48,7 @@ export interface Tenancy<Database> {
   close(): Promise<void>;
 }
 interface TenancyOptions {
+  registrySnapshots?: readonly ManifestSnapshot[];
   appUrl: string;
   sysUrl: string;
   appPoolSize?: number;
@@ -96,6 +99,7 @@ export async function createTenancy<Database>(
   try {
     await assertRuntimeRole(app, 'kitbase_app');
     await assertRuntimeRole(sys, 'kitbase_sys');
+    if (options.registrySnapshots) await assertDeploymentReady(app as Kysely<unknown>, options.registrySnapshots);
   } catch (error) {
     await Promise.all([app.destroy(), sys.destroy()]);
     throw error;

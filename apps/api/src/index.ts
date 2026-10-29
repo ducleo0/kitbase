@@ -87,12 +87,13 @@ const auth = createAuth({
   mailer,
   otpRateLimitMax: env.AUTH_OTP_RATE_LIMIT_MAX,
 });
+const registry = createModuleRegistry(platformModules);
 const tenancy = await createTenancy<unknown>({
   appUrl: env.DATABASE_APP_URL,
   sysUrl: env.DATABASE_SYS_URL,
+  registrySnapshots: registry.snapshots(),
 });
 // Validate the complete composition before serving; core requires no workspace install rows.
-createModuleRegistry(platformModules);
 const bus = new CommandBus({
   tenancy,
   commands: () => workspaceCommands,
