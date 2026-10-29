@@ -1,6 +1,6 @@
 # C02 · Module, kit và manifest — stories và tiêu chí nghiệm thu
 
-> Trạng thái: **spec chờ duyệt** · PM · 28/10/2026 · Nguồn: `origin/main` tại `d3f8ef04c02441addf80504dae57ce9a157ed836`.
+> Trạng thái: **spec đã duyệt** (người dùng, 28/10/2026, PR #57; kỹ thuật theo ADR-016) · PM · 28/10/2026 · Nguồn: `origin/main` tại `d3f8ef04c02441addf80504dae57ce9a157ed836`.
 > Đề xuất dưới đây cần người dùng duyệt theo Q1–Q7 trong [brief](brief.md). Chưa tạo issue. Mọi story là **size:core**; QA core nghiệm thu.
 > C02 có **8 story: S01–S07 và S10**. Đề xuất chuyển thực thi seed (S08) và màn quản lý cài đặt (S09) sang C06 cùng kit “Khởi đầu”; mã cũ được giữ để truy vết, không phải story triển khai C02.
 > **Cổng chung trước khi tạo issue:** người dùng duyệt spec → Tech Lead cập nhật ADR-005 hoặc ADR thay phần liên quan, giải quyết gộp Q1/Q3–Q7 và chính sách Q2 → người dùng duyệt ADR → tạo issue. Mọi tham chiếu Q dưới đây chỉ truy vết nội dung cần giải quyết trong ADR chung, không phải cổng riêng từng story. C02 không cần UX.

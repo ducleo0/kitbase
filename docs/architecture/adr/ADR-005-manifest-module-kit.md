@@ -4,6 +4,8 @@ Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-015
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-002 (lệnh), ADR-003 (quyền), ADR-004 (sự kiện, subscriber) · Spec chi tiết và ví dụ: [`../module-manifest.md`](../module-manifest.md) · `overview.md` §2.4, §4.4 · `docs/research/kien-truc-nen-tang.md` §4.4, §5 · PDR-001 · `CLAUDE.md` luật 4
 
+> [ADR-016](ADR-016-registry-vong-doi-module-kit.md) **đã duyệt 28/10/2026**, thay phần liên quan ở §3–5 và bổ sung §1/§2/§6 cho C02 theo PDR-004. Chỗ nào mâu thuẫn, ADR-016 thắng. Các ví dụ Bán lẻ ở đây không xác định phạm vi C02; nguồn phạm vi là PDR-004 và spec được duyệt.
+
 ## Bối cảnh
 
 **Nguyên tắc:** "Nền tảng chỉ chạy những gì module khai báo" (`overview.md` §1). Thêm module thì không phải sửa dịch vụ nào:
