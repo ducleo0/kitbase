@@ -4,6 +4,8 @@ Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-002 (Lớp lệnh), ADR-003 (workspace, role), ADR-005 (manifest khai báo sự kiện và subscriber) · `overview.md` §2.8–2.10, §3, §4.2–4.3, §8 · `CLAUDE.md` luật 3, 5, 6
 
+> [ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) **đã duyệt 30/10/2026**, thay một phần §5 bước 3 (thứ tự xử lý so với sự kiện trước đó đã giao cho chính subscriber, không còn `seq = last_seq + 1`) và bổ sung §3, §4, §7, §10–§11 cho C04. Chỗ nào mâu thuẫn, ADR-017 thắng.
+
 ## Bối cảnh
 
 - **Luật 3:** sự kiện ghi vào outbox trong cùng transaction với thay đổi dữ liệu.

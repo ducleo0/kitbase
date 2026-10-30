@@ -4,6 +4,8 @@ Trạng thái: đã duyệt (24/10/2026)
 Ngày: 2026-10-24
 Liên quan: ADR-002 (Lớp lệnh, actor), ADR-003 (RLS, role `kitbase_sys`, lối vào), ADR-004 (subscriber), ADR-006 (đăng nhập, mời), ADR-015 (khoá quyền) · C01 `brief.md`, `stories.md` (S03, S04, S05, S06, S08) · `docs/design/flows/C01.md` · task kỹ thuật: `docs/architecture/epics/C01.md`
 
+> [ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) **đã duyệt 30/10/2026**, thay một phần §6: email đăng nhập và thu hồi phiên giữ như cột "Trước C04"; email mời gửi qua subscriber đọc dữ liệu lúc gửi, bỏ ý "một bản `Mailer` gửi qua hàng đợi". Chỗ nào mâu thuẫn, ADR-017 thắng.
+
 **Quan hệ với ADR đã duyệt** (không sửa ADR cũ; mục 7 có bảng đối chiếu):
 
 - Bổ sung ADR-002 §6: thêm actor `account` và giá trị quyền `account`.
