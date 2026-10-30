@@ -12,11 +12,11 @@ Liên quan: [ADR-004](ADR-004-outbox-su-kien-hang-doi.md) §2–§11, [ADR-003](
 - **Thay một phần ADR-014 §6**: cột "Từ C04" của dòng email đăng nhập và thu hồi phiên giữ như cột "Trước C04"; ý "một bản `Mailer` gửi qua hàng đợi" bỏ, thay bằng subscriber đọc dữ liệu lúc gửi (mục 7).
 - Bổ sung ADR-016 §7: việc nền theo vòng đời module (mục 2).
 
-## Giả định chưa duyệt
+## Phạm vi sản phẩm đã chốt (Q1–Q3)
 
-ADR viết theo phương án PM đề xuất cho Q1–Q3 ở brief C04, **người dùng chưa duyệt**:
+Người dùng chốt Q1–Q3 của brief C04 ngày **30/10/2026**, đúng theo phương án PM đề xuất ([comment duyệt](https://github.com/ducleo0/kitbase/pull/79#issuecomment-6520372477)). ADR này dựa trên các lựa chọn đó:
 
-| Câu | Giả định | Nếu người dùng chọn phương án khác |
+| Câu | Đã chốt | Phần ADR phải đổi nếu sau này đổi lựa chọn |
 |---|---|---|
 | Q1 | Không thêm trạng thái "chưa gửi được email" cho lời mời | Mục 7 thêm: cột trạng thái giao trên `identity.invitation` ghi bằng một lệnh nội bộ `identity.record_invitation_delivery` (nguồn `system`, `inverse: none`), gọi từ bộ xử lý hàng việc lỗi của subscriber email trong `withWorkspace`; cần UX-lite và khoá copy. Mục 1–6 không đổi |
 | Q2 | Email đăng nhập và thu hồi phiên giữ như hiện tại | Mục 7 thêm: hàng đợi `auth.send_email` không có workspace, payload chứa mã đăng nhập dạng rõ, nên cần ngoại lệ "việc xong xoá ngay" (ADR-014 §6) và ngoại lệ luật "payload không dữ liệu cá nhân" ở mục 5; subscriber `identity.revoke_orphaned_sessions` dùng quyền xoá `auth.session` đã có của `kitbase_sys` |
@@ -253,7 +253,7 @@ ADR viết theo phương án PM đề xuất cho Q1–Q3 ở brief C04, **ngư�
 | Nâng cấp payload giữa phiên bản | ADR-004 §2 | Không trái, với chốt chặn ở mục 1: chưa có sự kiện phiên bản 2 thì chưa cần; registry từ chối phiên bản ≠ 1 cho tới khi có |
 | Đẩy thời gian thực lên admin | ADR-004 §9 | Không trái: C05 quyết định payload `NOTIFY` và SSE; C04 để payload rỗng |
 | Lịch do module/kit khai, đối soát GHN | ADR-004 §10 | Không trái: thêm khi module đầu tiên cần (C06/C09/C10) |
-| Email đăng nhập, thu hồi phiên vẫn chạy trong `api` | ADR-014 §6 | **Thay một phần** ADR-014 §6 như mục 7 (nếu Q2 được duyệt). Vẫn đúng luật 5: gửi ngoài transaction |
+| Email đăng nhập, thu hồi phiên vẫn chạy trong `api` | ADR-014 §6 | **Thay một phần** ADR-014 §6 như mục 7 (Q2 đã chốt 30/10/2026). Vẫn đúng luật 5: gửi ngoài transaction |
 | `job_failure` trước khi có báo động ra kênh ngoài | ADR-004 §7 "báo đội qua theo dõi lỗi" | Một phần: C04 ghi bảng + log; kênh ngoài ở C14/ADR-012 |
 
 ## Hệ quả
