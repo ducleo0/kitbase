@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { CommandActor } from '../../sdk/src/command.js';
 import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
 import { moduleAgentTools } from '../../sdk/src/module.js';
@@ -48,6 +48,31 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
     return registry.list().filter(active);
   }
   return {
+    async permissionPolicy<Database>(
+      tenancy: Tenancy<Database>,
+      workspaceId: string,
+      actor: CommandActor,
+    ) {
+      return tenancy.withWorkspace(
+        workspaceId,
+        actor,
+        async (db) => {
+          const modules = await available(db, workspaceId);
+          const kit = (
+            await sql<{
+              staff: string[] | null;
+            }>`select v.manifest->'roles'->'staff' as staff from platform.kit_install i join platform.kit_version v on v.id=i.kit_id and v.version=i.version where i.workspace_id=${workspaceId}`.execute(
+              db,
+            )
+          ).rows[0];
+          return {
+            declared: modules.flatMap((module) => module.permissions),
+            kitStaffGrants: kit?.staff ?? [],
+          };
+        },
+        { isolationLevel: 'repeatable read' },
+      );
+    },
     commandGate: async <Database>(
       db: Transaction<Database>,
       workspaceId: string,

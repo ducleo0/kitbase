@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## C02-S07 · platform 1.3.0
+
+- Thêm `platform.install_kit({kitId,version,executeSeed?})` (`owner_only` qua `platform.manage_modules`, `agent: propose`) và sự kiện v1 `platform.kit_installed({kitId,version})`. Kế hoạch C03 gồm module/phụ thuộc, cấu hình hiệu lực trước/sau, quyền staff và metadata chưa thực thi. Seed execution luôn bị từ chối ở C02.
+- Cài module qua hợp đồng S05 và lưu tham chiếu snapshot kit trong cùng transaction; cùng kit/phiên bản là no-op, đổi kit/phiên bản bị từ chối. Không inverse vì C02 chưa hỗ trợ gỡ/chuyển kit hoặc hoàn tác cấu hình/quyền trọn gói. Rollback khi apply lỗi vẫn áp dụng.
+- Request mới tính quyền theo module active và snapshot kit đã cài, lọc `owner_only`; overlay workspace giữ ưu tiên. Không migration, consumer hay UI mới.
+
 ## C01-S04
 
 - Migration `0007_invitations` thêm `identity.invitation` với RLS, guard/audit, email đánh dấu PII, unique `(workspace_id,email)` cho lời mời pending và quyền system chỉ SELECT. Hạn 7 ngày tính lại khi mời/gửi lại; lời mời pending quá hạn vẫn được dùng lại, nhưng không xuất hiện trong danh sách đang chờ.

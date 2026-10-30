@@ -46,7 +46,7 @@ export const moduleLifecycleEvents = [
   },
 ];
 
-async function authorize(ctx: CommandContext<unknown>) {
+export async function authorizeModuleManagement(ctx: CommandContext<unknown>) {
   if (
     ctx.actor.kind !== 'user' ||
     !ctx.actor.permissions.has('platform.manage_modules')
@@ -97,7 +97,7 @@ export function createModuleCommands(
       },
     },
     async handler(ctx: CommandContext<unknown>, input) {
-      await authorize(ctx);
+      await authorizeModuleManagement(ctx);
       const registry = getRegistry();
       const target = registry.get(input.moduleId);
       if (!target) ctx.reject('platform.module_not_registered');
@@ -275,7 +275,7 @@ export function createModuleCommands(
       },
     },
     async handler(ctx: CommandContext<unknown>, input) {
-      await authorize(ctx);
+      await authorizeModuleManagement(ctx);
       const registry = getRegistry();
       if (!registry.get(input.moduleId))
         ctx.reject('platform.module_not_registered');
@@ -348,7 +348,7 @@ export function createModuleCommands(
     emits: ['platform.module_uninstalled'],
     inverse: { kind: 'none', reason: 'platform.inverse_already_undo' },
     async handler(ctx: CommandContext<unknown>, input) {
-      await authorize(ctx);
+      await authorizeModuleManagement(ctx);
       for (const module of input.modules) {
         if (getRegistry().get(module.moduleId)?.core)
           ctx.reject('platform.core_module');
