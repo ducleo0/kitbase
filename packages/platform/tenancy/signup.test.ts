@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
-import pg from 'pg';
+import { createPool } from './pool.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../auth/index.js';
 import { createSignupPolicy, createAllowlistAdmin } from '../identity/index.js';
@@ -42,12 +42,12 @@ beforeAll(async () => {
   system = await createSystemTenancy(sysUrl, audit);
   owner = new Kysely({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: adminUrl }),
+      pool: createPool(adminUrl),
     }),
   });
   app = new Kysely({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: appUrl }),
+      pool: createPool(appUrl),
     }),
   });
 });

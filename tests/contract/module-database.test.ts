@@ -3,7 +3,7 @@ import {
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import { Kysely, PostgresDialect, sql } from 'kysely';
-import pg from 'pg';
+import { createPool } from '../../packages/platform/tenancy/pool.js';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { defineModule } from '../../packages/sdk/src/module.js';
@@ -88,7 +88,7 @@ beforeAll(async () => {
   });
   db = new Kysely({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: adminUrl }),
+      pool: createPool(adminUrl),
     }),
   });
 });

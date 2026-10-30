@@ -11,8 +11,8 @@ import {
   type Migration,
   type MigrationResult,
 } from 'kysely/migration';
-import pg from 'pg';
 import { z } from 'zod';
+import { createPool } from '../pool.js';
 import type { ModuleManifest } from '../../../sdk/src/module.js';
 import { inspectModuleContract } from '../module-contract.js';
 import { validateModuleMigration } from '../module-migration.js';
@@ -66,7 +66,7 @@ async function collectMigrations(
 function database(url: string, owner = false): Kysely<unknown> {
   return new Kysely({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: z.url().parse(url), max: 1 }),
+      pool: createPool(url, { max: 1 }),
       ...(owner
         ? {
             onCreateConnection: async (connection: DatabaseConnection) => {

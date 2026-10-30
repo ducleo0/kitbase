@@ -1,8 +1,8 @@
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
-import pg from 'pg';
 import pino from 'pino';
 import { z } from 'zod';
 import { appDatabases } from './internal/state.js';
+import { createPool } from './pool.js';
 import { systemPurposeSchema, type SystemPurpose } from './system-tables.js';
 import { assertDeploymentReady } from '../registry/deployment.js';
 import type { ManifestSnapshot } from '../registry/snapshot.js';
@@ -82,18 +82,12 @@ export async function createTenancy<Database>(
 ): Promise<Tenancy<Database>> {
   const app = new Kysely<Database>({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({
-        connectionString: z.url().parse(options.appUrl),
-        max: options.appPoolSize ?? 10,
-      }),
+      pool: createPool(options.appUrl, { max: options.appPoolSize ?? 10 }),
     }),
   });
   const sys = new Kysely<Database>({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({
-        connectionString: z.url().parse(options.sysUrl),
-        max: options.sysPoolSize ?? 3,
-      }),
+      pool: createPool(options.sysUrl, { max: options.sysPoolSize ?? 3 }),
     }),
   });
   try {
@@ -143,7 +137,7 @@ export async function createAuthDatabase(
 ): Promise<Kysely<unknown>> {
   const db = new Kysely<unknown>({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: z.url().parse(sysUrl), max: 3 }),
+      pool: createPool(sysUrl, { max: 3 }),
     }),
   });
   try {
