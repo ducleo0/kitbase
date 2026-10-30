@@ -3,7 +3,7 @@
 > Trạng thái: **spec chờ duyệt** · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e`.
 > Chưa tạo issue. Mọi story là **size:core** (đụng `packages/platform`, hàng đợi, dữ liệu workspace); QA core nghiệm thu.
 > **Cổng trước khi tạo issue:** người dùng duyệt spec → Tech Lead viết ADR bổ sung ADR-004 cho 8 điểm ở mục "Cổng kỹ thuật" của [brief](brief.md) → người dùng duyệt ADR → tạo issue. Các tham chiếu "ADR bổ sung điểm N" trong story chỉ để truy vết.
-> Story giả định người dùng chọn đề xuất ở Q1–Q3. Chọn phương án khác thì PM thêm story trước khi tạo issue.
+> Q1–Q3 đã chốt 30/10/2026 theo phương án đề xuất ([brief](brief.md) mục "Câu hỏi cho người dùng"); không cần thêm story.
 > **ADR bổ sung** là ADR-017 ([PR #79](https://github.com/ducleo0/kitbase/pull/79), chờ duyệt); "điểm N" ứng với mục N của ADR-017. Sửa 30/10/2026 theo góp ý Tech Lead trên PR #77: S01-2, S01-6, S02-11, S02-12, S03-4, S03-7, S03-8, S04-5, S04-7, S04-8, S05-2, S05-5, S06-2, S06-9.
 
 ## Thứ tự và cách kiểm
@@ -143,5 +143,5 @@ flowchart LR
 9. Given Chủ mời hoặc gửi lại lời mời, When lệnh trả kết quả, Then phản hồi không còn trường `emailFailed`; thông báo lỗi C2f/C3f chỉ hiện khi chính việc lưu lời mời lỗi, không hiện vì email.
 
 **Agent:** không có; agent không được mời thành viên (ADR-006).
-**Ngoài phạm vi:** trạng thái "chưa gửi được" trên màn thành viên (phương án khác của Q1), email đăng nhập và thu hồi phiên gửi nền (Q2), dịch vụ email thật (C14).
+**Ngoài phạm vi:** trạng thái "chưa gửi được" trên màn thành viên (Q1 đã chốt không làm), email đăng nhập và thu hồi phiên gửi nền (Q2), dịch vụ email thật (C14).
 **Phụ thuộc:** C04-S03; C01-S04; ADR-014 §6; ADR bổ sung điểm 7. **Size:** core.

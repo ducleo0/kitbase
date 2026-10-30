@@ -1,6 +1,7 @@
 # C04 · Sự kiện và việc nền
 
 > Trạng thái: **spec chờ duyệt** · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e` (C01, C03 đã release v0.1.0; C02 đã merge PR #68–#75).
+> **Q1–Q3 đã chốt 30/10/2026** theo phương án đề xuất (mục "Câu hỏi cho người dùng"). Spec toàn bộ vẫn chờ duyệt.
 > Chưa tạo issue. Sau khi người dùng duyệt spec, Tech Lead viết ADR bổ sung ADR-004 cho các quyết định còn mở (mục "Cổng kỹ thuật"), người dùng duyệt ADR rồi mới tạo issue. Bản ADR: ADR-017 ([PR #79](https://github.com/ducleo0/kitbase/pull/79), chờ duyệt); stories đã chỉnh theo góp ý Tech Lead ngày 30/10/2026.
 
 ## Vấn đề
@@ -42,10 +43,10 @@ Dẫn chứng: roadmap đã duyệt 24/10/2026 (đợt A "Sự kiện và việc
 
 | Không làm ở C04 | Vì sao | Đi đâu / khi nào xem lại |
 |---|---|---|
-| **Webhook nhận vào** (`webhook_inbox`, endpoint token, xác thực chữ ký) | Chưa có đối tác nào gửi webhook; không kiểm được trên dữ liệu thật. Roadmap đã đặt "webhook vào" và connector giả lập ở C10 | **Đề xuất chuyển sang C10** (Q3). C10 kiểm cùng connector giả lập |
+| **Webhook nhận vào** (`webhook_inbox`, endpoint token, xác thực chữ ký) | Chưa có đối tác nào gửi webhook; không kiểm được trên dữ liệu thật. Roadmap đã đặt "webhook vào" và connector giả lập ở C10 | **Chuyển sang C10** (Q3, đã chốt 30/10/2026). C10 kiểm cùng connector giả lập |
 | **Khung gọi ra ngoài 3 bước** (`outbound_request`, `partner_key`, `lookup_then_create`) và báo lỗi kết nối cho Chủ | Chỉ có nghĩa khi có connector; email mời đã có cách chống trùng riêng theo `send_seq` (ADR-014 §6) | C10 |
-| **Email đăng nhập gửi nền** (`auth.send_email`) | Người dùng đang đứng ở màn nhập mã và tự bấm "Gửi lại mã" được; gửi nền lại làm mất báo lỗi tức thì, còn phải giữ mã đăng nhập dạng rõ trong hàng đợi. Xoay xở dễ, giá trị thấp | Giữ gửi thẳng (Q2). Xem lại khi có dịch vụ email thật (C14) và tỉ lệ gửi lỗi đo được > 1% |
-| **Thu hồi phiên bằng subscriber** (`identity.revoke_orphaned_sessions`) | Thao tác chỉ đụng database, đang chạy ngay sau commit; mỗi yêu cầu vẫn kiểm thành viên nên người bị gỡ không đọc được gì (ADR-014 §6). Không có lợi ích người dùng thấy được | Giữ như hiện tại (Q2). Xem lại khi thấy lần thu hồi lỗi trong log |
+| **Email đăng nhập gửi nền** (`auth.send_email`) | Người dùng đang đứng ở màn nhập mã và tự bấm "Gửi lại mã" được; gửi nền lại làm mất báo lỗi tức thì, còn phải giữ mã đăng nhập dạng rõ trong hàng đợi. Xoay xở dễ, giá trị thấp | Giữ gửi thẳng (Q2, đã chốt). Xem lại khi có dịch vụ email thật (C14) và tỉ lệ gửi lỗi đo được > 1% |
+| **Thu hồi phiên bằng subscriber** (`identity.revoke_orphaned_sessions`) | Thao tác chỉ đụng database, đang chạy ngay sau commit; mỗi yêu cầu vẫn kiểm thành viên nên người bị gỡ không đọc được gì (ADR-014 §6). Không có lợi ích người dùng thấy được | Giữ như hiện tại (Q2, đã chốt). Xem lại khi thấy lần thu hồi lỗi trong log |
 | **Đẩy thay đổi lên admin theo thời gian thực** (SSE, ADR-004 §9) | Chưa có màn dữ liệu nghiệp vụ nào cần (admin tự sinh là C05); chưa có dẫn chứng chủ doanh nghiệp cần thấy ngay | Xét khi spec C05 |
 | **Nâng cấp payload sự kiện giữa phiên bản** (upcast, ADR-004 §2) | Chưa sự kiện nào có phiên bản 2. CI của C02-S10 đã chặn sửa hợp đồng không khai | Làm trước khi sự kiện đầu tiên lên phiên bản 2 (Tech Lead xác nhận ở ADR) |
 | **Lịch do module/kit khai** (ví dụ "việc quá hạn") và lịch do người dùng đặt | Chưa module nào cần; lịch do người dùng đặt là N21 | Module đầu tiên cần (C06/C09) |
@@ -59,7 +60,7 @@ C04 không thêm công cụ cho agent. Subscriber chạy bằng actor hệ thố
 
 ## Giao diện và UX
 
-**Không cần thiết kế mới** nếu người dùng chọn đề xuất ở Q1. Trải nghiệm mời thành viên giữ như luồng C01 đã duyệt (không lưu trạng thái "gửi lỗi"). Thông báo lỗi C2f/C3f chỉ còn hiện khi chính việc lưu lời mời lỗi. UX-lite chỉ cần sửa ghi chú dòng "Email mời gửi lỗi (trước C04)" trong `docs/design/flows/C01.md` cho khớp; không làm prototype.
+**Không cần thiết kế mới** (Q1 đã chốt: không thêm trạng thái). Trải nghiệm mời thành viên giữ như luồng C01 đã duyệt (không lưu trạng thái "gửi lỗi"). Thông báo lỗi C2f/C3f chỉ còn hiện khi chính việc lưu lời mời lỗi. UX-lite chỉ cần sửa ghi chú dòng "Email mời gửi lỗi (trước C04)" trong `docs/design/flows/C01.md` cho khớp; không làm prototype.
 
 ## Phụ thuộc
 
@@ -78,7 +79,7 @@ ADR-004 đã chốt hướng chính. Các điểm dưới đây chưa có quyế
 5. **Báo cho đội trước khi có ADR-012/C14:** tối thiểu là gì (bảng việc lỗi, log có cấu trúc không dữ liệu cá nhân).
 6. **Schema pg-boss qua migration**, quyền role lúc chạy, cách chạy tiến trình `workers` trên máy và trong CI (ADR-003 "Cần kiểm khi dựng").
 7. **Email mời qua subscriber:** hợp đồng `Mailer` hàng đợi, kết quả API khi email chưa gửi, chống gửi liên kết đã cũ.
-8. Xác nhận dời `webhook_inbox`, `outbound_request` sang C10 và hoãn upcast không trái ADR-004; giữ email đăng nhập và thu hồi phiên như hiện tại không trái ADR-014 §6 (nếu người dùng duyệt Q2, Q3).
+8. Xác nhận dời `webhook_inbox`, `outbound_request` sang C10 và hoãn upcast không trái ADR-004; giữ email đăng nhập và thu hồi phiên như hiện tại không trái ADR-014 §6 (Q2, Q3 đã chốt).
 
 ## Rủi ro
 
@@ -87,19 +88,21 @@ ADR-004 đã chốt hướng chính. Các điểm dưới đây chưa có quyế
 - **Subscriber `ordered` bị chặn vô hạn** khi một sự kiện trước rơi vào hàng lỗi (cố ý theo ADR-004). Giảm: báo đội, cách gỡ kẹt do ADR quyết định (điểm 3).
 - **Thư viện hàng đợi ra bản mới nhanh** (pg-boss 12.x). Giảm: ghim phiên bản theo ADR-004.
 - **Email mời có thể trùng trong khe hẹp:** tiến trình chết đúng lúc sau khi SMTP nhận thư mà trước khi ghi dấu xử lý thì người nhận có thể nhận thêm một thư cùng liên kết (ADR-017 §7). Chấp nhận: không tốn tiền, liên kết vẫn đúng. Xem lại khi có báo thư trùng hoặc khi dịch vụ email thật có khoá chống trùng (C14).
-- **Mất báo lỗi tức thì khi mời:** sau C04, Chủ không còn thấy toast lỗi email ngay vì email gửi nền. Đã chấp nhận ở Q1 (đề xuất).
+- **Mất báo lỗi tức thì khi mời:** sau C04, Chủ không còn thấy toast lỗi email ngay vì email gửi nền. Đã chấp nhận ở Q1 (chốt 30/10/2026).
 - Mọi story là `size:core` (đụng `packages/platform`, hàng đợi, dữ liệu workspace); cần QA core.
 
-## Câu hỏi cho người dùng
+## Câu hỏi cho người dùng (đã chốt)
 
-| # | Câu hỏi | Đề xuất | Phương án khác |
+Người dùng trả lời 30/10/2026: chọn phương án đề xuất cho cả Q1–Q3.
+
+| # | Câu hỏi | Đã chốt (30/10/2026) | Phương án không chọn |
 |---|---|---|---|
-| Q1 | Email mời gửi nền thì Chủ không còn thấy báo lỗi ngay khi bấm Mời. Hết lượt thử (khoảng 2–3 giờ) mà vẫn lỗi thì Chủ có cần thấy không? | **Không thêm trạng thái mới.** Giữ đúng luồng C01 đã duyệt: lời mời vẫn ở nhóm đang chờ, Chủ bấm "Gửi lại" khi người nhận báo chưa có email. Đội thấy việc lỗi qua ghi nhận việc lỗi. Không cần UX | Lời mời hiện "chưa gửi được email" sau khi hết lượt thử: thêm trạng thái, khoá copy, cần UX-lite và lệnh ghi trạng thái giao |
+| Q1 | Email mời gửi nền thì Chủ không còn thấy báo lỗi ngay khi bấm Mời. Hết lượt thử (khoảng 2–3 giờ) mà vẫn lỗi thì Chủ có cần thấy không? | **Không thêm trạng thái "chưa gửi được".** Giữ đúng luồng C01 đã duyệt: lời mời vẫn ở nhóm đang chờ, Chủ bấm "Gửi lại" khi người nhận báo chưa có email. Đội thấy việc lỗi qua ghi nhận việc lỗi. Không cần UX | Lời mời hiện "chưa gửi được email" sau khi hết lượt thử: thêm trạng thái, khoá copy, cần UX-lite và lệnh ghi trạng thái giao |
 | Q2 | Có chuyển email đăng nhập và thu hồi phiên sang việc nền như ADR-014 §6 dự kiến không? | **Không, giữ như hiện tại.** Người đăng nhập tự bấm "Gửi lại mã"; thu hồi phiên chỉ đụng database và mỗi yêu cầu đã kiểm thành viên. Bớt hai story | Làm đủ cả ba theo ADR-014 §6 (+2 story core) |
 | Q3 | Dời "webhook vào" từ C04 sang C10? | **Có.** C04 không có đối tác để kiểm; C10 đã có webhook vào và connector giả lập | Giữ ở C04 (+1–2 story core, kiểm bằng webhook giả) |
 
 ## Bàn giao
 
 - **6 story, đều `size:core`:** S01–S06 trong [stories.md](stories.md).
-- Không cần UX (nếu Q1 theo đề xuất). Cần **một ADR bổ sung** cho các điểm ở mục "Cổng kỹ thuật".
+- Không cần UX (Q1 đã chốt). Cần **một ADR bổ sung** cho các điểm ở mục "Cổng kỹ thuật".
 - Nghiệm thu bằng test tích hợp/hợp đồng và chạy thử trên máy: mời thành viên khi SMTP tắt rồi bật lại, xem email tới Mailpit.
