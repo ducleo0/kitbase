@@ -1,7 +1,7 @@
 # C04 · Sự kiện và việc nền
 
 > Trạng thái: **spec chờ duyệt** · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e` (C01, C03 đã release v0.1.0; C02 đã merge PR #68–#75).
-> Chưa tạo issue. Sau khi người dùng duyệt spec, Tech Lead viết ADR bổ sung ADR-004 cho các quyết định còn mở (mục "Cổng kỹ thuật"), người dùng duyệt ADR rồi mới tạo issue.
+> Chưa tạo issue. Sau khi người dùng duyệt spec, Tech Lead viết ADR bổ sung ADR-004 cho các quyết định còn mở (mục "Cổng kỹ thuật"), người dùng duyệt ADR rồi mới tạo issue. Bản ADR: ADR-017 ([PR #79](https://github.com/ducleo0/kitbase/pull/79), chờ duyệt); stories đã chỉnh theo góp ý Tech Lead ngày 30/10/2026.
 
 ## Vấn đề
 
@@ -15,7 +15,7 @@ Dẫn chứng: roadmap đã duyệt 24/10/2026 (đợt A "Sự kiện và việc
 
 ## Mục tiêu
 
-- Sự kiện đã commit tới đúng subscriber của module đang dùng trong workspace, thường trong vòng 1 giây, không mất, không chạy hiệu ứng hai lần, không lẫn workspace.
+- Sự kiện đã commit tới đúng subscriber của module đang dùng trong workspace, thường trong vòng 1 giây, không mất, không lẫn workspace; subscriber `internal` không chạy hiệu ứng hai lần (email mời là "ít nhất một lần", xem Rủi ro).
 - Việc nền lỗi tạm thời tự thử lại; hết lượt thử thì được ghi lại để đội biết, không âm thầm biến mất.
 - Một module mới khai subscriber trong manifest là chạy được, **không sửa `packages/platform`**.
 - Chủ mời thành viên không còn phải tự gửi lại khi email lỗi tạm thời.
@@ -23,7 +23,7 @@ Dẫn chứng: roadmap đã duyệt 24/10/2026 (đợt A "Sự kiện và việc
 ## Chỉ số thành công
 
 - Trong bộ test tích hợp trên Postgres thật, khi worker đang chạy: p95 từ lúc commit tới lúc subscriber bắt đầu ≤ 1 giây; khi tín hiệu đánh thức bị mất: ≤ 3 giây.
-- Bộ test "tắt tiến trình giữa chừng" (worker bị dừng giữa lúc chuyển phát, giữa lúc chạy handler): 0 sự kiện mất, 0 hiệu ứng chạy hai lần.
+- Bộ test "tắt tiến trình giữa chừng" (worker bị dừng giữa lúc chuyển phát, giữa lúc chạy handler): 0 sự kiện mất, 0 hiệu ứng chạy hai lần với subscriber `internal`.
 - Test T6 (ADR-003 §7): việc mang workspace A nhưng trỏ sự kiện của B bị từ chối, không xử lý. CI xanh.
 - Lô 500 sự kiện trong một lần commit (đỉnh ước lượng ở ADR-004) được chuyển phát hết, không trùng.
 - SMTP giả lập lỗi rồi hồi lại: email mời tới Mailpit mà Chủ không cần bấm gì.
@@ -86,6 +86,7 @@ ADR-004 đã chốt hướng chính. Các điểm dưới đây chưa có quyế
 - **Rò workspace trong worker** vì worker chạy bằng role hệ thống. Giảm: T6 và test đọc chéo trong S03.
 - **Subscriber `ordered` bị chặn vô hạn** khi một sự kiện trước rơi vào hàng lỗi (cố ý theo ADR-004). Giảm: báo đội, cách gỡ kẹt do ADR quyết định (điểm 3).
 - **Thư viện hàng đợi ra bản mới nhanh** (pg-boss 12.x). Giảm: ghim phiên bản theo ADR-004.
+- **Email mời có thể trùng trong khe hẹp:** tiến trình chết đúng lúc sau khi SMTP nhận thư mà trước khi ghi dấu xử lý thì người nhận có thể nhận thêm một thư cùng liên kết (ADR-017 §7). Chấp nhận: không tốn tiền, liên kết vẫn đúng. Xem lại khi có báo thư trùng hoặc khi dịch vụ email thật có khoá chống trùng (C14).
 - **Mất báo lỗi tức thì khi mời:** sau C04, Chủ không còn thấy toast lỗi email ngay vì email gửi nền. Đã chấp nhận ở Q1 (đề xuất).
 - Mọi story là `size:core` (đụng `packages/platform`, hàng đợi, dữ liệu workspace); cần QA core.
 
