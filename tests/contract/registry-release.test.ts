@@ -59,6 +59,32 @@ const fixture = () =>
 const notes = (version: string) =>
   `## ${version}\n- Updated public contract.\n`;
 
+it('checks dependency compatibility across same-major snapshots without changing the contract hash', () => {
+  const original = { ...fixture(), dependsOn: { extra: '^1.0.0' } };
+  const before = snapshotModule(original);
+  for (const dependsOn of [
+    { extra: '^1.0.0', another: '^1.0.0' },
+    { extra: '^1.1.0' },
+    { extra: '^2.0.0' },
+  ]) {
+    for (const version of ['1.0.1', '1.1.0', '2.0.0']) {
+      const next = snapshotModule({ ...original, version, dependsOn });
+      expect(next.contractHash).toBe(before.contractHash);
+      // The historical snapshot loop below uses this same comparison, including
+      // snapshots older than the merge base.
+      expect(contractChange(before, next)).toBe('major');
+      const errors = checkContractRelease(before, next, notes(version));
+      if (version === '2.0.0') expect(errors).toEqual([]);
+      else expect(errors.join()).toContain('requires major');
+    }
+  }
+  for (const dependsOn of [{ extra: '^1.0.0' }, {}]) {
+    const next = snapshotModule({ ...original, version: '1.0.1', dependsOn });
+    expect(contractChange(before, next)).toBe('none');
+    expect(checkContractRelease(before, next, notes('1.0.1'))).toEqual([]);
+  }
+});
+
 it('requires major/minor and a versioned changelog for public contract changes', () => {
   const original = fixture(),
     before = snapshotModule(original);

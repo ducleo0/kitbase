@@ -15,6 +15,23 @@ export function contractChange(
   previous: ManifestSnapshot,
   current: ManifestSnapshot,
 ): Change {
+  // Installed workspaces retain their dependency set. A new requirement can
+  // disable them even when the callable contract hash is unchanged. Treat a
+  // changed range conservatively: compatibility has not been proven for the
+  // versions accepted by the installed snapshot. Dropping a requirement is safe.
+  const dependencies = (snapshot: ManifestSnapshot) => {
+    const value = snapshot.manifest.dependsOn;
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? value
+      : {};
+  };
+  const beforeDependencies = dependencies(previous);
+  if (
+    Object.entries(dependencies(current)).some(
+      ([id, range]) => beforeDependencies[id] !== range,
+    )
+  )
+    return 'major';
   if (previous.contractHash === current.contractHash) return 'none';
   let change: Change = 'none';
   for (const key of collections) {
