@@ -173,6 +173,7 @@ export function HistoryPage({ workspaceId }: { workspaceId: string }) {
   const [moreError, setMoreError] = useState(false);
   const [retry, setRetry] = useState(0);
   const content = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<string | undefined>(undefined);
   const alive = useRef(true);
   const base = `/api/w/${workspaceId}`;
   const failure = (value: unknown) => {
@@ -232,6 +233,12 @@ export function HistoryPage({ workspaceId }: { workspaceId: string }) {
     };
   }, [base, target, retry]);
   useEffect(() => {
+    const id = focusRow.current;
+    if (!id) return;
+    focusRow.current = undefined;
+    document.getElementById(`history-${id}`)?.focus({ preventScroll: true });
+  }, [list]);
+  useEffect(() => {
     const pop = () => {
       setTarget(window.location.pathname.split('/history/')[1] ?? '');
     };
@@ -264,16 +271,13 @@ export function HistoryPage({ workspaceId }: { workspaceId: string }) {
         runs: [...list.runs, ...page.runs],
         nextCursor: page.nextCursor,
       };
+      const firstNew = page.runs[0];
+      // Focus after React commits the new rows; an animation frame can run
+      // before that render and find no row (#59).
+      if (!page.nextCursor && firstNew) focusRow.current = firstNew.id;
       listRef.current = combined;
       setList(combined);
       setNotice(t('commands.history.more_done'));
-      const firstNew = page.runs[0];
-      if (!page.nextCursor && firstNew)
-        window.requestAnimationFrame(() => {
-          document
-            .getElementById(`history-${firstNew.id}`)
-            ?.focus({ preventScroll: true });
-        });
     } catch (value) {
       if (alive.current) {
         if (

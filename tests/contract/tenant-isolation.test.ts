@@ -3,7 +3,7 @@ import {
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
-import pg from 'pg';
+import { createPool } from '../../packages/platform/tenancy/pool.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/app.js';
 import { createAuth } from '../../packages/platform/auth/index.js';
@@ -124,7 +124,7 @@ beforeAll(async () => {
   await migrateDatabase({ adminUrl, appUrl, sysUrl });
   admin = new Kysely({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: adminUrl }),
+      pool: createPool(adminUrl),
     }),
   });
   tenancy = await createTenancy({
