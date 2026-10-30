@@ -566,6 +566,27 @@ function lifecycleTests() {
     }
   });
 
+  it('QA: shares one install-state read across gates in a transaction without lifecycle writes', async () => {
+    const id = await workspace();
+    await bus(true).applyDirect(batch(id, 'base'));
+    const access = createWorkspaceModuleAccess(() => registry);
+    await tenancy.withWorkspace(id, actor, async (db) => {
+      let stateReads = 0;
+      const measured = db.withPlugin({
+        transformQuery(args) {
+          if (JSON.stringify(args.node).includes('module_install')) stateReads++;
+          return args.node;
+        },
+        transformResult(args) {
+          return Promise.resolve(args.result);
+        },
+      });
+      expect(await access.commandGate(measured, id, 'base.write')).toBe(true);
+      expect(await access.commandGate(measured, id, 'base.delete')).toBe(true);
+      expect(stateReads).toBe(1);
+    });
+  });
+
   it('measures gate query count/p95 and rereads lifecycle state in the same access instance', async () => {
     const id = await workspace();
     await bus(true).applyDirect(batch(id, 'base'));
