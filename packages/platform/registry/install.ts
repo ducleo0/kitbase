@@ -5,6 +5,7 @@ import type { ModuleManifest } from '../../sdk/src/module.js';
 import { snapshotModule, type Json } from './snapshot.js';
 import { compareVersions, satisfies } from './semver.js';
 import { mergeConfiguration } from './configuration.js';
+import { invalidateModuleInstallState } from './install-state.js';
 
 const installed = z.object({
   id: z.uuid(),
@@ -230,6 +231,7 @@ export function createModuleCommands(
         await sql`insert into platform.module_install(workspace_id,id,module_id,version,status) values (${ctx.workspaceId},${id},${moduleId},${plan.version},'active') on conflict(workspace_id,module_id) do update set status='active'`.execute(
           ctx.db,
         );
+        invalidateModuleInstallState(ctx.db, ctx.workspaceId);
         result.changed.push({ id, moduleId, version: plan.version });
         ctx.emit(
           'platform.module_installed',
@@ -241,6 +243,97 @@ export function createModuleCommands(
         activatedModules: JSON.stringify(result.changed),
       });
       return result;
+    },
+  });
+  const uninstall = defineCommand({
+    name: 'platform.uninstall_module',
+    input: z.object({ moduleId: z.string().min(1) }).strict(),
+    output: z.object({
+      moduleId: z.string(),
+      version: z.string().nullable(),
+      changed: z.boolean(),
+    }),
+    permission: 'platform.manage_modules',
+    sources: ['admin', 'agent', 'undo'],
+    visibility: 'public',
+    risk: 'write',
+    agent: 'propose',
+    audit: { input: ['moduleId', 'version', 'changed'] },
+    emits: ['platform.module_uninstalled'],
+    inverse: {
+      kind: 'command',
+      build: ({ input }) => {
+        const saved = input as Record<string, unknown>;
+        return saved.changed
+          ? [
+              {
+                name: 'platform.install_module',
+                input: { moduleId: saved.moduleId, version: saved.version },
+              },
+            ]
+          : [];
+      },
+    },
+    async handler(ctx: CommandContext<unknown>, input) {
+      await authorize(ctx);
+      const registry = getRegistry();
+      if (!registry.get(input.moduleId))
+        ctx.reject('platform.module_not_registered');
+      if (registry.get(input.moduleId)?.core)
+        ctx.reject('platform.core_module');
+      const rows = (
+        await sql<
+          InstallRow & { depends_on: Record<string, string> }
+        >`select i.id,i.module_id,i.version,i.status,v.manifest->'dependsOn' as depends_on from platform.module_install i join platform.module_version v on v.id=i.module_id and v.version=i.version where i.workspace_id=${ctx.workspaceId} order by i.module_id for update of i`.execute(
+          ctx.db,
+        )
+      ).rows;
+      const row = rows.find((r) => r.module_id === input.moduleId);
+      const blockers = new Set<string>();
+      let added = true;
+      while (added) {
+        added = false;
+        for (const candidate of rows.filter(
+          (r) => r.status === 'active' && r.module_id !== input.moduleId,
+        )) {
+          const dependencies = [
+            ...Object.keys(candidate.depends_on),
+            ...Object.keys(registry.get(candidate.module_id)?.dependsOn ?? {}),
+          ];
+          if (
+            !blockers.has(candidate.module_id) &&
+            dependencies.some((id) => id === input.moduleId || blockers.has(id))
+          ) {
+            blockers.add(candidate.module_id);
+            added = true;
+          }
+        }
+      }
+      if (row?.status === 'active' && blockers.size)
+        ctx.reject('platform.module_has_dependents', [...blockers].sort());
+      const lifecycle = registry.get('platform');
+      ctx.recordPrecondition?.({
+        installs: rows,
+        contract: lifecycle ? snapshotModule(lifecycle).contractHash : null,
+      });
+      const changed = row?.status === 'active';
+      if (changed) {
+        await sql`update platform.module_install set status='disabled' where workspace_id=${ctx.workspaceId} and id=${row.id}`.execute(
+          ctx.db,
+        );
+        invalidateModuleInstallState(ctx.db, ctx.workspaceId);
+        ctx.emit(
+          'platform.module_uninstalled',
+          { moduleId: row.module_id, version: row.version },
+          { type: 'module_install', id: row.id },
+        );
+      }
+      ctx.recordAuditInput({ version: row?.version ?? null, changed });
+      return {
+        moduleId: input.moduleId,
+        version: row?.version ?? null,
+        changed,
+      };
     },
   });
   const undo = defineCommand({
@@ -272,6 +365,7 @@ export function createModuleCommands(
             ctx.db,
           );
         if (!result.rows.length) ctx.reject('platform.module_install_conflict');
+        invalidateModuleInstallState(ctx.db, ctx.workspaceId);
         ctx.emit(
           'platform.module_uninstalled',
           { moduleId: module.moduleId, version: module.version },
@@ -281,5 +375,5 @@ export function createModuleCommands(
       return {};
     },
   });
-  return [install, undo];
+  return [install, uninstall, undo];
 }

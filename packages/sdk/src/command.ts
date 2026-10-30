@@ -72,7 +72,8 @@ export interface ChangeSetPreview {
   undoWarnings?: Array<{ connector: string; action: string }>;
   results: Array<
     { ref?: string; name: string } & (
-      { ok: true; output: unknown } | { ok: false; code: string }
+      | { ok: true; output: unknown }
+      | { ok: false; code: string; details?: { paths: string[] } }
     )
   >;
   changes: RowChange[];
@@ -116,7 +117,7 @@ export interface CommandContext<Database> {
   emit(type: string, payload: unknown, aggregate: AggregateRef): void;
   recordAuditInput(values: Record<string, unknown>): void;
   recordPrecondition?(value: unknown): void;
-  reject(code: string): never;
+  reject(code: string, paths?: string[]): never;
 }
 export interface CommandDef<Input, Output, Database> {
   name: string;

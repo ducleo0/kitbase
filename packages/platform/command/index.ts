@@ -112,6 +112,12 @@ export interface CommandBusOptions<Database> {
   connectorCommands?: Readonly<Record<string, readonly string[]>>;
   // Display names of this workspace's members for the history view.
   actorNames?: ActorNameResolver<Database>;
+  // Composition supplies the workspace lifecycle gate; called inside the business transaction.
+  moduleAccess?: (
+    db: Transaction<Database>,
+    workspaceId: string,
+    name: string,
+  ) => Promise<boolean>;
 }
 class Rejection extends Error {
   constructor(
@@ -806,6 +812,15 @@ export class CommandBus<Database> {
                 depth: number,
               ): Promise<unknown> => {
                 assertHealthy();
+                if (
+                  this.options.moduleAccess &&
+                  !(await this.options.moduleAccess(
+                    tx,
+                    batch.workspaceId,
+                    command.name,
+                  ))
+                )
+                  throw new Rejection('platform.module_unavailable');
                 if (depth > 3 || ordinal >= 500)
                   throw new Rejection('command.nesting_limit');
                 const itemId = newId();
@@ -886,10 +901,10 @@ export class CommandBus<Database> {
                       aggregate: { ...aggregate },
                     });
                   },
-                  reject: (code) => {
+                  reject: (code, paths) => {
                     const error =
                       /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(code)
-                        ? new Rejection(code)
+                        ? new Rejection(code, paths)
                         : new Error('Invalid rejection code');
                     attemptFailure ??= { error };
                     throw attemptFailure.error;
@@ -1093,7 +1108,11 @@ export class CommandBus<Database> {
           name: call.name,
           ...(call.ref ? { ref: call.ref } : {}),
           ...(index === dry.current
-            ? { ok: false as const, code: error.code }
+            ? {
+                ok: false as const,
+                code: error.code,
+                ...(error.paths ? { details: { paths: error.paths } } : {}),
+              }
             : (successful[index] ?? {
                 ok: false as const,
                 code: 'command.batch_aborted',

@@ -1,6 +1,7 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
 import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
 import { platformModules } from '../../../packages/platform/registry/core.js';
+import { createWorkspaceModuleAccess } from '../../../packages/platform/registry/access.js';
 import {
   createModuleCommands,
   moduleLifecycleEvents,
@@ -100,6 +101,7 @@ const tenancy = await createTenancy<unknown>({
 // Validate the complete composition before serving; core requires no workspace install rows.
 const bus = new CommandBus({
   tenancy,
+  moduleAccess: createWorkspaceModuleAccess(() => registry).commandGate,
   commands: () => [
     ...workspaceCommands,
     ...createModuleCommands(() => registry),
