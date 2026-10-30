@@ -32,6 +32,65 @@ import { corePermissions } from '../../packages/platform/identity/permissions.js
 import { workspaceCommandRoutes } from '../../apps/api/src/commands.js';
 import { defineCommand } from '../../packages/sdk/src/command.js';
 import { z } from 'zod';
+import { defineQuery } from '../../packages/sdk/src/query.js';
+import { createWorkspaceModuleAccess } from '../../packages/platform/registry/access.js';
+
+const writeRecord = defineCommand({
+  name: 'base.write',
+  permission: 'base.write',
+  input: z.object({ id: z.uuid(), value: z.number().int() }),
+  output: z.object({}),
+  sources: ['admin', 'undo'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'propose',
+  emits: [],
+  audit: { input: ['id'] },
+  inverse: { kind: 'command', build: ({input}) => [{name:'base.delete',input:{id:(input as Record<string, unknown>).id}}] },
+  async handler(ctx: CommandContext<unknown>, input) {
+    await sql`insert into base.record(workspace_id,id,value) values (${ctx.workspaceId},${input.id},${input.value})`.execute(
+      ctx.db,
+    );
+    return {};
+  },
+});
+const deleteRecord = defineCommand({
+  name: 'base.delete', permission: 'base.write', input: z.object({id:z.uuid()}), output:z.object({}),
+  sources:['admin','undo'], visibility:'public', risk:'write', agent:'forbidden', emits:[],
+  inverse:{kind:'none',reason:'fixture'},
+  async handler(ctx:CommandContext<unknown>, input) {
+    await sql`delete from base.record where workspace_id=${ctx.workspaceId} and id=${input.id}`.execute(ctx.db);
+    return {};
+  },
+});
+let afterDisable: (() => Promise<void>) | undefined;
+const nestedWrite = defineCommand({
+  name:'base.disable_then_write', permission:'base.write', input:z.object({write:z.boolean()}), output:z.object({}),
+  sources:['admin'], visibility:'public', risk:'write', agent:'forbidden', emits:[], inverse:{kind:'none',reason:'fixture'},
+  async handler(ctx:CommandContext<unknown>, input) {
+    await ctx.execute({name:'platform.uninstall_module',input:{moduleId:'base'}});
+    await afterDisable?.();
+    if (input.write) await ctx.execute({name:'base.write',input:{id:ctx.newId(),value:123}});
+    return {};
+  },
+});
+const readRecords = defineQuery({
+  name: 'base.read',
+  permission: 'base.write',
+  input: z.object({}),
+  output: z.array(z.object({ id: z.string(), value: z.number() })),
+  async handler(ctx: {
+    actor: UserActor;
+    db: import('kysely').Transaction<unknown>;
+  }) {
+    return (
+      await sql<{
+        id: string;
+        value: number;
+      }>`select id,value from base.record order by id`.execute(ctx.db)
+    ).rows;
+  },
+});
 
 const fixture = (
   id: string,
@@ -44,9 +103,10 @@ const fixture = (
     labelKey: 'fixture.label',
     dependsOn,
     core,
-    permissions: [],
-    commands: [],
-    queries: [],
+    permissions:
+      id === 'base' ? [{ key: 'base.write', labelKey: 'fixture.write' }] : [],
+    commands: id === 'base' ? [writeRecord, deleteRecord, nestedWrite] : [],
+    queries: id === 'base' ? [readRecords] : [],
     events: [],
     tables:
       id === 'base'
@@ -63,19 +123,29 @@ const fixture = (
         : {},
     migrations: './migrations',
     configDefaults: { enabled: true },
+    ...(id === 'base' ? {agent:{tools:[{use:'base.write'},{use:'base.read'}]},admin:{views:[{entity:'base.record',kind:'list',permission:'base.write',columns:['value']}]}} : {}),
   });
 let registry = createModuleRegistry([
   ...platformModules,
   fixture('base'),
   fixture('extra', { base: '^1.0.0' }),
+  fixture('leaf', { extra: '^1.0.0' }),
 ]);
 let container: StartedPostgreSqlContainer;
 let admin: Kysely<unknown>;
 let tenancy: Tenancy<unknown>;
-const bus = () =>
+const bus = (gated = false) =>
   new CommandBus({
     tenancy,
+    ...(gated
+      ? {
+          moduleAccess: createWorkspaceModuleAccess(() => registry).commandGate,
+        }
+      : {}),
     commands: () => [
+      writeRecord,
+      deleteRecord,
+      nestedWrite,
       ...workspaceCommands,
       ...createModuleCommands(() => registry),
       defineCommand({
@@ -208,6 +278,196 @@ afterAll(async () => {
   await admin.destroy();
   await container.stop();
 });
+
+function lifecycleTests() {
+  it('disables through approval, blocks stale commands/queries per workspace, reinstalls unchanged data and undoes uninstall', async () => {
+    const id = await workspace();
+    const other = await workspace();
+    const owner = {
+      ...actor,
+      permissions: new Set([...actor.permissions, 'base.write']),
+    };
+    const access = createWorkspaceModuleAccess(() => registry);
+    const invoke = (workspaceId: string, name: string, input: unknown) => ({
+      ...batch(workspaceId),
+      actor: owner,
+      commands: [{ name, input }],
+    });
+    const write = (workspaceId: string, value: number) =>
+      invoke(workspaceId, 'base.write', { id: crypto.randomUUID(), value });
+    expect(await bus(true).applyDirect(write(id, 1))).toMatchObject({
+      status: 'rejected',
+      code: 'platform.module_unavailable',
+    });
+    await bus(true).applyDirect(batch(id, 'base'));
+    await bus(true).applyDirect(batch(other, 'base'));
+    const written = await bus(true).applyDirect(write(id, 42));
+    expect(written).toMatchObject({
+      status: 'applied',
+    });
+    const before = await access.executeQuery(
+      tenancy,
+      id,
+      owner,
+      readRecords,
+      {},
+    );
+    const stale = (await bus(true).dryRun(write(id, 99))) as ChangeSet;
+    const uninstall = invoke(id, 'platform.uninstall_module', {
+      moduleId: 'base',
+    });
+    const preview = (await bus(true).dryRun(uninstall)) as ChangeSet;
+    expect(await state(id)).toContainEqual({
+      module_id: 'base',
+      status: 'active',
+    });
+    const result = await bus(true).applyChangeSet(id, owner, preview.id);
+    expect(result).toMatchObject({ status: 'applied' });
+    expect(await state(id)).toContainEqual({
+      module_id: 'base',
+      status: 'disabled',
+    });
+    expect(await bus(true).applyChangeSet(id, owner, stale.id)).toMatchObject({
+      status: 'rejected',
+      code: 'platform.module_unavailable',
+    });
+    expect(await bus(true).applyDirect(write(id, 2))).toMatchObject({
+      status: 'rejected',
+      code: 'platform.module_unavailable',
+    });
+    expect(await bus(true).undo(id, owner, written.status === 'applied' ? written.runId : '')).toMatchObject({status:'rejected',code:'platform.module_unavailable'});
+    await expect(
+      access.executeQuery(tenancy, id, owner, readRecords, {}),
+    ).rejects.toThrow('platform.module_unavailable');
+    expect(
+      (await access.capabilities(tenancy, id, owner)).some(
+        (m) => m.id === 'base',
+      ),
+    ).toBe(false);
+    expect(
+      (await access.capabilities(tenancy, other, owner)).some(
+        (m) => m.id === 'base',
+      ),
+    ).toBe(true);
+    expect((await access.capabilities(tenancy, other, owner)).find(m=>m.id==='base')).toMatchObject({commands:expect.arrayContaining([expect.objectContaining({name:'base.write'})]),queries:[expect.objectContaining({name:'base.read'})],tools:[{use:'base.write',risk:'write'},{use:'base.read',risk:'read'}],admin:{views:[expect.objectContaining({entity:'base.record'})]}});
+    expect(await bus(true).applyDirect(write(other, 7))).toMatchObject({
+      status: 'applied',
+    });
+    const count = await events(id);
+    expect(
+      await bus(true).applyDirect({
+        ...uninstall,
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect(await events(id)).toBe(count);
+    const undo = (await bus(true).undo(
+      id,
+      owner,
+      result.status === 'applied' ? result.runId : '',
+    )) as ChangeSet;
+    expect(await bus(true).applyChangeSet(id, owner, undo.id)).toMatchObject({
+      status: 'applied',
+    });
+    expect(
+      await access.executeQuery(tenancy, id, owner, readRecords, {}),
+    ).toEqual(before);
+    const revoked = {...owner,role:'staff' as const,permissions:new Set<string>()};
+    expect(await bus(true).applyDirect({...write(id,100),actor:revoked})).toMatchObject({status:'rejected',code:'workspace.forbidden'});
+    await expect(access.executeQuery(tenancy,id,revoked,readRecords,{})).rejects.toThrow('workspace.forbidden');
+  });
+
+  it('rejects core, lists blocking dependents, enforces permission and membership on lifecycle operations', async () => {
+    const id = await workspace();
+    await bus(true).applyDirect(batch(id,'leaf'));
+    const uninstall = (moduleId: string) => ({
+      ...batch(id),
+      commands: [{ name: 'platform.uninstall_module', input: { moduleId } }],
+    });
+    const blocked = await bus(true).dryRun(uninstall('base'));
+    expect(blocked).toMatchObject({
+      status: 'draft',
+      preview: {
+        results: [
+          {
+            ok: false,
+            code: 'platform.module_has_dependents',
+        details: { paths: ['extra','leaf'] },
+          },
+        ],
+      },
+    });
+    expect(await bus(true).dryRun(uninstall('identity'))).toMatchObject({
+      status: 'draft',
+      preview: { results: [{ ok: false, code: 'platform.core_module' }] },
+    });
+    expect(
+      await bus(true).applyDirect({
+        ...uninstall('extra'),
+        actor: { ...actor, permissions: new Set() },
+      }),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    expect(
+      await bus(true).applyDirect({
+        ...uninstall('extra'),
+        actor: { ...actor, accountId: crypto.randomUUID() },
+      }),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    expect(await state(id)).toEqual([
+      { module_id: 'base', status: 'active' },
+      { module_id: 'extra', status: 'active' },
+      { module_id: 'leaf', status: 'active' },
+    ]);
+  });
+
+  it('serializes disable with concurrent apply and rejects nested writes atomically without cached active state', async () => {
+    const id = await workspace();
+    await bus(true).applyDirect(batch(id,'base'));
+    const owner = {...actor,permissions:new Set([...actor.permissions,'base.write'])};
+    const nested = (write:boolean) => ({...batch(id),actor:owner,commands:[{name:'base.disable_then_write',input:{write}}]});
+    const count = await events(id);
+    expect(await bus(true).applyDirect(nested(true))).toMatchObject({status:'rejected',code:'platform.module_unavailable'});
+    expect(await state(id)).toContainEqual({module_id:'base',status:'active'});
+    expect(await events(id)).toBe(count);
+    let release!: () => void;
+    let entered!: () => void;
+    const held = new Promise<void>(resolve => {release=resolve;});
+    const ready = new Promise<void>(resolve => {entered=resolve;});
+    afterDisable = async () => {entered(); await held;};
+    const disabling = bus(true).applyDirect(nested(false));
+    await ready;
+    try {
+      const lock = await admin.transaction().execute(async db => (await sql<{locked:boolean}>`select pg_try_advisory_xact_lock(hashtextextended(${id},0)) as locked`.execute(db)).rows[0]?.locked);
+      expect(lock).toBe(false);
+      const writing = bus(true).applyDirect({...batch(id),actor:owner,commands:[{name:'base.write',input:{id:crypto.randomUUID(),value:88}}]});
+      release();
+      expect(await disabling).toMatchObject({status:'applied'});
+      expect(await writing).toMatchObject({status:'rejected',code:'platform.module_unavailable'});
+      expect(await events(id)).toBe(count+1);
+    } finally {release(); afterDisable=undefined; await disabling;}
+  });
+
+  it('measures gate query count/p95 and rereads lifecycle state in the same access instance', async () => {
+    const id = await workspace();
+    await bus(true).applyDirect(batch(id,'base'));
+    const access = createWorkspaceModuleAccess(() => registry);
+    const samples:number[] = [];
+    for (let i=0;i<20;i++) {
+      await tenancy.withWorkspace(id, actor, async db => {
+        let queries=0;
+        const measured = db.withPlugin({transformQuery(args){queries++;return args.node;},async transformResult(args){return args.result;}});
+        const start=performance.now();
+        expect(await access.commandGate(measured,id,'base.write')).toBe(true);
+        samples.push(performance.now()-start);
+        expect(queries).toBe(2);
+      });
+    }
+    samples.sort((a,b)=>a-b);
+    console.info(JSON.stringify({gateQueries:2,samples:samples.length,p95Ms:Number(samples[18]!.toFixed(2))}));
+    await bus(true).applyDirect({...batch(id),commands:[{name:'platform.uninstall_module',input:{moduleId:'base'}}]});
+    await tenancy.withWorkspace(id, actor, async db => {expect(await access.commandGate(db,id,'base.write')).toBe(false);});
+  });
+}
 
 it('previews exact dependency/config plan without committed install, then approves atomically and replays once', async () => {
   const id = await workspace();
@@ -488,3 +748,5 @@ it('uses current request permissions through the HTTP draft/approve routes', asy
   expect(await approved.json()).toMatchObject({ status: 'applied' });
   expect(await events(id)).toBe(2);
 });
+
+lifecycleTests();
