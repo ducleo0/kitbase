@@ -6,6 +6,25 @@
 - Cài module qua hợp đồng S05 và lưu tham chiếu snapshot kit trong cùng transaction; cùng kit/phiên bản là no-op, đổi kit/phiên bản bị từ chối. Không inverse vì C02 chưa hỗ trợ gỡ/chuyển kit hoặc hoàn tác cấu hình/quyền trọn gói. Rollback khi apply lỗi vẫn áp dụng.
 - Request mới tính quyền theo module active và snapshot kit đã cài, lọc `owner_only`; overlay workspace giữ ưu tiên. Không migration, consumer hay UI mới.
 
+## C02-S06 · platform 1.2.0
+
+- Thêm `platform.uninstall_module` (qua C03 dry-run/approve, `owner_only`), inverse cài lại đúng phiên bản; dùng sự kiện `platform.module_uninstalled` đã khai báo. Preview lỗi trả `details.paths` là danh sách module phụ thuộc đang chặn.
+- C03 kiểm trạng thái module trước mọi handler (kể cả lệnh lồng và undo); facade truy vấn/danh mục chỉ đưa ra module khả dụng. Bản đọc trạng thái cài dùng chung theo transaction và bị xoá sau mỗi ghi vòng đời. Không migration; giữ bảng, ID và cấu hình khi vô hiệu hoá.
+
+## C02-S05 · platform 1.1.0
+
+- Thêm lệnh `platform.install_module`, inverse nội bộ `platform.undo_install_modules`, sự kiện v1 `platform.module_installed` và `platform.module_uninstalled`, quyền `owner_only` `platform.manage_modules`. Agent chỉ đề xuất.
+- SDK C03 thêm precondition JSON tuỳ chọn vào fingerprint của bản nháp (fingerprint cũ không đổi khi không dùng). Module core luôn sẵn, không tạo dòng cài (ADR-016 §2). Không migration.
+
+## C02-S04 · hạ tầng triển khai
+
+- `MigrationOptions.moduleMigrations` nhận manifest và thư mục SQL module từ composition root; thêm `inspectModuleContract`, `validateModuleMigration`, `generateModuleTypes`/`assertModuleTypes` và lệnh `pnpm --filter @kitbase/platform db:types <module-id> <output-file> [--check]`. Không đổi manifest/sự kiện, không migration sản phẩm mới.
+
+## C02-S03 · registry
+
+- Thêm truy vấn `platform.get_workspace_registry` (quyền `identity.view_workspace`), `configDefaults` tuỳ chọn trong manifest module, registry nhận thêm kit.
+- Migration `0010_registry.sql`: hai bảng snapshot toàn nền tảng và ba bảng workspace (cài module, cài kit, overlay) có RLS, đăng ký qua C03. `pnpm db:migrate` yêu cầu `BUILD_SHA` và `DEPLOY_ACTOR`.
+
 ## C01-S04
 
 - Migration `0007_invitations` thêm `identity.invitation` với RLS, guard/audit, email đánh dấu PII, unique `(workspace_id,email)` cho lời mời pending và quyền system chỉ SELECT. Hạn 7 ngày tính lại khi mời/gửi lại; lời mời pending quá hạn vẫn được dùng lại, nhưng không xuất hiện trong danh sách đang chờ.

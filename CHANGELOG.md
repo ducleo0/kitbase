@@ -2,6 +2,27 @@
 
 Ghi các bản phát hành của Kitbase. Thay đổi hợp đồng nền tảng (lệnh, sự kiện, migration) ghi chi tiết ở `packages/platform/CHANGELOG.md`.
 
+## v0.2.0 · 30/10/2026
+
+**C02 · Module, kit và manifest**: lõi nền tảng biết khai báo, kiểm, đăng ký, cài, vô hiệu hoá và cài lại module/kit bằng hợp đồng công khai, mọi thay đổi đi qua Lớp lệnh (C03). Nghiệm thu bằng API và test, chưa có màn hình mới; chạy trên máy theo `README.md`. Spec ở PR #57, ADR-016 ở PR #58.
+
+### C02 · Module, kit và manifest
+
+- **S01** Khai báo và kiểm một module bằng hợp đồng công khai: lệnh, truy vấn, quyền, sự kiện, tool suy ra rủi ro; lỗi chỉ rõ module và trường (#68).
+- **S02** Khai báo kit dữ liệu thuần (module, cấu hình, quyền staff, seed, preset), bắt tham chiếu sai và vòng luật tĩnh, không chạy mã (#69).
+- **S03** Registry lưu snapshot bất biến theo phiên bản, tra cứu cấu hình theo workspace (cấu hình mặc định, kit, rồi overlay) qua `platform.get_workspace_registry`; migration `0010_registry.sql` (#70).
+- **S04** Chứng minh bảng, metadata và kiểu của module khớp nhau; sinh kiểu Kysely theo schema module và kiểm SQL migration của module (#71).
+- **S05** Chủ cài module qua bản nháp và duyệt (`platform.install_module`), nguyên tử, có hoàn tác (#72).
+- **S06** Vô hiệu hoá module (`platform.uninstall_module`), chặn lệnh/truy vấn của module đã tắt, cài lại giữ nguyên dữ liệu (#73).
+- **S07** Cài kit cùng cấu hình và quyền mặc định bằng một lần duyệt (`platform.install_kit`); chưa thực thi seed (#74).
+- **S10** Chặn phá ranh giới module và thay đổi hợp đồng không khai báo: luật import, kiểm phiên bản/ghi chú so với lịch sử trên CI (#75).
+- **S08, S09** (thực thi seed, màn quản lý cài đặt) chuyển sang C06 cùng kit thật.
+
+### Chưa có trong bản này
+
+- Thực thi seed và màn quản lý cài đặt (C06), chuyển phát sự kiện từ outbox (C04), kit ngành đầu tiên.
+- Gỡ/chuyển kit và nâng phiên bản module đã cài.
+
 ## v0.1.1 · 28/10/2026
 
 Bản sửa lỗi cho v0.1.0.
