@@ -309,9 +309,10 @@ export function createModuleCommands(
       }
       if (row?.status === 'active' && blockers.size)
         ctx.reject('platform.module_has_dependents', [...blockers].sort());
+      const lifecycle = registry.get('platform');
       ctx.recordPrecondition?.({
         installs: rows,
-        contract: snapshotModule(registry.get('platform')!).contractHash,
+        contract: lifecycle ? snapshotModule(lifecycle).contractHash : null,
       });
       const changed = row?.status === 'active';
       if (changed) {

@@ -60,11 +60,11 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
     return registry.list().filter(active);
   }
   return {
-    async commandGate<Database>(
+    commandGate: async <Database>(
       db: Transaction<Database>,
       workspaceId: string,
       name: string,
-    ) {
+    ) => {
       const registry = getRegistry();
       // Core account commands must work before the workspace exists, without metadata reads.
       if (

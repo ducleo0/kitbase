@@ -2,7 +2,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { Kysely, PostgresDialect, sql } from 'kysely';
+import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { CommandBus } from '../../packages/platform/command/index.js';
@@ -46,7 +46,15 @@ const writeRecord = defineCommand({
   agent: 'propose',
   emits: [],
   audit: { input: ['id'] },
-  inverse: { kind: 'command', build: ({input}) => [{name:'base.delete',input:{id:(input as Record<string, unknown>).id}}] },
+  inverse: {
+    kind: 'command',
+    build: ({ input }) => [
+      {
+        name: 'base.delete',
+        input: { id: (input as Record<string, unknown>).id },
+      },
+    ],
+  },
   async handler(ctx: CommandContext<unknown>, input) {
     await sql`insert into base.record(workspace_id,id,value) values (${ctx.workspaceId},${input.id},${input.value})`.execute(
       ctx.db,
@@ -55,22 +63,46 @@ const writeRecord = defineCommand({
   },
 });
 const deleteRecord = defineCommand({
-  name: 'base.delete', permission: 'base.write', input: z.object({id:z.uuid()}), output:z.object({}),
-  sources:['admin','undo'], visibility:'public', risk:'write', agent:'forbidden', emits:[],
-  inverse:{kind:'none',reason:'fixture'},
-  async handler(ctx:CommandContext<unknown>, input) {
-    await sql`delete from base.record where workspace_id=${ctx.workspaceId} and id=${input.id}`.execute(ctx.db);
+  name: 'base.delete',
+  permission: 'base.write',
+  input: z.object({ id: z.uuid() }),
+  output: z.object({}),
+  sources: ['admin', 'undo'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'forbidden',
+  emits: [],
+  inverse: { kind: 'none', reason: 'fixture' },
+  async handler(ctx: CommandContext<unknown>, input) {
+    await sql`delete from base.record where workspace_id=${ctx.workspaceId} and id=${input.id}`.execute(
+      ctx.db,
+    );
     return {};
   },
 });
 let afterDisable: (() => Promise<void>) | undefined;
 const nestedWrite = defineCommand({
-  name:'base.disable_then_write', permission:'base.write', input:z.object({write:z.boolean()}), output:z.object({}),
-  sources:['admin'], visibility:'public', risk:'write', agent:'forbidden', emits:[], inverse:{kind:'none',reason:'fixture'},
-  async handler(ctx:CommandContext<unknown>, input) {
-    await ctx.execute({name:'platform.uninstall_module',input:{moduleId:'base'}});
+  name: 'base.disable_then_write',
+  permission: 'base.write',
+  input: z.object({ write: z.boolean() }),
+  output: z.object({}),
+  sources: ['admin'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'forbidden',
+  emits: [],
+  inverse: { kind: 'none', reason: 'fixture' },
+  async handler(ctx: CommandContext<unknown>, input) {
+    await ctx.execute({
+      name: 'platform.uninstall_module',
+      input: { moduleId: 'base' },
+    });
     await afterDisable?.();
-    if (input.write) await ctx.execute({name:'base.write',input:{id:ctx.newId(),value:123}});
+    if (input.write)
+      await ctx.execute({
+        name: 'base.write',
+        input: { id: ctx.newId(), value: 123 },
+      });
     return {};
   },
 });
@@ -79,10 +111,7 @@ const readRecords = defineQuery({
   permission: 'base.write',
   input: z.object({}),
   output: z.array(z.object({ id: z.string(), value: z.number() })),
-  async handler(ctx: {
-    actor: UserActor;
-    db: import('kysely').Transaction<unknown>;
-  }) {
+  async handler(ctx: { actor: UserActor; db: Transaction<unknown> }) {
     return (
       await sql<{
         id: string;
@@ -123,7 +152,21 @@ const fixture = (
         : {},
     migrations: './migrations',
     configDefaults: { enabled: true },
-    ...(id === 'base' ? {agent:{tools:[{use:'base.write'},{use:'base.read'}]},admin:{views:[{entity:'base.record',kind:'list',permission:'base.write',columns:['value']}]}} : {}),
+    ...(id === 'base'
+      ? {
+          agent: { tools: [{ use: 'base.write' }, { use: 'base.read' }] },
+          admin: {
+            views: [
+              {
+                entity: 'base.record',
+                kind: 'list',
+                permission: 'base.write',
+                columns: ['value'],
+              },
+            ],
+          },
+        }
+      : {}),
   });
 let registry = createModuleRegistry([
   ...platformModules,
@@ -335,7 +378,16 @@ function lifecycleTests() {
       status: 'rejected',
       code: 'platform.module_unavailable',
     });
-    expect(await bus(true).undo(id, owner, written.status === 'applied' ? written.runId : '')).toMatchObject({status:'rejected',code:'platform.module_unavailable'});
+    expect(
+      await bus(true).undo(
+        id,
+        owner,
+        written.status === 'applied' ? written.runId : '',
+      ),
+    ).toMatchObject({
+      status: 'rejected',
+      code: 'platform.module_unavailable',
+    });
     await expect(
       access.executeQuery(tenancy, id, owner, readRecords, {}),
     ).rejects.toThrow('platform.module_unavailable');
@@ -349,7 +401,24 @@ function lifecycleTests() {
         (m) => m.id === 'base',
       ),
     ).toBe(true);
-    expect((await access.capabilities(tenancy, other, owner)).find(m=>m.id==='base')).toMatchObject({commands:expect.arrayContaining([expect.objectContaining({name:'base.write'})]),queries:[expect.objectContaining({name:'base.read'})],tools:[{use:'base.write',risk:'write'},{use:'base.read',risk:'read'}],admin:{views:[expect.objectContaining({entity:'base.record'})]}});
+    const visibleBase = (await access.capabilities(tenancy, other, owner)).find(
+      (m) => m.id === 'base',
+    );
+    expect(visibleBase?.commands.map((command) => command.name)).toContain(
+      'base.write',
+    );
+    expect(visibleBase?.queries.map((query) => query.name)).toEqual([
+      'base.read',
+    ]);
+    expect(visibleBase?.admin?.views.map((view) => view.entity)).toEqual([
+      'base.record',
+    ]);
+    expect(visibleBase).toMatchObject({
+      tools: [
+        { use: 'base.write', risk: 'write' },
+        { use: 'base.read', risk: 'read' },
+      ],
+    });
     expect(await bus(true).applyDirect(write(other, 7))).toMatchObject({
       status: 'applied',
     });
@@ -372,14 +441,22 @@ function lifecycleTests() {
     expect(
       await access.executeQuery(tenancy, id, owner, readRecords, {}),
     ).toEqual(before);
-    const revoked = {...owner,role:'staff' as const,permissions:new Set<string>()};
-    expect(await bus(true).applyDirect({...write(id,100),actor:revoked})).toMatchObject({status:'rejected',code:'workspace.forbidden'});
-    await expect(access.executeQuery(tenancy,id,revoked,readRecords,{})).rejects.toThrow('workspace.forbidden');
+    const revoked = {
+      ...owner,
+      role: 'staff' as const,
+      permissions: new Set<string>(),
+    };
+    expect(
+      await bus(true).applyDirect({ ...write(id, 100), actor: revoked }),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    await expect(
+      access.executeQuery(tenancy, id, revoked, readRecords, {}),
+    ).rejects.toThrow('workspace.forbidden');
   });
 
   it('rejects core, lists blocking dependents, enforces permission and membership on lifecycle operations', async () => {
     const id = await workspace();
-    await bus(true).applyDirect(batch(id,'leaf'));
+    await bus(true).applyDirect(batch(id, 'leaf'));
     const uninstall = (moduleId: string) => ({
       ...batch(id),
       commands: [{ name: 'platform.uninstall_module', input: { moduleId } }],
@@ -392,7 +469,7 @@ function lifecycleTests() {
           {
             ok: false,
             code: 'platform.module_has_dependents',
-        details: { paths: ['extra','leaf'] },
+            details: { paths: ['extra', 'leaf'] },
           },
         ],
       },
@@ -422,50 +499,113 @@ function lifecycleTests() {
 
   it('serializes disable with concurrent apply and rejects nested writes atomically without cached active state', async () => {
     const id = await workspace();
-    await bus(true).applyDirect(batch(id,'base'));
-    const owner = {...actor,permissions:new Set([...actor.permissions,'base.write'])};
-    const nested = (write:boolean) => ({...batch(id),actor:owner,commands:[{name:'base.disable_then_write',input:{write}}]});
+    await bus(true).applyDirect(batch(id, 'base'));
+    const owner = {
+      ...actor,
+      permissions: new Set([...actor.permissions, 'base.write']),
+    };
+    const nested = (write: boolean) => ({
+      ...batch(id),
+      actor: owner,
+      commands: [{ name: 'base.disable_then_write', input: { write } }],
+    });
     const count = await events(id);
-    expect(await bus(true).applyDirect(nested(true))).toMatchObject({status:'rejected',code:'platform.module_unavailable'});
-    expect(await state(id)).toContainEqual({module_id:'base',status:'active'});
+    expect(await bus(true).applyDirect(nested(true))).toMatchObject({
+      status: 'rejected',
+      code: 'platform.module_unavailable',
+    });
+    expect(await state(id)).toContainEqual({
+      module_id: 'base',
+      status: 'active',
+    });
     expect(await events(id)).toBe(count);
     let release!: () => void;
     let entered!: () => void;
-    const held = new Promise<void>(resolve => {release=resolve;});
-    const ready = new Promise<void>(resolve => {entered=resolve;});
-    afterDisable = async () => {entered(); await held;};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const ready = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    afterDisable = async () => {
+      entered();
+      await held;
+    };
     const disabling = bus(true).applyDirect(nested(false));
     await ready;
     try {
-      const lock = await admin.transaction().execute(async db => (await sql<{locked:boolean}>`select pg_try_advisory_xact_lock(hashtextextended(${id},0)) as locked`.execute(db)).rows[0]?.locked);
+      const lock = await admin.transaction().execute(
+        async (db) =>
+          (
+            await sql<{
+              locked: boolean;
+            }>`select pg_try_advisory_xact_lock(hashtextextended(${id},0)) as locked`.execute(
+              db,
+            )
+          ).rows[0]?.locked,
+      );
       expect(lock).toBe(false);
-      const writing = bus(true).applyDirect({...batch(id),actor:owner,commands:[{name:'base.write',input:{id:crypto.randomUUID(),value:88}}]});
+      const writing = bus(true).applyDirect({
+        ...batch(id),
+        actor: owner,
+        commands: [
+          { name: 'base.write', input: { id: crypto.randomUUID(), value: 88 } },
+        ],
+      });
       release();
-      expect(await disabling).toMatchObject({status:'applied'});
-      expect(await writing).toMatchObject({status:'rejected',code:'platform.module_unavailable'});
-      expect(await events(id)).toBe(count+1);
-    } finally {release(); afterDisable=undefined; await disabling;}
+      expect(await disabling).toMatchObject({ status: 'applied' });
+      expect(await writing).toMatchObject({
+        status: 'rejected',
+        code: 'platform.module_unavailable',
+      });
+      expect(await events(id)).toBe(count + 1);
+    } finally {
+      release();
+      afterDisable = undefined;
+      await disabling;
+    }
   });
 
   it('measures gate query count/p95 and rereads lifecycle state in the same access instance', async () => {
     const id = await workspace();
-    await bus(true).applyDirect(batch(id,'base'));
+    await bus(true).applyDirect(batch(id, 'base'));
     const access = createWorkspaceModuleAccess(() => registry);
-    const samples:number[] = [];
-    for (let i=0;i<20;i++) {
-      await tenancy.withWorkspace(id, actor, async db => {
-        let queries=0;
-        const measured = db.withPlugin({transformQuery(args){queries++;return args.node;},async transformResult(args){return args.result;}});
-        const start=performance.now();
-        expect(await access.commandGate(measured,id,'base.write')).toBe(true);
-        samples.push(performance.now()-start);
+    const samples: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      await tenancy.withWorkspace(id, actor, async (db) => {
+        let queries = 0;
+        const measured = db.withPlugin({
+          transformQuery(args) {
+            queries++;
+            return args.node;
+          },
+          transformResult(args) {
+            return Promise.resolve(args.result);
+          },
+        });
+        const start = performance.now();
+        expect(await access.commandGate(measured, id, 'base.write')).toBe(true);
+        samples.push(performance.now() - start);
         expect(queries).toBe(2);
       });
     }
-    samples.sort((a,b)=>a-b);
-    console.info(JSON.stringify({gateQueries:2,samples:samples.length,p95Ms:Number(samples[18]!.toFixed(2))}));
-    await bus(true).applyDirect({...batch(id),commands:[{name:'platform.uninstall_module',input:{moduleId:'base'}}]});
-    await tenancy.withWorkspace(id, actor, async db => {expect(await access.commandGate(db,id,'base.write')).toBe(false);});
+    samples.sort((a, b) => a - b);
+    console.info(
+      JSON.stringify({
+        gateQueries: 2,
+        samples: samples.length,
+        p95Ms: Number(samples.at(18)?.toFixed(2)),
+      }),
+    );
+    await bus(true).applyDirect({
+      ...batch(id),
+      commands: [
+        { name: 'platform.uninstall_module', input: { moduleId: 'base' } },
+      ],
+    });
+    await tenancy.withWorkspace(id, actor, async (db) => {
+      expect(await access.commandGate(db, id, 'base.write')).toBe(false);
+    });
   });
 }
 
