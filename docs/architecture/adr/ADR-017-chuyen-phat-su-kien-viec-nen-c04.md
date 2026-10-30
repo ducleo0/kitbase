@@ -1,6 +1,6 @@
 # ADR-017 · Chuyển phát sự kiện, việc nền và vòng đời module trong C04
 
-Trạng thái: **đề xuất** · chờ người dùng duyệt
+Trạng thái: **đã duyệt** · người dùng · 30/10/2026 (PR #79). Chưa áp dụng vào sản phẩm; triển khai qua các story C04.
 Ngày: 2026-10-30
 Liên quan: [ADR-004](ADR-004-outbox-su-kien-hang-doi.md) §2–§11, [ADR-003](ADR-003-phan-tach-workspace.md) §3–§5, §7, [ADR-002](ADR-002-lop-lenh.md) §6, §10, [ADR-014](ADR-014-thao-tac-ngoai-workspace.md) §3, §6, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §1, §2, §7 · spec C04 ([PR #77](https://github.com/ducleo0/kitbase/pull/77), nhánh `c04/spec`): `docs/product/epics/C04-su-kien-viec-nen/brief.md` mục "Cổng kỹ thuật", `stories.md` S01–S06 · luật kiến trúc 1–6 trong `CLAUDE.md`
 
