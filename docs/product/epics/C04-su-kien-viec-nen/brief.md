@@ -1,8 +1,8 @@
 # C04 · Sự kiện và việc nền
 
-> Trạng thái: **spec chờ duyệt** · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e` (C01, C03 đã release v0.1.0; C02 đã merge PR #68–#75).
-> **Q1–Q3 đã chốt 30/10/2026** theo phương án đề xuất (mục "Câu hỏi cho người dùng"). Spec toàn bộ vẫn chờ duyệt.
-> Chưa tạo issue. Sau khi người dùng duyệt spec, Tech Lead viết ADR bổ sung ADR-004 cho các quyết định còn mở (mục "Cổng kỹ thuật"), người dùng duyệt ADR rồi mới tạo issue. Bản ADR: ADR-017 ([PR #79](https://github.com/ducleo0/kitbase/pull/79), chờ duyệt); stories đã chỉnh theo góp ý Tech Lead ngày 30/10/2026.
+> Trạng thái: **spec đã duyệt** (người dùng, 30/10/2026, [PR #77](https://github.com/ducleo0/kitbase/pull/77); kỹ thuật theo ADR-017 đã duyệt 30/10/2026, [PR #79](https://github.com/ducleo0/kitbase/pull/79)) · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e` (C01, C03 đã release v0.1.0; C02 đã merge PR #68–#75).
+> **Q1–Q3 đã chốt 30/10/2026** theo phương án đề xuất (mục "Câu hỏi cho người dùng").
+> Issue đã tạo 30/10/2026: S01 #81, S02 #82, S03 #83, S04 #84, S05 #85, S06 #86 (đều `size:core`, `role:dev`). Chỉ S01 ở `status:ready`; story còn lại chuyển `ready` khi phụ thuộc merge. Các điểm ở mục "Cổng kỹ thuật" đã được ADR-017 chốt; stories đã chỉnh theo góp ý Tech Lead ngày 30/10/2026.
 
 ## Vấn đề
 

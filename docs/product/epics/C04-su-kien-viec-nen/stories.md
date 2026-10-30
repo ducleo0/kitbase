@@ -1,10 +1,10 @@
 # C04 · Sự kiện và việc nền: stories và tiêu chí nghiệm thu
 
-> Trạng thái: **spec chờ duyệt** · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e`.
-> Chưa tạo issue. Mọi story là **size:core** (đụng `packages/platform`, hàng đợi, dữ liệu workspace); QA core nghiệm thu.
-> **Cổng trước khi tạo issue:** người dùng duyệt spec → Tech Lead viết ADR bổ sung ADR-004 cho 8 điểm ở mục "Cổng kỹ thuật" của [brief](brief.md) → người dùng duyệt ADR → tạo issue. Các tham chiếu "ADR bổ sung điểm N" trong story chỉ để truy vết.
+> Trạng thái: **spec đã duyệt** (người dùng, 30/10/2026, [PR #77](https://github.com/ducleo0/kitbase/pull/77)) · PM · 30/10/2026 · Nguồn: `origin/main` tại `b09f75e`.
+> Issue: S01 #81, S02 #82, S03 #83, S04 #84, S05 #85, S06 #86. Mọi story là **size:core** (đụng `packages/platform`, hàng đợi, dữ liệu workspace); QA core nghiệm thu.
+> **Cổng đã qua:** người dùng duyệt spec (PR #77) và ADR-017 cho 8 điểm ở mục "Cổng kỹ thuật" của [brief](brief.md) (PR #79), cùng ngày 30/10/2026. Các tham chiếu "ADR bổ sung điểm N" trong story chỉ để truy vết.
 > Q1–Q3 đã chốt 30/10/2026 theo phương án đề xuất ([brief](brief.md) mục "Câu hỏi cho người dùng"); không cần thêm story.
-> **ADR bổ sung** là ADR-017 ([PR #79](https://github.com/ducleo0/kitbase/pull/79), chờ duyệt); "điểm N" ứng với mục N của ADR-017. Sửa 30/10/2026 theo góp ý Tech Lead trên PR #77: S01-2, S01-6, S02-11, S02-12, S03-4, S03-7, S03-8, S04-5, S04-7, S04-8, S05-2, S05-5, S06-2, S06-9.
+> **ADR bổ sung** là ADR-017 ([PR #79](https://github.com/ducleo0/kitbase/pull/79), đã duyệt 30/10/2026); "điểm N" ứng với mục N của ADR-017. Sửa 30/10/2026 theo góp ý Tech Lead trên PR #77: S01-2, S01-6, S02-11, S02-12, S03-4, S03-7, S03-8, S04-5, S04-7, S04-8, S05-2, S05-5, S06-2, S06-9.
 
 ## Thứ tự và cách kiểm
 
