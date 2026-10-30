@@ -574,7 +574,8 @@ function lifecycleTests() {
       let stateReads = 0;
       const measured = db.withPlugin({
         transformQuery(args) {
-          if (JSON.stringify(args.node).includes('module_install')) stateReads++;
+          if (JSON.stringify(args.node).includes('module_install'))
+            stateReads++;
           return args.node;
         },
         transformResult(args) {
@@ -591,31 +592,63 @@ function lifecycleTests() {
     const id = await workspace();
     await bus(true).applyDirect(batch(id, 'base'));
     const access = createWorkspaceModuleAccess(() => registry);
-    const samples: number[] = [];
+    const samples = { baseline: [] as number[], gated: [] as number[] };
     for (let i = 0; i < 20; i++) {
-      await tenancy.withWorkspace(id, actor, async (db) => {
-        let queries = 0;
-        const measured = db.withPlugin({
-          transformQuery(args) {
-            queries++;
-            return args.node;
-          },
-          transformResult(args) {
-            return Promise.resolve(args.result);
-          },
+      // Alternate order so connection/fixture warm-up does not favor either path.
+      const modes =
+        i % 2
+          ? (['gated', 'baseline'] as const)
+          : (['baseline', 'gated'] as const);
+      for (const mode of modes) {
+        await tenancy.withWorkspace(id, actor, async (db) => {
+          let queries = 0;
+          let stateReads = 0;
+          const measured = db.withPlugin({
+            transformQuery(args) {
+              queries++;
+              if (JSON.stringify(args.node).includes('module_install'))
+                stateReads++;
+              return args.node;
+            },
+            transformResult(args) {
+              return Promise.resolve(args.result);
+            },
+          });
+          const start = performance.now();
+          if (mode === 'gated') {
+            expect(await access.commandGate(measured, id, 'base.write')).toBe(
+              true,
+            );
+            expect(await access.commandGate(measured, id, 'base.delete')).toBe(
+              true,
+            );
+          }
+          await sql`select id,value from base.record where workspace_id=${id}`.execute(
+            measured,
+          );
+          samples[mode].push(performance.now() - start);
+          expect(stateReads).toBe(mode === 'gated' ? 1 : 0);
+          expect(queries).toBe(mode === 'gated' ? 3 : 1);
         });
-        const start = performance.now();
-        expect(await access.commandGate(measured, id, 'base.write')).toBe(true);
-        samples.push(performance.now() - start);
-        expect(queries).toBe(2);
-      });
+      }
     }
-    samples.sort((a, b) => a - b);
+    const p95 = (values: number[]) => {
+      const value = [...values].sort((a, b) => a - b)[
+        Math.ceil(values.length * 0.95) - 1
+      ];
+      if (value === undefined) throw new Error('Missing benchmark samples');
+      return value;
+    };
+    const baselineP95 = p95(samples.baseline);
+    const gatedP95 = p95(samples.gated);
     console.info(
       JSON.stringify({
         gateQueries: 2,
-        samples: samples.length,
-        p95Ms: Number(samples.at(18)?.toFixed(2)),
+        installStateQueries: 1,
+        samplesPerMode: samples.gated.length,
+        baselineP95Ms: Number(baselineP95.toFixed(2)),
+        gatedP95Ms: Number(gatedP95.toFixed(2)),
+        deltaP95Ms: Number((gatedP95 - baselineP95).toFixed(2)),
       }),
     );
     await bus(true).applyDirect({

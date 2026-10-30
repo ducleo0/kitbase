@@ -5,6 +5,7 @@ import type { ModuleManifest } from '../../sdk/src/module.js';
 import { snapshotModule, type Json } from './snapshot.js';
 import { compareVersions, satisfies } from './semver.js';
 import { mergeConfiguration } from './configuration.js';
+import { invalidateModuleInstallState } from './install-state.js';
 
 const installed = z.object({
   id: z.uuid(),
@@ -230,6 +231,7 @@ export function createModuleCommands(
         await sql`insert into platform.module_install(workspace_id,id,module_id,version,status) values (${ctx.workspaceId},${id},${moduleId},${plan.version},'active') on conflict(workspace_id,module_id) do update set status='active'`.execute(
           ctx.db,
         );
+        invalidateModuleInstallState(ctx.db, ctx.workspaceId);
         result.changed.push({ id, moduleId, version: plan.version });
         ctx.emit(
           'platform.module_installed',
@@ -319,6 +321,7 @@ export function createModuleCommands(
         await sql`update platform.module_install set status='disabled' where workspace_id=${ctx.workspaceId} and id=${row.id}`.execute(
           ctx.db,
         );
+        invalidateModuleInstallState(ctx.db, ctx.workspaceId);
         ctx.emit(
           'platform.module_uninstalled',
           { moduleId: row.module_id, version: row.version },
@@ -362,6 +365,7 @@ export function createModuleCommands(
             ctx.db,
           );
         if (!result.rows.length) ctx.reject('platform.module_install_conflict');
+        invalidateModuleInstallState(ctx.db, ctx.workspaceId);
         ctx.emit(
           'platform.module_uninstalled',
           { moduleId: module.moduleId, version: module.version },
