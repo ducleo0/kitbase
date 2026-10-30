@@ -98,7 +98,13 @@ export const newWorkspaceId = (
   accountId: string,
   idempotencyKey: string,
 ): string => uuidv5(idempotencyKey, accountId);
-export function createWorkspaceAccess(tenancy: Context['tenancy']) {
+export function createWorkspaceAccess(
+  tenancy: Context['tenancy'],
+  resolveWorkspacePermissions?: (
+    workspaceId: string,
+    actor: UserActor,
+  ) => Promise<Set<string>>,
+) {
   return {
     async membership(
       accountId: string,
@@ -121,14 +127,20 @@ export function createWorkspaceAccess(tenancy: Context['tenancy']) {
         if (!member) return null;
         if (member.status === 'removed')
           return { status: 'removed', name: member.name };
+        const actor: UserActor = {
+          kind: 'user',
+          accountId,
+          role: member.role,
+          permissions: resolvePermissions({ role: member.role }),
+        };
+        if (resolveWorkspacePermissions)
+          actor.permissions = await resolveWorkspacePermissions(
+            workspaceId,
+            actor,
+          );
         return {
           status: 'active',
-          actor: {
-            kind: 'user',
-            accountId,
-            role: member.role,
-            permissions: resolvePermissions({ role: member.role }),
-          },
+          actor,
         };
       });
     },

@@ -3,6 +3,10 @@ import { createModuleRegistry } from '../../../packages/platform/registry/index.
 import { platformModules } from '../../../packages/platform/registry/core.js';
 import { createWorkspaceModuleAccess } from '../../../packages/platform/registry/access.js';
 import {
+  createKitCommands,
+  kitLifecycleEvents,
+} from '../../../packages/platform/registry/kit-install.js';
+import {
   createModuleCommands,
   moduleLifecycleEvents,
 } from '../../../packages/platform/registry/install.js';
@@ -14,6 +18,7 @@ import {
   workspaceCommands,
   workspaceEvents,
   workspaceAggregates,
+  resolvePermissions,
 } from '../../../packages/platform/identity/workspaces.js';
 import { serve } from '@hono/node-server';
 import { z } from 'zod';
@@ -105,8 +110,9 @@ const bus = new CommandBus({
   commands: () => [
     ...workspaceCommands,
     ...createModuleCommands(() => registry),
+    ...createKitCommands(() => registry),
   ],
-  events: [...workspaceEvents, ...moduleLifecycleEvents],
+  events: [...workspaceEvents, ...moduleLifecycleEvents, ...kitLifecycleEvents],
   aggregates: workspaceAggregates,
   actorNames: memberDisplayNames,
 });
@@ -116,7 +122,16 @@ const app = createApp({
   secret,
   canSignUp,
   workspaces: {
-    access: createWorkspaceAccess(tenancy),
+    access: createWorkspaceAccess(tenancy, async (workspaceId, actor) =>
+      resolvePermissions({
+        role: actor.role,
+        ...(await createWorkspaceModuleAccess(() => registry).permissionPolicy(
+          tenancy,
+          workspaceId,
+          actor,
+        )),
+      }),
+    ),
     bus,
     revokeMemberSessions: createMemberSessionRevocation(tenancy),
     sendInvitations: createInvitationDelivery({
