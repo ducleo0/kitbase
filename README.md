@@ -142,11 +142,13 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm dev:api
-# terminal khác
+# terminal khác, chạy worker nền cùng API
+pnpm dev:workers
+# terminal thứ ba
 pnpm dev:admin
 ```
 
-API: http://127.0.0.1:3000/healthz → `{"status":"ok"}`. Admin: http://127.0.0.1:5173, trang khung “Trang chính”, dùng được ở 360px; chưa có đăng nhập hoặc màn nghiệp vụ. Chữ được sinh từ `docs/design/copy/vi.md` bằng `pnpm i18n:generate`, token đọc từ `packages/ui/tokens/tokens.css`.
+API: http://127.0.0.1:3000/healthz → `{"status":"ok"}`. Giữ `pnpm dev:api` và `pnpm dev:workers` chạy đồng thời để API và việc nền cùng hoạt động. Admin: http://127.0.0.1:5173, trang khung “Trang chính”, dùng được ở 360px; chưa có đăng nhập hoặc màn nghiệp vụ. Chữ được sinh từ `docs/design/copy/vi.md` bằng `pnpm i18n:generate`, token đọc từ `packages/ui/tokens/tokens.css`.
 
 ### Mở Kitbase local khi cổng 3000 đã được ứng dụng khác dùng
 

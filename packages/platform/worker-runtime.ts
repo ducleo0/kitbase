@@ -40,12 +40,35 @@ export interface WorkerRuntimeOptions {
   logger?: pino.Logger;
   handlers?: readonly { queue: string; handler: JobHandler }[];
   shutdownTimeoutMs?: number;
+  superviseIntervalSeconds?: number;
 }
 
 export interface WorkerRuntime {
   boss: PgBoss;
   close(): Promise<void>;
   isReady(): boolean;
+}
+
+export interface WorkerSignalHost {
+  on(signal: 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+  exit(code: number): unknown;
+}
+
+export function installWorkerShutdownHandlers(
+  runtime: WorkerRuntime,
+  host: WorkerSignalHost = process,
+): void {
+  let stopping = false;
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    host.on(signal, () => {
+      if (stopping) return;
+      stopping = true;
+      void runtime.close().then(
+        () => host.exit(0),
+        () => host.exit(1),
+      );
+    });
+  }
 }
 
 const workerEnv = z.object({
@@ -93,6 +116,9 @@ export async function startWorkerRuntime(
     createSchema: false,
     schedule: false,
     supervise: true,
+    ...(options.superviseIntervalSeconds
+      ? { superviseIntervalSeconds: options.superviseIntervalSeconds }
+      : {}),
   });
   boss.on('error', (error) => {
     const code =

@@ -6,11 +6,13 @@ import { sql } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import pino from 'pino';
 import { PassThrough } from 'node:stream';
+import { spawn } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDatabase } from './migrations/runner.js';
 import { createSystemTenancy } from './index.js';
 import {
   PermanentJobError,
+  installWorkerShutdownHandlers,
   retryPolicies,
   startWorkerRuntime,
 } from '../worker-runtime.js';
@@ -43,6 +45,25 @@ async function waitFor<T>(read: () => Promise<T | undefined>): Promise<T> {
   throw new Error('Timed out waiting for worker result');
 }
 
+async function createTestQueue(name: string): Promise<void> {
+  const boss = new PgBoss({
+    connectionString: sysUrl,
+    schema: 'pgboss',
+    migrate: false,
+    createSchema: false,
+    schedule: false,
+    supervise: false,
+  });
+  await boss.start();
+  await boss.createQueue(name, {
+    retryLimit: 5,
+    retryDelay: 1,
+    retryBackoff: false,
+    expireInSeconds: 1,
+  });
+  await boss.stop({ graceful: false });
+}
+
 beforeAll(async () => {
   if (process.env.TEST_DATABASE_URL) {
     databaseUrl = process.env.TEST_DATABASE_URL;
@@ -68,6 +89,31 @@ afterAll(async () => {
 });
 
 describe('worker retry runtime', () => {
+  it('starts with a role that has no database or schema DDL privileges', async () => {
+    const privileges = await system.withSystem('job.queue', (tx) =>
+      sql<{
+        safe: boolean;
+        databaseDdl: boolean;
+        queueSchemaDdl: boolean;
+        ownsQueueTables: boolean;
+      }>`select
+        not r.rolsuper and not r.rolbypassrls and not r.rolcreaterole
+          and not r.rolcreatedb and not r.rolinherit as safe,
+        has_database_privilege(current_user, current_database(), 'CREATE') as "databaseDdl",
+        has_schema_privilege(current_user, 'pgboss', 'CREATE') as "queueSchemaDdl",
+        exists(select 1 from pg_class c where c.relnamespace=to_regnamespace('pgboss') and c.relowner=r.oid) as "ownsQueueTables"
+        from pg_roles r where r.rolname=current_user`.execute(tx),
+    );
+    expect(privileges.rows).toEqual([
+      {
+        safe: true,
+        databaseDdl: false,
+        queueSchemaDdl: false,
+        ownsQueueTables: false,
+      },
+    ]);
+  });
+
   it('uses ADR retry budgets and retries a transient failure until one success', async () => {
     expect(retryPolicies.internal).toEqual({
       retryLimit: 5,
@@ -314,5 +360,270 @@ describe('worker retry runtime', () => {
     );
     expect(pending.rows[0]?.state).toBe('created');
     await publisher.stop({ graceful: false });
+  }, 30_000);
+
+  it('retries an active job after the worker process is killed and restarted', async () => {
+    const queue = 'test.process_crash';
+    await createTestQueue(queue);
+    const childCode = `
+      import { startWorkerRuntime } from './packages/platform/worker-runtime.ts';
+      const runtime = await startWorkerRuntime({
+        databaseUrl: process.env.WORKER_TEST_DATABASE_URL,
+        handlers: [{ queue: '${queue}', handler: async () => {
+          console.log('HANDLER_STARTED');
+          await new Promise(() => {});
+        }}],
+      });
+      console.log('WORKER_READY');
+    `;
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '-e', childCode],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, WORKER_TEST_DATABASE_URL: sysUrl },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    let childOutput = '';
+    const ready = new Promise<void>((resolve, reject) => {
+      child.stdout.on('data', (chunk: Buffer) => {
+        childOutput += chunk.toString();
+        if (childOutput.includes('WORKER_READY')) resolve();
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        childOutput += chunk.toString();
+      });
+      child.once('error', reject);
+    });
+    await ready;
+    let startedResolve: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    const monitor = new PgBoss({
+      connectionString: sysUrl,
+      schema: 'pgboss',
+      migrate: false,
+      createSchema: false,
+      schedule: false,
+      supervise: false,
+    });
+    await monitor.start();
+    const jobId = await monitor.send(
+      queue,
+      { jobType: 'test.process_crash' },
+      { expireInSeconds: 1, retryLimit: 5, retryDelay: 1 },
+    );
+    if (!jobId) throw new Error('Publisher did not create a job');
+    const childStarted = new Promise<void>((resolve) => {
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (chunk.toString().includes('HANDLER_STARTED')) {
+          startedResolve?.();
+          resolve();
+        }
+      });
+    });
+    await Promise.race([childStarted, started]);
+    child.kill('SIGKILL');
+    await new Promise<void>((resolve, reject) => {
+      child.once('exit', (code, signal) => {
+        if (signal === 'SIGKILL') resolve();
+        else
+          reject(
+            new Error(
+              `Worker exited unexpectedly: ${String(code)}/${String(signal)}`,
+            ),
+          );
+      });
+    });
+
+    let replayCalls = 0;
+    const restarted = await startWorkerRuntime({
+      databaseUrl: sysUrl,
+      handlers: [
+        {
+          queue,
+          handler: () => {
+            replayCalls += 1;
+            return Promise.resolve();
+          },
+        },
+      ],
+      logger,
+      shutdownTimeoutMs: 1000,
+      superviseIntervalSeconds: 1,
+    });
+    const result = await waitFor(async () => {
+      const response = await system.withSystem('job.queue', (tx) =>
+        sql<{
+          state: string;
+        }>`select state::text as state from pgboss.job_common where name=${queue} and id=${jobId}`.execute(
+          tx,
+        ),
+      );
+      return response.rows[0]?.state === 'completed'
+        ? response.rows[0]
+        : undefined;
+    });
+    expect(result.state).toBe('completed');
+    expect(replayCalls).toBe(1);
+    await restarted.close();
+    await monitor.stop({ graceful: false });
+  }, 40_000);
+
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'handles %s by stopping intake and draining active work',
+    async (signal) => {
+      const queue = `test.signal_${signal.toLowerCase()}`;
+      await createTestQueue(queue);
+      let markStarted: (() => void) | undefined;
+      let releaseJob: (() => void) | undefined;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
+      const blocker = new Promise<void>((resolve) => {
+        releaseJob = resolve;
+      });
+      const runtime = await startWorkerRuntime({
+        databaseUrl: sysUrl,
+        handlers: [
+          {
+            queue,
+            handler: async () => {
+              markStarted?.();
+              await blocker;
+            },
+          },
+        ],
+        logger,
+        shutdownTimeoutMs: 25_000,
+      });
+      const publisher = new PgBoss({
+        connectionString: sysUrl,
+        schema: 'pgboss',
+        migrate: false,
+        createSchema: false,
+        schedule: false,
+        supervise: false,
+      });
+      await publisher.start();
+      const jobId = await publisher.send(queue, {
+        jobType: `test.${signal.toLowerCase()}`,
+      });
+      if (!jobId) throw new Error('Publisher did not create a job');
+      await started;
+      const listeners = new Map<string, () => void>();
+      let exitCode: number | undefined;
+      let resolveExit: (() => void) | undefined;
+      const exited = new Promise<void>((resolve) => {
+        resolveExit = resolve;
+      });
+      installWorkerShutdownHandlers(runtime, {
+        on: (event, listener) => {
+          listeners.set(event, listener);
+        },
+        exit: (code) => {
+          exitCode = code;
+          resolveExit?.();
+        },
+      });
+      listeners.get(signal)?.();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(exitCode).toBeUndefined();
+      releaseJob?.();
+      await exited;
+      expect(exitCode).toBe(0);
+      const drained = await system.withSystem('job.queue', (tx) =>
+        sql<{
+          state: string;
+        }>`select state::text as state from pgboss.job_common where name=${queue} and id=${jobId}`.execute(
+          tx,
+        ),
+      );
+      expect(drained.rows[0]?.state).toBe('completed');
+      expect(runtime.isReady()).toBe(false);
+      const laterJob = await publisher.send(queue, {
+        jobType: 'test.after_signal',
+      });
+      if (!laterJob) throw new Error('Publisher did not create a later job');
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const pending = await system.withSystem('job.queue', (tx) =>
+        sql<{
+          state: string;
+        }>`select state::text as state from pgboss.job_common where name=${queue} and id=${laterJob}`.execute(
+          tx,
+        ),
+      );
+      expect(pending.rows[0]?.state).toBe('created');
+      await publisher.stop({ graceful: false });
+    },
+    30_000,
+  );
+
+  it('returns after the shutdown deadline and leaves unfinished work retryable', async () => {
+    const queue = 'test.shutdown_timeout';
+    await createTestQueue(queue);
+    let markStarted: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const runtime = await startWorkerRuntime({
+      databaseUrl: sysUrl,
+      handlers: [
+        {
+          queue,
+          handler: async () => {
+            markStarted?.();
+            await new Promise(() => {});
+          },
+        },
+      ],
+      logger,
+      shutdownTimeoutMs: 1000,
+    });
+    const jobId = await runtime.boss.send(queue, {
+      jobType: 'test.shutdown_timeout',
+    });
+    if (!jobId) throw new Error('Worker did not create a job');
+    await started;
+    const startedAt = Date.now();
+    await runtime.close();
+    expect(Date.now() - startedAt).toBeLessThan(3000);
+    const state = await system.withSystem('job.queue', (tx) =>
+      sql<{
+        state: string;
+      }>`select state::text as state from pgboss.job_common where name=${queue} and id=${jobId}`.execute(
+        tx,
+      ),
+    );
+    expect(['retry', 'created']).toContain(state.rows[0]?.state);
+    let retryCalls = 0;
+    const restarted = await startWorkerRuntime({
+      databaseUrl: sysUrl,
+      handlers: [
+        {
+          queue,
+          handler: () => {
+            retryCalls += 1;
+            return Promise.resolve();
+          },
+        },
+      ],
+      logger,
+      shutdownTimeoutMs: 1000,
+    });
+    await waitFor(async () => {
+      const result = await system.withSystem('job.queue', (tx) =>
+        sql<{
+          state: string;
+        }>`select state::text as state from pgboss.job_common where name=${queue} and id=${jobId}`.execute(
+          tx,
+        ),
+      );
+      return result.rows[0]?.state === 'completed' ? result.rows[0] : undefined;
+    });
+    expect(retryCalls).toBe(1);
+    await restarted.close();
   }, 30_000);
 });
