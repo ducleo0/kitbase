@@ -16,6 +16,8 @@ export const systemTables = {
   'platform.idempotency_key': ['select', 'delete'],
   'platform.processed_event': ['select', 'delete'],
   'pgboss.*': ['select', 'insert', 'update', 'delete'],
+  'platform.job_failure': ['select', 'insert', 'update', 'delete'],
+  'platform.ops_alert': ['select', 'insert', 'update', 'delete'],
 } as const;
 
 export const systemPurposeSchema = z.enum([
@@ -29,6 +31,7 @@ export const systemPurposeSchema = z.enum([
   'webhook.ingress',
   'outbox.dispatch',
   'job.queue',
+  'ops.jobs',
   'maintenance',
 ]);
 export type SystemPurpose = z.infer<typeof systemPurposeSchema>;

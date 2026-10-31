@@ -1,0 +1,16 @@
+{
+  "name": "@kitbase/workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "@kitbase/platform": "workspace:*",
+    "kysely": "~0.29.0",
+    "pg-boss": "12.20.0",
+    "pino": "^10.0.0",
+    "zod": "^4.0.0"
+  }
+}
