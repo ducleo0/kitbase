@@ -160,7 +160,7 @@ export async function startWorkerRuntime(
             await boss.fail(queue, job.id, { message: safeCode });
             const envelope = jobEnvelopeSchema.safeParse(job.data);
             await system.withSystem('ops.jobs', (tx) =>
-              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, workspace_id, error_code, attempts)
+              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, related_workspace_id, error_code, attempts)
                 values (${queue}, ${envelope.success ? envelope.data.jobType : queue}, null, ${job.id}, ${envelope.success ? (envelope.data.workspaceId ?? null) : null}, ${safeCode}, ${job.retryCount + 1})
                 on conflict (queue, job_id) do nothing`.execute(tx),
             );

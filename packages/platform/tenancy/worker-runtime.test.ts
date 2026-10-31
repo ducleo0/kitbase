@@ -178,10 +178,10 @@ describe('worker retry runtime', () => {
           queue: string;
           job_type: string;
           job_id: string;
-          workspace_id: string;
+          related_workspace_id: string;
           error_code: string;
           attempts: number;
-        }>`select queue, job_type, job_id, workspace_id, error_code, attempts from platform.job_failure where job_id = ${jobId}`.execute(
+        }>`select queue, job_type, job_id, related_workspace_id, error_code, attempts from platform.job_failure where job_id = ${jobId}`.execute(
           tx,
         ),
       );
@@ -191,7 +191,7 @@ describe('worker retry runtime', () => {
       queue: 'internal',
       job_type: 'test.invalid',
       job_id: jobId,
-      workspace_id: 'e1bd6a8f-6708-4513-8488-c4b7dbd0ffb7',
+      related_workspace_id: 'e1bd6a8f-6708-4513-8488-c4b7dbd0ffb7',
       error_code: 'input.invalid',
       attempts: 1,
     });

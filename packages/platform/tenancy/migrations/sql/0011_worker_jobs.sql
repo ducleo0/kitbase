@@ -7,7 +7,7 @@ CREATE TABLE platform.job_failure (
   job_type text NOT NULL,
   subscriber text,
   job_id text NOT NULL,
-  workspace_id uuid,
+  related_workspace_id uuid,
   event_id uuid,
   aggregate_type text,
   aggregate_id uuid,
