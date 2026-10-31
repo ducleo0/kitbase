@@ -9,5 +9,7 @@ export const globalTables = [
   'platform.webhook_endpoint',
   'platform.module_version',
   'platform.kit_version',
+  'platform.job_failure',
+  'platform.ops_alert',
   'pgboss.*',
 ] as const;

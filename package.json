@@ -13,6 +13,7 @@
     "test": "vitest run",
     "build": "pnpm --filter @kitbase/admin build",
     "dev:api": "pnpm --filter @kitbase/api dev",
+    "dev:workers": "pnpm --filter @kitbase/workers dev",
     "dev:admin": "pnpm --filter @kitbase/admin dev",
     "i18n:generate": "node apps/admin/scripts/generate-i18n.mjs",
     "db:migrate": "tsx packages/platform/tenancy/migrations/cli.ts migrate",

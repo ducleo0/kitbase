@@ -1,0 +1,256 @@
+import { createServer, type Server } from 'node:http';
+import { PgBoss, type JobWithMetadata } from 'pg-boss';
+import { sql } from 'kysely';
+import pino from 'pino';
+import { z } from 'zod';
+import { createAuthDatabase, createSystemTenancy } from './tenancy/index.js';
+
+const jobEnvelopeSchema = z.object({
+  jobType: z.string().min(1).max(200),
+  workspaceId: z.uuid().optional(),
+});
+
+export class PermanentJobError extends Error {
+  constructor(readonly code: string) {
+    super('Permanent job failure');
+    this.name = 'PermanentJobError';
+  }
+}
+
+export type JobHandler = (job: JobWithMetadata<unknown>) => Promise<void>;
+
+export const retryPolicies = {
+  internal: {
+    retryLimit: 5,
+    retryDelay: 5,
+    retryBackoff: true,
+    retryDelayMax: 600,
+  },
+  external: {
+    retryLimit: 10,
+    retryDelay: 10,
+    retryBackoff: true,
+    retryDelayMax: 3600,
+  },
+} as const;
+
+export interface WorkerRuntimeOptions {
+  databaseUrl: string;
+  healthPort?: number;
+  logger?: pino.Logger;
+  handlers?: readonly { queue: string; handler: JobHandler }[];
+  shutdownTimeoutMs?: number;
+  superviseIntervalSeconds?: number;
+}
+
+export interface WorkerRuntime {
+  boss: PgBoss;
+  close(): Promise<void>;
+  isReady(): boolean;
+}
+
+export interface WorkerSignalHost {
+  on(signal: 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+  exit(code: number): unknown;
+}
+
+export function installWorkerShutdownHandlers(
+  runtime: WorkerRuntime,
+  host: WorkerSignalHost = process,
+): void {
+  let stopping = false;
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    host.on(signal, () => {
+      if (stopping) return;
+      stopping = true;
+      void runtime.close().then(
+        () => host.exit(0),
+        () => host.exit(1),
+      );
+    });
+  }
+}
+
+const workerEnv = z.object({
+  DATABASE_SYS_URL: z
+    .url()
+    .default('postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase'),
+  WORKERS_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+});
+
+export async function startWorkerRuntime(
+  options: WorkerRuntimeOptions,
+): Promise<WorkerRuntime> {
+  const logger = options.logger ?? pino();
+  const roleDb = await createAuthDatabase(options.databaseUrl);
+  const role = await sql<{
+    safe: boolean;
+    canCreateSchema: boolean;
+    canCreateDatabase: boolean;
+    ownsTables: boolean;
+  }>`select
+      not r.rolsuper and not r.rolbypassrls and not r.rolcreaterole
+        and not r.rolcreatedb and not r.rolinherit as safe,
+      has_schema_privilege(current_user, 'pgboss', 'CREATE') as "canCreateSchema",
+      has_database_privilege(current_user, current_database(), 'CREATE') as "canCreateDatabase",
+      exists (select 1 from pg_class c where c.relnamespace = to_regnamespace('pgboss') and c.relowner = r.oid) as "ownsTables"
+    from pg_roles r where r.rolname = current_user`.execute(roleDb);
+  if (
+    role.rows.length !== 1 ||
+    !role.rows[0]?.safe ||
+    role.rows[0].canCreateSchema ||
+    role.rows[0].canCreateDatabase ||
+    role.rows[0].ownsTables
+  ) {
+    await roleDb.destroy();
+    throw new Error('Unsafe worker database role');
+  }
+  await roleDb.destroy();
+  const system = await createSystemTenancy(options.databaseUrl);
+
+  const boss = new PgBoss({
+    connectionString: options.databaseUrl,
+    max: 5,
+    schema: 'pgboss',
+    migrate: false,
+    createSchema: false,
+    schedule: false,
+    supervise: true,
+    ...(options.superviseIntervalSeconds
+      ? { superviseIntervalSeconds: options.superviseIntervalSeconds }
+      : {}),
+  });
+  boss.on('error', (error) => {
+    const code =
+      'code' in error && typeof error.code === 'string'
+        ? error.code
+        : 'unknown';
+    logger.error(
+      { event: 'worker.database_error', code },
+      'Worker database error',
+    );
+  });
+  boss.on('warning', () => {
+    logger.warn({ event: 'worker.warning' }, 'Worker warning');
+  });
+  await boss.start();
+  const schemaVersion = await boss.schemaVersion().catch(() => null);
+  if (schemaVersion !== 31) {
+    await boss.stop({ graceful: false });
+    throw new Error('Worker database schema is not migrated');
+  }
+  const requiredQueues = [
+    'internal',
+    'external',
+    'dlq.internal',
+    'dlq.external',
+    ...(options.handlers ?? []).map(({ queue }) => queue),
+  ];
+  for (const queue of requiredQueues) {
+    if (!(await boss.getQueue(queue))) {
+      await boss.stop({ graceful: false });
+      throw new Error('Worker queue is not provisioned');
+    }
+  }
+  for (const { queue, handler } of options.handlers ?? []) {
+    await boss.work(
+      queue,
+      { includeMetadata: true, localConcurrency: 5 },
+      async (jobs) => {
+        const job = jobs[0];
+        if (!job) return;
+        try {
+          await handler(job);
+        } catch (error) {
+          const code =
+            error instanceof PermanentJobError
+              ? error.code
+              : error &&
+                  typeof error === 'object' &&
+                  'code' in error &&
+                  typeof error.code === 'string'
+                ? error.code
+                : 'unknown';
+          const safeCode = /^[a-z][a-z0-9_.:-]{0,199}$/i.test(code)
+            ? code
+            : 'unknown';
+          if (
+            error instanceof PermanentJobError ||
+            job.retryCount >= job.retryLimit
+          ) {
+            await system.withSystem('job.queue', (tx) =>
+              sql`update pgboss.job_common set retry_limit = retry_count where name = ${queue} and id = ${job.id} and state = 'active'`.execute(
+                tx,
+              ),
+            );
+            await boss.fail(queue, job.id, { message: safeCode });
+            const envelope = jobEnvelopeSchema.safeParse(job.data);
+            await system.withSystem('ops.jobs', (tx) =>
+              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, related_workspace_id, error_code, attempts)
+                values (${queue}, ${envelope.success ? envelope.data.jobType : queue}, null, ${job.id}, ${envelope.success ? (envelope.data.workspaceId ?? null) : null}, ${safeCode}, ${job.retryCount + 1})
+                on conflict (queue, job_id) do nothing`.execute(tx),
+            );
+            logger.error(
+              {
+                alert: 'job.failed',
+                queue,
+                jobId: job.id,
+                errorCode: safeCode,
+                attempts: job.retryCount + 1,
+              },
+              'Background job failed',
+            );
+            return;
+          }
+          return Promise.reject(new Error(safeCode));
+        }
+      },
+    );
+  }
+
+  let ready = true;
+  let healthServer: Server | undefined;
+  if (options.healthPort) {
+    healthServer = createServer((_request, response) => {
+      response.writeHead(ready ? 200 : 503, {
+        'content-type': 'application/json',
+      });
+      response.end(JSON.stringify({ status: ready ? 'ok' : 'stopping' }));
+    });
+    await new Promise<void>((resolve, reject) => {
+      healthServer?.once('error', reject);
+      healthServer?.listen(options.healthPort, '127.0.0.1', resolve);
+    });
+  }
+  return {
+    boss,
+    isReady: () => ready,
+    async close() {
+      if (!ready) return;
+      ready = false;
+      if (healthServer)
+        await new Promise<void>((resolve) =>
+          healthServer.close(() => {
+            resolve();
+          }),
+        );
+      try {
+        await boss.stop({
+          graceful: true,
+          timeout: options.shutdownTimeoutMs ?? 25_000,
+        });
+      } finally {
+        await system.close();
+      }
+    },
+  };
+}
+
+export function startWorkersFromEnvironment(): Promise<WorkerRuntime> {
+  const env = workerEnv.parse(process.env);
+  return startWorkerRuntime({
+    databaseUrl: env.DATABASE_SYS_URL,
+    healthPort: env.WORKERS_HEALTH_PORT,
+    shutdownTimeoutMs: 25_000,
+  });
+}
