@@ -39,7 +39,10 @@ export interface Tenancy<Database> {
     workspaceId: string,
     actor: Actor,
     fn: (tx: Transaction<Database>) => Promise<Result>,
-    options?: { isolationLevel: 'serializable' | 'repeatable read' },
+    options?: {
+      isolationLevel?: 'serializable' | 'repeatable read';
+      readOnly?: boolean;
+    },
   ): Promise<Result>;
   withSystem<Result>(
     purpose: SystemPurpose,
@@ -111,6 +114,8 @@ export async function createTenancy<Database>(
         .transaction()
         .setIsolationLevel(options?.isolationLevel ?? 'read committed')
         .execute(async (tx) => {
+          if (options?.readOnly)
+            await sql`set transaction read only`.execute(tx);
           await sql`select set_config('app.workspace_id', ${validatedWorkspace}, true), set_config('app.actor', ${JSON.stringify(validatedActor, (_key, value: unknown) => (value instanceof Set ? [...value].sort() : value))}, true)`.execute(
             tx,
           );

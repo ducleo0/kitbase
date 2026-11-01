@@ -25,7 +25,8 @@ const summaryNameCommands = [
 ] as const;
 // The first top-level command names the run; its summary comes from copy.
 const columns = sql`r.id, r.actor->>'kind' as actor_kind, r.actor->>'accountId' as actor_account_id,
-  r.source->>'kind' as source,r.status,r.error_code,
+  case when r.source->>'kind'='system' and r.source->>'job' like 'subscriber:%'
+    then r.source->>'job' else r.source->>'kind' end as source,r.status,r.error_code,
   to_char(r.started_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as started_at,
   r.changeset_id,r.undo_of_run_id,r.undone_by_run_id,
   s.command as summary_command,
