@@ -4,7 +4,9 @@ import { platformModules } from '../../../packages/platform/registry/core.js';
 import { listener } from './dispatch-module.js';
 
 const databaseUrl = process.env.DISPATCH_DATABASE_URL;
-if (!databaseUrl) throw new Error('Missing test database URL');
+const appDatabaseUrl = process.env.DISPATCH_APP_DATABASE_URL;
+if (!databaseUrl || !appDatabaseUrl)
+  throw new Error('Missing test database URL');
 const url = new URL(databaseUrl);
 url.searchParams.set(
   'application_name',
@@ -12,6 +14,7 @@ url.searchParams.set(
 );
 await startWorkerRuntime({
   databaseUrl: url.toString(),
+  appDatabaseUrl,
   registry: createModuleRegistry([...platformModules, listener]),
 });
 process.send?.('ready');
