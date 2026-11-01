@@ -1,6 +1,9 @@
-import { createRequire } from 'node:module';
-import type * as KyselyTypes from 'kysely';
-import type * as ZodTypes from 'zod';
+import {
+  Kysely,
+  PostgresDialect,
+  sql,
+  z,
+} from '../../../packages/platform/tenancy/test-runtime.js';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -20,12 +23,6 @@ import {
   createSubscriberBus,
 } from '../../../packages/platform/events/consumer.js';
 
-const require = createRequire(
-  new URL('../../../packages/platform/package.json', import.meta.url),
-);
-const { Kysely, PostgresDialect, sql } =
-  require('kysely') as typeof KyselyTypes;
-const { z } = require('zod') as typeof ZodTypes;
 export const historySubscriber =
   'historyfixture.receive_background_command_history';
 const command = defineCommand({

@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module';
-import type * as KyselyTypes from 'kysely';
-import type * as ZodTypes from 'zod';
+import { sql, z } from '../../../packages/platform/tenancy/test-runtime.js';
 import { defineCommand } from '../../../packages/sdk/src/command.js';
 import { defineModule } from '../../../packages/sdk/src/module.js';
 import {
@@ -13,12 +11,6 @@ import {
   consumeEvent,
   createSubscriberBus,
 } from '../../../packages/platform/events/consumer.js';
-
-const require = createRequire(
-  new URL('../../../packages/platform/package.json', import.meta.url),
-);
-const { sql } = require('kysely') as typeof KyselyTypes;
-const { z } = require('zod') as typeof ZodTypes;
 
 const mode = process.env.CONSUMER_CRASH_AT;
 const pause = async () => {
