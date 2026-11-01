@@ -140,7 +140,7 @@ export async function consumeEvent(options: {
             async (db) => {
               return query.execute({ actor, db, workspaceId }, input);
             },
-            { readOnly: true },
+            { readOnly: true, independent: true },
           );
         },
         execute: (commands: CommandBatch['commands']) => {

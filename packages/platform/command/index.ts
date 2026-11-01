@@ -1206,6 +1206,7 @@ export class CommandBus<Database> {
                 );
               }
             },
+            { independent: !!subscriberTx },
           );
         } catch {
           return { status: 'failed', code: 'command.failed', traceId: runId };

@@ -5,6 +5,9 @@ import {
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { z } from 'zod';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { createPool } from '../../packages/platform/tenancy/pool.js';
 import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
 import {
@@ -519,3 +522,211 @@ it('routes T6 to the subscriber DLQ and records safe event failure metadata', as
     await runtime.close();
   }
 });
+
+it('QA: public queries complete when concurrent handlers occupy the app pool', async () => {
+  await installModules(workspaceB, 'active');
+  const limited = await createTenancy({
+    appUrl,
+    sysUrl,
+    appPoolSize: 2,
+    logger: { info: () => undefined },
+  });
+  const bounded: Tenancy<unknown> = {
+    ...limited,
+    withWorkspace: (workspaceId, jobActor, fn, options) =>
+      limited.withWorkspace(
+        workspaceId,
+        jobActor,
+        async (tx) => {
+          if (options?.readOnly) return fn(tx);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            return await Promise.race([
+              fn(tx),
+              new Promise<never>((_resolve, reject) => {
+                timer = setTimeout(() => {
+                  reject(new Error('QA app pool acquisition deadlock'));
+                }, 1500);
+              }),
+            ]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        },
+        options,
+      ),
+  };
+  let entered = 0;
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  handler = async (ctx) => {
+    if (++entered === 2) release();
+    await ready;
+    await ctx.query('consumer.read', { workspace: ctx.event.workspaceId });
+  };
+  // Separate workspaces avoid the intentional lifecycle lock serializing both
+  // handlers before the barrier, and exercise only connection-pool progress.
+  const jobs = await Promise.all([event(workspaceA), event(workspaceB)]);
+  const work = Promise.allSettled(
+    jobs.map((data) =>
+      consumeEvent({
+        tenancy: bounded,
+        bus,
+        registry,
+        subscriberId: 'consumer.receive',
+        data,
+      }),
+    ),
+  );
+  try {
+    const results = await work;
+    expect(
+      results.map((result) => result.status),
+      'handlers retain every app connection while ctx.query waits for another',
+    ).toEqual(['fulfilled', 'fulfilled']);
+  } finally {
+    await limited.close();
+  }
+});
+
+it('journals concurrent rejections while the handler pool is full', async () => {
+  const limited = await createTenancy({
+    appUrl,
+    sysUrl,
+    appPoolSize: 2,
+    logger: { info: () => undefined },
+  });
+  const limitedBus = new CommandBus({
+    tenancy: limited,
+    registry,
+    commands: () => [forbidden],
+  });
+  let entered = 0;
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  handler = async (ctx) => {
+    if (++entered === 2) release();
+    await ready;
+    await ctx.execute([{ name: forbidden.name, input: {} }]);
+  };
+  const jobs = await Promise.all([event(workspaceA), event(workspaceB)]);
+  try {
+    const results = await Promise.allSettled(
+      jobs.map((data) =>
+        consumeEvent({
+          tenancy: limited,
+          bus: limitedBus,
+          registry,
+          subscriberId: 'consumer.receive',
+          data,
+        }),
+      ),
+    );
+    for (const result of results) {
+      expect(result.status).toBe('rejected');
+      if (result.status === 'rejected')
+        expect(result.reason).toMatchObject({
+          code: 'command.source_forbidden',
+        });
+    }
+    const runs = await sql<{
+      count: string;
+    }>`select count(*) from platform.command_run where idempotency_key_hash in (${sql.join(jobs.map((job) => createHash('sha256').update(`consumer.receive:${job.eventId}`).digest('hex')))}) and status='rejected'`.execute(
+      admin,
+    );
+    expect(Number(runs.rows[0]?.count)).toBe(2);
+  } finally {
+    await limited.close();
+  }
+});
+
+it.each(['before_commit', 'after_commit'])(
+  'survives SIGKILL %s and redelivers in a fresh worker process',
+  async (boundary) => {
+    const data = await event();
+    const before = await count('consumer.item', workspaceA);
+    const start = (mode: string) =>
+      spawn(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          fileURLToPath(
+            new URL('./fixtures/event-consumer-worker.ts', import.meta.url),
+          ),
+        ],
+        {
+          env: {
+            ...process.env,
+            CONSUMER_APP_URL: appUrl,
+            CONSUMER_SYS_URL: sysUrl,
+            CONSUMER_CRASH_AT: mode,
+            CONSUMER_WORKSPACE: workspaceA,
+            CONSUMER_EVENT: data.eventId,
+          },
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+        },
+      );
+    const message = (child: ChildProcess, expected: string) =>
+      new Promise<void>((resolve, reject) => {
+        let stderr = '';
+        child.stderr?.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString();
+        });
+        const timer = setTimeout(() => {
+          reject(new Error(`Worker boundary timeout: ${stderr}`));
+        }, 15_000);
+        child.once('message', (value) => {
+          clearTimeout(timer);
+          if (value === expected) resolve();
+          else
+            reject(
+              new Error(`Unexpected worker message: ${JSON.stringify(value)}`),
+            );
+        });
+        child.once('exit', (code) => {
+          clearTimeout(timer);
+          reject(new Error(`Worker exited ${String(code)}: ${stderr}`));
+        });
+      });
+    const kill = async (child: ChildProcess) => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const exited = new Promise<void>((resolve) => {
+        child.once('exit', () => {
+          resolve();
+        });
+      });
+      child.kill('SIGKILL');
+      await exited;
+    };
+    const first = start(boundary);
+    let second: ChildProcess | undefined;
+    try {
+      await message(first, 'boundary');
+      expect(await count('consumer.item', workspaceA)).toBe(
+        before + (boundary === 'after_commit' ? 1 : 0),
+      );
+      await kill(first);
+      second = start('complete');
+      await message(second, 'complete');
+      expect(await count('consumer.item', workspaceA)).toBe(before + 1);
+      expect(
+        await count('platform.processed_event', workspaceA, data.eventId),
+      ).toBe(1);
+      const runs = await sql<{
+        count: string;
+      }>`select count(*) from platform.command_run where idempotency_key_hash=${createHash('sha256').update(`consumer.receive:${data.eventId}`).digest('hex')} and status='applied'`.execute(
+        admin,
+      );
+      expect(Number(runs.rows[0]?.count)).toBe(1);
+    } finally {
+      await kill(first);
+      if (second) await kill(second);
+    }
+  },
+  40_000,
+);
