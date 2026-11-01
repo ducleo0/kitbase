@@ -58,6 +58,7 @@ const tenantFixtures = new Set([
   'platform.module_install',
   'platform.kit_install',
   'platform.workspace_overlay',
+  'platform.dispatch_cursor',
 ]);
 
 async function request(
@@ -285,6 +286,10 @@ beforeAll(async () => {
         db,
       );
       await sql`insert into platform.workspace_overlay(workspace_id,module_id,config) values (${workspaceId},'tenant_probe',${JSON.stringify({ nested: { value: workspaceId } })}::jsonb)`.execute(
+        db,
+      );
+      await sql`insert into platform.dispatch_cursor(workspace_id,subscriber,aggregate_type,aggregate_id,last_seq)
+        values (${workspaceId},'tenant_probe.fixture','record',${crypto.randomUUID()},1)`.execute(
         db,
       );
     });
@@ -584,6 +589,29 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
         foreignRows?.length,
         `${table.name}: fixture B is required`,
       ).toBeGreaterThan(0);
+      if (table.name === 'platform.dispatch_cursor') {
+        // ADR-017 §3: this infrastructure state is written only by the dispatcher.
+        // Both workspaces are seeded above; app privileges must deny every operation.
+        for (const workspaceId of [a, b]) {
+          for (const query of [
+            sql`select * from platform.dispatch_cursor`,
+            sql`insert into platform.dispatch_cursor(workspace_id,subscriber,aggregate_type,aggregate_id,last_seq) values (${b},'tenant_probe.denied','record',${crypto.randomUUID()},1)`,
+            sql`update platform.dispatch_cursor set last_seq=last_seq+1 where workspace_id=${b}`,
+            sql`delete from platform.dispatch_cursor where workspace_id=${b}`,
+          ])
+            await expect(
+              tenancy.withWorkspace(workspaceId, actorA, (db) =>
+                query.execute(db),
+              ),
+            ).rejects.toMatchObject({ code: '42501' });
+        }
+        await expect(
+          withUnscopedAppTransaction(tenancy, (db) =>
+            sql`select * from platform.dispatch_cursor`.execute(db),
+          ),
+        ).rejects.toMatchObject({ code: '42501' });
+        continue;
+      }
       await tenancy.withWorkspace(a, actorA, async (db) => {
         const visible = await sql<{
           tenant: string;

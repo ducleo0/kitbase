@@ -4,6 +4,9 @@ import { sql } from 'kysely';
 import pino from 'pino';
 import { z } from 'zod';
 import { createAuthDatabase, createSystemTenancy } from './tenancy/index.js';
+import { createModuleRegistry, type ModuleRegistry } from './registry/index.js';
+import { platformModules } from './registry/core.js';
+import { startOutboxDispatcher } from './events/runtime.js';
 
 const jobEnvelopeSchema = z.object({
   jobType: z.string().min(1).max(200),
@@ -36,6 +39,7 @@ export const retryPolicies = {
 
 export interface WorkerRuntimeOptions {
   databaseUrl: string;
+  registry?: ModuleRegistry;
   healthPort?: number;
   logger?: pino.Logger;
   handlers?: readonly { queue: string; handler: JobHandler }[];
@@ -82,6 +86,7 @@ export async function startWorkerRuntime(
   options: WorkerRuntimeOptions,
 ): Promise<WorkerRuntime> {
   const logger = options.logger ?? pino();
+  const registry = options.registry ?? createModuleRegistry(platformModules);
   const roleDb = await createAuthDatabase(options.databaseUrl);
   const role = await sql<{
     safe: boolean;
@@ -145,6 +150,14 @@ export async function startWorkerRuntime(
     'dlq.internal',
     'dlq.external',
     ...(options.handlers ?? []).map(({ queue }) => queue),
+    ...registry
+      .list()
+      .flatMap((module) =>
+        (module.subscriptions ?? []).flatMap((subscriber) => [
+          subscriber.id,
+          `dlq.${subscriber.id}`,
+        ]),
+      ),
   ];
   for (const queue of requiredQueues) {
     if (!(await boss.getQueue(queue))) {
@@ -155,7 +168,11 @@ export async function startWorkerRuntime(
   for (const { queue, handler } of options.handlers ?? []) {
     await boss.work(
       queue,
-      { includeMetadata: true, localConcurrency: 5 },
+      {
+        includeMetadata: true,
+        localConcurrency: 5,
+        pollingIntervalSeconds: 0.5,
+      },
       async (jobs) => {
         const job = jobs[0];
         if (!job) return;
@@ -208,6 +225,12 @@ export async function startWorkerRuntime(
     );
   }
 
+  const dispatcher = await startOutboxDispatcher({
+    databaseUrl: options.databaseUrl,
+    registry,
+    boss,
+    logger,
+  });
   let ready = true;
   let healthServer: Server | undefined;
   if (options.healthPort) {
@@ -235,6 +258,7 @@ export async function startWorkerRuntime(
           }),
         );
       try {
+        await dispatcher.close();
         await boss.stop({
           graceful: true,
           timeout: options.shutdownTimeoutMs ?? 25_000,
@@ -246,11 +270,14 @@ export async function startWorkerRuntime(
   };
 }
 
-export function startWorkersFromEnvironment(): Promise<WorkerRuntime> {
+export function startWorkersFromEnvironment(
+  registry?: ModuleRegistry,
+): Promise<WorkerRuntime> {
   const env = workerEnv.parse(process.env);
   return startWorkerRuntime({
     databaseUrl: env.DATABASE_SYS_URL,
     healthPort: env.WORKERS_HEALTH_PORT,
     shutdownTimeoutMs: 25_000,
+    ...(registry ? { registry } : {}),
   });
 }

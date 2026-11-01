@@ -11,6 +11,8 @@ export const systemTables = {
   'identity.site_domain': ['select'],
   'platform.webhook_endpoint': ['select'],
   'platform.outbox_event': ['select', 'update'],
+  'platform.module_install': ['select:workspace_id,module_id,status'],
+  'platform.dispatch_cursor': ['select', 'insert', 'update'],
   'platform.webhook_inbox': ['select', 'insert'],
   'platform.changeset': ['select', 'update'],
   'platform.idempotency_key': ['select', 'delete'],

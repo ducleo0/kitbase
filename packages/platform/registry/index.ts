@@ -67,6 +67,20 @@ export function createModuleRegistry(
   const ordered: ModuleManifest[] = [],
     visited = new Set<string>(),
     visiting = new Set<string>();
+  for (const manifest of modules.values())
+    for (const subscriber of manifest.subscriptions ?? [])
+      for (const event of subscriber.on) {
+        const target = modules.get(event.split('.')[0] ?? '');
+        if (
+          !target?.events.some((candidate) => candidate.type === event) ||
+          (target.id !== manifest.id &&
+            !Object.hasOwn(manifest.dependsOn, target.id) &&
+            !target.core)
+        )
+          errors.push(
+            `${manifest.id}: subscriber ${subscriber.id}: unknown event ${event}`,
+          );
+      }
   const visit = (id: string): void => {
     if (visiting.has(id)) {
       errors.push(`dependency cycle: ${[...visiting, id].join(' -> ')}`);
