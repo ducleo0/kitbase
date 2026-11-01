@@ -21,7 +21,10 @@ export default tseslint.config(
     files: ['**/*.ts', '**/*.tsx'],
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        // The root project already includes every app, package and test.
+        // Reuse one typed program instead of retaining overlapping package
+        // projects, which exhaust the CI runner's default Node heap.
+        project: './tsconfig.json',
         tsconfigRootDir: import.meta.dirname + '/../..',
       },
     },
