@@ -1,5 +1,42 @@
 import { sql, type Kysely } from 'kysely';
 import type { ManifestSnapshot } from './snapshot.js';
+import { z } from 'zod';
+
+const subscriptionMetadata = z.object({
+  id: z.string(),
+  ordered: z.boolean(),
+  retry: z.enum(['internal', 'external']),
+});
+
+/** Queues are provisioned from the same immutable build snapshots as the registry. */
+async function provisionSubscriberQueues(
+  db: Kysely<unknown>,
+  snapshots: readonly ManifestSnapshot[],
+): Promise<void> {
+  for (const snapshot of snapshots.filter((entry) => entry.kind === 'module')) {
+    const subscriptions = z
+      .array(subscriptionMetadata)
+      .parse(snapshot.manifest.subscriptions ?? []);
+    for (const subscriber of subscriptions) {
+      const deadLetter = `dlq.${subscriber.id}`;
+      await sql`select pgboss.create_queue(${deadLetter}, ${JSON.stringify({ policy: 'standard', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 2_592_000 })}::jsonb)`.execute(
+        db,
+      );
+      const retry =
+        subscriber.retry === 'internal'
+          ? { retryLimit: 5, retryDelay: 5, retryDelayMax: 600 }
+          : { retryLimit: 10, retryDelay: 10, retryDelayMax: 3600 };
+      await sql`select pgboss.create_queue(${subscriber.id}, ${JSON.stringify({
+        policy: subscriber.ordered ? 'key_strict_fifo' : 'standard',
+        ...retry,
+        retryBackoff: true,
+        expireInSeconds: 120,
+        deleteAfterSeconds: 604_800,
+        deadLetter,
+      })}::jsonb)`.execute(db);
+    }
+  }
+}
 
 export interface Deployment {
   registry: { snapshots(): ManifestSnapshot[] };
@@ -37,6 +74,7 @@ export async function registerDeployment(
           `Snapshot conflict: ${snapshot.kind}/${snapshot.id}@${snapshot.version}`,
         );
     }
+    await provisionSubscriberQueues(tx, snapshots);
   });
   return {
     build: deployment.build,

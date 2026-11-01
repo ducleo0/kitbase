@@ -312,6 +312,9 @@ export function validateModuleManifest(
     );
   }
   const events = new Set(manifest.events.map((e) => e.type));
+  for (const declared of manifest.events)
+    if (declared.version !== 1)
+      fail(`events.${declared.type}`, 'unsupported event version; expected 1');
   const commands = new Map(manifest.commands.map((c) => [c.name, c]));
   const queries = new Map(manifest.queries.map((q) => [q.name, q]));
   unique(
@@ -397,8 +400,23 @@ export function validateModuleManifest(
     'subscriptions',
     (manifest.subscriptions ?? []).map((s) => s.id),
   );
-  for (const s of manifest.subscriptions ?? [])
-    for (const e of s.on) reference('subscriptions.on', e, events);
+  for (const s of manifest.subscriptions ?? []) {
+    if (s.kind === 'external' && !(manifest.core && options.platform))
+      fail(`subscriptions.${s.id}`, 'external requires trusted core manifest');
+    for (const e of s.on) {
+      const namespace = e.split('.')[0] ?? '';
+      if (namespace === manifest.id)
+        reference(`subscriptions.on.${s.id}`, e, events);
+      else if (
+        !Object.hasOwn(manifest.dependsOn, namespace) &&
+        !['identity', 'commands', 'platform'].includes(namespace)
+      )
+        fail(
+          `subscriptions.on.${s.id}`,
+          `unknown reference ${e}; requires direct dependency`,
+        );
+    }
+  }
   unique(
     'storefront.sections',
     (manifest.storefront?.sections ?? []).map((s) => s.id),

@@ -15,11 +15,19 @@ const errorCodeSchema = z.object({ code: z.string() });
 // can still reach them; those errors are expected and not logged.
 export function createPool(
   connectionString: string,
-  options: { max?: number; logger?: PoolErrorLogger } = {},
+  options: { max?: number; logger?: PoolErrorLogger; direct?: boolean } = {},
 ): pg.Pool {
   const pool = new pg.Pool({
     connectionString: z.url().parse(connectionString),
     ...(options.max === undefined ? {} : { max: options.max }),
+    ...(options.direct
+      ? {
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+          options:
+            '-c tcp_keepalives_idle=10 -c tcp_keepalives_interval=5 -c tcp_keepalives_count=3',
+        }
+      : {}),
   });
   const logger = options.logger ?? pino();
   pool.on('error', (error) => {

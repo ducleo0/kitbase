@@ -166,3 +166,57 @@ export async function createSystemTenancy(
     close: () => database.destroy(),
   };
 }
+
+/** A private, one-connection pool preserves session locks across system transactions.
+ * LISTEN and leadership are reset whenever pg replaces the physical connection.
+ */
+export async function createDirectSystemSession(
+  sysUrl: string,
+  callbacks: { notification(): void; disconnected(): void },
+  logger: TenancyOptions['logger'] = pino(),
+) {
+  const pool = createPool(sysUrl, { max: 1, direct: true });
+  pool.on('connect', (client) => {
+    callbacks.disconnected();
+    client.on('notification', (message) => {
+      if (message.channel === 'outbox_event') callbacks.notification();
+    });
+    client.on('error', () => {
+      callbacks.disconnected();
+    });
+    client.on('end', () => {
+      callbacks.disconnected();
+    });
+  });
+  const db = new Kysely<unknown>({
+    dialect: new PostgresDialect({
+      pool,
+      onCreateConnection: async (connection) => {
+        await connection.executeQuery(sql`listen outbox_event`.compile(db));
+      },
+    }),
+  });
+  try {
+    await assertRuntimeRole(db, 'kitbase_sys');
+  } catch (error) {
+    await db.destroy();
+    throw error;
+  }
+  return {
+    async tryLock(key: number): Promise<boolean> {
+      const result = await sql<{
+        acquired: boolean;
+      }>`select pg_try_advisory_lock(${key}) as acquired`.execute(db);
+      return result.rows[0]?.acquired ?? false;
+    },
+    withSystem<Result>(
+      purpose: SystemPurpose,
+      fn: (tx: Transaction<unknown>) => Promise<Result>,
+    ) {
+      const validatedPurpose = systemPurposeSchema.parse(purpose);
+      logger.info({ purpose: validatedPurpose }, 'System transaction');
+      return db.transaction().execute(fn);
+    },
+    close: () => db.destroy(),
+  };
+}
