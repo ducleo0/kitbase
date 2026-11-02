@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isRegisteredCommand, type Source } from './command.js';
 import { isRegisteredQuery } from './query.js';
+import type { SubscriberContext } from './subscriber.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -154,7 +155,7 @@ export const moduleManifestSchema = z.strictObject({
         ordered: z.boolean(),
         kind: z.enum(['internal', 'external']),
         retry: z.enum(['internal', 'external']),
-        handler: z.custom<(...args: never[]) => unknown>(
+        handler: z.custom<(context: SubscriberContext) => Promise<unknown>>(
           (value) => typeof value === 'function',
         ),
       }),

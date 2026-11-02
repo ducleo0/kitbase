@@ -30,6 +30,7 @@ import {
   type RegisteredCommand,
 } from '../../sdk/src/index.js';
 import type { Tenancy } from '../tenancy/index.js';
+import type { ModuleManifest } from '../../sdk/src/module.js';
 export { defineCommand } from '../../sdk/src/index.js';
 export type {
   AgentCommandBus,
@@ -104,6 +105,7 @@ export interface AggregateDefinition {
   idColumn?: string;
 }
 export interface CommandBusOptions<Database> {
+  registry?: { list(): readonly ModuleManifest[] };
   tenancy: Pick<Tenancy<Database>, 'withWorkspace'>;
   // C02 supplies only the installed module contracts for this workspace.
   commands: (workspaceId: string) => readonly RegisteredCommand<Database>[];
@@ -199,8 +201,23 @@ export class CommandBus<Database> {
         this.dryRun({ ...batch, source: { kind: 'agent' } }),
     });
   }
-  async applyDirect(input: CommandBatch): Promise<ApplyResult> {
-    return this.runBatch(input);
+  async applyDirect(
+    input: CommandBatch,
+    // Platform consumer only; not part of the SDK command bus capability.
+    subscriberTransaction?: {
+      db: Transaction<Database>;
+      workspaceId: string;
+      subscriberId: string;
+    },
+  ): Promise<ApplyResult> {
+    if (
+      subscriberTransaction &&
+      (input.workspaceId !== subscriberTransaction.workspaceId ||
+        input.source.kind !== 'system' ||
+        input.source.job !== `subscriber:${subscriberTransaction.subscriberId}`)
+    )
+      return { status: 'rejected', code: 'command.source_forbidden' };
+    return this.runBatch(input, undefined, subscriberTransaction?.db);
   }
   async dryRun(input: CommandBatch): Promise<DryRunResult> {
     return this.createDraft(input);
@@ -560,6 +577,7 @@ export class CommandBus<Database> {
   private async runBatch(
     input: CommandBatch,
     dry?: DryRunState,
+    subscriberTx?: Transaction<Database>,
   ): Promise<ApplyResult> {
     const parsed = batchSchema.safeParse(input);
     if (!parsed.success)
@@ -590,6 +608,7 @@ export class CommandBus<Database> {
       };
       const safeSource = {
         kind: source.kind,
+        ...(source.kind === 'system' ? { job: source.job } : {}),
         ...(source.kind === 'rule' ? { ruleId: source.ruleId } : {}),
         ...(source.kind === 'undo' ? { runId: source.runId } : {}),
       };
@@ -633,6 +652,31 @@ export class CommandBus<Database> {
         if (call.ref) refs.add(call.ref);
         if (!command.sources.includes(batch.source.kind))
           throw new Rejection('command.source_forbidden');
+        if (
+          batch.source.kind === 'system' &&
+          batch.source.job.startsWith('subscriber:')
+        ) {
+          const subscriberId = batch.source.job.slice('subscriber:'.length);
+          const modules = this.options.registry?.list() ?? [];
+          const owner = modules.find((module) =>
+            module.subscriptions?.some(
+              (subscriber) => subscriber.id === subscriberId,
+            ),
+          );
+          if (
+            !owner ||
+            !modules.some(
+              (module) =>
+                (module.core ||
+                  module.id === owner.id ||
+                  Object.hasOwn(owner.dependsOn, module.id)) &&
+                module.commands.some(
+                  (candidate) => candidate.name === command.name,
+                ),
+            )
+          )
+            throw new Rejection('command.source_forbidden');
+        }
         if (
           dry &&
           (batch.source.kind === 'agent' ||
@@ -687,7 +731,29 @@ export class CommandBus<Database> {
         .digest('hex');
       for (let attempt = 0; ; attempt++) {
         try {
-          return await this.options.tenancy.withWorkspace(
+          const inWorkspace: Tenancy<Database>['withWorkspace'] = subscriberTx
+            ? async (_workspace, _actor, fn) => {
+                await sql`savepoint subscriber_command`.execute(subscriberTx);
+                try {
+                  const result = await fn(subscriberTx);
+                  await sql`release savepoint subscriber_command`.execute(
+                    subscriberTx,
+                  );
+                  return result;
+                } catch (error) {
+                  // Release failed run IDs before writing the independent rejection journal.
+                  await sql`rollback to savepoint subscriber_command`.execute(
+                    subscriberTx,
+                  );
+                  throw error;
+                } finally {
+                  await sql`select set_config('app.command_run_id', '', true), set_config('app.command_run_item_id', '', true)`.execute(
+                    subscriberTx,
+                  );
+                }
+              }
+            : this.options.tenancy.withWorkspace.bind(this.options.tenancy);
+          return await inWorkspace(
             batch.workspaceId,
             batch.actor,
             async (tx) => {
@@ -1091,6 +1157,7 @@ export class CommandBus<Database> {
           );
         } catch (error) {
           if (
+            subscriberTx ||
             !['40P01', '40001', '55P03'].includes(databaseCode(error) ?? '') ||
             attempt >= 3
           )
@@ -1122,7 +1189,7 @@ export class CommandBus<Database> {
       if (
         !previewOnly &&
         error instanceof Rejection &&
-        error.code === 'workspace.forbidden'
+        ['workspace.forbidden', 'command.source_forbidden'].includes(error.code)
       ) {
         // This transaction begins only after the business transaction has rolled back,
         // or after pre-handler authorization denied the batch. Never use the sys role.
@@ -1139,6 +1206,7 @@ export class CommandBus<Database> {
                 );
               }
             },
+            { independent: !!subscriberTx },
           );
         } catch {
           return { status: 'failed', code: 'command.failed', traceId: runId };

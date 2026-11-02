@@ -34,6 +34,7 @@ let system: Awaited<ReturnType<typeof createSystemTenancy>>;
 let tenancy: Awaited<ReturnType<typeof createTenancy>>;
 let boss: PgBoss;
 let sysUrl: string;
+let appUrl: string;
 let account: string;
 let commandBus: CommandBus<unknown>;
 const setupCommand = defineCommand({
@@ -144,8 +145,8 @@ beforeAll(async () => {
     url.password = `${role}_test`;
     return url.toString();
   };
-  const appUrl = roleUrl('kitbase_app'),
-    systemUrl = roleUrl('kitbase_sys');
+  appUrl = roleUrl('kitbase_app');
+  const systemUrl = roleUrl('kitbase_sys');
   sysUrl = systemUrl;
   await migrateDatabase({
     adminUrl,
@@ -481,7 +482,11 @@ describe('C04-S02 transactional dispatch', () => {
           ),
         ],
         {
-          env: { ...process.env, DISPATCH_DATABASE_URL: sysUrl },
+          env: {
+            ...process.env,
+            DISPATCH_DATABASE_URL: sysUrl,
+            DISPATCH_APP_DATABASE_URL: appUrl,
+          },
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
         },
       ),

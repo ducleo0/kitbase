@@ -39,7 +39,12 @@ export interface Tenancy<Database> {
     workspaceId: string,
     actor: Actor,
     fn: (tx: Transaction<Database>) => Promise<Result>,
-    options?: { isolationLevel: 'serializable' | 'repeatable read' },
+    options?: {
+      isolationLevel?: 'serializable' | 'repeatable read';
+      readOnly?: boolean;
+      /** Platform-only transaction that must progress while a caller holds app connections. */
+      independent?: boolean;
+    },
   ): Promise<Result>;
   withSystem<Result>(
     purpose: SystemPurpose,
@@ -90,6 +95,14 @@ export async function createTenancy<Database>(
       pool: createPool(options.sysUrl, { max: options.sysPoolSize ?? 3 }),
     }),
   });
+  // Nested read capabilities and rejection journals never wait behind their
+  // callers. This bounded pool is reserved for leaf transactions only; its
+  // callbacks must not acquire another transaction before releasing theirs.
+  const independent = new Kysely<Database>({
+    dialect: new PostgresDialect({
+      pool: createPool(options.appUrl, { max: 2 }),
+    }),
+  });
   try {
     await assertRuntimeRole(app, 'kitbase_app');
     await assertRuntimeRole(sys, 'kitbase_sys');
@@ -99,7 +112,7 @@ export async function createTenancy<Database>(
         options.registrySnapshots,
       );
   } catch (error) {
-    await Promise.all([app.destroy(), sys.destroy()]);
+    await Promise.all([app.destroy(), sys.destroy(), independent.destroy()]);
     throw error;
   }
   const logger = options.logger ?? pino();
@@ -107,10 +120,12 @@ export async function createTenancy<Database>(
     async withWorkspace(workspaceId, actor, fn, options) {
       const validatedWorkspace = z.uuid().parse(workspaceId);
       const validatedActor = actorSchema.parse(actor);
-      return app
+      return (options?.independent ? independent : app)
         .transaction()
         .setIsolationLevel(options?.isolationLevel ?? 'read committed')
         .execute(async (tx) => {
+          if (options?.readOnly)
+            await sql`set transaction read only`.execute(tx);
           await sql`select set_config('app.workspace_id', ${validatedWorkspace}, true), set_config('app.actor', ${JSON.stringify(validatedActor, (_key, value: unknown) => (value instanceof Set ? [...value].sort() : value))}, true)`.execute(
             tx,
           );
@@ -123,7 +138,7 @@ export async function createTenancy<Database>(
       return sys.transaction().execute(fn);
     },
     async close() {
-      await Promise.all([app.destroy(), sys.destroy()]);
+      await Promise.all([app.destroy(), sys.destroy(), independent.destroy()]);
     },
   };
   appDatabases.set(tenancy, app as Kysely<unknown>);

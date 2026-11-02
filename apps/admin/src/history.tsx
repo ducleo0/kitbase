@@ -99,7 +99,9 @@ function Meta({ run }: { run: HistoryRun }) {
       <span>
         {actorName(run)} · {date(run.started_at)}
       </span>
-      <span>{t(sourceKey(run))}</span>
+      <span>
+        {run.source.startsWith('subscriber:') ? run.source : t(sourceKey(run))}
+      </span>
       <span className="history-mono">
         {t('commands.history.run').replace('{id}', run.id)}
       </span>

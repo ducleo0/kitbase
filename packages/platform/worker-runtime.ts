@@ -3,22 +3,26 @@ import { PgBoss, type JobWithMetadata } from 'pg-boss';
 import { sql } from 'kysely';
 import pino from 'pino';
 import { z } from 'zod';
-import { createAuthDatabase, createSystemTenancy } from './tenancy/index.js';
+import {
+  createAuthDatabase,
+  createSystemTenancy,
+  createTenancy,
+} from './tenancy/index.js';
 import { createModuleRegistry, type ModuleRegistry } from './registry/index.js';
 import { platformModules } from './registry/core.js';
 import { startOutboxDispatcher } from './events/runtime.js';
+import {
+  consumeEvent,
+  createSubscriberBus,
+  subscriberJobSchema,
+} from './events/consumer.js';
+import { PermanentJobError } from './events/errors.js';
+export { PermanentJobError } from './events/errors.js';
 
 const jobEnvelopeSchema = z.object({
   jobType: z.string().min(1).max(200),
   workspaceId: z.uuid().optional(),
 });
-
-export class PermanentJobError extends Error {
-  constructor(readonly code: string) {
-    super('Permanent job failure');
-    this.name = 'PermanentJobError';
-  }
-}
 
 export type JobHandler = (job: JobWithMetadata<unknown>) => Promise<void>;
 
@@ -39,6 +43,7 @@ export const retryPolicies = {
 
 export interface WorkerRuntimeOptions {
   databaseUrl: string;
+  appDatabaseUrl?: string;
   registry?: ModuleRegistry;
   healthPort?: number;
   logger?: pino.Logger;
@@ -76,6 +81,9 @@ export function installWorkerShutdownHandlers(
 }
 
 const workerEnv = z.object({
+  DATABASE_APP_URL: z
+    .url()
+    .default('postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase'),
   DATABASE_SYS_URL: z
     .url()
     .default('postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase'),
@@ -165,7 +173,50 @@ export async function startWorkerRuntime(
       throw new Error('Worker queue is not provisioned');
     }
   }
-  for (const { queue, handler } of options.handlers ?? []) {
+  const subscribers = registry
+    .list()
+    .flatMap((module) => module.subscriptions ?? [])
+    .filter((subscriber) => subscriber.kind === 'internal');
+  if (subscribers.length && !options.appDatabaseUrl) {
+    await boss.stop({ graceful: false });
+    await system.close();
+    throw new Error('Subscriber workers require an app database URL');
+  }
+  const tenancy =
+    subscribers.length && options.appDatabaseUrl
+      ? await createTenancy({
+          appUrl: options.appDatabaseUrl,
+          sysUrl: options.databaseUrl,
+          registrySnapshots: registry.snapshots(),
+          logger,
+        })
+      : undefined;
+  const bus = tenancy ? createSubscriberBus(tenancy, registry) : undefined;
+  const handlers = [
+    ...(options.handlers ?? []),
+    ...subscribers.map((subscriber) => ({
+      queue: subscriber.id,
+      handler: async (job: JobWithMetadata<unknown>) => {
+        if (!tenancy || !bus) throw new Error('Missing subscriber tenancy');
+        await consumeEvent({
+          tenancy,
+          bus,
+          registry,
+          subscriberId: subscriber.id,
+          data: job.data,
+        });
+      },
+    })),
+  ];
+  if (
+    new Set(handlers.map((handler) => handler.queue)).size !== handlers.length
+  ) {
+    await tenancy?.close();
+    await boss.stop({ graceful: false });
+    await system.close();
+    throw new Error('Duplicate worker handler');
+  }
+  for (const { queue, handler } of handlers) {
     await boss.work(
       queue,
       {
@@ -202,9 +253,11 @@ export async function startWorkerRuntime(
             );
             await boss.fail(queue, job.id, { message: safeCode });
             const envelope = jobEnvelopeSchema.safeParse(job.data);
+            const subscriber = subscribers.find((item) => item.id === queue);
+            const event = subscriberJobSchema.safeParse(job.data);
             await system.withSystem('ops.jobs', (tx) =>
-              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, related_workspace_id, error_code, attempts)
-                values (${queue}, ${envelope.success ? envelope.data.jobType : queue}, null, ${job.id}, ${envelope.success ? (envelope.data.workspaceId ?? null) : null}, ${safeCode}, ${job.retryCount + 1})
+              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, related_workspace_id, event_id, ordered, error_code, attempts)
+                values (${queue}, ${envelope.success ? envelope.data.jobType : queue}, ${subscriber?.id ?? null}, ${job.id}, ${event.success ? event.data.workspaceId : envelope.success ? (envelope.data.workspaceId ?? null) : null}, ${event.success ? event.data.eventId : null}, ${subscriber?.ordered ?? false}, ${safeCode}, ${job.retryCount + 1})
                 on conflict (queue, job_id) do nothing`.execute(tx),
             );
             logger.error(
@@ -264,6 +317,7 @@ export async function startWorkerRuntime(
           timeout: options.shutdownTimeoutMs ?? 25_000,
         });
       } finally {
+        await tenancy?.close();
         await system.close();
       }
     },
@@ -276,6 +330,7 @@ export function startWorkersFromEnvironment(
   const env = workerEnv.parse(process.env);
   return startWorkerRuntime({
     databaseUrl: env.DATABASE_SYS_URL,
+    appDatabaseUrl: env.DATABASE_APP_URL,
     healthPort: env.WORKERS_HEALTH_PORT,
     shutdownTimeoutMs: 25_000,
     ...(registry ? { registry } : {}),

@@ -48,6 +48,24 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
     return registry.list().filter(active);
   }
   return {
+    queryGate: async <Database>(
+      db: Transaction<Database>,
+      workspaceId: string,
+      query: ModuleQuery,
+    ) =>
+      (await available(db, workspaceId)).some((module) =>
+        module.queries.includes(query),
+      ),
+    subscriberGate: async <Database>(
+      db: Transaction<Database>,
+      workspaceId: string,
+      subscriberId: string,
+    ) =>
+      (await available(db, workspaceId)).some((module) =>
+        module.subscriptions?.some(
+          (subscriber) => subscriber.id === subscriberId,
+        ),
+      ),
     async permissionPolicy<Database>(
       tenancy: Tenancy<Database>,
       workspaceId: string,

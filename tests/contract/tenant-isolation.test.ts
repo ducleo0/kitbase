@@ -59,6 +59,7 @@ const tenantFixtures = new Set([
   'platform.kit_install',
   'platform.workspace_overlay',
   'platform.dispatch_cursor',
+  'platform.processed_event',
 ]);
 
 async function request(
@@ -290,6 +291,10 @@ beforeAll(async () => {
       );
       await sql`insert into platform.dispatch_cursor(workspace_id,subscriber,aggregate_type,aggregate_id,last_seq)
         values (${workspaceId},'tenant_probe.fixture','record',${crypto.randomUUID()},1)`.execute(
+        db,
+      );
+      await sql`insert into platform.processed_event(workspace_id,subscriber,event_id)
+        values (${workspaceId},'tenant_probe.fixture',${crypto.randomUUID()})`.execute(
         db,
       );
     });

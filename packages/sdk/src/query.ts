@@ -35,7 +35,8 @@ export function defineQuery<
           ? actor.kind === 'customer'
           : permission === 'account'
             ? actor.kind === 'account'
-            : actor.kind === 'user' && actor.permissions.has(permission);
+            : actor.kind === 'system' ||
+              (actor.kind === 'user' && actor.permissions.has(permission));
       if (!allowed) throw new Error('workspace.forbidden');
       return output.parse(await handler(context, inputSchema.parse(input)));
     },

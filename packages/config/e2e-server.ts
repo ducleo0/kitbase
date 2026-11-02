@@ -3,12 +3,18 @@ import { GenericContainer } from 'testcontainers';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
+import { writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const postgres = await new PostgreSqlContainer('postgres:18').start();
+// Only credentials for this disposable test container; never production env.
+const databaseFixture = join(tmpdir(), 'kitbase-e2e-database-3001.json');
 let smtp: Awaited<ReturnType<GenericContainer['start']>> | undefined;
 let api: ChildProcess | undefined;
 async function cleanup() {
   api?.kill('SIGTERM');
+  await rm(databaseFixture, { force: true });
   await Promise.all([postgres.stop(), smtp?.stop()]);
 }
 try {
@@ -33,12 +39,17 @@ try {
       DEPLOY_ACTOR: 'e2e-runner',
     },
   });
+  await writeFile(
+    databaseFixture,
+    JSON.stringify({ adminUrl, appUrl: roleUrl('kitbase_app'), sysUrl }),
+    { mode: 0o600 },
+  );
   api = spawn('pnpm', ['exec', 'tsx', 'apps/api/src/index.ts'], {
     stdio: 'inherit',
     env: {
       ...process.env,
       API_HOST: '127.0.0.1',
-      API_PORT: '3001',
+      API_PORT: process.env.E2E_API_PORT ?? '3001',
       APP_ORIGIN: 'http://127.0.0.1:5174',
       DATABASE_SYS_URL: sysUrl,
       DATABASE_APP_URL: roleUrl('kitbase_app'),
