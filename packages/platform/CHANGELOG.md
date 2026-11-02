@@ -2,7 +2,7 @@
 
 ## C04-S06 · identity 1.1.0
 
-- Subscriber external `identity.send_invitation_email` dựng thư từ dữ liệu tenant lúc gửi, retry theo C04 và ghi processed_event sau SMTP; Message-ID cố định cho mỗi invitation/sequence. Migration 0019 thêm outcome skipped_stale và queue gửi lời mời.
+- Subscriber external `identity.send_invitation_email` dựng thư từ dữ liệu tenant lúc gửi, retry theo C04 và ghi processed_event sau SMTP; Message-ID cố định cho mỗi invitation/sequence. Migration 0019 thêm queue gửi lời mời.
 - API mời/gửi lại bỏ emailFailed; admin giữ thông báo C01 sau commit. API và workers cần cùng INVITATION_TOKEN_SECRET; workers dùng cấu hình SMTP.
 
 ## C02-S07 · platform 1.3.0
