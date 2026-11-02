@@ -72,10 +72,6 @@ export function MembersPage({
   const [editRole, setEditRole] = useState<Member>();
   const [remove, setRemove] = useState<Member>();
   const [notice, setNotice] = useState('');
-  const [mailFailure, setMailFailure] = useState<{
-    invitation: Pending;
-    resend: boolean;
-  }>();
   const alive = useRef(true);
   const controller = useRef<AbortController | null>(null);
   const operation = useRef<{ signature: string; key: string } | null>(null);
@@ -155,37 +151,25 @@ export function MembersPage({
     setFieldError('');
     setOperationError('');
     setNotice('');
-    setMailFailure(undefined);
     try {
       const response = await run('invite_member', { email: normalized, role });
       if (!alive.current) return;
       const result = inviteMemberResultSchema.parse(response.outputs[0]);
       setForm(false);
-      if (response.emailFailed)
-        setMailFailure({
-          invitation: {
-            invitationId: result.invitationId,
+      setNotice(
+        t(
+          result.reused
+            ? result.roleChanged
+              ? 'invite.form.resent_role_changed'
+              : 'invite.form.resent_existing'
+            : 'invite.sent',
+          {
             email: normalized,
-            role,
-            expiresAt: result.expiresAt,
+            role: t(`workspace.role.${role}`),
+            date: date(result.expiresAt),
           },
-          resend: false,
-        });
-      else
-        setNotice(
-          t(
-            result.reused
-              ? result.roleChanged
-                ? 'invite.form.resent_role_changed'
-                : 'invite.form.resent_existing'
-              : 'invite.sent',
-            {
-              email: normalized,
-              role: t(`workspace.role.${role}`),
-              date: date(result.expiresAt),
-            },
-          ),
-        );
+        ),
+      );
       await load();
     } catch (error) {
       if (!alive.current) return;
@@ -214,21 +198,14 @@ export function MembersPage({
       setMenu(undefined);
       setRevoke(undefined);
       if (action === 'resend') {
-        if (response.emailFailed) setMailFailure({ invitation, resend: true });
-        else {
-          setMailFailure(undefined);
-          const result = resendInvitationResultSchema.parse(
-            response.outputs[0],
-          );
-          setNotice(
-            t('members.resent', {
-              email: invitation.email,
-              date: date(result.expiresAt),
-            }),
-          );
-        }
+        const result = resendInvitationResultSchema.parse(response.outputs[0]);
+        setNotice(
+          t('members.resent', {
+            email: invitation.email,
+            date: date(result.expiresAt),
+          }),
+        );
       } else {
-        setMailFailure(undefined);
         setNotice(t('members.revoked'));
       }
       await load();
@@ -445,38 +422,6 @@ export function MembersPage({
       {notice && (
         <div className="toast" role="status">
           {notice}
-        </div>
-      )}
-      {mailFailure && (
-        <div className="toast members-mail-error" role="alert">
-          <div>
-            <p>
-              {t(
-                mailFailure.resend
-                  ? 'members.resend_failed'
-                  : 'invite.email_failed',
-              )}
-            </p>
-            <p className="muted">{mailFailure.invitation.email}</p>
-            <Button
-              tone="ghost"
-              disabled={busy}
-              onClick={() => {
-                void change(mailFailure.invitation, 'resend');
-              }}
-            >
-              {t('members.resend')}
-            </Button>
-          </div>
-          <Button
-            tone="ghost"
-            aria-label={t('common.close')}
-            onClick={() => {
-              setMailFailure(undefined);
-            }}
-          >
-            ×
-          </Button>
         </div>
       )}
       {form && (

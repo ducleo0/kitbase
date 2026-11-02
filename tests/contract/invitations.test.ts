@@ -24,7 +24,6 @@ import {
   workspaceAggregates,
 } from '../../packages/platform/identity/workspaces.js';
 import {
-  createInvitationDelivery,
   lookupInvitation,
   listMembers,
 } from '../../packages/platform/identity/invitations.js';
@@ -36,6 +35,13 @@ import {
 } from '../../packages/platform/identity/invitation-token.js';
 import { createSignupPolicy } from '../../packages/platform/identity/index.js';
 import type { MailMessage } from '../../packages/platform/mail/index.js';
+import { deliverInvitationEvent } from '../../packages/platform/identity/invitation-delivery.js';
+import { createModuleRegistry } from '../../packages/platform/registry/index.js';
+import { platformModules } from '../../packages/platform/registry/core.js';
+import {
+  startWorkerRuntime,
+  type WorkerRuntimeOptions,
+} from '../../packages/platform/worker-runtime.js';
 const origin = 'http://localhost:5173';
 const secret = 'invitation-contract-test-secret-at-least-32-characters';
 let container: StartedPostgreSqlContainer;
@@ -53,6 +59,37 @@ const cookies: string[] = [];
 const messages: MailMessage[] = [];
 const logs: unknown[] = [];
 let failMail = false;
+let pauseDelivery = false;
+let workerAppUrl: string;
+let workerSysUrl: string;
+const registry = createModuleRegistry(platformModules);
+async function drainInvitations() {
+  const events = await sql<{
+    workspace_id: string;
+    event_id: string;
+  }>`select workspace_id,event_id from platform.outbox_event where type in ('identity.member_invited','identity.invitation_resent') order by id`.execute(
+    admin,
+  );
+  for (const event of events.rows) {
+    await deliverInvitationEvent({
+      tenancy,
+      origin,
+      secret,
+      data: { workspaceId: event.workspace_id, eventId: event.event_id },
+      mailer: {
+        send(message) {
+          const token = /\/invite\/([^\s"<]+)/.exec(message.text)?.[1] ?? '';
+          expect(parseInvitationToken(secret, token)).not.toBeNull();
+          if (failMail) throw new Error('SMTP unavailable');
+          messages.push(message);
+          return Promise.resolve();
+        },
+      },
+    }).catch((error: unknown) => {
+      if (!failMail) throw error;
+    });
+  }
+}
 type Applied = {
   status: 'applied';
   runId: string;
@@ -62,7 +99,6 @@ type Applied = {
     reused: boolean;
     roleChanged: boolean;
   }[];
-  emailFailed: boolean;
 };
 async function call(path: string, body?: object, account = 0) {
   return app.request(path, {
@@ -82,11 +118,13 @@ async function command(
   account = 0,
   key = crypto.randomUUID(),
 ) {
-  return call(
+  const response = await call(
     `/api/w/${workspace}/commands`,
     { commands: [{ name: `identity.${name}`, input }], idempotencyKey: key },
     account,
   );
+  if (!pauseDelivery) await drainInvitations();
+  return response;
 }
 async function invite(
   email: string,
@@ -339,7 +377,14 @@ beforeAll(async () => {
   };
   const appUrl = roleUrl('kitbase_app'),
     sysUrl = roleUrl('kitbase_sys');
-  await migrateDatabase({ adminUrl, appUrl, sysUrl });
+  workerAppUrl = appUrl;
+  workerSysUrl = sysUrl;
+  await migrateDatabase({
+    adminUrl,
+    appUrl,
+    sysUrl,
+    deployment: { registry, build: 'invitation-test', actor: 'test' },
+  });
   admin = new Kysely({
     dialect: new PostgresDialect({
       pool: createPool(adminUrl),
@@ -374,31 +419,11 @@ beforeAll(async () => {
       },
     },
   });
-  const sendInvitations = createInvitationDelivery({
-    tenancy,
-    origin,
-    secret,
-    mailer: {
-      async send(message) {
-        // Proves SMTP happens after commit, not merely outside the handler call.
-        const token = /\/invite\/([^\s"<]+)/.exec(message.text)?.[1] ?? '';
-        const parsed = parseInvitationToken(secret, token);
-        expect(parsed).not.toBeNull();
-        const committed =
-          await sql`select id from identity.invitation where id=${parsed?.invitationId ?? ''}`.execute(
-            admin,
-          );
-        expect(committed.rows).toHaveLength(1);
-        if (failMail) throw new Error('SMTP unavailable');
-        messages.push(message);
-      },
-    },
-  });
   app = createApp({
     auth,
     origin,
     secret,
-    workspaces: { access, bus, sendInvitations },
+    workspaces: { access, bus },
     invitations: { tenancy, secret, bus, access },
   });
   for (let index = 0; index < 4; index++) {
@@ -467,11 +492,187 @@ afterAll(async () => {
   await container.stop();
 });
 describe('C01-S04 invitations with real Postgres, sessions and post-commit delivery', () => {
+  it('C04-S06 worker automatically retries, records safe exhausted failures and permits resend', async () => {
+    pauseDelivery = true;
+    await sql`update platform.outbox_event set dispatched_at=now()`.execute(
+      admin,
+    );
+    let calls = 0;
+    let permanentFailure = false;
+    const received: MailMessage[] = [];
+    const workerLogs: string[] = [];
+    const runtime = await startWorkerRuntime({
+      databaseUrl: workerSysUrl,
+      appDatabaseUrl: workerAppUrl,
+      registry,
+      superviseIntervalSeconds: 1,
+      logger: {
+        info: (value: unknown) => workerLogs.push(JSON.stringify(value)),
+        error: (value: unknown) => workerLogs.push(JSON.stringify(value)),
+        warn: (value: unknown) => workerLogs.push(JSON.stringify(value)),
+      } as unknown as NonNullable<WorkerRuntimeOptions['logger']>,
+      invitationDelivery: {
+        secret,
+        origin,
+        mailer: {
+          send(message) {
+            calls++;
+            if (calls === 1 || permanentFailure)
+              return Promise.reject(
+                new Error(`SMTP rejected ${message.to} ${message.text}`),
+              );
+            received.push(message);
+            return Promise.resolve();
+          },
+        },
+      },
+    });
+    try {
+      expect(
+        await runtime.boss.getQueue('identity.send_invitation_email'),
+      ).toMatchObject({
+        retryLimit: 10,
+        retryDelay: 10,
+        retryDelayMax: 3600,
+        retryBackoff: true,
+      });
+      // Shorten time only in this isolated fixture; production retry policy stays asserted above.
+      await runtime.boss.updateQueue('identity.send_invitation_email', {
+        retryLimit: 1,
+        retryDelay: 1,
+        retryBackoff: false,
+      });
+      const result = await invite('runtime-retry@example.test');
+      expect(result).not.toHaveProperty('emailFailed');
+      await expect
+        .poll(() => received.length, { timeout: 15_000, interval: 100 })
+        .toBe(1);
+      expect(calls).toBe(2);
+      expect(received[0]?.messageId).toContain(output(result).invitationId);
+      permanentFailure = true;
+      const failed = await invite('runtime-exhausted@example.test');
+      await expect
+        .poll(
+          async () =>
+            (
+              await sql`select error_code,attempts,subscriber from platform.job_failure where related_workspace_id=${a} and subscriber='identity.send_invitation_email'`.execute(
+                admin,
+              )
+            ).rows[0],
+          { timeout: 15_000, interval: 100 },
+        )
+        .toMatchObject({
+          error_code: 'smtp.unavailable',
+          attempts: 2,
+          subscriber: 'identity.send_invitation_email',
+        });
+      expect(
+        (await access.members(owner, a)).pending.some(
+          (item) => item.invitationId === output(failed).invitationId,
+        ),
+      ).toBe(true);
+      permanentFailure = false;
+      await command('resend_invitation', {
+        invitationId: output(failed).invitationId,
+      });
+      await expect
+        .poll(() => received.length, { timeout: 5_000, interval: 100 })
+        .toBe(2);
+      const failure = (
+        await sql<{
+          event_id: string;
+        }>`select event_id from platform.job_failure where related_workspace_id=${a} and subscriber='identity.send_invitation_email'`.execute(
+          admin,
+        )
+      ).rows[0];
+      expect(failure).toBeDefined();
+      const persisted = JSON.stringify(
+        (
+          await sql`select * from platform.job_failure where related_workspace_id=${a}`.execute(
+            admin,
+          )
+        ).rows,
+      );
+      expect(persisted + workerLogs.join('')).not.toMatch(
+        /runtime-exhausted@example|inviter-0@example|\/invite\//,
+      );
+    } finally {
+      await runtime.close();
+      pauseDelivery = false;
+    }
+  }, 40_000);
+  it('C04-S06 returns before SMTP, retries the same event, deduplicates and skips stale links', async () => {
+    pauseDelivery = true;
+    const before = messages.length;
+    try {
+      const invited = await invite('background@example.test');
+      expect(invited).not.toHaveProperty('emailFailed');
+      expect(messages).toHaveLength(before);
+      failMail = true;
+      await drainInvitations();
+      expect(messages).toHaveLength(before);
+      failMail = false;
+      await drainInvitations();
+      expect(messages).toHaveLength(before + 1);
+      expect(messages.at(-1)?.messageId).toBe(
+        `<invitation.${output(invited).invitationId}.1@kitbase.local>`,
+      );
+      await drainInvitations();
+      expect(messages).toHaveLength(before + 1);
+      const pending = await invite('superseded-background@example.test');
+      await command('resend_invitation', {
+        invitationId: output(pending).invitationId,
+      });
+      await drainInvitations();
+      expect(messages).toHaveLength(before + 2);
+      expect(messages.at(-1)?.text).toContain(
+        tokenFor(output(pending).invitationId, 2),
+      );
+      const revoked = await invite('revoked-background@example.test');
+      await command('revoke_invitation', {
+        invitationId: output(revoked).invitationId,
+      });
+      await drainInvitations();
+      expect(messages).toHaveLength(before + 2);
+      const expired = await invite('expired-background@example.test');
+      const accepted = await invite('accepted-background@example.test');
+      await admin.transaction().execute(async (db) => {
+        await sql`alter table identity.invitation disable trigger require_command`.execute(
+          db,
+        );
+        await sql`alter table identity.invitation disable trigger capture_change`.execute(
+          db,
+        );
+        await sql`update identity.invitation set expires_at=now()-interval '1 second' where id=${output(expired).invitationId}`.execute(
+          db,
+        );
+        await sql`update identity.invitation set status='accepted' where id=${output(accepted).invitationId}`.execute(
+          db,
+        );
+        await sql`alter table identity.invitation enable trigger require_command`.execute(
+          db,
+        );
+        await sql`alter table identity.invitation enable trigger capture_change`.execute(
+          db,
+        );
+      });
+      await drainInvitations();
+      expect(messages).toHaveLength(before + 2);
+      const skipped =
+        await sql`select event_id from platform.processed_event where outcome='skipped_stale'`.execute(
+          admin,
+        );
+      expect(skipped.rows.length).toBeGreaterThanOrEqual(4);
+    } finally {
+      failMail = false;
+      pauseDelivery = false;
+    }
+  });
   it('AC1/8 sends email with inviter full email and role, lists two groups and 7-day expiry', async () => {
     const start = Date.now();
     const result = await invite('  Lan@Example.Test  ', 'owner');
     const value = output(result);
-    expect(result.emailFailed).toBe(false);
+    expect(result).not.toHaveProperty('emailFailed');
     const current = await row(value.invitationId);
     expect(current.email).toBe('lan@example.test');
     expect(current.role).toBe('owner');
@@ -763,7 +964,7 @@ describe('C01-S04 invitations with real Postgres, sessions and post-commit deliv
   it('persists invitation on SMTP failure and succeeds through resend; signup allowlist sees pending invitation', async () => {
     failMail = true;
     const result = await invite('delivery@example.test');
-    expect(result.emailFailed).toBe(true);
+    expect(result).not.toHaveProperty('emailFailed');
     const id = output(result).invitationId;
     expect(
       (await access.members(owner, a)).pending.some(
@@ -774,7 +975,7 @@ describe('C01-S04 invitations with real Postgres, sessions and post-commit deliv
     expect(await canSignUp('delivery@example.test')).toBe(true);
     failMail = false;
     const resent = await command('resend_invitation', { invitationId: id });
-    expect(await resent.json()).toMatchObject({ emailFailed: false });
+    expect(await resent.json()).not.toHaveProperty('emailFailed');
     expect(messages.at(-1)?.to).toBe('delivery@example.test');
     await command('revoke_invitation', { invitationId: id });
     expect(await canSignUp('delivery@example.test')).toBe(false);

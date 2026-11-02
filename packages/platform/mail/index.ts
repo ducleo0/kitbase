@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import { vi } from '../i18n/vi.js';
 
 export interface MailMessage {
+  messageId?: string;
   to: string;
   subject: string;
   text: string;

@@ -187,7 +187,7 @@ test('C01-S04 AC1–5/8: invite, duplicate member, reuse with new role, resend a
   await page.reload();
   await expect(page.getByText(vi['members.empty_pending'])).toBeVisible();
 });
-test('C01-S04 C1k/C1x/C2f/C3f/C5: loading, retry, persistent email failure, read-only staff', async ({
+test('C04-S06/C01 C1k/C1x/C5: loading, retry, committed invitations, read-only staff', async ({
   page,
 }, testInfo) => {
   const owner = await setup(page);
@@ -227,40 +227,20 @@ test('C01-S04 C1k/C1x/C2f/C3f/C5: loading, retry, persistent email failure, read
   await loaded;
   await page.unroute(endpoint);
   await expect(page.getByText(vi['members.empty_pending'])).toBeVisible();
-  const commandEndpoint = `**/api/w/${owner.workspaceId}/commands`;
-  // The contract suite causes a real SMTP rejection; this adapter isolates the
-  // approved UI behavior while retaining real committed commands and list reads.
-  await page.route(commandEndpoint, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as object;
-    await route.fulfill({ response, json: { ...body, emailFailed: true } });
-  });
   const invited = newEmail();
   await openForm(page, invited);
   await submit(page);
-  await expect(page.getByRole('alert')).toContainText(
-    vi['invite.email_failed'],
-  );
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Đã gửi lời mời');
   await expect(actions(page, invited)).toBeVisible();
   await page.screenshot({
-    path: testInfo.outputPath('invite-email-failed.png'),
+    path: testInfo.outputPath('invite-background-sent.png'),
     fullPage: true,
     animations: 'disabled',
   });
+  await actions(page, invited).click();
   await page
-    .getByRole('button', { name: vi['members.resend'], exact: true })
-    .click();
-  await expect(page.getByRole('alert')).toContainText(
-    vi['members.resend_failed'],
-  );
-  await page.screenshot({
-    path: testInfo.outputPath('resend-email-failed.png'),
-    fullPage: true,
-    animations: 'disabled',
-  });
-  await page.unroute(commandEndpoint);
-  await page
-    .getByRole('button', { name: vi['members.resend'], exact: true })
+    .getByRole('menuitem', { name: vi['members.resend'], exact: true })
     .click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('Đã gửi lại lời mời');

@@ -4,12 +4,10 @@ import type { Tenancy } from '../tenancy/index.js';
 import type { UserActor } from '../command/index.js';
 import { defineQuery } from '../query/index.js';
 import {
-  invitationToken,
   parseInvitationToken,
   invitationState,
   type InvitationStatus,
 } from './invitation-token.js';
-import { invitationEmail, type Mailer } from '../mail/index.js';
 export {
   invitationCommands,
   invitationEvents,
@@ -121,60 +119,3 @@ export const listMembers = defineQuery({
     });
   },
 });
-export function createInvitationDelivery(options: {
-  tenancy: Context['tenancy'];
-  mailer: Mailer;
-  secret: string;
-  origin: string;
-}) {
-  return async (
-    workspaceId: string,
-    actor: UserActor,
-    runId: string,
-  ): Promise<{ invitationId: string; emailFailed: boolean }[]> => {
-    // Only committed outbox intents from this run can cause delivery. A replay
-    // is skipped by the HTTP adapter; future C04 consumes the same sequence.
-    const rows = await options.tenancy.withWorkspace(
-      workspaceId,
-      actor,
-      async (db) => {
-        const result = await sql<{
-          id: string;
-          email: string;
-          role: 'owner' | 'staff';
-          send_seq: number;
-          expires_at: Date;
-          workspace: string;
-          inviter: string;
-        }>`select i.id,i.email,i.role,i.send_seq,i.expires_at,w.name as workspace,m.email as inviter
-        from platform.outbox_event e join identity.invitation i on i.workspace_id=e.workspace_id and i.id=(e.payload->>'invitationId')::uuid
-        join identity.workspace w on w.id=i.workspace_id join identity.member m on m.workspace_id=i.workspace_id and m.account_id=i.invited_by
-        where e.workspace_id=${workspaceId} and e.command_run_id=${runId} and e.type in ('identity.member_invited','identity.invitation_resent')
-          and i.status='pending' and i.expires_at>now() and i.send_seq=(e.payload->>'sendSeq')::int`.execute(
-          db,
-        );
-        return result.rows;
-      },
-    );
-    const results: { invitationId: string; emailFailed: boolean }[] = [];
-    for (const row of rows) {
-      try {
-        await options.mailer.send(
-          invitationEmail({
-            email: row.email,
-            inviter: row.inviter,
-            workspace: row.workspace,
-            role: row.role,
-            expiresAt: row.expires_at,
-            token: invitationToken(options.secret, row.id, row.send_seq),
-            origin: options.origin,
-          }),
-        );
-        results.push({ invitationId: row.id, emailFailed: false });
-      } catch {
-        results.push({ invitationId: row.id, emailFailed: true });
-      }
-    }
-    return results;
-  };
-}
