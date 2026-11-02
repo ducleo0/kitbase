@@ -18,6 +18,7 @@ import { PermanentJobError } from './errors.js';
 export const subscriberJobSchema = z.object({
   workspaceId: z.uuid(),
   eventId: z.uuid(),
+  prevSeq: z.number().int().nonnegative().optional(),
 });
 
 export function createSubscriberBus(
@@ -98,7 +99,24 @@ export async function consumeEvent(options: {
       return;
     const access = createWorkspaceModuleAccess(() => options.registry);
     const active = await access.subscriberGate(tx, workspaceId, subscriber.id);
-    if (active) {
+    let stale = false;
+    if (subscriber.ordered) {
+      if (parsed.data.prevSeq === undefined)
+        throw new PermanentJobError('ordered.missing_predecessor');
+      const last = await lockConsumerCursor(
+        tx,
+        workspaceId,
+        subscriber.id,
+        row.aggregate_type,
+        row.aggregate_id,
+      );
+      stale = BigInt(row.aggregate_seq) <= last;
+      if (!stale && BigInt(parsed.data.prevSeq) !== last)
+        throw Object.assign(new Error('ordered.waiting'), {
+          code: 'ordered.waiting',
+        });
+    }
+    if (active && !stale) {
       let executed = false;
       let finished = false;
       let failure: Error | undefined;
@@ -194,8 +212,32 @@ export async function consumeEvent(options: {
       }
       if (failure) throw failure;
     }
-    await sql`insert into platform.processed_event(workspace_id,subscriber,event_id,outcome) values (${workspaceId},${subscriber.id},${eventId},${active ? 'processed' : 'skipped_inactive'})`.execute(
+    if (subscriber.ordered && !stale)
+      await sql`update platform.consumer_cursor set last_seq=${row.aggregate_seq} where workspace_id=${workspaceId} and subscriber=${subscriber.id} and aggregate_type=${row.aggregate_type} and aggregate_id=${row.aggregate_id}`.execute(
+        tx,
+      );
+    await sql`insert into platform.processed_event(workspace_id,subscriber,event_id,outcome) values (${workspaceId},${subscriber.id},${eventId},${stale ? 'skipped_stale' : active ? 'processed' : 'skipped_inactive'})`.execute(
       tx,
     );
   });
+}
+
+export async function lockConsumerCursor(
+  tx: Transaction<unknown>,
+  workspaceId: string,
+  subscriber: string,
+  aggregateType: string,
+  aggregateId: string,
+): Promise<bigint> {
+  await sql`insert into platform.consumer_cursor(workspace_id,subscriber,aggregate_type,aggregate_id) values (${workspaceId},${subscriber},${aggregateType},${aggregateId}) on conflict do nothing`.execute(
+    tx,
+  );
+  const result = await sql<{
+    last_seq: string;
+  }>`select last_seq from platform.consumer_cursor where workspace_id=${workspaceId} and subscriber=${subscriber} and aggregate_type=${aggregateType} and aggregate_id=${aggregateId} for update`.execute(
+    tx,
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error('ordered.cursor_missing');
+  return BigInt(row.last_seq);
 }

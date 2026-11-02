@@ -60,6 +60,7 @@ const tenantFixtures = new Set([
   'platform.workspace_overlay',
   'platform.dispatch_cursor',
   'platform.processed_event',
+  'platform.consumer_cursor',
 ]);
 
 async function request(
@@ -295,6 +296,10 @@ beforeAll(async () => {
       );
       await sql`insert into platform.processed_event(workspace_id,subscriber,event_id)
         values (${workspaceId},'tenant_probe.fixture',${crypto.randomUUID()})`.execute(
+        db,
+      );
+      await sql`insert into platform.consumer_cursor(workspace_id,subscriber,aggregate_type,aggregate_id,last_seq)
+        values (${workspaceId},'tenant_probe.fixture','record',${crypto.randomUUID()},1)`.execute(
         db,
       );
     });

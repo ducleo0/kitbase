@@ -32,6 +32,7 @@ async function provisionSubscriberQueues(
         retryBackoff: true,
         expireInSeconds: 120,
         deleteAfterSeconds: 604_800,
+        ...(subscriber.ordered ? { retentionSeconds: 2_592_000 } : {}),
         deadLetter,
       })}::jsonb)`.execute(db);
     }

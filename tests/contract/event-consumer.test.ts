@@ -5,9 +5,10 @@ import {
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { z } from 'zod';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { PgBoss } from '../../packages/platform/node_modules/pg-boss/dist/index.js';
 import { createPool } from '../../packages/platform/tenancy/pool.js';
 import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
 import {
@@ -19,6 +20,7 @@ import { platformModules } from '../../packages/platform/registry/core.js';
 import { createWorkspaceModuleAccess } from '../../packages/platform/registry/access.js';
 import { CommandBus } from '../../packages/platform/command/index.js';
 import { consumeEvent } from '../../packages/platform/events/consumer.js';
+import { resolveJobFailure } from '../../packages/platform/events/operations.js';
 import { startWorkerRuntime } from '../../packages/platform/worker-runtime.js';
 import {
   defineCommand,
@@ -35,6 +37,7 @@ let bus: CommandBus<unknown>;
 let appUrl: string, sysUrl: string;
 let calls = 0;
 let handler: (ctx: SubscriberContext) => Promise<void>;
+let orderedHandler: (ctx: SubscriberContext) => Promise<void> = async () => {};
 const actor = { kind: 'system' as const, name: 'fixture' };
 const workspaceA = crypto.randomUUID(),
   workspaceB = crypto.randomUUID();
@@ -165,6 +168,14 @@ const registry = createModuleRegistry([
     ],
     subscriptions: [
       {
+        id: 'consumer.ordered',
+        on: ['consumer.changed'],
+        kind: 'internal',
+        ordered: true,
+        retry: 'internal',
+        handler: (ctx: SubscriberContext) => orderedHandler(ctx),
+      },
+      {
         id: 'consumer.receive',
         on: ['consumer.changed'],
         kind: 'internal',
@@ -195,6 +206,22 @@ function consume(data: unknown) {
     bus,
     registry,
     subscriberId: 'consumer.receive',
+    data,
+  });
+}
+async function orderedEvent(seq: number, aggregateId: string, prevSeq: number) {
+  const eventId = crypto.randomUUID();
+  await sql`insert into platform.outbox_event(event_id,workspace_id,type,version,aggregate_type,aggregate_id,aggregate_seq,payload,source,command_run_id,occurred_at,dispatched_at) values (${eventId},${workspaceA},'consumer.changed',1,'item',${aggregateId},${seq},'{}','{}',${crypto.randomUUID()},now(),now())`.execute(
+    admin,
+  );
+  return { eventId, workspaceId: workspaceA, prevSeq };
+}
+function consumeOrdered(data: unknown) {
+  return consumeEvent({
+    tenancy,
+    bus,
+    registry,
+    subscriberId: 'consumer.ordered',
     data,
   });
 }
@@ -261,6 +288,319 @@ afterAll(async () => {
   await tenancy.close();
   await admin.destroy();
   await container.stop();
+});
+
+it('orders delivered predecessors, ignores old events and isolates aggregates and workspaces', async () => {
+  const aggregate = crypto.randomUUID();
+  const one = await orderedEvent(1, aggregate, 0);
+  const two = await orderedEvent(2, aggregate, 1);
+  const three = await orderedEvent(3, aggregate, 2);
+  const seen: string[] = [];
+  orderedHandler = async (ctx) => {
+    await Promise.resolve(seen.push(ctx.event.seq));
+  };
+  await expect(consumeOrdered(two)).rejects.toThrow('ordered.waiting');
+  await consumeOrdered(await orderedEvent(1, crypto.randomUUID(), 0));
+  expect(seen).toEqual(['1']);
+  seen.length = 0;
+  await consumeOrdered(one);
+  await consumeOrdered(two);
+  await consumeOrdered(three);
+  await sql`delete from platform.processed_event where event_id=${one.eventId}`.execute(
+    admin,
+  );
+  await consumeOrdered(one);
+  await consumeOrdered(three);
+  expect(seen).toEqual(['1', '2', '3']);
+  await expect(
+    consumeOrdered({ ...one, workspaceId: workspaceB }),
+  ).rejects.toMatchObject({ code: 'event.not_found' });
+  const hidden = await tenancy.withWorkspace(workspaceB, actor, (tx) =>
+    sql`select * from platform.consumer_cursor where aggregate_id=${aggregate}`.execute(
+      tx,
+    ),
+  );
+  expect(hidden.rows).toHaveLength(0);
+});
+
+it('uses delivered predecessors for filtered events and skips queued work while inactive', async () => {
+  const aggregate = crypto.randomUUID();
+  const one = await orderedEvent(1, aggregate, 0);
+  const three = await orderedEvent(3, aggregate, 1);
+  const seen: string[] = [];
+  orderedHandler = async (ctx) => {
+    await Promise.resolve(seen.push(ctx.event.seq));
+  };
+  await consumeOrdered(one);
+  await consumeOrdered(three);
+  const four = await orderedEvent(4, aggregate, 3);
+  await installModules(workspaceA, 'disabled');
+  try {
+    await consumeOrdered(four);
+  } finally {
+    await installModules(workspaceA, 'active');
+  }
+  await consumeOrdered(await orderedEvent(6, aggregate, 4));
+  expect(seen).toEqual(['1', '3', '6']);
+});
+
+it('pg-boss FIFO blocks retrying and failed keys, leaves other keys free, and resumes 1,2,3 after ops retry', async () => {
+  const boss = new PgBoss({
+    connectionString: sysUrl,
+    migrate: false,
+    createSchema: false,
+    schedule: false,
+    supervise: true,
+    superviseIntervalSeconds: 1,
+    queueCacheIntervalSeconds: 1,
+  });
+  await boss.start();
+  const aggregate = crypto.randomUUID();
+  const seen: string[] = [];
+  orderedHandler = async (ctx) => {
+    await Promise.resolve(seen.push(ctx.event.seq));
+  };
+  try {
+    const data = await orderedEvent(1, aggregate, 0);
+    const first = await boss.send('consumer.ordered', data, {
+      singletonKey: `item:${aggregate}`,
+    });
+    await boss.send('consumer.ordered', await orderedEvent(2, aggregate, 1), {
+      singletonKey: `item:${aggregate}`,
+    });
+    await boss.send('consumer.ordered', await orderedEvent(3, aggregate, 2), {
+      singletonKey: `item:${aggregate}`,
+    });
+    const [job] = await boss.fetch('consumer.ordered');
+    expect(job?.id).toBe(first);
+    if (!first) throw new Error('fixture.job_missing');
+    await boss.fail('consumer.ordered', first);
+    expect(await boss.fetch('consumer.ordered')).toHaveLength(0);
+    await sql`update pgboss.job_common set state='failed' where id=${first}`.execute(
+      admin,
+    );
+    const failure = (
+      await sql<{
+        id: string;
+      }>`insert into platform.job_failure(queue,job_type,subscriber,job_id,related_workspace_id,event_id,ordered,error_code,attempts) values ('consumer.ordered','consumer.ordered','consumer.ordered',${first},${workspaceA},${data.eventId},true,'fixture.failed',1) returning id`.execute(
+        admin,
+      )
+    ).rows[0];
+    if (!failure) throw new Error('fixture.failure_missing');
+    const listed = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        fileURLToPath(
+          new URL(
+            '../../packages/platform/events/operations-cli.ts',
+            import.meta.url,
+          ),
+        ),
+        'list',
+        '--unresolved',
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, DATABASE_SYS_URL: sysUrl },
+      },
+    );
+    expect(listed.status).toBe(0);
+    expect(listed.stdout).toContain(failure.id);
+    expect(await boss.fetch('consumer.ordered')).toHaveLength(0);
+    const other = crypto.randomUUID();
+    const otherId = await boss.send(
+      'consumer.ordered',
+      await orderedEvent(1, other, 0),
+      { singletonKey: `item:${other}` },
+    );
+    const independentJobs: Awaited<ReturnType<typeof boss.fetch>> = [];
+    await expect
+      .poll(
+        async () => {
+          independentJobs.push(...(await boss.fetch('consumer.ordered')));
+          return independentJobs[0]?.id;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(otherId);
+    const independent = independentJobs[0];
+    expect(independent?.id).toBe(otherId);
+    if (!independent) throw new Error('fixture.job_missing');
+    await consumeOrdered(independent.data);
+    await boss.complete('consumer.ordered', independent.id);
+    seen.length = 0;
+    await resolveJobFailure(tenancy, {
+      failureId: failure.id,
+      operation: 'retry',
+      actor: 'test',
+      reason: 'dependency_restored',
+    });
+    for (let n = 1; n <= 3; n++) {
+      const nextJobs: Awaited<ReturnType<typeof boss.fetch>> = [];
+      await expect
+        .poll(
+          async () => {
+            nextJobs.push(...(await boss.fetch('consumer.ordered')));
+            return nextJobs.length > 0;
+          },
+          { timeout: 10_000 },
+        )
+        .toBe(true);
+      const next = nextJobs[0];
+      expect(next).toBeDefined();
+      if (!next) throw new Error('fixture.job_missing');
+      await consumeOrdered(next.data);
+      await boss.complete('consumer.ordered', next.id);
+    }
+    expect(seen).toEqual(['1', '2', '3']);
+  } finally {
+    await boss.stop();
+  }
+});
+
+it('validates operator identity and reason, retries failures and skips atomically without a handler', async () => {
+  const aggregate = crypto.randomUUID();
+  const one = await orderedEvent(1, aggregate, 0);
+  const two = await orderedEvent(2, aggregate, 1);
+  const boss = new PgBoss({
+    connectionString: sysUrl,
+    migrate: false,
+    createSchema: false,
+    schedule: false,
+    supervise: false,
+  });
+  await boss.start();
+  try {
+    const jobId = await boss.send('consumer.ordered', one, {
+      singletonKey: `item:${aggregate}`,
+    });
+    await sql`update pgboss.job_common set state='failed',retry_count=5 where id=${jobId}`.execute(
+      admin,
+    );
+    const failure = (
+      await sql<{
+        id: string;
+      }>`insert into platform.job_failure(queue,job_type,subscriber,job_id,related_workspace_id,event_id,ordered,error_code,attempts) values ('consumer.ordered','consumer.ordered','consumer.ordered',${jobId},${workspaceA},${one.eventId},true,'fixture.failed',6) returning id`.execute(
+        admin,
+      )
+    ).rows[0];
+    if (!failure) throw new Error('fixture.failure_missing');
+    await expect(
+      resolveJobFailure(tenancy, {
+        failureId: failure.id,
+        operation: 'retry',
+        actor: '',
+        reason: 'transient_failure',
+      }),
+    ).rejects.toThrow();
+    await expect(
+      resolveJobFailure(tenancy, {
+        failureId: failure.id,
+        operation: 'skip',
+        actor: 'test',
+        reason: 'free text',
+      }),
+    ).rejects.toThrow();
+    await sql`update pgboss.job set created_on=now()-interval '29 days 1 second' where id=${jobId}::uuid`.execute(
+      admin,
+    );
+    await expect(
+      resolveJobFailure(tenancy, {
+        failureId: failure.id,
+        operation: 'retry',
+        actor: 'test',
+        reason: 'transient_failure',
+      }),
+    ).rejects.toThrow('ops.retry_expired');
+    await sql`update pgboss.job set created_on=now() where id=${jobId}::uuid`.execute(
+      admin,
+    );
+    await resolveJobFailure(tenancy, {
+      failureId: failure.id,
+      operation: 'retry',
+      actor: 'test',
+      reason: 'transient_failure',
+    });
+    expect(
+      (
+        await sql<{
+          state: string;
+        }>`select state from pgboss.job_common where id=${jobId}`.execute(admin)
+      ).rows[0]?.state,
+    ).toBe('retry');
+    await sql`update pgboss.job_common set state='failed' where id=${jobId}`.execute(
+      admin,
+    );
+    await expect(consumeOrdered(two)).rejects.toThrow('ordered.waiting');
+    const seen: string[] = [];
+    orderedHandler = async (ctx) => {
+      await Promise.resolve(seen.push(ctx.event.seq));
+    };
+    const interrupted: Tenancy<unknown> = {
+      ...tenancy,
+      async withSystem(purpose, fn) {
+        return tenancy.withSystem(purpose, async (tx) => {
+          await fn(tx);
+          throw new Error('fixture.interrupted_after_workspace_commit');
+        });
+      },
+    };
+    await expect(
+      resolveJobFailure(interrupted, {
+        failureId: failure.id,
+        operation: 'skip',
+        actor: 'test',
+        reason: 'approved_skip',
+      }),
+    ).rejects.toThrow('fixture.interrupted_after_workspace_commit');
+    expect(
+      (
+        await sql`select 1 from pgboss.job where id=${jobId}::uuid and state='failed'`.execute(
+          admin,
+        )
+      ).rows,
+    ).toHaveLength(1);
+    expect(
+      (
+        await sql`select 1 from platform.processed_event where event_id=${one.eventId}::uuid and outcome='skipped_by_operator'`.execute(
+          admin,
+        )
+      ).rows,
+    ).toHaveLength(1);
+    await resolveJobFailure(tenancy, {
+      failureId: failure.id,
+      operation: 'skip',
+      actor: 'test',
+      reason: 'approved_skip',
+    });
+    await resolveJobFailure(tenancy, {
+      failureId: failure.id,
+      operation: 'skip',
+      actor: 'test',
+      reason: 'approved_skip',
+    });
+    await consumeOrdered(one);
+    await consumeOrdered(two);
+    expect(seen).toEqual(['2']);
+    const audit = (
+      await sql<{
+        resolution: string;
+        resolved_by: string;
+        resolution_reason: string;
+      }>`select resolution,resolved_by,resolution_reason from platform.job_failure where id=${failure.id}`.execute(
+        admin,
+      )
+    ).rows[0];
+    expect(audit).toEqual({
+      resolution: 'skip',
+      resolved_by: 'test',
+      resolution_reason: 'approved_skip',
+    });
+  } finally {
+    await boss.stop();
+  }
 });
 
 it('isolates public queries, writes through commands and journals the subscriber source', async () => {
@@ -518,6 +858,34 @@ it('routes T6 to the subscriber DLQ and records safe event failure metadata', as
       )
       .toBe(1);
     expect(calls).toBe(before);
+    const aggregate = crypto.randomUUID();
+    const orderedId = await runtime.boss.send(
+      'consumer.ordered',
+      {
+        ...foreign,
+        workspaceId: workspaceA,
+        prevSeq: 0,
+      },
+      { singletonKey: `item:${aggregate}` },
+    );
+    await expect
+      .poll(
+        async () =>
+          (
+            await sql`select f.*,j.deletion_seconds from platform.job_failure f join pgboss.job j on j.id=f.job_id::uuid and j.name=f.queue where f.job_id=${orderedId}`.execute(
+              admin,
+            )
+          ).rows[0],
+        { timeout: 10_000, interval: 100 },
+      )
+      .toMatchObject({
+        subscriber: 'consumer.ordered',
+        aggregate_type: 'item',
+        aggregate_id: aggregate,
+        ordered: true,
+        error_code: 'event.not_found',
+        deletion_seconds: 2_592_000,
+      });
   } finally {
     await runtime.close();
   }
