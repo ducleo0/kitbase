@@ -17,6 +17,7 @@ import {
   subscriberJobSchema,
 } from './events/consumer.js';
 import { PermanentJobError } from './events/errors.js';
+import { checkOutboxLag, cleanupInfrastructure } from './events/maintenance.js';
 export { PermanentJobError } from './events/errors.js';
 
 const jobEnvelopeSchema = z.object({
@@ -50,6 +51,7 @@ export interface WorkerRuntimeOptions {
   handlers?: readonly { queue: string; handler: JobHandler }[];
   shutdownTimeoutMs?: number;
   superviseIntervalSeconds?: number;
+  cronMonitorIntervalSeconds?: number;
 }
 
 export interface WorkerRuntime {
@@ -127,8 +129,11 @@ export async function startWorkerRuntime(
     schema: 'pgboss',
     migrate: false,
     createSchema: false,
-    schedule: false,
+    schedule: true,
     supervise: true,
+    ...(options.cronMonitorIntervalSeconds
+      ? { cronMonitorIntervalSeconds: options.cronMonitorIntervalSeconds }
+      : {}),
     ...(options.superviseIntervalSeconds
       ? { superviseIntervalSeconds: options.superviseIntervalSeconds }
       : {}),
@@ -157,6 +162,9 @@ export async function startWorkerRuntime(
     'external',
     'dlq.internal',
     'dlq.external',
+    'platform.cleanup',
+    'platform.outbox_lag',
+    '__pgboss__send-it',
     ...(options.handlers ?? []).map(({ queue }) => queue),
     ...registry
       .list()
@@ -193,6 +201,11 @@ export async function startWorkerRuntime(
       : undefined;
   const bus = tenancy ? createSubscriberBus(tenancy, registry) : undefined;
   const handlers = [
+    { queue: 'platform.cleanup', handler: () => cleanupInfrastructure(system) },
+    {
+      queue: 'platform.outbox_lag',
+      handler: () => checkOutboxLag(system, logger),
+    },
     ...(options.handlers ?? []),
     ...subscribers.map((subscriber) => ({
       queue: subscriber.id,
@@ -293,6 +306,27 @@ export async function startWorkerRuntime(
     );
   }
 
+  await boss.schedule(
+    'platform.cleanup',
+    '0 20 * * *',
+    {},
+    { tz: 'UTC', missed: 'skip', ...retryPolicies.internal },
+  );
+  await boss.schedule(
+    'platform.outbox_lag',
+    '* * * * *',
+    {},
+    { tz: 'UTC', missed: 'skip', ...retryPolicies.internal },
+  );
+  await boss.send(
+    'platform.outbox_lag',
+    {},
+    {
+      singletonKey: 'startup',
+      singletonSeconds: 60,
+      ...retryPolicies.internal,
+    },
+  );
   const dispatcher = await startOutboxDispatcher({
     databaseUrl: options.databaseUrl,
     registry,
