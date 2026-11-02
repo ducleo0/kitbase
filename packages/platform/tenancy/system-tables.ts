@@ -10,7 +10,7 @@ export const systemTables = {
   'identity.signup_allowlist': ['select', 'insert', 'delete'],
   'identity.site_domain': ['select'],
   'platform.webhook_endpoint': ['select'],
-  'platform.outbox_event': ['select', 'update'],
+  'platform.outbox_event': ['select', 'update', 'delete'],
   'platform.module_install': ['select:workspace_id,module_id,status'],
   'platform.dispatch_cursor': ['select', 'insert', 'update'],
   'platform.webhook_inbox': ['select', 'insert'],
