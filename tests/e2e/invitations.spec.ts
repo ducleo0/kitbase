@@ -110,10 +110,21 @@ test('C01-S04 AC1–5/8: invite, duplicate member, reuse with new role, resend a
   await page
     .getByRole('textbox', { name: vi['invite.form.email_label'], exact: true })
     .fill(invited.toUpperCase());
+  // Start before the request: click and API response time count toward AC1 too.
+  const invitationStartedAt = performance.now();
   await submit(page);
+  const first = await latestMail(page, invited, 1);
+  const requestToMailpitMs = performance.now() - invitationStartedAt;
+  await testInfo.attach('invitation-mailpit-latency.json', {
+    body: JSON.stringify({ requestToMailpitMs, limitMs: 5000 }),
+    contentType: 'application/json',
+  });
+  expect(
+    requestToMailpitMs,
+    'C04-S06 AC1: request to Mailpit',
+  ).toBeLessThanOrEqual(5000);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(actions(page, invited)).toBeVisible();
-  const first = await latestMail(page, invited, 1);
   expect(first.Subject).toBe(
     `${owner.email} mời bạn vào Cùng làm việc trên Kitbase`,
   );
@@ -133,6 +144,8 @@ test('C01-S04 AC1–5/8: invite, duplicate member, reuse with new role, resend a
   await expect(page.getByRole('status')).toContainText(
     'đã có lời mời đang chờ',
   );
+  // Observe this sequence before changing role; pending older jobs may be skipped.
+  await latestMail(page, invited, 2);
   await openForm(page, invited);
   await page.getByRole('radio', { name: /Chủ/ }).check();
   await submit(page);
