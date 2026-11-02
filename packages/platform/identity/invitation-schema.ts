@@ -28,7 +28,6 @@ export const invitationAcceptedSchema = z
   .strict();
 export const invitationAppliedSchema = z.object({
   status: z.literal('applied'),
-  emailFailed: z.boolean().optional(),
   outputs: z.array(z.unknown()),
 });
 export const inviteMemberResultSchema = z

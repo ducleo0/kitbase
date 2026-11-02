@@ -10,7 +10,7 @@ import {
 
 export const identityManifest = defineModule({
   id: 'identity',
-  version: '1.0.0',
+  version: '1.1.0',
   core: true,
   labelKey: 'permissions.identity.view_workspace',
   dependsOn: {},
@@ -19,5 +19,16 @@ export const identityManifest = defineModule({
   commands: workspaceCommands,
   queries: [getAccountOverview, getWorkspaceContext, listMembers],
   events: workspaceEvents,
+  subscriptions: [
+    {
+      id: 'identity.send_invitation_email',
+      on: ['identity.member_invited', 'identity.invitation_resent'],
+      kind: 'external',
+      retry: 'external',
+      ordered: false,
+      // The platform worker owns the SMTP capability, outside event transactions.
+      handler: () => Promise.reject(new Error('subscriber.worker_only')),
+    },
+  ],
   migrations: '../tenancy/migrations/sql',
 });

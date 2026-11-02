@@ -17,6 +17,11 @@ import {
   subscriberJobSchema,
 } from './events/consumer.js';
 import { PermanentJobError } from './events/errors.js';
+import {
+  deliverInvitationEvent,
+  invitationSubscriberId,
+} from './identity/invitation-delivery.js';
+import { smtpMailer, type Mailer } from './mail/index.js';
 import { checkOutboxLag, cleanupInfrastructure } from './events/maintenance.js';
 export { PermanentJobError } from './events/errors.js';
 
@@ -46,6 +51,7 @@ export interface WorkerRuntimeOptions {
   databaseUrl: string;
   appDatabaseUrl?: string;
   registry?: ModuleRegistry;
+  invitationDelivery?: { mailer: Mailer; secret: string; origin: string };
   healthPort?: number;
   logger?: pino.Logger;
   handlers?: readonly { queue: string; handler: JobHandler }[];
@@ -90,6 +96,10 @@ const workerEnv = z.object({
     .url()
     .default('postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase'),
   WORKERS_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  INVITATION_TOKEN_SECRET: z.string().min(32),
+  APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
+  SMTP_HOST: z.string().default('127.0.0.1'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
 });
 
 export async function startWorkerRuntime(
@@ -184,7 +194,12 @@ export async function startWorkerRuntime(
   const subscribers = registry
     .list()
     .flatMap((module) => module.subscriptions ?? [])
-    .filter((subscriber) => subscriber.kind === 'internal');
+    .filter(
+      (subscriber) =>
+        subscriber.kind === 'internal' ||
+        (subscriber.id === invitationSubscriberId &&
+          options.invitationDelivery !== undefined),
+    );
   if (subscribers.length && !options.appDatabaseUrl) {
     await boss.stop({ graceful: false });
     await system.close();
@@ -211,6 +226,15 @@ export async function startWorkerRuntime(
       queue: subscriber.id,
       handler: async (job: JobWithMetadata<unknown>) => {
         if (!tenancy || !bus) throw new Error('Missing subscriber tenancy');
+        if (subscriber.id === invitationSubscriberId) {
+          if (!options.invitationDelivery)
+            throw new PermanentJobError('smtp.not_configured');
+          return deliverInvitationEvent({
+            tenancy,
+            data: job.data,
+            ...options.invitationDelivery,
+          });
+        }
         await consumeEvent({
           tenancy,
           bus,
@@ -234,7 +258,10 @@ export async function startWorkerRuntime(
       queue,
       {
         includeMetadata: true,
-        localConcurrency: 5,
+        localConcurrency:
+          subscribers.find((item) => item.id === queue)?.kind === 'external'
+            ? 3
+            : 5,
         pollingIntervalSeconds: 0.5,
       },
       async (jobs) => {
@@ -382,6 +409,11 @@ export function startWorkersFromEnvironment(
     appDatabaseUrl: env.DATABASE_APP_URL,
     healthPort: env.WORKERS_HEALTH_PORT,
     shutdownTimeoutMs: 25_000,
+    invitationDelivery: {
+      mailer: smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT }),
+      secret: env.INVITATION_TOKEN_SECRET,
+      origin: env.APP_ORIGIN,
+    },
     ...(registry ? { registry } : {}),
   });
 }

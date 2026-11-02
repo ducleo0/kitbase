@@ -31,11 +31,6 @@ export interface WorkspaceCommandOptions<Database> {
     request: Request,
     workspaceId: string,
   ): Promise<UserActor | null>;
-  afterApply?: (
-    workspaceId: string,
-    actor: UserActor,
-    runId: string,
-  ) => Promise<{ invitationId: string; emailFailed: boolean }[]>;
   afterCommit?: (
     workspaceId: string,
     runId: string,
@@ -159,14 +154,6 @@ export function workspaceCommandRoutes<Database>(
         if (result.status === 'applied') {
           if (result.replayed) context.header('Idempotent-Replay', 'true');
           await options.afterCommit?.(workspaceId, result.runId, actor);
-          if (!result.replayed && options.afterApply) {
-            try {
-              await options.afterApply(workspaceId, actor, result.runId);
-            } catch {
-              // Delivery is outside the committed business transaction.
-              return context.json({ ...result, emailFailed: true });
-            }
-          }
         }
         return context.json(
           result,
@@ -264,17 +251,7 @@ export function workspaceCommandRoutes<Database>(
     if (result.status === 'applied') {
       await options.afterCommit?.(workspace.data, result.runId, actor);
       if (result.replayed) context.header('Idempotent-Replay', 'true');
-      let emailFailed = false;
-      if (!result.replayed && options.afterApply) {
-        try {
-          emailFailed = (
-            await options.afterApply(workspace.data, actor, result.runId)
-          ).some((item) => item.emailFailed);
-        } catch {
-          emailFailed = true;
-        }
-      }
-      return context.json({ ...result, emailFailed });
+      return context.json(result);
     }
     if (result.status === 'failed') return context.json(result, 500);
     return context.json(

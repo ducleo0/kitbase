@@ -19,11 +19,6 @@ export interface WorkspaceOptions {
     runId: string,
     actor: UserActor,
   ) => Promise<void>;
-  sendInvitations?: (
-    workspaceId: string,
-    actor: UserActor,
-    runId: string,
-  ) => Promise<{ invitationId: string; emailFailed: boolean }[]>;
 }
 export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
   const routes = new Hono();
@@ -52,9 +47,6 @@ export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
       resolveActor: (request) => Promise.resolve(actors.get(request) ?? null),
       ...(options.revokeMemberSessions
         ? { afterCommit: options.revokeMemberSessions }
-        : {}),
-      ...(options.sendInvitations
-        ? { afterApply: options.sendInvitations }
         : {}),
     }),
   );

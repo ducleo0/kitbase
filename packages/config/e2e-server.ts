@@ -12,8 +12,10 @@ const postgres = await new PostgreSqlContainer('postgres:18').start();
 const databaseFixture = join(tmpdir(), 'kitbase-e2e-database-3001.json');
 let smtp: Awaited<ReturnType<GenericContainer['start']>> | undefined;
 let api: ChildProcess | undefined;
+let workers: ChildProcess | undefined;
 async function cleanup() {
   api?.kill('SIGTERM');
+  workers?.kill('SIGTERM');
   await rm(databaseFixture, { force: true });
   await Promise.all([postgres.stop(), smtp?.stop()]);
 }
@@ -56,9 +58,23 @@ try {
       SMTP_HOST: smtp.getHost(),
       SMTP_PORT: String(smtp.getMappedPort(1025)),
       AUTH_SECRET: 'e2e-isolated-test-server-secret-at-least-32-characters',
+      INVITATION_TOKEN_SECRET: 'e2e-invitation-secret-at-least-32-characters',
       // All e2e clients share 127.0.0.1; the per-email cooldown and hourly
       // budget stay real and are still asserted in email-login.spec.ts.
       AUTH_OTP_RATE_LIMIT_MAX: '1000',
+    },
+  });
+  workers = spawn('pnpm', ['exec', 'tsx', 'apps/workers/src/index.ts'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      DATABASE_SYS_URL: sysUrl,
+      DATABASE_APP_URL: roleUrl('kitbase_app'),
+      APP_ORIGIN: 'http://127.0.0.1:5174',
+      SMTP_HOST: smtp.getHost(),
+      SMTP_PORT: String(smtp.getMappedPort(1025)),
+      WORKERS_HEALTH_PORT: '3002',
+      INVITATION_TOKEN_SECRET: 'e2e-invitation-secret-at-least-32-characters',
     },
   });
   api.on('exit', () => {

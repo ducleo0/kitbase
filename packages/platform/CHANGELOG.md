@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## C04-S06 · identity 1.1.0
+
+- Subscriber external `identity.send_invitation_email` dựng thư từ dữ liệu tenant lúc gửi, retry theo C04 và ghi processed_event sau SMTP; Message-ID cố định cho mỗi invitation/sequence. Migration 0019 thêm queue gửi lời mời.
+- API mời/gửi lại bỏ emailFailed; admin giữ thông báo C01 sau commit. API và workers cần cùng INVITATION_TOKEN_SECRET; workers dùng cấu hình SMTP.
+
 ## C02-S07 · platform 1.3.0
 
 - Thêm `platform.install_kit({kitId,version,executeSeed?})` (`owner_only` qua `platform.manage_modules`, `agent: propose`) và sự kiện v1 `platform.kit_installed({kitId,version})`. Kế hoạch C03 gồm module/phụ thuộc, cấu hình hiệu lực trước/sau, quyền staff và metadata chưa thực thi. Seed execution luôn bị từ chối ở C02.
