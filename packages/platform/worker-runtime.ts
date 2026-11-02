@@ -148,7 +148,7 @@ export async function startWorkerRuntime(
   });
   await boss.start();
   const schemaVersion = await boss.schemaVersion().catch(() => null);
-  if (schemaVersion !== 31) {
+  if (schemaVersion !== 46) {
     await boss.stop({ graceful: false });
     throw new Error('Worker database schema is not migrated');
   }
@@ -247,7 +247,7 @@ export async function startWorkerRuntime(
             job.retryCount >= job.retryLimit
           ) {
             await system.withSystem('job.queue', (tx) =>
-              sql`update pgboss.job_common set retry_limit = retry_count where name = ${queue} and id = ${job.id} and state = 'active'`.execute(
+              sql`update pgboss.job_common set retry_limit = retry_count,deletion_seconds=2592000 where name = ${queue} and id = ${job.id} and state = 'active'`.execute(
                 tx,
               ),
             );
@@ -256,9 +256,14 @@ export async function startWorkerRuntime(
             const subscriber = subscribers.find((item) => item.id === queue);
             const event = subscriberJobSchema.safeParse(job.data);
             await system.withSystem('ops.jobs', (tx) =>
-              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, related_workspace_id, event_id, ordered, error_code, attempts)
-                values (${queue}, ${envelope.success ? envelope.data.jobType : queue}, ${subscriber?.id ?? null}, ${job.id}, ${event.success ? event.data.workspaceId : envelope.success ? (envelope.data.workspaceId ?? null) : null}, ${event.success ? event.data.eventId : null}, ${subscriber?.ordered ?? false}, ${safeCode}, ${job.retryCount + 1})
-                on conflict (queue, job_id) do nothing`.execute(tx),
+              sql`insert into platform.job_failure(queue, job_type, subscriber, job_id, related_workspace_id, event_id, aggregate_type, aggregate_id, ordered, error_code, attempts)
+                values (${queue}, ${envelope.success ? envelope.data.jobType : queue}, ${subscriber?.id ?? null}, ${job.id}, ${event.success ? event.data.workspaceId : envelope.success ? (envelope.data.workspaceId ?? null) : null}, ${event.success ? event.data.eventId : null},
+                ${subscriber?.ordered && job.singletonKey ? job.singletonKey.slice(0, job.singletonKey.indexOf(':')) : null},
+                ${subscriber?.ordered && job.singletonKey ? job.singletonKey.slice(job.singletonKey.indexOf(':') + 1) : null},
+                ${subscriber?.ordered ?? false}, ${safeCode}, ${job.retryCount + 1})
+                on conflict (queue, job_id) do update set failed_at=now(), error_code=excluded.error_code,attempts=excluded.attempts,resolution=null,resolved_by=null,resolved_at=null,resolution_reason=null`.execute(
+                tx,
+              ),
             );
             logger.error(
               {
@@ -270,6 +275,16 @@ export async function startWorkerRuntime(
               },
               'Background job failed',
             );
+            if (subscriber?.ordered)
+              logger.error(
+                {
+                  alert: 'ordered.blocked',
+                  subscriber: subscriber.id,
+                  aggregateKey: job.singletonKey,
+                  jobId: job.id,
+                },
+                'Ordered aggregate blocked',
+              );
             return;
           }
           return Promise.reject(new Error(safeCode));
