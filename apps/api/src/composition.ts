@@ -9,15 +9,23 @@ import {
   contactsMigrations,
 } from '../../../packages/modules/contacts/src/manifest.js';
 
-export const productModules = [contactsManifest] as const;
+import {
+  tasksCommands,
+  tasksEvents,
+  tasksManifest,
+  tasksMigrations,
+} from '../../../packages/modules/tasks/src/manifest.js';
+
+export const productModules = [contactsManifest, tasksManifest] as const;
 
 export const productModuleMigrations = [
   { manifest: contactsManifest, directory: contactsMigrations },
+  { manifest: tasksManifest, directory: tasksMigrations },
 ];
 
-export const productCommands = [...contactsCommands];
+export const productCommands = [...contactsCommands, ...tasksCommands];
 
-export const productEvents = [...contactsEvents];
+export const productEvents = [...contactsEvents, ...tasksEvents];
 
 export function createProductRegistry() {
   return createModuleRegistry([...platformModules, ...productModules]);

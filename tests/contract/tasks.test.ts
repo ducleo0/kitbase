@@ -1,0 +1,634 @@
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import { Kysely, PostgresDialect, sql } from 'kysely';
+import { readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CommandBus } from '../../packages/platform/command/index.js';
+import type {
+  ApplyResult,
+  ChangeSet,
+  CommandBatch,
+  UserActor,
+} from '../../packages/sdk/src/command.js';
+import {
+  createModuleCommands,
+  moduleLifecycleEvents,
+} from '../../packages/platform/registry/install.js';
+import { createWorkspaceModuleAccess } from '../../packages/platform/registry/access.js';
+import {
+  createTenancy,
+  type Tenancy,
+} from '../../packages/platform/tenancy/index.js';
+import { createPool } from '../../packages/platform/tenancy/pool.js';
+import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
+import { inspectModuleContract } from '../../packages/platform/tenancy/module-contract.js';
+import { assertModuleTypes } from '../../packages/platform/tenancy/module-types.js';
+import {
+  resolvePermissions,
+  workspaceCommands,
+  workspaceEvents,
+  createWorkspaceAccess,
+} from '../../packages/platform/identity/workspaces.js';
+import { workspaceCommandRoutes } from '../../apps/api/src/commands.js';
+import {
+  createProductRegistry,
+  productCommands,
+  productEvents,
+  productModuleMigrations,
+} from '../../apps/api/src/composition.js';
+import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
+
+const registry = createProductRegistry();
+const access = createWorkspaceModuleAccess(() => registry);
+let container: StartedPostgreSqlContainer;
+let admin: Kysely<unknown>;
+let tenancy: Tenancy<unknown>;
+let bus: CommandBus<unknown>;
+const accountId = crypto.randomUUID();
+const otherId = crypto.randomUUID();
+const logged: unknown[] = [];
+const personal = {
+  title: 'Gọi Nguyễn Văn An 0912345678',
+  note: 'Khách ở 12 Trần Phú',
+  dueDate: '2024-02-29',
+};
+
+beforeAll(async () => {
+  for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const)
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      logged.push(args);
+    });
+  container = await new PostgreSqlContainer('postgres:18').start();
+  const adminUrl = container.getConnectionUri();
+  const roleUrl = (role: string) => {
+    const u = new URL(adminUrl);
+    u.username = role;
+    u.password = `${role}_test`;
+    return u.toString();
+  };
+  const options = {
+    adminUrl,
+    appUrl: roleUrl('kitbase_app'),
+    sysUrl: roleUrl('kitbase_sys'),
+  };
+  await migrateDatabase({
+    ...options,
+    moduleMigrations: productModuleMigrations,
+    deployment: { registry, build: 'tasks-test', actor: 'test' },
+  });
+  admin = new Kysely({
+    dialect: new PostgresDialect({ pool: createPool(adminUrl) }),
+  });
+  tenancy = await createTenancy({
+    ...options,
+    registrySnapshots: registry.snapshots(),
+    logger: {
+      info: (fields, message) => {
+        logged.push([fields, message]);
+      },
+    },
+  });
+  bus = new CommandBus({
+    tenancy,
+    moduleAccess: access.commandGate,
+    commands: () => [
+      ...workspaceCommands,
+      ...createModuleCommands(() => registry),
+      ...productCommands,
+    ],
+    events: [...workspaceEvents, ...moduleLifecycleEvents, ...productEvents],
+  });
+  for (const id of [accountId, otherId])
+    await sql`insert into auth."user"(id,name,email,"emailVerified") values (${id},'Owner',${`${id}@example.test`},true)`.execute(
+      admin,
+    );
+}, 180_000);
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await tenancy.close();
+  await admin.destroy();
+  await container.stop();
+});
+
+async function actorFor(
+  workspaceId: string,
+  role: 'owner' | 'staff' = 'owner',
+  userId = accountId,
+): Promise<UserActor> {
+  const probe: UserActor = {
+    kind: 'user',
+    accountId: userId,
+    role,
+    permissions: new Set(),
+  };
+  return {
+    ...probe,
+    permissions: resolvePermissions({
+      role,
+      ...(await access.permissionPolicy(tenancy, workspaceId, probe)),
+    }),
+  };
+}
+function batch(
+  workspaceId: string,
+  actor: UserActor,
+  commands: CommandBatch['commands'],
+): CommandBatch {
+  return {
+    workspaceId,
+    actor,
+    source: { kind: 'admin' },
+    commands,
+    idempotencyKey: crypto.randomUUID(),
+  };
+}
+async function run(
+  workspaceId: string,
+  name: string,
+  input: unknown,
+  actor?: UserActor,
+): Promise<ApplyResult> {
+  return bus.applyDirect(
+    batch(workspaceId, actor ?? (await actorFor(workspaceId)), [
+      { name, input },
+    ]),
+  );
+}
+async function workspace(install = true, userId = accountId) {
+  const id = crypto.randomUUID();
+  expect(
+    await bus.applyDirect({
+      workspaceId: id,
+      actor: {
+        kind: 'account',
+        accountId: userId,
+        email: 'owner@example.test',
+      },
+      source: { kind: 'admin' },
+      commands: [
+        { name: 'identity.create_workspace', input: { name: 'Shop' } },
+      ],
+      idempotencyKey: crypto.randomUUID(),
+    }),
+  ).toMatchObject({ status: 'applied' });
+  if (install)
+    expect(
+      await run(
+        id,
+        'platform.install_module',
+        { moduleId: 'tasks', version: '1.0.0' },
+        await actorFor(id, 'owner', userId),
+      ),
+    ).toMatchObject({ status: 'applied' });
+  return id;
+}
+async function create(id: string) {
+  const result = await run(id, 'tasks.create_task', personal);
+  if (result.status !== 'applied') throw new Error(`create: ${result.status}`);
+  return {
+    taskId: (result.outputs[0] as { taskId: string }).taskId,
+    runId: result.runId,
+  };
+}
+async function rows(id: string) {
+  return (
+    await sql<{
+      id: string;
+      title: string;
+      note: string | null;
+      due_date: string | null;
+      status: string;
+      revision: number;
+    }>`select id,title,note,due_date::text,status,revision from tasks.task where workspace_id=${id} order by id`.execute(
+      admin,
+    )
+  ).rows;
+}
+async function footprint(id: string) {
+  const counts: Record<string, number> = {};
+  for (const table of [
+    'tasks.task_snapshot',
+    'platform.audit_change',
+    'platform.outbox_event',
+  ])
+    counts[table] = Number(
+      (
+        await sql<{
+          n: string;
+        }>`select count(*) as n from ${sql.table(table)} where workspace_id=${id}`.execute(
+          admin,
+        )
+      ).rows[0]?.n,
+    );
+  return { rows: await rows(id), counts };
+}
+
+describe('C06-S02 task commands on Postgres', () => {
+  it('deploys matching RLS metadata, date types and draft-only agent tools', async () => {
+    expect(await inspectModuleContract(admin, tasksManifest)).toEqual([]);
+    await assertModuleTypes(
+      admin,
+      'tasks',
+      await readFile(
+        new URL(
+          '../../packages/modules/tasks/src/database.ts',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    );
+    expect(tasksManifest.dependsOn).toEqual({ contacts: '^1.0.0' });
+    for (const field of ['title', 'note'] as const) {
+      expect(tasksManifest.tables.task.columns[field].pii).toBe(true);
+      expect(tasksManifest.tables.task_snapshot.columns[field].pii).toBe(true);
+    }
+    expect(registry.tools('tasks')).toEqual(
+      [
+        'tasks.create_task',
+        'tasks.update_task',
+        'tasks.change_task_status',
+      ].map((use) => ({ use, risk: 'write' })),
+    );
+    expect(
+      tasksManifest.commands
+        .filter((c) => c.visibility === 'public')
+        .every((c) => c.agent === 'propose'),
+    ).toBe(true);
+    expect(tasksManifest.tables.task.columns.due_date.kind).toBe('date');
+    const type = await sql<{
+      t: string;
+    }>`select data_type as t from information_schema.columns where table_schema='tasks' and table_name='task' and column_name='due_date'`.execute(
+      admin,
+    );
+    expect(type.rows[0]?.t).toBe('date');
+  });
+  it('previews dependency install, blocks disabling contacts, and previews creation without writes (AC1,7)', async () => {
+    const id = await workspace(false);
+    const actor = await actorFor(id);
+    const draft = await bus.dryRun(
+      batch(id, actor, [
+        {
+          name: 'platform.install_module',
+          input: { moduleId: 'tasks', version: '1.0.0' },
+        },
+      ]),
+    );
+    expect(draft.status).toBe('draft');
+    expect(JSON.stringify(draft)).toContain('contacts');
+    expect(JSON.stringify(draft)).toContain('tasks');
+    expect(
+      await bus.applyChangeSet(id, actor, (draft as ChangeSet).id),
+    ).toMatchObject({ status: 'applied' });
+    const owner = await actorFor(id);
+    const disabled = await bus.dryRun(
+      batch(id, owner, [
+        { name: 'platform.uninstall_module', input: { moduleId: 'contacts' } },
+      ]),
+    );
+    expect(disabled).toMatchObject({
+      status: 'draft',
+      preview: {
+        results: [
+          {
+            ok: false,
+            code: 'platform.module_has_dependents',
+            details: { paths: ['tasks'] },
+          },
+        ],
+      },
+    });
+    const before = await footprint(id);
+    const createDraft = await bus.dryRun(
+      batch(id, owner, [{ name: 'tasks.create_task', input: personal }]),
+    );
+    expect(createDraft.status).toBe('draft');
+    expect(await footprint(id)).toEqual(before);
+    expect(
+      await bus.applyChangeSet(id, owner, (createDraft as ChangeSet).id),
+    ).toMatchObject({ status: 'applied' });
+    expect(await rows(id)).toEqual([
+      expect.objectContaining({
+        title: personal.title,
+        note: personal.note,
+        due_date: personal.dueDate,
+        status: 'todo',
+        revision: 1,
+      }),
+    ]);
+    const optional = await run(id, 'tasks.create_task', { title: 'Không hạn' });
+    expect(optional.status).toBe('applied');
+    expect(await rows(id)).toContainEqual(
+      expect.objectContaining({
+        title: 'Không hạn',
+        due_date: null,
+        note: null,
+      }),
+    );
+  });
+  it('applies each allowed transition and rejects all other transitions without writes (AC2,3)', async () => {
+    const allowed: Record<string, readonly string[]> = {
+      todo: ['doing', 'done', 'cancelled'],
+      doing: ['done', 'cancelled'],
+      done: ['todo'],
+      cancelled: ['todo'],
+    };
+    for (const from of Object.keys(allowed))
+      for (const to of Object.keys(allowed)) {
+        const id = await workspace();
+        const { taskId } = await create(id);
+        if (from !== 'todo')
+          expect(
+            await run(id, 'tasks.change_task_status', { taskId, status: from }),
+          ).toMatchObject({ status: 'applied' });
+        const before = await footprint(id);
+        const result = await run(id, 'tasks.change_task_status', {
+          taskId,
+          status: to,
+        });
+        if (!allowed[from]?.includes(to)) {
+          expect(result).toMatchObject({
+            status: 'rejected',
+            code: 'tasks.transition_not_allowed',
+          });
+          expect(await footprint(id)).toEqual(before);
+        } else {
+          expect(result.status).toBe('applied');
+          if (result.status !== 'applied') throw new Error('transition failed');
+          const events = await sql<{
+            type: string;
+            payload: unknown;
+          }>`select type,payload from platform.outbox_event where workspace_id=${id} and command_run_id=${result.runId}`.execute(
+            admin,
+          );
+          expect(events.rows).toEqual([
+            {
+              type: 'tasks.task_status_changed',
+              payload: { taskId, oldStatus: from, newStatus: to },
+            },
+          ]);
+          expect((await rows(id))[0]?.status).toBe(to);
+        }
+      }
+  });
+  it('rejects invalid fields with paths and no writes, accepts past/leap dates and clears optional values (AC4,5)', async () => {
+    const id = await workspace();
+    const { taskId } = await create(id);
+    for (const fields of [
+      { title: '' },
+      { title: '   ' },
+      { title: 'x'.repeat(201) },
+      { note: 'x'.repeat(5001) },
+      { dueDate: '2026-02-31' },
+      { dueDate: '2026-02-29' },
+    ]) {
+      for (const name of ['tasks.create_task', 'tasks.update_task']) {
+        const before = await footprint(id);
+        const input =
+          name === 'tasks.create_task'
+            ? { title: 'Việc', ...fields }
+            : { taskId, ...fields };
+        expect(await run(id, name, input)).toMatchObject({
+          status: 'rejected',
+          details: { paths: [Object.keys(fields)[0]] },
+        });
+        expect(await footprint(id)).toEqual(before);
+      }
+    }
+    expect(
+      await run(id, 'tasks.update_task', {
+        taskId,
+        title: 'Đã gọi',
+        note: null,
+        dueDate: '1999-01-01',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect((await rows(id))[0]).toMatchObject({
+      title: 'Đã gọi',
+      due_date: '1999-01-01',
+      note: null,
+    });
+    expect(
+      await run(id, 'tasks.update_task', { taskId, dueDate: null }),
+    ).toMatchObject({ status: 'applied' });
+    expect((await rows(id))[0]?.due_date).toBeNull();
+  });
+  it('undoes create/edit/status and refuses an undo after a later change (AC6)', async () => {
+    for (const name of ['create', 'update', 'status']) {
+      const id = await workspace();
+      const owner = await actorFor(id);
+      const initial = await create(id);
+      let result: ApplyResult | { status: 'applied'; runId: string } = {
+        status: 'applied',
+        runId: initial.runId,
+      };
+      if (name === 'update')
+        result = await run(id, 'tasks.update_task', {
+          taskId: initial.taskId,
+          title: 'Đổi',
+          note: null,
+          dueDate: null,
+        });
+      if (name === 'status')
+        result = await run(id, 'tasks.change_task_status', {
+          taskId: initial.taskId,
+          status: 'done',
+        });
+      if (result.status !== 'applied') throw new Error('mutation failed');
+      const undo = (await bus.undo(id, owner, result.runId)) as ChangeSet;
+      expect(undo.status).toBe('draft');
+      const undone = await bus.applyChangeSet(id, owner, undo.id);
+      expect(undone.status).toBe('applied');
+      if (name === 'create') expect(await rows(id)).toEqual([]);
+      else
+        expect((await rows(id))[0]).toMatchObject({
+          title: personal.title,
+          note: personal.note,
+          due_date: personal.dueDate,
+          status: 'todo',
+          revision: 3,
+        });
+      if (undone.status !== 'applied') throw new Error('undo failed');
+      const redo = (await bus.undo(id, owner, undone.runId)) as ChangeSet;
+      expect(await bus.applyChangeSet(id, owner, redo.id)).toMatchObject({
+        status: 'applied',
+      });
+      const fresh = await create(id);
+      const mutation =
+        name === 'create'
+          ? { status: 'applied', runId: fresh.runId }
+          : await run(
+              id,
+              name === 'update'
+                ? 'tasks.update_task'
+                : 'tasks.change_task_status',
+              name === 'update'
+                ? { taskId: fresh.taskId, note: 'Đổi' }
+                : { taskId: fresh.taskId, status: 'done' },
+            );
+      if (mutation.status !== 'applied' || !('runId' in mutation))
+        throw new Error('mutation failed');
+      await run(id, 'tasks.update_task', {
+        taskId: fresh.taskId,
+        title: 'Đổi tiếp',
+      });
+      const before = await footprint(id);
+      expect(await bus.undo(id, owner, mutation.runId)).toMatchObject({
+        status: 'rejected',
+        code: 'command.undo_conflict',
+      });
+      expect(await footprint(id)).toEqual(before);
+    }
+  });
+  it('enforces permissions, membership, workspace RLS and module gates for every public write (AC8)', async () => {
+    const a = await workspace();
+    const b = await workspace(true, otherId);
+    const { taskId } = await create(a);
+    await run(a, 'tasks.update_task', { taskId, note: 'Sửa' });
+    const commands = [
+      { name: 'tasks.create_task', input: personal },
+      { name: 'tasks.update_task', input: { taskId, note: 'X' } },
+      { name: 'tasks.change_task_status', input: { taskId, status: 'done' } },
+    ];
+    const owner = await actorFor(a);
+    const before = await footprint(a);
+    for (const c of commands)
+      expect(
+        await run(a, c.name, c.input, { ...owner, permissions: new Set() }),
+      ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    const ownerB = await actorFor(b, 'owner', otherId);
+    for (const c of commands.slice(1))
+      expect(await run(b, c.name, c.input, ownerB)).toMatchObject({
+        status: 'rejected',
+        code: 'tasks.task_not_found',
+      });
+    const visible = await tenancy.withWorkspace(b, ownerB, async (tx) => ({
+      tasks: (await sql`select * from tasks.task`.execute(tx)).rows,
+      snapshots: (await sql`select * from tasks.task_snapshot`.execute(tx))
+        .rows,
+    }));
+    expect(visible).toEqual({ tasks: [], snapshots: [] });
+    const membership = createWorkspaceAccess(tenancy);
+    const routes = workspaceCommandRoutes({
+      bus,
+      resolveActor: async (_req, id) => {
+        const member = await membership.membership(otherId, id);
+        return member?.status === 'active' ? member.actor : null;
+      },
+    });
+    for (const path of ['commands', 'commands/dry-run'])
+      for (const c of commands)
+        expect(
+          (
+            await routes.request(`/api/w/${a}/${path}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                commands: [c],
+                idempotencyKey: crypto.randomUUID(),
+              }),
+            })
+          ).status,
+        ).toBe(404);
+    expect(await footprint(a)).toEqual(before);
+    expect(
+      await run(a, 'tasks.revert_task_creation', { taskId }),
+    ).toMatchObject({ status: 'rejected', code: 'command.not_available' });
+    const missing = await workspace(false);
+    const staleOwner = {
+      ...(await actorFor(missing)),
+      permissions: owner.permissions,
+    };
+    for (const c of commands)
+      expect(await run(missing, c.name, c.input, staleOwner)).toMatchObject({
+        status: 'rejected',
+        code: 'platform.module_unavailable',
+      });
+    expect(
+      await run(a, 'platform.uninstall_module', { moduleId: 'tasks' }),
+    ).toMatchObject({ status: 'applied' });
+    const disabled = await footprint(a);
+    for (const c of commands)
+      expect(await run(a, c.name, c.input, owner)).toMatchObject({
+        status: 'rejected',
+        code: 'platform.module_unavailable',
+      });
+    expect(await footprint(a)).toEqual(disabled);
+    expect(
+      await run(a, 'platform.install_module', {
+        moduleId: 'tasks',
+        version: '1.0.0',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect((await rows(a))[0]?.id).toBe(taskId);
+  });
+  it('lets agents propose every public write but prevents direct application', async () => {
+    const id = await workspace();
+    const { taskId } = await create(id);
+    const owner = await actorFor(id);
+    const agent: UserActor = {
+      ...owner,
+      via: {
+        kind: 'agent',
+        agentRunId: crypto.randomUUID(),
+        conversationId: crypto.randomUUID(),
+      },
+    };
+    const before = await footprint(id);
+    for (const command of [
+      { name: 'tasks.create_task', input: personal },
+      { name: 'tasks.update_task', input: { taskId, note: 'Đổi' } },
+      { name: 'tasks.change_task_status', input: { taskId, status: 'done' } },
+    ]) {
+      const request = {
+        ...batch(id, agent, [command]),
+        source: { kind: 'agent' as const },
+      };
+      expect(await bus.forAgent().dryRun(request)).toMatchObject({
+        status: 'draft',
+        preview: { results: [{ ok: true }] },
+      });
+      expect(await bus.applyDirect(request)).toMatchObject({
+        status: 'rejected',
+        code: 'command.agent_cannot_apply',
+      });
+    }
+    expect(await footprint(id)).toEqual(before);
+  });
+  it('journals and emits only safe fields, never personal text in logs (AC1,8)', async () => {
+    const id = await workspace();
+    const { taskId, runId } = await create(id);
+    await run(id, 'tasks.update_task', { taskId, note: personal.note });
+    const events = await sql<{
+      type: string;
+      payload: unknown;
+    }>`select type,payload from platform.outbox_event where workspace_id=${id} and command_run_id=${runId}`.execute(
+      admin,
+    );
+    expect(events.rows).toEqual([
+      { type: 'tasks.task_created', payload: { taskId } },
+    ]);
+    const journal =
+      await sql`select input,output from platform.command_run_item where workspace_id=${id}`.execute(
+        admin,
+      );
+    const audit =
+      await sql`select before,after from platform.audit_change where workspace_id=${id}`.execute(
+        admin,
+      );
+    const allEvents =
+      await sql`select payload from platform.outbox_event where workspace_id=${id}`.execute(
+        admin,
+      );
+    const serialized = JSON.stringify([
+      journal.rows,
+      audit.rows,
+      allEvents.rows,
+      logged,
+    ]);
+    for (const value of [personal.title, personal.note, '0912345678'])
+      expect(serialized).not.toContain(value);
+    expect(audit.rows.length).toBeGreaterThan(0);
+  });
+});
