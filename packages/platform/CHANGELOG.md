@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## C06-S01 · điểm ghép module đầu tiên
+
+- `pnpm db:migrate` / `db:reset` chạy từ điểm ghép `apps/api/src/migrate.ts`; platform xuất `runMigrationCli({registry, moduleMigrations, argv})` qua `tenancy/index.ts`, không import module nào. Biến môi trường giữ nguyên.
+- `resetLocalDatabase` xoá thêm schema của các module trong `moduleMigrations` (id đã kiểm theo manifest) để reset chạy lại được migration module.
+- dependency-cruiser: module được import gói npm đã khai trong `package.json` của nó (zod, kysely); ranh giới module/platform/contract giữ nguyên. Không đổi manifest, lệnh, sự kiện hay migration của lõi.
+
 ## C04-S06 · identity 1.1.0
 
 - Subscriber external `identity.send_invitation_email` dựng thư từ dữ liệu tenant lúc gửi, retry theo C04 và ghi processed_event sau SMTP; Message-ID cố định cho mỗi invitation/sequence. Migration 0019 thêm queue gửi lời mời.

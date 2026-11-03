@@ -1,6 +1,6 @@
 # C05 · Truy vấn và admin tự sinh: stories và tiêu chí nghiệm thu
 
-> Trạng thái: **spec chờ duyệt** · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141`.
+> Trạng thái: **spec đã duyệt** (product owner, 03/11/2026, Q1–Q5 theo đề xuất) · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141`.
 > Chưa tạo issue. **11 story:** 9 `size:core`, 2 `size:routine` (S08, S10). Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
 > "Cổng điểm N" là mục N trong phần "Cổng kỹ thuật" của brief. "Module fixture" là module trung lập chỉ đăng ký trong test và môi trường local (như fixture C02, C04), không có trong bản production (C06-S07 ca 10). Tên truy vấn, khoá quyền, mã lỗi do Dev đặt theo ADR-009, ADR-005 §3.
 

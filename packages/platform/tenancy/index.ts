@@ -9,6 +9,7 @@ import type { ManifestSnapshot } from '../registry/snapshot.js';
 
 export type { SystemPurpose } from './system-tables.js';
 export type { Transaction } from 'kysely';
+export { runMigrationCli } from './migrations/cli.js';
 
 // C03 checks the current request permissions. C01-S07 populates them after membership validation.
 const actorSchema = z.discriminatedUnion('kind', [

@@ -17,7 +17,7 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N36 | **Lưu trữ/xoá liên hệ, xoá việc** ngoài hoàn tác (C06, duyệt 03/11/2026) | Tạo nhầm thì hoàn tác; việc không làm thì "Đã huỷ"; xoá theo yêu cầu của khách thuộc C13 | Danh sách liên hệ cũ gây khó tìm trong pilot |
 | N38 | **Địa chỉ, nhãn/nhóm, loại liên hệ; việc lặp lại, việc con, bình luận, tệp đính kèm** (C06, duyệt 03/11/2026) | Chưa có dẫn chứng; kit ngành thêm trường bằng bảng phụ (ADR-005 C3) | Kit ngành cần, hoặc ≥ 3 shop pilot xin cùng một thứ |
 
-## 1b. Admin tự sinh (đề xuất C05, chờ duyệt)
+## 1b. Admin tự sinh (C05, duyệt 03/11/2026)
 
 | # | Không làm | Lý do | Xem xét lại khi |
 |---|---|---|---|

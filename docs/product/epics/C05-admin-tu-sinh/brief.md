@@ -1,6 +1,6 @@
 # C05 · Truy vấn và admin tự sinh
 
-> Trạng thái: **spec chờ duyệt** · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141` (C01–C04 đã xong; spec C06, ADR-009, ADR-018, UX C06-S08 đã duyệt 03/11/2026).
+> Trạng thái: **spec đã duyệt** (product owner, 03/11/2026, Q1–Q5 theo đề xuất) · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141` (C01–C04 đã xong; spec C06, ADR-009, ADR-018, UX C06-S08 đã duyệt 03/11/2026).
 > Hợp đồng nền: [ADR-009](../../../architecture/adr/ADR-009-truy-van-api-doc.md) (đã duyệt, Q1–Q5 chọn (a)), [ADR-018](../../../architecture/adr/ADR-018-tham-chieu-module-kieu-ngay.md) §6–§8 (toán tử `member`, `date`, `me`, `'today'`, `refs.inactive`), ADR-005, ADR-015, ADR-016 §7. Mẫu giao diện: `docs/design/principles.md` nhóm KP, KTT, KF; mẫu bản nháp và hoàn tác C03.
 > Chưa tạo issue.
 

@@ -1,0 +1,896 @@
+// C06-S01: save and edit contacts through the command layer on real Postgres,
+// using the production composition (registry, migrations, commands, events).
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import { Kysely, PostgresDialect, sql } from 'kysely';
+import { readFile } from 'node:fs/promises';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CommandBus } from '../../packages/platform/command/index.js';
+import type {
+  ApplyResult,
+  ChangeSet,
+  CommandBatch,
+  UserActor,
+} from '../../packages/sdk/src/command.js';
+import {
+  createModuleCommands,
+  moduleLifecycleEvents,
+} from '../../packages/platform/registry/install.js';
+import { createWorkspaceModuleAccess } from '../../packages/platform/registry/access.js';
+import {
+  createTenancy,
+  type Tenancy,
+} from '../../packages/platform/tenancy/index.js';
+import { createPool } from '../../packages/platform/tenancy/pool.js';
+import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
+import { inspectModuleContract } from '../../packages/platform/tenancy/module-contract.js';
+import { assertModuleTypes } from '../../packages/platform/tenancy/module-types.js';
+import {
+  createWorkspaceAccess,
+  resolvePermissions,
+  workspaceCommands,
+  workspaceEvents,
+} from '../../packages/platform/identity/workspaces.js';
+import { workspaceCommandRoutes } from '../../apps/api/src/commands.js';
+import {
+  createProductRegistry,
+  productCommands,
+  productEvents,
+  productModuleMigrations,
+} from '../../apps/api/src/composition.js';
+import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
+
+// Fixture personal data: must never reach logs, journal, audit or event payloads.
+const LAN = {
+  name: 'Nguyễn Thị Lân',
+  phone: '0912 345 678',
+  email: 'lan.nguyen@example.test',
+  note: 'Khách quen ở Hội An',
+};
+const PII = [
+  LAN.name,
+  '0912345678',
+  '912345678',
+  LAN.email,
+  LAN.note,
+  'Trần Văn Bình',
+  'binh@example.test',
+  '0987654321',
+];
+
+const registry = createProductRegistry();
+const access = createWorkspaceModuleAccess(() => registry);
+let container: StartedPostgreSqlContainer;
+let admin: Kysely<unknown>;
+let tenancy: Tenancy<unknown>;
+let bus: CommandBus<unknown>;
+const logged: unknown[] = [];
+const ownerAccount = crypto.randomUUID();
+const otherAccount = crypto.randomUUID();
+
+beforeAll(async () => {
+  for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const)
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      logged.push(args);
+    });
+  container = await new PostgreSqlContainer('postgres:18').start();
+  const adminUrl = container.getConnectionUri();
+  const roleUrl = (role: string) => {
+    const url = new URL(adminUrl);
+    url.username = role;
+    url.password = `${role}_test`;
+    return url.toString();
+  };
+  const options = {
+    adminUrl,
+    appUrl: roleUrl('kitbase_app'),
+    sysUrl: roleUrl('kitbase_sys'),
+  };
+  await migrateDatabase({
+    ...options,
+    moduleMigrations: productModuleMigrations,
+    deployment: { registry, build: 'contacts-test', actor: 'test' },
+  });
+  admin = new Kysely({
+    dialect: new PostgresDialect({ pool: createPool(adminUrl) }),
+  });
+  tenancy = await createTenancy({
+    ...options,
+    registrySnapshots: registry.snapshots(),
+    logger: {
+      info: (fields, message) => {
+        logged.push([fields, message]);
+      },
+    },
+  });
+  bus = new CommandBus({
+    tenancy,
+    moduleAccess: access.commandGate,
+    commands: () => [
+      ...workspaceCommands,
+      ...createModuleCommands(() => registry),
+      ...productCommands,
+    ],
+    events: [...workspaceEvents, ...moduleLifecycleEvents, ...productEvents],
+  });
+  for (const [id, email] of [
+    [ownerAccount, 'owner@example.test'],
+    [otherAccount, 'other@example.test'],
+  ] as const)
+    await sql`insert into auth."user"(id,name,email,"emailVerified") values (${id},'Owner',${email},true)`.execute(
+      admin,
+    );
+}, 180_000);
+
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await tenancy.close();
+  await admin.destroy();
+  await container.stop();
+});
+
+/** The permission set the API middleware computes for this role right now. */
+async function actorFor(
+  workspaceId: string,
+  role: 'owner' | 'staff' = 'owner',
+  accountId = ownerAccount,
+): Promise<UserActor> {
+  const probe: UserActor = {
+    kind: 'user',
+    accountId,
+    role,
+    permissions: new Set(),
+  };
+  return {
+    ...probe,
+    permissions: resolvePermissions({
+      role,
+      ...(await access.permissionPolicy(tenancy, workspaceId, probe)),
+    }),
+  };
+}
+
+async function workspace(install = true, accountId = ownerAccount) {
+  const id = crypto.randomUUID();
+  expect(
+    await bus.applyDirect({
+      workspaceId: id,
+      actor: { kind: 'account', accountId, email: 'owner@example.test' },
+      source: { kind: 'admin' },
+      commands: [
+        { name: 'identity.create_workspace', input: { name: 'Shop Lân' } },
+      ],
+      idempotencyKey: crypto.randomUUID(),
+    }),
+  ).toMatchObject({ status: 'applied' });
+  if (install)
+    expect(
+      await bus.applyDirect(
+        batch(id, await actorFor(id, 'owner', accountId), [
+          {
+            name: 'platform.install_module',
+            input: { moduleId: 'contacts', version: '1.0.0' },
+          },
+        ]),
+      ),
+    ).toMatchObject({ status: 'applied' });
+  return id;
+}
+
+function batch(
+  workspaceId: string,
+  actor: UserActor,
+  commands: CommandBatch['commands'],
+  source: CommandBatch['source'] = { kind: 'admin' },
+): CommandBatch {
+  return {
+    workspaceId,
+    actor,
+    source,
+    commands,
+    idempotencyKey: crypto.randomUUID(),
+  };
+}
+
+async function run(
+  workspaceId: string,
+  name: string,
+  input: unknown,
+  actor?: UserActor,
+): Promise<ApplyResult> {
+  return bus.applyDirect(
+    batch(workspaceId, actor ?? (await actorFor(workspaceId)), [
+      { name, input },
+    ]),
+  );
+}
+
+async function create(workspaceId: string, input: unknown = LAN) {
+  const result = await run(workspaceId, 'contacts.create_contact', input);
+  expect(result).toMatchObject({ status: 'applied' });
+  if (result.status !== 'applied') throw new Error('not applied');
+  return {
+    runId: result.runId,
+    contactId: (result.outputs[0] as { contactId: string }).contactId,
+  };
+}
+
+interface ContactRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  note: string | null;
+  revision: number;
+}
+async function contacts(workspaceId: string) {
+  return (
+    await sql<ContactRow>`select id,name,phone,email,note,revision from contacts.contact where workspace_id=${workspaceId} order by created_at, id`.execute(
+      admin,
+    )
+  ).rows;
+}
+async function contact(workspaceId: string, id: string) {
+  return (await contacts(workspaceId)).find((row) => row.id === id);
+}
+/** Every write the command layer can leave behind for a workspace. */
+async function footprint(workspaceId: string) {
+  const count = async (table: string) =>
+    Number(
+      (
+        await sql<{
+          n: string;
+        }>`select count(*) as n from ${sql.table(table)} where workspace_id=${workspaceId}`.execute(
+          admin,
+        )
+      ).rows[0]?.n,
+    );
+  return {
+    contacts: await contacts(workspaceId),
+    snapshots: await count('contacts.contact_snapshot'),
+    outbox: await count('platform.outbox_event'),
+    audit: await count('platform.audit_change'),
+  };
+}
+
+describe('manifest (AC8)', () => {
+  it('declares personal fields, view/edit keys and agent drafts, and matches the database', async () => {
+    // The registry accepted the manifest (validator C02) under its declared version.
+    expect(registry.get('contacts', '1.0.0')?.id).toBe('contacts');
+    const columns = contactsManifest.tables.contact.columns;
+    for (const field of ['name', 'phone', 'email', 'note'] as const)
+      expect(columns[field]).toMatchObject({ pii: true });
+    for (const field of ['name', 'phone', 'email', 'note'] as const)
+      expect(
+        contactsManifest.tables.contact_snapshot.columns[field],
+      ).toMatchObject({ pii: true });
+    expect(contactsManifest.permissions).toEqual([
+      expect.objectContaining({ key: 'contacts.view_contacts' }),
+      expect.objectContaining({ key: 'contacts.edit_contacts' }),
+    ]);
+    // Both keys are granted by a kit (ADR-015), never owner_only/all_members.
+    expect(contactsManifest.permissions.every((p) => !('grant' in p))).toBe(
+      true,
+    );
+    expect(registry.tools('contacts')).toEqual([
+      { use: 'contacts.create_contact', risk: 'write' },
+      { use: 'contacts.update_contact', risk: 'write' },
+    ]);
+    for (const command of contactsManifest.commands)
+      expect(command.agent).toBe(
+        command.visibility === 'public' ? 'propose' : 'forbidden',
+      );
+    expect(await inspectModuleContract(admin, contactsManifest)).toEqual([]);
+    await assertModuleTypes(
+      admin,
+      'contacts',
+      await readFile(
+        new URL(
+          '../../packages/modules/contacts/src/database.ts',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    );
+  });
+});
+
+describe('create and edit', () => {
+  it('saves a normalized contact with journal and an identifier-only event in the same transaction (AC1)', async () => {
+    const id = await workspace();
+    const { runId, contactId } = await create(id);
+    expect(await contact(id, contactId)).toEqual({
+      id: contactId,
+      name: LAN.name,
+      phone: '0912345678',
+      email: LAN.email,
+      note: LAN.note,
+      revision: 1,
+    });
+    const journal = await sql<{
+      status: string;
+      name: string;
+      input: unknown;
+      output: unknown;
+    }>`select r.status, i.name, i.input, i.output from platform.command_run r join platform.command_run_item i on i.workspace_id=r.workspace_id and i.command_run_id=r.id where r.workspace_id=${id} and r.id=${runId}`.execute(
+      admin,
+    );
+    expect(journal.rows).toEqual([
+      {
+        status: 'applied',
+        name: 'contacts.create_contact',
+        input: {},
+        output: { contactId },
+      },
+    ]);
+    const audit = await sql<{
+      table_name: string;
+      op: string;
+      after: unknown;
+    }>`select table_name, op, after from platform.audit_change where workspace_id=${id} and command_run_id=${runId}`.execute(
+      admin,
+    );
+    expect(audit.rows).toEqual([
+      { table_name: 'contacts.contact', op: 'insert', after: { revision: 1 } },
+    ]);
+    const events = await sql<{
+      type: string;
+      version: number;
+      aggregate_type: string;
+      aggregate_id: string;
+      payload: unknown;
+      same_transaction: boolean;
+    }>`select o.type, o.version, o.aggregate_type, o.aggregate_id, o.payload,
+         o.xmin::text = (r.transaction_id::text::numeric % 4294967296)::text as same_transaction
+       from platform.outbox_event o join platform.command_run r on r.workspace_id=o.workspace_id and r.id=o.command_run_id
+       where o.workspace_id=${id} and o.command_run_id=${runId}`.execute(admin);
+    expect(events.rows).toEqual([
+      {
+        type: 'contacts.contact_created',
+        version: 1,
+        aggregate_type: 'contact',
+        aggregate_id: contactId,
+        payload: { contactId },
+        same_transaction: true,
+      },
+    ]);
+  });
+
+  it('understands every accepted phone spelling as the same number on create and update (AC2)', async () => {
+    for (const spelling of ['+84 912 345 678', '84912345678', '0912.345.678']) {
+      const id = await workspace();
+      const first = await create(id, { name: LAN.name, phone: spelling });
+      expect((await contact(id, first.contactId))?.phone).toBe('0912345678');
+      const second = await create(id, { name: 'Trần Văn Bình' });
+      expect(
+        await run(id, 'contacts.update_contact', {
+          contactId: second.contactId,
+          phone: spelling,
+        }),
+      ).toEqual({
+        status: 'rejected',
+        code: 'contacts.phone_taken',
+        details: { paths: ['phone', `contacts.contact/${first.contactId}`] },
+      });
+      // Re-spelling the contact's own number is not a conflict.
+      expect(
+        await run(id, 'contacts.update_contact', {
+          contactId: first.contactId,
+          phone: '0912 345 678',
+        }),
+      ).toMatchObject({ status: 'applied' });
+      expect((await contact(id, first.contactId))?.phone).toBe('0912345678');
+    }
+  });
+
+  it('rejects a duplicate phone inside a workspace but not across workspaces (AC3)', async () => {
+    const a = await workspace();
+    const b = await workspace();
+    const holder = await create(a);
+    const other = await create(a, {
+      name: 'Trần Văn Bình',
+      phone: '0987654321',
+    });
+    const before = await footprint(a);
+    expect(
+      await run(a, 'contacts.create_contact', {
+        name: 'Trần Văn Bình',
+        phone: '0912345678',
+      }),
+    ).toEqual({
+      status: 'rejected',
+      code: 'contacts.phone_taken',
+      details: { paths: ['phone', `contacts.contact/${holder.contactId}`] },
+    });
+    expect(
+      await run(a, 'contacts.update_contact', {
+        contactId: other.contactId,
+        phone: '+84912345678',
+      }),
+    ).toEqual({
+      status: 'rejected',
+      code: 'contacts.phone_taken',
+      details: { paths: ['phone', `contacts.contact/${holder.contactId}`] },
+    });
+    expect(await footprint(a)).toEqual(before);
+
+    // B only knows its own data: same number succeeds and reveals nothing about A.
+    const result = await run(b, 'contacts.create_contact', {
+      name: 'Trần Văn Bình',
+      phone: '0912 345 678',
+    });
+    if (result.status !== 'applied') throw new Error('not applied');
+    expect(Object.keys(result).sort()).toEqual(['outputs', 'runId', 'status']);
+    expect(result.outputs).toHaveLength(1);
+    expect(Object.keys(result.outputs[0] as object)).toEqual(['contactId']);
+    expect(JSON.stringify(result)).not.toContain(holder.contactId);
+    expect((await contacts(b)).map((row) => row.phone)).toEqual(['0912345678']);
+  });
+
+  it('serializes concurrent writers of the same number into one success and one rejection', async () => {
+    const id = await workspace();
+    const results = await Promise.all(
+      ['Trần Văn Bình', LAN.name].map((name) =>
+        run(id, 'contacts.create_contact', { name, phone: '0987654321' }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'applied',
+      'rejected',
+    ]);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      code: 'contacts.phone_taken',
+    });
+    expect(await contacts(id)).toHaveLength(1);
+  });
+
+  it('rejects invalid fields one by one without writing, and keeps optional fields optional (AC4)', async () => {
+    const id = await workspace();
+    const existing = await create(id);
+    const before = await footprint(id);
+    const invalid = async (name: string, input: unknown, paths: string[]) => {
+      expect(await run(id, name, input)).toEqual({
+        status: 'rejected',
+        code: 'command.invalid_input',
+        details: { paths },
+      });
+    };
+    await invalid('contacts.create_contact', { name: '' }, ['name']);
+    await invalid('contacts.create_contact', { name: '   ' }, ['name']);
+    await invalid('contacts.create_contact', { name: 'a'.repeat(201) }, [
+      'name',
+    ]);
+    await invalid(
+      'contacts.create_contact',
+      { name: 'Bình', phone: '0312 345 6789' },
+      ['phone'],
+    );
+    await invalid(
+      'contacts.create_contact',
+      { name: 'Bình', phone: '091234567' },
+      ['phone'],
+    );
+    await invalid(
+      'contacts.create_contact',
+      { name: 'Bình', phone: '+1 415 555 0100' },
+      ['phone'],
+    );
+    await invalid('contacts.create_contact', { name: 'Bình', email: 'binh@' }, [
+      'email',
+    ]);
+    await invalid(
+      'contacts.create_contact',
+      { name: 'Bình', note: 'x'.repeat(5001) },
+      ['note'],
+    );
+    await invalid(
+      'contacts.create_contact',
+      {
+        name: ' ',
+        phone: '123',
+        email: 'not-an-email',
+        note: 'x'.repeat(5001),
+      },
+      ['name', 'phone', 'email', 'note'],
+    );
+    await invalid(
+      'contacts.update_contact',
+      { contactId: existing.contactId, name: '', phone: '0999', email: 'x' },
+      ['name', 'phone', 'email'],
+    );
+    await invalid(
+      'contacts.update_contact',
+      { contactId: existing.contactId, note: 'x'.repeat(5001) },
+      ['note'],
+    );
+    expect(await footprint(id)).toEqual(before);
+
+    // Valid boundaries; several contacts may leave the phone empty.
+    await create(id, { name: 'ễ'.repeat(200), note: 'x'.repeat(5000) });
+    await create(id, { name: 'Trần Văn Bình' });
+    await create(id, { name: 'Bình 2', phone: '', email: ' ', note: null });
+    await create(id, { name: 'Cố định', phone: '024 3825 1234' });
+    expect(
+      (await contacts(id)).filter((row) => row.phone === null),
+    ).toHaveLength(3);
+    expect((await contacts(id)).map((row) => row.phone)).toContain(
+      '02438251234',
+    );
+  });
+
+  it('applies an approved draft exactly and asks for re-approval when the contact changed (AC5)', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const empty = await footprint(id);
+    const draft = (await bus.dryRun(
+      batch(id, owner, [{ name: 'contacts.create_contact', input: LAN }]),
+    )) as ChangeSet;
+    expect(draft.status).toBe('draft');
+    expect(draft.preview.results).toMatchObject([
+      { name: 'contacts.create_contact', ok: true },
+    ]);
+    const previewed = (
+      draft.preview.results[0] as { output: { contactId: string } }
+    ).output.contactId;
+    expect(await footprint(id)).toEqual(empty);
+    expect(await bus.applyChangeSet(id, owner, draft.id)).toMatchObject({
+      status: 'applied',
+    });
+    expect(await contacts(id)).toEqual([
+      expect.objectContaining({
+        id: previewed,
+        phone: '0912345678',
+        revision: 1,
+      }),
+    ]);
+
+    const edit = (await bus.dryRun(
+      batch(id, owner, [
+        {
+          name: 'contacts.update_contact',
+          input: { contactId: previewed, note: 'Đã chuyển sang Đà Nẵng' },
+        },
+      ]),
+    )) as ChangeSet;
+    expect(edit.status).toBe('draft');
+    expect((await contact(id, previewed))?.note).toBe(LAN.note);
+    // Someone edits the contact after the preview was shown.
+    expect(
+      await run(id, 'contacts.update_contact', {
+        contactId: previewed,
+        email: 'binh@example.test',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect(await bus.applyChangeSet(id, owner, edit.id)).toMatchObject({
+      status: 'needs_reapproval',
+    });
+    expect(await contact(id, previewed)).toMatchObject({
+      note: LAN.note,
+      email: 'binh@example.test',
+      revision: 2,
+    });
+  });
+
+  it('undoes an edit to the old values, links both runs, and refuses after a later edit (AC6)', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const { contactId } = await create(id);
+    const original = await contact(id, contactId);
+    const edited = await run(id, 'contacts.update_contact', {
+      contactId,
+      name: 'Trần Văn Bình',
+      phone: '0987 654 321',
+      email: null,
+      note: '',
+    });
+    if (edited.status !== 'applied') throw new Error('edit failed');
+    expect(await contact(id, contactId)).toMatchObject({
+      name: 'Trần Văn Bình',
+      phone: '0987654321',
+      email: null,
+      note: null,
+      revision: 2,
+    });
+    const undo = (await bus.undo(id, owner, edited.runId)) as ChangeSet;
+    expect(undo.status).toBe('draft');
+    const undone = await bus.applyChangeSet(id, owner, undo.id);
+    if (undone.status !== 'applied') throw new Error('undo failed');
+    expect(await contact(id, contactId)).toEqual({
+      ...original,
+      revision: 3,
+    });
+    const links = await sql<{
+      id: string;
+      undo_of_run_id: string | null;
+      undone_by_run_id: string | null;
+    }>`select id, undo_of_run_id, undone_by_run_id from platform.command_run where workspace_id=${id} and id in (${edited.runId}, ${undone.runId})`.execute(
+      admin,
+    );
+    expect(links.rows).toEqual(
+      expect.arrayContaining([
+        {
+          id: edited.runId,
+          undo_of_run_id: null,
+          undone_by_run_id: undone.runId,
+        },
+        {
+          id: undone.runId,
+          undo_of_run_id: edited.runId,
+          undone_by_run_id: null,
+        },
+      ]),
+    );
+    const events = await sql<{
+      type: string;
+      payload: unknown;
+    }>`select type, payload from platform.outbox_event where workspace_id=${id} and command_run_id=${undone.runId}`.execute(
+      admin,
+    );
+    expect(events.rows).toEqual([
+      { type: 'contacts.contact_updated', payload: { contactId } },
+    ]);
+
+    // Undo of the undo re-applies the edit.
+    const redo = (await bus.undo(id, owner, undone.runId)) as ChangeSet;
+    expect(await bus.applyChangeSet(id, owner, redo.id)).toMatchObject({
+      status: 'applied',
+    });
+    expect(await contact(id, contactId)).toMatchObject({
+      name: 'Trần Văn Bình',
+      phone: '0987654321',
+      revision: 4,
+    });
+
+    // An edit followed by another edit cannot be undone.
+    const first = await run(id, 'contacts.update_contact', {
+      contactId,
+      note: 'Lần 1',
+    });
+    await run(id, 'contacts.update_contact', { contactId, note: 'Lần 2' });
+    if (first.status !== 'applied') throw new Error('edit failed');
+    const before = await footprint(id);
+    expect(await bus.undo(id, owner, first.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'command.undo_conflict',
+    });
+    expect(await footprint(id)).toEqual(before);
+  });
+
+  it('undoes a creation until the contact is edited, and can bring it back (AC6)', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const created = await create(id);
+    const undo = (await bus.undo(id, owner, created.runId)) as ChangeSet;
+    expect(undo.status).toBe('draft');
+    const undone = await bus.applyChangeSet(id, owner, undo.id);
+    if (undone.status !== 'applied') throw new Error('undo failed');
+    expect(await contacts(id)).toEqual([]);
+    expect(
+      (
+        await sql<{
+          type: string;
+        }>`select type from platform.outbox_event where workspace_id=${id} and command_run_id=${undone.runId}`.execute(
+          admin,
+        )
+      ).rows,
+    ).toEqual([{ type: 'contacts.contact_removed' }]);
+    // The number is free again; undoing the undo would now collide.
+    const reuse = await create(id, {
+      name: 'Trần Văn Bình',
+      phone: '0912345678',
+    });
+    expect(await bus.undo(id, owner, undone.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'contacts.phone_taken',
+    });
+    const undoReuse = (await bus.undo(id, owner, reuse.runId)) as ChangeSet;
+    await bus.applyChangeSet(id, owner, undoReuse.id);
+    const redo = (await bus.undo(id, owner, undone.runId)) as ChangeSet;
+    expect(await bus.applyChangeSet(id, owner, redo.id)).toMatchObject({
+      status: 'applied',
+    });
+    expect(await contact(id, created.contactId)).toMatchObject({
+      name: LAN.name,
+      phone: '0912345678',
+    });
+
+    const edited = await create(id, { name: 'Trần Văn Bình' });
+    await run(id, 'contacts.update_contact', {
+      contactId: edited.contactId,
+      note: 'Đã gọi',
+    });
+    expect(await bus.undo(id, owner, edited.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'command.undo_conflict',
+    });
+    expect(await contact(id, edited.contactId)).toBeDefined();
+  });
+});
+
+describe('access (AC7)', () => {
+  it('rejects staff without the edit key, outsiders, other workspaces and inactive modules without changing data', async () => {
+    const a = await workspace();
+    const b = await workspace(true, otherAccount);
+    const { contactId } = await create(a);
+    const before = await footprint(a);
+    const staff = await actorFor(a, 'staff');
+    expect(staff.permissions.has('contacts.edit_contacts')).toBe(false);
+    expect(await run(a, 'contacts.create_contact', LAN, staff)).toMatchObject({
+      status: 'rejected',
+      code: 'workspace.forbidden',
+    });
+    expect(
+      await run(a, 'contacts.update_contact', { contactId, note: 'x' }, staff),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    // A preview is refused as well: the draft only records the rejection.
+    expect(
+      await bus.dryRun(
+        batch(a, staff, [{ name: 'contacts.create_contact', input: LAN }]),
+      ),
+    ).toMatchObject({
+      preview: {
+        results: [{ ok: false, code: 'workspace.forbidden' }],
+        changes: [],
+        events: [],
+      },
+    });
+
+    // Over HTTP the actor is resolved from membership of the addressed workspace
+    // (ADR-015 §3), exactly as the API middleware does: B's owner is not in A.
+    const membership = createWorkspaceAccess(
+      tenancy,
+      async (workspaceId, actor) =>
+        resolvePermissions({
+          role: actor.role,
+          ...(await access.permissionPolicy(tenancy, workspaceId, actor)),
+        }),
+    );
+    const routes = workspaceCommandRoutes({
+      bus,
+      resolveActor: async (_request, workspaceId) => {
+        const member = await membership.membership(otherAccount, workspaceId);
+        return member?.status === 'active' ? member.actor : null;
+      },
+    });
+    const post = (workspaceId: string, path: string, commands: unknown[]) =>
+      routes.request(`/api/w/${workspaceId}/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ commands, idempotencyKey: crypto.randomUUID() }),
+      });
+    for (const path of ['commands', 'commands/dry-run'])
+      for (const command of [
+        { name: 'contacts.create_contact', input: LAN },
+        { name: 'contacts.update_contact', input: { contactId, note: 'x' } },
+      ]) {
+        const response = await post(a, path, [command]);
+        expect(response.status).toBe(404);
+      }
+    // The same route works for B's owner in B, so the 404 is about membership.
+    const own = await post(b, 'commands', [
+      { name: 'contacts.create_contact', input: { name: 'Trần Văn Bình' } },
+    ]);
+    expect(own.status).toBe(200);
+    expect(await footprint(a)).toEqual(before);
+
+    // RLS: B's runtime transaction cannot see A's contacts or snapshots.
+    const ownerB = await actorFor(b, 'owner', otherAccount);
+    await run(a, 'contacts.update_contact', { contactId, note: 'Đã gọi' });
+    const visible = await tenancy.withWorkspace(b, ownerB, async (tx) => ({
+      contacts: (
+        await sql<{ id: string }>`select id from contacts.contact`.execute(tx)
+      ).rows.map((row) => row.id),
+      snapshots: (
+        await sql<{
+          contact_id: string;
+        }>`select contact_id from contacts.contact_snapshot`.execute(tx)
+      ).rows.map((row) => row.contact_id),
+    }));
+    expect(visible.contacts).toHaveLength(1);
+    expect(visible.contacts).not.toContain(contactId);
+    expect(visible.snapshots).not.toContain(contactId);
+    const afterEdit = await footprint(a);
+    // A guessed ID from another workspace is simply not found.
+    expect(
+      await run(b, 'contacts.update_contact', { contactId, note: 'x' }, ownerB),
+    ).toMatchObject({ status: 'rejected', code: 'contacts.contact_not_found' });
+    // Undo-only operations cannot be called directly.
+    expect(
+      await run(a, 'contacts.revert_contact_creation', { contactId }),
+    ).toMatchObject({ status: 'rejected', code: 'command.not_available' });
+    expect(await footprint(a)).toEqual(afterEdit);
+
+    // Not installed: the owner has no contacts key at all, and even an actor
+    // carrying the key (e.g. a stale permission set) is stopped by the gate.
+    const missing = await workspace(false);
+    const missingOwner = await actorFor(missing);
+    expect(missingOwner.permissions.has('contacts.edit_contacts')).toBe(false);
+    expect(
+      await run(missing, 'contacts.create_contact', LAN, missingOwner),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    expect(
+      await run(missing, 'contacts.create_contact', LAN, {
+        ...missingOwner,
+        permissions: new Set([
+          ...missingOwner.permissions,
+          'contacts.edit_contacts',
+        ]),
+      }),
+    ).toMatchObject({
+      status: 'rejected',
+      code: 'platform.module_unavailable',
+    });
+    expect(await contacts(missing)).toEqual([]);
+
+    const owner = await actorFor(a);
+    expect(
+      await bus.applyDirect(
+        batch(a, owner, [
+          {
+            name: 'platform.uninstall_module',
+            input: { moduleId: 'contacts' },
+          },
+        ]),
+      ),
+    ).toMatchObject({ status: 'applied' });
+    for (const [name, input] of [
+      ['contacts.create_contact', LAN],
+      ['contacts.update_contact', { contactId, note: 'x' }],
+    ] as const)
+      expect(await run(a, name, input, owner)).toMatchObject({
+        status: 'rejected',
+        code: 'platform.module_unavailable',
+      });
+    expect((await footprint(a)).contacts).toEqual(afterEdit.contacts);
+  });
+
+  it('lets an agent draft but never apply contact changes', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const viaAgent: UserActor = {
+      ...owner,
+      via: {
+        kind: 'agent',
+        agentRunId: crypto.randomUUID(),
+        conversationId: crypto.randomUUID(),
+      },
+    };
+    const draft = await bus.forAgent().dryRun(
+      batch(id, viaAgent, [{ name: 'contacts.create_contact', input: LAN }], {
+        kind: 'agent',
+      }),
+    );
+    expect(draft).toMatchObject({ status: 'draft' });
+    expect(
+      await bus.applyDirect(
+        batch(id, viaAgent, [{ name: 'contacts.create_contact', input: LAN }]),
+      ),
+    ).toMatchObject({ status: 'rejected', code: 'command.agent_cannot_apply' });
+    expect(await contacts(id)).toEqual([]);
+  });
+});
+
+describe('personal data (AC8)', () => {
+  it('keeps fixture personal data out of logs, journal, audit, outbox and change-set previews', async () => {
+    const leaks = (value: unknown) => {
+      const text = JSON.stringify(value);
+      return PII.filter((secret) => text.includes(secret));
+    };
+    expect(leaks(logged)).toEqual([]);
+    const stored = await sql<{
+      source: string;
+      value: unknown;
+    }>`select 'item' as source, jsonb_build_array(input, output) as value from platform.command_run_item
+       union all select 'audit', jsonb_build_array(before, after) from platform.audit_change
+       union all select 'outbox', payload from platform.outbox_event
+       union all select 'preview', preview from platform.changeset`.execute(
+      admin,
+    );
+    expect(stored.rows.length).toBeGreaterThan(0);
+    expect(stored.rows.filter((row) => leaks(row.value).length > 0)).toEqual(
+      [],
+    );
+  });
+});

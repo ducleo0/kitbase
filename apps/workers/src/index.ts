@@ -3,12 +3,10 @@ import {
   startWorkersFromEnvironment,
 } from './runtime.js';
 import pino from 'pino';
-import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
-import { platformModules } from '../../../packages/platform/registry/core.js';
+import { createProductRegistry } from '../../api/src/composition.js';
 
-const runtime = await startWorkersFromEnvironment(
-  createModuleRegistry(platformModules),
-);
+// Same composition as the API and db:migrate so snapshots and subscribers match.
+const runtime = await startWorkersFromEnvironment(createProductRegistry());
 pino().info({ event: 'workers.ready' });
 
 installWorkerShutdownHandlers(runtime);

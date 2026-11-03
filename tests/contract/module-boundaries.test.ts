@@ -98,7 +98,14 @@ it('reports forbidden edges for modules, composition, platform, kits and connect
       ],
       ['packages/connectors/probe/bad.ts', '../../platform/helper.ts', true],
       ['packages/modules/alpha/commands/bad.ts', 'node:https', true],
+      // Declared npm packages (zod, kysely) are allowed; pnpm rejects undeclared ones.
+      ['packages/modules/alpha/npm.ts', 'fake-lib', false],
     ] as const;
+    await put(
+      'node_modules/fake-lib/package.json',
+      JSON.stringify({ name: 'fake-lib', main: 'index.js' }),
+    );
+    await put('node_modules/fake-lib/index.js', 'export const value = 1;');
     for (const [from, to] of cases)
       await put(from, `import { value } from '${to}'; export { value };`);
     // Load the production rule generator against this package inventory, then prefix
