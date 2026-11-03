@@ -1,6 +1,6 @@
 # ADR-018 · Tham chiếu giữa module, thành viên và kiểu ngày (C06)
 
-Trạng thái: **đề xuất** · Tech Lead · chờ người dùng duyệt
+Trạng thái: **đã duyệt** · người dùng · 03/11/2026 (PR #106), Q1–Q2 đồng ý theo đề xuất. Chưa áp dụng vào sản phẩm; triển khai qua C06-S02, S03, S04, S06.
 Ngày: 2026-11-03
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3, §5, §6, §8, §11, [ADR-003](ADR-003-phan-tach-workspace.md) §1 (khoá ngoại hai cột), T1, [ADR-005](ADR-005-manifest-module-kit.md) §1, §6.5 (lint migration), [ADR-009](ADR-009-truy-van-api-doc.md) §3, §6, §8, [ADR-015](ADR-015-khoa-quyen-loi.md) §1, §2, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §5, §7, [ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) §1 · spec C06 ([PR #96](https://github.com/ducleo0/kitbase/pull/96)): `docs/product/epics/C06-lien-he-cong-viec/brief.md` mục "Cổng kỹ thuật" điểm 1, 2; `stories.md` S02, S03, S04, S06 · luật kiến trúc 1, 2, 4, 7 trong `CLAUDE.md`
 
@@ -283,6 +283,8 @@ Thứ tự: S02 (L4) → S03 (L1–L3) → S04 (L5, L6; dùng lại L1). S03 và
 - Cột sinh `queue_rank`: biểu thức `date - date` là `IMMUTABLE`; trigger nhật ký và trigger chặn ghi ngoài lệnh (ADR-002 §7) chấp nhận cột sinh; dấu vân tay bản nháp có cột này (không sao, nó là hệ quả của cột khác).
 
 ## Câu hỏi cho người dùng
+
+> Người dùng chốt 03/11/2026: Q1 và Q2 đồng ý theo đề xuất.
 
 | # | Câu hỏi | Phương án | Đề xuất |
 |---|---|---|---|
