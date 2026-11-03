@@ -1,7 +1,9 @@
 # C06 · Liên hệ, Công việc, kit "Khởi đầu"
 
 > Trạng thái: **spec đã duyệt** (người dùng, 03/11/2026, [PR #96](https://github.com/ducleo0/kitbase/pull/96)) · PM · 03/11/2026 · Nguồn: `origin/main` tại `5984372` (C01–C04 đã xong; C02 v0.2.0).
-> **Q1–Q5 đã chốt 03/11/2026** theo đề xuất: S10 (dữ liệu mẫu) hoãn tới kit ngành. ADR-009 đã duyệt cùng ngày (PR #95), Q4 "không có quyền theo dòng, việc của tôi là bộ lọc" áp dụng cho C06. C05 (admin tự sinh) và ADR-009 (truy vấn) đang làm song song; phần phụ thuộc ghi ở mục "Tách đợt để không bị C05 chặn".
+> **Q1–Q5 đã chốt 03/11/2026** theo đề xuất: S10 (dữ liệu mẫu) hoãn tới kit ngành. ADR-009 đã duyệt cùng ngày (PR #95), Q4 "không có quyền theo dòng, việc của tôi là bộ lọc" áp dụng cho C06. C05 (admin tự sinh) làm song song; phần phụ thuộc ghi ở mục "Tách đợt để không bị C05 chặn".
+> **Issue đã tạo 03/11/2026:** S01 #97, S02 #98, S03 #99, S04 #100, S05 #101, S06 #102, S07 #103, S08 #104, S09 #105. S10 hoãn (Q2), không có issue.
+> **Cổng đã duyệt 03/11/2026:** cổng kỹ thuật điểm 1–2 chốt bằng [ADR-018](../../../architecture/adr/ADR-018-tham-chieu-module-kieu-ngay.md) (PR #106); điểm 3 không cần vì S10 hoãn. UX màn Ứng dụng (S08) duyệt ở PR #107 (`docs/design/flows/C06.md`), thêm tiêu chí 8 cho S08 (Trang chính dẫn tới màn Ứng dụng, UX Q2).
 
 ## Vấn đề
 
@@ -59,9 +61,9 @@ Dẫn chứng nhu cầu của chủ doanh nghiệp: **chưa có phỏng vấn**.
 | Đợt | Story | Chờ gì | Nghiệm thu |
 |---|---|---|---|
 | **1 · ngay sau duyệt spec** | S01, S02, S07 | Không (dùng ADR-005, 015, 016 đã duyệt) | API + test tích hợp trên Postgres thật, như C02 |
-| **1b · sau cổng Tech Lead** | S03, S04 (+ S10 nếu giữ ở Q2) | Cổng kỹ thuật bên dưới | API + test |
-| **1c · sau ADR-009 duyệt** | S05, S06 | ADR-009 (hợp đồng truy vấn, tìm không dấu) | API + test |
-| **2 · sau UX duyệt** | S08 | Thiết kế màn Ứng dụng | e2e, người dùng bấm thử trên điện thoại |
+| **1b · sau cổng Tech Lead** | S03, S04 | ADR-018 (**đã duyệt** 03/11/2026, PR #106) | API + test |
+| **1c · sau bộ chạy truy vấn** | S05, S06 | ADR-009 (**đã duyệt** 03/11/2026, PR #95) và bộ chạy truy vấn danh sách do C05 dựng (ADR-009 "Việc phải làm" bước 1–3; ADR-018 §8 L7) | API + test |
+| **2 · sau UX duyệt** | S08 | Thiết kế màn Ứng dụng (**đã duyệt** 03/11/2026, PR #107) | e2e, người dùng bấm thử trên điện thoại |
 | **2 · sau C05 merge** | S09 | C05 (bộ dựng màn từ manifest), khoá chữ do UX thêm | e2e trên 360px |
 
 - C06 **không chờ C05** cho đợt 1: module, kit, quyền, hoàn tác, gate tắt/bật đều kiểm được bằng API như C02 đã làm. Người dùng test trên máy bằng lệnh trong mô tả PR.
@@ -80,6 +82,8 @@ Dẫn chứng nhu cầu của chủ doanh nghiệp: **chưa có phỏng vấn**.
 
 ## Cổng kỹ thuật (cần Tech Lead)
 
+> **Đã chốt 03/11/2026:** điểm 1–2 bằng ADR-018 (PR #106); điểm 3 bỏ vì S10 hoãn (Q2).
+
 ADR-005, 015, 016 đủ cho S01, S02, S07. Các điểm dưới đây chưa có quyết định; đề xuất Tech Lead gộp vào **một ADR** (gợi ý ADR-018, hoặc bổ sung ADR-009 nếu hợp hơn), người dùng duyệt trước khi S03, S04 sang `ready`:
 
 1. **Tham chiếu chéo module** (S03, S04): lệnh của Công việc kiểm thành viên (lõi `identity`) và liên hệ (module `contacts`) tồn tại trong cùng workspace bằng hợp đồng công khai nào, trong transaction lệnh; có khoá ngoại xuyên schema hay không; hành vi khi đích đổi (thành viên bị gỡ, lần tạo liên hệ bị hoàn tác khi đang có việc gắn). Phải giữ luật 4.
@@ -91,7 +95,8 @@ Không cần ADR mới: vị trí package module/kit (`modules/<id>`, `kits/<id>
 ## Phụ thuộc
 
 - **Đã có:** C01 (thành viên, quyền, gỡ thành viên), C02 (manifest, registry, cài/tắt, cài kit, `platform.manage_modules`), C03 (lệnh, bản nháp, nhật ký, hoàn tác), C04 (outbox, chuyển phát). ADR-001, 003, 005, 015, 016, 017.
-- **Đang làm song song:** ADR-009 (chặn S05, S06), C05 (chặn S09). Mẫu bản nháp C03 (`docs/design/flows/C03.md`) cho S08.
+- **Đã duyệt 03/11/2026:** ADR-009 (PR #95), ADR-018 (PR #106), UX màn Ứng dụng S08 (PR #107, dùng mẫu bản nháp C03).
+- **Đang làm song song:** C05: bộ chạy truy vấn danh sách (chặn S05, S06) và bộ dựng màn (chặn S09).
 - **Bên nhận:** C05 (dữ liệu thật để dựng màn), C07 (che trường `pii`), C08 (công cụ agent), C09 (sự kiện của hai module), kit ngành (Liên hệ là bảng khách dùng chung nếu Q1 = có).
 
 ## Rủi ro
@@ -118,8 +123,8 @@ Không cần ADR mới: vị trí package module/kit (`modules/<id>`, `kits/<id>
 ## Bàn giao
 
 - **10 story** trong [stories.md](stories.md): 8 `size:core`, 2 `size:routine` (S02, S06). S10 chỉ làm nếu Q2 chọn giữ.
-- Cần: một ADR (cổng kỹ thuật, điểm 1–2, thêm điểm 3 nếu giữ S10); UX cho S08; UX-lite khoá chữ cho S09.
-- Sau khi duyệt: tạo issue; S01 `status:ready`, các story khác `ready` khi phụ thuộc và cổng tương ứng xong.
+- Cần: một ADR (cổng kỹ thuật, điểm 1–2, thêm điểm 3 nếu giữ S10); UX cho S08; UX-lite khoá chữ cho S09. **Đã có:** ADR-018 (PR #106), UX S08 (PR #107); UX-lite khoá chữ S09 làm khi C05 có mẫu.
+- Issue tạo 03/11/2026: #97–#105 (S10 không có issue). S01 `status:ready` (đang làm); các story khác `ready` khi phụ thuộc và cổng tương ứng xong.
 
 ## Sau khi làm
 
