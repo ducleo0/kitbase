@@ -1,0 +1,9 @@
+# Thay đổi hợp đồng module Liên hệ
+
+## 1.0.0 · C06-S01
+
+- Module mới `contacts` (`@kitbase/mod-contacts`), không phải core. Bảng `contacts.contact` và `contacts.contact_snapshot` (migration `1001_contacts.sql`): có `workspace_id`, RLS, guard ghi qua lệnh và nhật ký; tên, SĐT, email, ghi chú khai `pii`. Nhật ký chỉ ghi `revision` (và `contact_id`/`revision` của bản chụp), không ghi dữ liệu cá nhân.
+- Khoá quyền `contacts.view_contacts`, `contacts.edit_contacts`, đều do kit cấp.
+- Lệnh công khai `contacts.create_contact({name, phone?, email?, note?}) → {contactId}` và `contacts.update_contact({contactId, name?, phone?, email?, note?}) → {contactId, snapshotId}`, `agent: propose`. SĐT chuẩn hoá về dạng trong nước (di động `0` + 9 số, cố định `02` + 9 số), duy nhất trong workspace; trùng thì từ chối `contacts.phone_taken` với paths `phone` và `contacts.contact/<id>`; định danh không có trong workspace thì `contacts.contact_not_found`.
+- Lệnh nội bộ chỉ dùng khi hoàn tác: `contacts.restore_contact({contactId, snapshotId})`, `contacts.revert_contact_creation({contactId})`, `agent: forbidden`.
+- Sự kiện v1 `contacts.contact_created`, `contacts.contact_updated`, `contacts.contact_removed`, aggregate `contact`, payload chỉ có `{contactId}`.

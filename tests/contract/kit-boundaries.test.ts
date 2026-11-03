@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
@@ -10,21 +11,6 @@ import {
 import { expect, it } from 'vitest';
 
 it('rejects executable module imports from kits while permitting SDK and public contracts', async () => {
-  const load = createRequire(import.meta.url);
-  const config = load(
-    '../../packages/config/dependency-cruiser.cjs',
-  ) as IConfiguration;
-  const rule = config.forbidden?.find(
-    (r) => r.name === 'kits-only-import-sdk-and-contracts',
-  );
-  expect(rule).toBeDefined();
-  if (
-    !rule ||
-    !('to' in rule) ||
-    typeof rule.from.path !== 'string' ||
-    typeof rule.to.pathNot !== 'string'
-  )
-    throw new Error('Missing kit boundary rule');
   const directory = await realpath(
     await mkdtemp(join(tmpdir(), 'kitbase-kit-boundary-')),
   );
@@ -37,6 +23,39 @@ it('rejects executable module imports from kits while permitting SDK and public 
     ]) {
       await mkdir(join(directory, 'packages', path), { recursive: true });
     }
+    // Generate the production rule for this fixture inventory only, so modules
+    // that exist in the repository do not change which file is "the contract".
+    await writeFile(
+      join(directory, 'packages/modules/sample/package.json'),
+      JSON.stringify({
+        name: '@kitbase/mod-sample',
+        exports: {
+          './manifest': './manifest.ts',
+          './contract': './src/contract.ts',
+        },
+      }),
+    );
+    const config = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          '-e',
+          `console.log(JSON.stringify(require(${JSON.stringify(createRequire(import.meta.url).resolve('../../packages/config/dependency-cruiser.cjs'))})))`,
+        ],
+        { cwd: directory, encoding: 'utf8' },
+      ),
+    ) as IConfiguration;
+    const rule = config.forbidden?.find(
+      (r) => r.name === 'kits-only-import-sdk-and-contracts',
+    );
+    expect(rule).toBeDefined();
+    if (
+      !rule ||
+      !('to' in rule) ||
+      typeof rule.from.path !== 'string' ||
+      typeof rule.to.pathNot !== 'string'
+    )
+      throw new Error('Missing kit boundary rule');
     for (const target of [
       'modules/sample/src/contract.ts',
       'modules/sample/src/runtime.ts',

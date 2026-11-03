@@ -45,7 +45,8 @@ module.exports = {
         severity: 'error',
         from: { path: `^packages/modules/${id}/` },
         to: {
-          pathNot: `^packages/(modules/${escape(id)}/|platform/|sdk/${dependencies.length ? `|(?:${publicEntries(dependencies, './contract').join('|')})$` : ''})`,
+          // npm packages are allowed: pnpm strict mode already rejects undeclared ones.
+          pathNot: `^(?:node_modules/|packages/(modules/${escape(id)}/|platform/|sdk/${dependencies.length ? `|(?:${publicEntries(dependencies, './contract').join('|')})$` : ''}))`,
         },
       };
     }),
