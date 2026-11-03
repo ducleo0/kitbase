@@ -182,8 +182,15 @@ export async function resetLocalDatabase(
   }
   const admin = database(options.adminUrl);
   try {
-    // S00 has no modules or business data; never reset the shared public schema.
-    await sql`drop schema if exists auth, identity, platform cascade`.execute(
+    // Never reset the shared public schema. Module schemas come from the
+    // composition root; their IDs are validated manifest IDs ([a-z][a-z0-9_]*).
+    const schemas = [
+      'auth',
+      'identity',
+      'platform',
+      ...(options.moduleMigrations ?? []).map(({ manifest }) => manifest.id),
+    ];
+    await sql`drop schema if exists ${sql.join(schemas.map((schema) => sql.id(schema)))} cascade`.execute(
       admin,
     );
   } finally {

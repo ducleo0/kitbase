@@ -1,6 +1,4 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
-import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
-import { platformModules } from '../../../packages/platform/registry/core.js';
 import { createWorkspaceModuleAccess } from '../../../packages/platform/registry/access.js';
 import {
   createKitCommands,
@@ -23,6 +21,11 @@ import { serve } from '@hono/node-server';
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { createApp } from './app.js';
+import {
+  createProductRegistry,
+  productCommands,
+  productEvents,
+} from './composition.js';
 import { createAuth } from '../../../packages/platform/auth/index.js';
 import {
   createAuthDatabase,
@@ -89,7 +92,7 @@ const auth = createAuth({
   mailer,
   otpRateLimitMax: env.AUTH_OTP_RATE_LIMIT_MAX,
 });
-const registry = createModuleRegistry(platformModules);
+const registry = createProductRegistry();
 const tenancy = await createTenancy<unknown>({
   appUrl: env.DATABASE_APP_URL,
   sysUrl: env.DATABASE_SYS_URL,
@@ -103,8 +106,14 @@ const bus = new CommandBus({
     ...workspaceCommands,
     ...createModuleCommands(() => registry),
     ...createKitCommands(() => registry),
+    ...productCommands,
   ],
-  events: [...workspaceEvents, ...moduleLifecycleEvents, ...kitLifecycleEvents],
+  events: [
+    ...workspaceEvents,
+    ...moduleLifecycleEvents,
+    ...kitLifecycleEvents,
+    ...productEvents,
+  ],
   aggregates: workspaceAggregates,
   actorNames: memberDisplayNames,
 });
