@@ -1,11 +1,14 @@
 # Chuẩn manifest module và kit
 
-Trạng thái: **đề xuất**, đi kèm [ADR-005](adr/ADR-005-manifest-module-kit.md) · 2026-10-23
-Liên quan: [ADR-002](adr/ADR-002-lop-lenh.md) (lệnh), [ADR-003](adr/ADR-003-phan-tach-workspace.md) (quyền, RLS), [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) (sự kiện, subscriber)
+Trạng thái: đi kèm [ADR-005](adr/ADR-005-manifest-module-kit.md) (đã duyệt 23/10/2026); bổ sung bởi [ADR-009](adr/ADR-009-truy-van-api-doc.md) và [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (đã duyệt 03/11/2026)
+Phiên bản chuẩn: **1.1** · 03/11/2026 · lịch sử ở §9.1
+Liên quan: [ADR-002](adr/ADR-002-lop-lenh.md) (lệnh), [ADR-003](adr/ADR-003-phan-tach-workspace.md) (quyền, RLS), [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) (sự kiện, subscriber), [ADR-009](adr/ADR-009-truy-van-api-doc.md) (truy vấn công khai, admin tự sinh), [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (tham chiếu giữa module, thành viên, kiểu ngày)
 
-Tài liệu này là spec cho Dev khi viết module hoặc kit, và cho QA khi viết contract test. Quyết định và lý do nằm ở ADR-005; ở đây là **hình dạng cụ thể** và **ví dụ**.
+Tài liệu này là spec cho Dev khi viết module hoặc kit, và cho QA khi viết contract test. Quyết định và lý do nằm ở ADR-005, ADR-009, ADR-018; ở đây là **hình dạng cụ thể** và **ví dụ**. Chỗ nào file này khác ADR, ADR thắng.
 
 > Ví dụ dưới đây là hình mẫu. Tên trường và chữ ký hàm chốt khi dựng `packages/sdk` (E02). Đổi thì cập nhật file này trong cùng PR.
+>
+> **Phần thêm ở bản 1.1 chưa có trong SDK** cho tới khi story ghi ở §9.1 làm xong. Dev làm story khác thì không dùng trước các trường đó; validator hiện tại (`strictObject`) sẽ từ chối.
 
 ## 1. Vì sao TypeScript, không phải YAML
 
@@ -56,7 +59,7 @@ interface ModuleManifest {
 
   commands: CommandDef[];                // ADR-002 §1
   events: EventDef[];                    // ADR-004 §1–2
-  queries: QueryDef[];
+  queries: QueryDef[];                   // defineQuery (tự viết) hoặc defineCollectionQuery (khai báo), ADR-009 §1; xem §3.2
   subscriptions?: SubscriberDef[];       // ADR-004 §3
 
   rules?: { triggers: EventName[]; conditionFields: FieldPath[]; actions: CommandName[] };
@@ -71,18 +74,39 @@ interface ModuleManifest {
 interface TableMeta {
   labelKey: I18nKey;
   aggregateRoot?: boolean;               // bản ghi gốc của sự kiện (ADR-004)
+  titleField?: string;                   // 1.1 (ADR-009 §6): cột làm tiêu đề khi bản ghi được tham chiếu hoặc hiện ở kanban
   columns: Record<string, ColumnMeta>;
 }
 
 interface ColumnMeta {
-  kind: 'id' | 'ref' | 'text' | 'longtext' | 'int' | 'money' | 'bool' | 'enum'
-      | 'datetime' | 'phone' | 'email' | 'address' | 'json';
+  kind: 'id' | 'ref' | 'member' | 'date' | 'text' | 'longtext' | 'int' | 'money' | 'bool' | 'enum'
+      | 'datetime' | 'phone' | 'email' | 'address' | 'json';   // 1.1 (ADR-018 §1): thêm 'member', 'date'
   labelKey?: I18nKey;                    // bỏ trống cho cột kỹ thuật (workspace_id, created_at)
   pii?: boolean;                         // dữ liệu cá nhân: che trước LLM, làm sạch khi xoá (E16)
   enumValues?: readonly string[];        // nhãn từng giá trị: khoá i18n `<table>.<column>.<value>`
-  ref?: `${ModuleId}.${TableName}`;
-  searchable?: boolean;
+  ref?: `${ModuleId}.${TableName}`;      // chỉ với kind 'ref' (ADR-018 §1)
+  searchable?: boolean;                  // 1.1 (ADR-009 §9): cột được ghép vào cột sinh `search_text` (§3.2)
   readOnly?: boolean;                    // admin không cho sửa trực tiếp (chỉ qua lệnh riêng)
+}
+
+interface ExtensionDef {                 // ADR-005 C3: bảng phụ gắn vào thực thể của module khác
+  entity: `${ModuleId}.${TableName}`;    // thực thể được mở rộng
+  table: TableName;                      // bảng phụ của chính module
+  namespace: ModuleId;                   // trường hiện dưới `<entity>.<namespace>.*`
+  fields: string[];
+  key: string;                           // 1.1 (ADR-009 §6), bắt buộc: cột của bảng phụ trỏ tới id của entity
+  permission: PermissionKey;             // 1.1 (ADR-009 §6), bắt buộc: khoá của module mở rộng để đọc các trường này
+}
+
+interface AdminViewDef {
+  entity: `${ModuleId}.${TableName}`;
+  kind: 'list' | 'detail' | 'form' | 'kanban';
+  permission: PermissionKey;
+  columns?: string[]; filters?: string[]; related?: TableName[];
+  groupBy?: string; moveWith?: string; defaultSort?: Record<string, 'asc' | 'desc'>;
+  query?: QueryName;                     // 1.1 (ADR-009 §6), bắt buộc với list | detail | kanban: truy vấn danh sách trên đúng entity
+  command?: CommandName;                 // 1.1 (ADR-009 §6), bắt buộc với form: lệnh tạo hoặc sửa
+  fields?: string[];                     // 1.1 (ADR-009 §6), cho form: thứ tự trường của input lệnh
 }
 
 interface AgentToolDef {
@@ -100,7 +124,97 @@ interface CheckDef {
 }
 ```
 
+### 3.1 Kiểu cột: lưu gì, kiểm gì, lọc và sắp thế nào
+
+Bảng gộp ADR-009 §3 và ADR-018 §1, §6. Validator từ chối khai `filters`/`sorts` của truy vấn danh sách trái bảng này. Cột Postgres của `ref`, `member`, `date`, `datetime` do ADR-018 chốt; các dòng khác ghi theo ví dụ §4.1.
+
+| `kind` | Cột Postgres | Validator kiểm | Toán tử lọc | Sắp được |
+|---|---|---|---|---|
+| `id` | `uuid` | | `eq`, `in`, `isNull` | không |
+| `ref` | `uuid` | Có `ref`; `ref` trỏ bảng của chính module hoặc của module có trong `dependsOn`; bảng đích có `titleField` nếu đích ở module khác (ADR-018) | `eq`, `in`, `isNull` | không |
+| `member` | `uuid` | Định danh `identity.member.id` cùng workspace. Không có `ref`, không có `enumValues` (ADR-018) | `eq`, `in`, `isNull`, `me: true` | không |
+| `date` | `date` | Không có `ref`. JSON là chuỗi `YYYY-MM-DD` (zod `z.iso.date()`), nghĩa là ngày lịch giờ Việt Nam, không giờ (ADR-018 §7) | `eq`, `gt`, `gte`, `lt`, `lte`, `isNull`; giá trị `YYYY-MM-DD` hoặc `'today'` | được (`NULL` cuối) |
+| `text` | `text` | | `eq`, `in` (khớp đúng; khớp một phần dùng `q`) | được |
+| `phone`, `email` | `text` | | `eq`, `in` | không |
+| `int`, `money` | `int`/`bigint` (tiền: đồng) | | `eq`, `gt`, `gte`, `lt`, `lte`, `isNull` | được |
+| `datetime` | `timestamptz` | ISO 8601 UTC | `eq`, `gt`, `gte`, `lt`, `lte`, `isNull` | được |
+| `enum` | `text` + `CHECK` | Có `enumValues` | `eq`, `in` (giá trị thuộc `enumValues`) | được (theo thứ tự khai) |
+| `bool` | `boolean` | | `eq` | không |
+| `longtext`, `address`, `json` | `text`/`jsonb` | | không lọc | không |
+
+- `in` tối đa 50 giá trị. Cột sắp cho phép `NULL` thì `NULL` xếp cuối cả hai chiều (ADR-009 §4).
+- `me: true`: máy chủ thay bằng định danh thành viên của actor trong workspace; actor không phải người dùng → `query.invalid_input`. `'today'`: máy chủ tính ngày hôm nay **theo giờ Việt Nam** từ đồng hồ tiêm được của ứng dụng, không dùng `now()` của Postgres (ADR-018 §6).
+- **Luật 7** ("thời gian lưu UTC") áp dụng cho **thời điểm** (`datetime`). `date` là ngày lịch, không phải thời điểm; hiển thị không đổi múi giờ (ADR-018 §7).
+- Sắp hai tầng (ADR-009 chỉ cho một trường cộng `id`): module thêm cột sinh `int` chỉ đọc rồi khai trong `sorts` (ví dụ `queue_rank`, ADR-018 §7).
+
+### 3.2 Truy vấn công khai: hai loại (ADR-009 §1)
+
+| Loại | Khai bằng | Dùng cho |
+|---|---|---|
+| **Truy vấn danh sách** | `defineCollectionQuery` | Danh sách, chi tiết, kanban, bản ghi liên quan, công cụ đọc của agent, `checks` |
+| **Truy vấn tự viết** | `defineQuery` (giữ nguyên) | Tổng hợp, báo cáo, read model, truy vấn lõi (`identity.*`, `platform.*`) |
+
+Cả hai: tên `<module>.<tên>`, `permission` bắt buộc (ADR-015), nằm trong `queries`, vào `contract_hash` (ADR-016 §5), qua `queryGate` (ADR-016 §7), gọi được bằng `ctx.query`.
+
+```ts
+// Ví dụ minh hoạ của ADR-009 §1; module tự đặt tên
+export const listContacts = defineCollectionQuery({
+  name: 'contacts.list_contacts',
+  entity: 'contacts.contact',           // chỉ bảng của chính module
+  permission: 'contacts.view',
+  fields: ['name', 'phone', 'email', 'owner_member_id', 'stage', 'created_at', 'updated_at'],   // trường đọc được; `id` luôn có
+  filters: ['owner_member_id', 'stage', 'created_at'],   // tập con của fields, theo §3.1
+  sorts: ['created_at', 'name', 'updated_at'],           // tập con của fields, theo §3.1
+  defaultSort: { field: 'created_at', dir: 'desc' },
+  search: true,                          // tìm trên các cột `searchable` qua `search_text`
+  countsBy: ['stage'],                   // đếm theo nhóm (kanban); tập con của fields
+});
+```
+
+- Không có `handler`: bộ chạy chung (`packages/platform/query`) dựng SQL từ khai báo; tên bảng, cột lấy từ manifest, giá trị luôn là tham số bind. Cột không có trong `fields` không bao giờ ra khỏi máy chủ.
+- Bảng thường có **một** truy vấn danh sách chính cho admin; được khai thêm truy vấn danh sách khác trên cùng bảng với quyền khác (ví dụ ít trường hơn cho website, quyền `public`).
+- Input, kết quả, con trỏ, giới hạn (`limit` 1–100, mặc định 25; lô tối đa 20; đếm dừng ở 10.000): ADR-009 §3, §4, §8. `refs` có dạng `{ id, title, hidden, inactive? }` (ADR-018 §6).
+- **Tìm kiếm** (`search: true`): migration của module thêm cột sinh và index; các cột ghép **đúng bằng** tập `searchable` trong manifest. `search_text` là cột kỹ thuật, không có trong `fields`, không bao giờ trả ra:
+
+  ```sql
+  search_text text GENERATED ALWAYS AS (platform.vn_fold(concat_ws(' ', name, phone, email))) STORED
+  CREATE INDEX … USING gin (search_text gin_trgm_ops);
+  ```
+
+- **Dữ liệu cá nhân trên output:** truy vấn danh sách lấy `pii` từ cột. Truy vấn tự viết đánh dấu trên schema ra bằng `.meta({ pii: true })` của zod 4 (ADR-009 §7).
+- **Trường mở rộng và tham chiếu** (`include.ext`, `include.refs`) do bộ chạy lõi đọc theo `extends`, `titleField` và truy vấn danh sách chính của module sở hữu bảng; module không import code của nhau (ADR-009 §6).
+
+**Validator cho `admin.views`** (ADR-009 §6): `columns`/`filters`/`defaultSort` của view là tập con của `fields`/`filters`/`sorts` của truy vấn trong `query`; `groupBy` thuộc `countsBy` và là cột `enum`; `related` là bảng có truy vấn danh sách lọc được theo cột `ref` trỏ về entity; `fields` của form có trong input của `command`.
+
+### 3.3 Tham chiếu giữa module và tới thành viên (ADR-018)
+
+Bước 1–2 áp dụng cho mọi cột `ref`, `member` (kể cả `ref` trong cùng module); bước 3–5 cho tham chiếu sang module khác hoặc tới thành viên:
+
+1. **Khai cột** theo §3.1 (`kind: 'ref'` + `ref`, hoặc `kind: 'member'`). Bảng đích ở module khác phải có `titleField`.
+2. **Khoá ngoại hai cột, `ON DELETE RESTRICT`**; không `CASCADE`, không `SET NULL` sang schema khác. Cột được phép `NULL` (khoá ngoại không kiểm khi rỗng). Mỗi cột `ref`, `member` có index btree `(workspace_id, <cột>)`:
+
+   ```sql
+   FOREIGN KEY (workspace_id, contact_id)         REFERENCES contacts.contact (workspace_id, id) ON DELETE RESTRICT,
+   FOREIGN KEY (workspace_id, assignee_member_id) REFERENCES identity.member  (workspace_id, id) ON DELETE RESTRICT
+   ```
+
+3. **Thực thể bị trỏ tới khai một truy vấn kiểm tham chiếu** `<module>.resolve_<thực thể>`: input `{ ids: uuid[] }` (1–100), output `{ items: { id, … }[] }` chỉ có định danh và trạng thái, không dữ liệu cá nhân. Id không có hoặc khác workspace thì không có trong `items`. Lõi có `identity.resolve_members` (quyền `identity.view_members`, output `{ id, active }`).
+4. **Lệnh ghi tham chiếu gọi `ctx.query(<resolve>, { ids })`** khi giá trị tham chiếu đổi sang một giá trị khác `null`. `ctx.query` chạy trên transaction của lệnh và **kiểm quyền của actor** như truy vấn cấp trên cùng; `ctx.execute` (lệnh lồng) thì **không** kiểm lại (ADR-002 §3). Thành viên phải `active: true`; mọi lý do "không dùng được" trả một mã lỗi `<module>.<lý do>` gắn đường dẫn trường.
+5. **Lệnh xoá bản ghi có thể bị trỏ tới** (ví dụ lệnh ngược của "tạo") gọi `ctx.references({ table, id })` trước khi xoá (`table` là bảng của chính module); có kết quả thì `ctx.reject('<module>.<thực thể>_in_use', …)` kèm `referencedBy: ['<schema>.<bảng>']`. Khoá ngoại là chốt cuối: lõi đổi lỗi 23503 chưa xử lý thành `command.reference_conflict`.
+
+```ts
+// Ví dụ minh hoạ của ADR-018 §1; Dev đặt tên
+task: { labelKey: 'tasks.task', titleField: 'title', columns: {
+  assignee_member_id: { kind: 'member', labelKey: 'tasks.task.assignee' },
+  contact_id:         { kind: 'ref', ref: 'contacts.contact', labelKey: 'tasks.task.contact' },   // contacts có trong dependsOn
+  due_date:           { kind: 'date', labelKey: 'tasks.task.due_date' },
+  …
+} }
+```
+
 ## 4. Ví dụ: module `orders`
+
+> Ví dụ `orders` chỉ minh hoạ cú pháp (ADR-016, `README.md`). Bản 1.1 sửa nó cho khớp ADR-009, ADR-018: khoá ngoại `RESTRICT` và index cho cột `ref`, `titleField`, truy vấn danh sách, `search_text`, `query` trên view, `key`/`permission` trên `extends`.
 
 ### 4.1 Migration (cấu trúc thật)
 
@@ -128,11 +242,17 @@ CREATE TABLE orders.sales_order (
   note             text,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
+  -- cột kỹ thuật cho tìm kiếm (ADR-009 §5): ghép đúng các cột `searchable` của manifest
+  search_text      text GENERATED ALWAYS AS
+                     (platform.vn_fold(concat_ws(' ', order_number, recipient_name, recipient_phone))) STORED,
   UNIQUE (workspace_id, id),
   UNIQUE (workspace_id, order_number),
-  FOREIGN KEY (workspace_id, customer_id) REFERENCES customers.customer (workspace_id, id)
+  FOREIGN KEY (workspace_id, customer_id) REFERENCES customers.customer (workspace_id, id) ON DELETE RESTRICT   -- ADR-018 §3
 );
 CREATE INDEX sales_order_ws_status_created ON orders.sales_order (workspace_id, status, created_at DESC);
+CREATE INDEX sales_order_ws_created  ON orders.sales_order (workspace_id, created_at, id);   -- trường trong `sorts` (ADR-009 §8)
+CREATE INDEX sales_order_ws_customer ON orders.sales_order (workspace_id, customer_id);      -- mọi cột `ref` (ADR-018 §3)
+CREATE INDEX sales_order_search ON orders.sales_order USING gin (search_text gin_trgm_ops);
 SELECT platform.register_business_table('orders.sales_order');   -- RLS + trigger nhật ký (ADR-002, ADR-003)
 
 CREATE TABLE orders.order_line (
@@ -146,9 +266,11 @@ CREATE TABLE orders.order_line (
   quantity       int    NOT NULL CHECK (quantity > 0),
   line_total     bigint NOT NULL,
   UNIQUE (workspace_id, id),
-  FOREIGN KEY (workspace_id, order_id)   REFERENCES orders.sales_order (workspace_id, id),
-  FOREIGN KEY (workspace_id, variant_id) REFERENCES catalog.variant (workspace_id, id)
+  FOREIGN KEY (workspace_id, order_id)   REFERENCES orders.sales_order (workspace_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (workspace_id, variant_id) REFERENCES catalog.variant (workspace_id, id)    ON DELETE RESTRICT
 );
+CREATE INDEX order_line_ws_order   ON orders.order_line (workspace_id, order_id);
+CREATE INDEX order_line_ws_variant ON orders.order_line (workspace_id, variant_id);
 SELECT platform.register_business_table('orders.order_line');
 
 -- Bảng phụ gắn vào khách hàng (ADR-005 C3): hiển thị dưới customer.orders.*
@@ -164,7 +286,7 @@ CREATE TABLE orders.customer_stats (
 SELECT platform.register_business_table('orders.customer_stats');
 ```
 
-Khoá ngoại sang schema khác chỉ được trỏ tới bảng của module có trong `dependsOn`, hoặc tới `identity.workspace`. Lint migration kiểm điều này.
+Khoá ngoại sang schema khác chỉ được trỏ tới bảng của module có trong `dependsOn`, tới `identity.workspace`, hoặc tới `identity.member` (1.1, ADR-018 §3, bổ sung ADR-005 §6.5). Không khoá ngoại sang bảng lõi khác. Lint migration kiểm điều này.
 
 ### 4.2 Hợp đồng công khai
 
@@ -208,18 +330,19 @@ export const orderStatusChanged = defineEventContract('orders.order_status_chang
   payload: z.object({ orderId: z.string().uuid(), from: OrderStatus, to: OrderStatus }),
 });
 
-export const getOrder = defineQueryContract('orders.get_order', {
+export const getOrder = defineQueryContract('orders.get_order', {   // truy vấn tự viết
   input: z.object({ orderId: z.string().uuid() }),
-  output: z.object({ /* … đơn + dòng + trường mở rộng do registry ghép (customer.orders.*, order.shipping.*, order.payments.*) */ }),
+  output: z.object({ /* … đơn + dòng + trường mở rộng do registry ghép (customer.orders.*, order.shipping.*, order.payments.*);
+                        trường cá nhân đánh dấu, ví dụ recipientPhone: z.string().meta({ pii: true }) (ADR-009 §7) */ }),
 });
-// … confirmOrder, cancelOrder, placeStorefrontOrder, orderCreated, orderCancelled, orderCompleted, listOrders, salesSummary
+// … confirmOrder, cancelOrder, placeStorefrontOrder, orderCreated, orderCancelled, orderCompleted, salesSummary
 ```
 
 ### 4.3 Manifest
 
 ```ts
 // packages/modules/orders/src/manifest.ts
-import { defineModule, defineCommand } from '@kitbase/sdk';
+import { defineModule, defineCommand, defineCollectionQuery } from '@kitbase/sdk';
 import * as c from './contract';
 import * as customers from '@kitbase/mod-customers/contract';
 import * as catalog from '@kitbase/mod-catalog/contract';
@@ -243,7 +366,7 @@ export default defineModule({
 
   tables: {
     sales_order: {
-      labelKey: 'orders.sales_order', aggregateRoot: true,
+      labelKey: 'orders.sales_order', aggregateRoot: true, titleField: 'order_number',   // ADR-009 §6
       columns: {
         id:               { kind: 'id' },
         order_number:     { kind: 'text', labelKey: 'orders.sales_order.order_number', searchable: true, readOnly: true },
@@ -276,7 +399,9 @@ export default defineModule({
 
   extends: [
     { entity: 'customers.customer', table: 'customer_stats', namespace: 'orders',
-      fields: ['order_count', 'total_spent', 'last_order_at'] },              // → customer.orders.total_spent
+      fields: ['order_count', 'total_spent', 'last_order_at'],               // → customer.orders.total_spent
+      key: 'customer_id',                                                     // ADR-009 §6; index (workspace_id, customer_id) = khoá chính
+      permission: 'orders.view' },                                            // không có quyền thì không có namespace `orders`
   ],
 
   stateMachines: { order_status: orderStatusMachine },
@@ -352,7 +477,21 @@ export default defineModule({
   events: [c.orderCreated, c.orderConfirmed, c.orderStatusChanged, c.orderCancelled, c.orderCompleted, c.orderReturned],
 
   queries: [
-    { ...c.listOrders,    permission: 'orders.view',         handler: queries.listOrders },
+    defineCollectionQuery({                                  // truy vấn danh sách chính của sales_order (ADR-009 §1)
+      name: 'orders.list_orders', entity: 'orders.sales_order', permission: 'orders.view',
+      fields: ['order_number', 'status', 'channel', 'customer_id', 'payment_method', 'grand_total',
+               'recipient_name', 'recipient_phone', 'created_at', 'updated_at'],
+      filters: ['status', 'channel', 'customer_id', 'created_at'],
+      sorts: ['created_at'],
+      defaultSort: { field: 'created_at', dir: 'desc' },
+      search: true,                                          // order_number, recipient_name, recipient_phone → search_text
+      countsBy: ['status'],                                  // kanban
+    }),
+    defineCollectionQuery({                                  // cho `related: ['order_line']` của màn chi tiết
+      name: 'orders.list_order_lines', entity: 'orders.order_line', permission: 'orders.view',
+      fields: ['order_id', 'product_name', 'variant_label', 'unit_price', 'quantity', 'line_total'],
+      filters: ['order_id'],                               // cột `ref` trỏ về sales_order; index ở §4.1
+    }),
     { ...c.getOrder,      permission: 'orders.view',         handler: queries.getOrder },
     { ...c.salesSummary,  permission: 'orders.view_revenue', handler: queries.salesSummary },   // doanh thu theo ngày; Nhân viên không có quyền
     { ...c.ordersMissingPhone, permission: 'orders.view',    handler: queries.ordersMissingPhone },
@@ -374,12 +513,14 @@ export default defineModule({
 
   admin: {
     views: [
-      { entity: 'orders.sales_order', kind: 'list', permission: 'orders.view',
+      { entity: 'orders.sales_order', kind: 'list', permission: 'orders.view', query: 'orders.list_orders',
         columns: ['order_number', 'created_at', 'customer_id', 'grand_total', 'payment_method', 'status'],
         filters: ['status', 'channel', 'created_at'], defaultSort: { created_at: 'desc' } },
-      { entity: 'orders.sales_order', kind: 'kanban', groupBy: 'status', permission: 'orders.view',
+      { entity: 'orders.sales_order', kind: 'kanban', groupBy: 'status', permission: 'orders.view', query: 'orders.list_orders',
         moveWith: 'stateMachine:order_status' },   // kéo thả gọi đúng lệnh của chuyển trạng thái, sai thì bị chặn
-      { entity: 'orders.sales_order', kind: 'detail', permission: 'orders.view', related: ['order_line'] },
+      { entity: 'orders.sales_order', kind: 'detail', permission: 'orders.view', query: 'orders.list_orders', related: ['order_line'] },
+      { entity: 'orders.sales_order', kind: 'form', permission: 'orders.manage', command: 'orders.update_order_details',
+        fields: ['payment_method', 'shipping_fee', 'cod_amount', 'note'] },   // thứ tự trường của input lệnh
     ],
     screens: [
       { id: 'orders.create_from_chat', labelKey: 'orders.screens.create_from_chat', permission: 'orders.manage' },  // màn làm tay: dán đoạn chat
@@ -556,7 +697,7 @@ export default defineKit({
 - Mọi tên trong kit (`orders.order_confirmed`, `shipping.create_shipment`, `storefront.buy_box`, `orders.manage`…) được kiểm kiểu theo hợp đồng của các module đã liệt kê. Sai tên thì typecheck đỏ.
 - Chữ hiển thị là khoá i18n. Dữ liệu mẫu (tên sản phẩm) là dữ liệu, không phải chữ giao diện, nên viết thẳng.
 
-## 8. CI kiểm gì (tóm tắt ADR-005 §6)
+## 8. CI kiểm gì (tóm tắt ADR-005 §6, ADR-009 §8, ADR-018 §3)
 
 - [ ] `exports` của package module chỉ gồm `./manifest`, `./contract`, `./admin`, `./storefront`.
 - [ ] dependency-cruiser:
@@ -565,7 +706,7 @@ export default defineKit({
   - không vòng;
   - kit chỉ import `sdk` và `/contract`.
 - [ ] Kiểu Kysely của module chỉ chứa bảng của schema module; `pnpm db:types` không sinh ra khác biệt.
-- [ ] Migration chỉ tạo hoặc sửa đối tượng trong schema của module. Khoá ngoại chỉ trỏ tới module trong `dependsOn` hoặc `identity.workspace`. Mọi bảng gọi `platform.register_business_table`.
+- [ ] Migration chỉ tạo hoặc sửa đối tượng trong schema của module. Khoá ngoại chỉ trỏ tới module trong `dependsOn`, `identity.workspace` hoặc `identity.member` (ADR-018 §3). Khoá ngoại sang schema khác không `CASCADE`, không `SET NULL`. Mọi bảng gọi `platform.register_business_table`.
 - [ ] Manifest:
   - tiền tố tên đúng;
   - quyền đã khai;
@@ -573,7 +714,17 @@ export default defineKit({
   - `emits` hợp lệ;
   - sự kiện có phiên bản;
   - công cụ agent trỏ tới thứ có thật;
-  - cột manifest ↔ cột DB khớp hai chiều.
+  - cột manifest ↔ cột DB khớp hai chiều;
+  - `ref` trỏ bảng của chính module hoặc module trong `dependsOn`; bảng đích ở module khác có `titleField`; `member`, `date` không có `ref` (ADR-018 §1);
+  - truy vấn danh sách: `entity` là bảng của chính module; `filters`, `sorts`, `countsBy` là tập con của `fields` và đúng bảng §3.1 (ADR-009 §1, §3);
+  - `admin.views`: có `query` (list, detail, kanban) hoặc `command` (form) và khớp truy vấn/lệnh đó (§3.2);
+  - `extends` có `key`, `permission` (ADR-009 §6).
+- [ ] Test manifest có Postgres thật (ADR-009 §8, ADR-018 §3):
+  - mỗi trường trong `sorts` có index btree bắt đầu bằng `(workspace_id, <trường>)`;
+  - mỗi cột `ref`, `member` có index `(workspace_id, <cột>)` và đúng một khoá ngoại hai cột `(workspace_id, cột) → (workspace_id, id)`;
+  - mỗi `extends.key` có index `(workspace_id, key)`;
+  - bảng có truy vấn `search: true` có cột `search_text` ghép đúng tập `searchable` và index GIN trigram;
+  - output truy vấn tự viết có trường trùng tên cột `pii` của chính module thì phải có `.meta({ pii: true })`.
 - [ ] Kit:
   - tham chiếu hợp lệ;
   - tự động hoá qua kiểm vòng lặp tĩnh (cạnh "lệnh → sự kiện trong `emits` → luật nghe sự kiện đó");
@@ -581,6 +732,18 @@ export default defineKit({
 - [ ] Hash hợp đồng: đổi phá hợp đồng thì phải tăng major và có `CHANGELOG.md`.
 
 ## 9. Ghi chú thay đổi
+
+### 9.1 Thay đổi của chuẩn này
+
+Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không bỏ trường nào. Riêng `extends.key`, `extends.permission` là bắt buộc mới; chưa module production nào khai `extends` (chỉ fixture test) nên không cần chuyển đổi dữ liệu (ADR-009 §9).
+
+| Bản | Ngày | Nguồn | Thay đổi | Story đưa vào SDK |
+|---|---|---|---|---|
+| 1.0 | 23/10/2026 | ADR-005 | Bản đầu: hình dạng manifest module, kit, CI kiểm ranh giới | C02 |
+| 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
+| 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
+
+### 9.2 Thay đổi của từng module
 
 Đổi manifest hoặc schema sự kiện thì ghi vào `CHANGELOG.md` của module (`CLAUDE.md`, "Định nghĩa xong"):
 
