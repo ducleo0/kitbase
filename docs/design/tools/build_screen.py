@@ -15,7 +15,7 @@ tokens = (root / "packages/ui/tokens/tokens.css").read_text(encoding="utf-8").rs
 
 copy = {}
 for line in (root / "docs/design/copy/vi.md").read_text(encoding="utf-8").splitlines():
-    match = re.match(r"^\| `([a-z_.]+)` \| (.*) \|\s*$", line)
+    match = re.match(r"^\| `([a-z0-9_.]+)` \| (.*) \|\s*$", line)
     if match:
         copy[match.group(1)] = match.group(2)
 
@@ -24,5 +24,5 @@ out = tpl.replace("/*@@TOKENS@@*/", tokens).replace(
 )
 (root / f"docs/design/screens/{name}.html").write_text(out, encoding="utf-8")
 
-used = set(re.findall(r"t\('([a-z_]+(?:\.[a-z_]+)+)'", tpl))
+used = set(re.findall(r"t\('([a-z0-9_]+(?:\.[a-z0-9_]+)+)'", tpl))
 print("keys in vi.md:", len(copy), "used:", len(used), "missing:", sorted(used - set(copy)))

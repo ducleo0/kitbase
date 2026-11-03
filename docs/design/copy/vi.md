@@ -19,6 +19,12 @@
 | duyệt thay đổi | apply, thực thi lệnh | Người có quyền xác nhận bản đã xem |
 | lần chạy | command run | Một lô thay đổi cùng kết quả |
 | hoàn tác | undo, khôi phục thẳng dữ liệu | Tạo bản nháp thay đổi ngược để duyệt |
+| bộ ứng dụng | kit, App Kit, gói | Nhóm ứng dụng cài một lần cho doanh nghiệp (C06). Tên bộ đứng sau: "bộ Khởi đầu" |
+| ứng dụng | module, phân hệ, tính năng | Một phần dùng được riêng, ví dụ Liên hệ, Công việc (C06) |
+| cài | install, kích hoạt | Thêm bộ ứng dụng vào doanh nghiệp, qua bản nháp |
+| đang bật, đang tắt | enabled, disabled, active, inactive | Trạng thái của một ứng dụng đã cài |
+| liên hệ | contact, khách hàng (khi nói chung) | Người hoặc đơn vị trong danh bạ chung của doanh nghiệp |
+| công việc, việc | task, nhiệm vụ | "Công việc" là tên ứng dụng; trong câu dùng "việc" |
 
 ## C01 · Chung (`common.*`, `nav.*`)
 
@@ -28,6 +34,7 @@
 | `common.char_count` | {count}/{max} |
 | `nav.home` | Trang chính |
 | `nav.settings` | Cài đặt |
+| `nav.apps` | Ứng dụng |
 | `common.loading` | Đang tải… |
 | `common.retry` | Thử lại |
 | `common.close` | Đóng |
@@ -85,6 +92,8 @@
 | `workspace.name_hint` | Tối đa 80 ký tự. |
 | `workspace.home.empty_title` | {name} chưa có ứng dụng nào |
 | `workspace.home.empty_body` | Bước tiếp theo là chọn bộ ứng dụng cho ngành của bạn. Phần này sẽ có ở bản sau. |
+| `workspace.home.empty_body_apps` | Bước tiếp theo là cài một bộ ứng dụng cho doanh nghiệp. Bạn xem trước mọi thay đổi rồi mới cài. |
+| `workspace.home.open_apps` | Xem bộ ứng dụng |
 | `workspace.switcher.label` | Chọn doanh nghiệp |
 | `workspace.switcher.create` | Tạo doanh nghiệp mới |
 | `workspace.settings.title` | Cài đặt doanh nghiệp |
@@ -333,3 +342,86 @@ Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) khôn
 | `commands.history.actor_system` | Hệ thống |
 | `commands.history.actor_agent` | Agent |
 | `commands.history.actor_unknown` | Người dùng không xác định |
+| `commands.history.install_kit` | Cài bộ ứng dụng {kit} |
+| `commands.history.install_module` | Bật ứng dụng {module} |
+| `commands.history.uninstall_module` | Tắt ứng dụng {module} |
+
+## C06 · Ứng dụng và bộ ứng dụng (`apps.*`, `kits.*`, nhãn module)
+
+Màn Ứng dụng (C06-S08). `workspace.home.empty_body_apps` và `workspace.home.open_apps` là đề xuất thay `workspace.home.empty_body` khi S08 xong (chờ người dùng chọn, xem `flows/C06.md`). Tên, mô tả module và nhãn quyền là khoá khai trong manifest (`labelKey`); màn Ứng dụng chỉ đọc khoá, không biết module nào. Khoá `apps.demo.*` chỉ dùng trong khung xem thử.
+
+| Khoá | Chữ |
+|---|---|
+| `apps.title` | Ứng dụng |
+| `apps.lead_available` | Chọn bộ ứng dụng để bắt đầu. Bạn xem trước mọi thay đổi rồi mới cài. |
+| `apps.lead_installed` | Những gì doanh nghiệp của bạn đang dùng. |
+| `apps.kit.group` | bộ ứng dụng |
+| `apps.kit.will_add` | sẽ thêm |
+| `apps.kit.includes` | gồm |
+| `apps.kit.installed` | Đã cài |
+| `apps.kit.installed_on` | Cài lúc {time} ngày {date} |
+| `apps.kit.preview` | Xem trước khi cài |
+| `apps.kit.owner_only` | Chỉ Chủ cài được bộ ứng dụng. Nhờ Chủ của {name} cài giúp. |
+| `apps.module.enabled` | Đang bật |
+| `apps.module.disabled` | Đang tắt |
+| `apps.module.not_installed` | Chưa cài |
+| `apps.module.staff_can` | Nhân viên được: {permissions} |
+| `apps.module.staff_none` | Nhân viên chưa được dùng ứng dụng này. |
+| `apps.module.disabled_note` | Đang tắt nên chưa ai mở được {module}. Dữ liệu cũ vẫn được giữ. |
+| `apps.draft.summary` | Cài bộ {kit} |
+| `apps.draft.field_kit` | Bộ ứng dụng |
+| `apps.draft.field_state` | Trạng thái |
+| `apps.draft.field_staff` | Quyền của Nhân viên |
+| `apps.draft.no_undo_body` | Mỗi doanh nghiệp hiện chỉ dùng được một bộ ứng dụng và chưa gỡ được sau khi cài. Lần cài này không hoàn tác được. |
+| `apps.draft.event` | Bật lần lượt: {modules}. Lần cài được ghi vào nhật ký. |
+| `apps.draft.approve` | Duyệt và cài bộ {kit} |
+| `apps.draft.changed_body` | Chưa có gì được cài. Ứng dụng của doanh nghiệp đã đổi sau lúc bạn xem bản nháp. |
+| `apps.draft.replaced_body` | Bạn đã tạo một bản nháp mới hơn. Chưa có gì được cài. |
+| `apps.draft.expired_body` | Bản nháp chưa được duyệt trong 7 ngày nên đã hết hạn. Chưa có gì được cài. Tạo bản nháp mới ở màn Ứng dụng. |
+| `apps.draft.no_permission_body` | Chỉ Chủ duyệt được việc cài bộ ứng dụng. Chưa có gì được cài. |
+| `apps.back` | Về Ứng dụng |
+| `apps.view_installed` | Xem ứng dụng đang dùng |
+| `apps.installed_toast` | Đã cài bộ {kit} |
+| `apps.installed_toast_body` | Đã bật: {modules}. |
+| `apps.error.already_installed` | Bộ {kit} đã được cài ở phiên khác |
+| `apps.error.already_installed_body` | Có người trong doanh nghiệp vừa cài bộ này. Lần duyệt của bạn không thay đổi gì thêm. |
+| `apps.error.apply_offline` | Chưa gửi được lần duyệt |
+| `apps.error.apply_offline_body` | Mất kết nối mạng. Bấm Thử lại khi có mạng, Kitbase không cài hai lần. |
+| `apps.error.preview_offline` | Chưa tạo được bản nháp |
+| `apps.error.preview_offline_body` | Mất kết nối mạng. Chưa có gì thay đổi. |
+| `apps.load_error` | Chưa tải được danh sách ứng dụng |
+| `apps.catalog_empty` | Chưa có bộ ứng dụng nào để cài |
+| `apps.catalog_empty_body` | Đội Kitbase đang chuẩn bị. Bạn quay lại sau nhé. |
+| `platform.inverse.install_kit` | Chưa hoàn tác được vì Kitbase chưa cho gỡ bộ ứng dụng. |
+| `permissions.platform.manage_modules` | Cài và tắt ứng dụng |
+| `kits.starter.name` | Khởi đầu |
+| `kits.starter.summary` | Ghi lại khách, đối tác và việc cần làm. Hợp với mọi ngành. |
+| `contacts.module.label` | Liên hệ |
+| `contacts.module.summary` | Danh bạ chung của doanh nghiệp: tên, số điện thoại, email, ghi chú. |
+| `tasks.module.label` | Công việc |
+| `tasks.module.summary` | Việc cần làm, có hạn và người phụ trách. Gắn được với một liên hệ. |
+| `permissions.contacts.view` | Xem liên hệ |
+| `permissions.contacts.edit` | Thêm và sửa liên hệ |
+| `permissions.tasks.view` | Xem công việc |
+| `permissions.tasks.edit` | Thêm và sửa công việc |
+| `apps.demo.label` | C06 · Xem thử màn Ứng dụng |
+| `apps.demo.other_screen` | Màn này đã có ở demo C01 và C03. Demo C06 chỉ dựng Trang chính và Ứng dụng. |
+| `apps.demo.a1` | A1 · Chưa cài · Chủ |
+| `apps.demo.a2` | A2 · Đang tải màn |
+| `apps.demo.a3` | A3 · Lỗi tải màn |
+| `apps.demo.a4` | A4 · Danh mục rỗng |
+| `apps.demo.a5` | A5 · Đã cài · đang bật hết |
+| `apps.demo.a6` | A6 · Đã cài · Công việc đang tắt |
+| `apps.demo.a7` | A7 · Chưa cài · Nhân viên |
+| `apps.demo.a8` | A8 · Đã cài · Nhân viên |
+| `apps.demo.a9` | A9 · Mất mạng khi tạo bản nháp |
+| `apps.demo.d1` | D1 · Bản nháp cài bộ |
+| `apps.demo.d1a` | D1a · Bản nháp do agent soạn |
+| `apps.demo.d2` | D2 · Dữ liệu đã đổi |
+| `apps.demo.d3` | D3 · Bản nháp hết hạn |
+| `apps.demo.d4` | D4 · Bản nháp đã bị thay |
+| `apps.demo.d7` | D7 · Không đủ quyền duyệt |
+| `apps.demo.d13` | D13 · Đã bỏ bản nháp |
+| `apps.demo.f1` | F1 · Đã cài ở phiên khác |
+| `apps.demo.f3` | F3 · Mất mạng khi duyệt |
+| `apps.demo.h1` | H1 · Trang chính chưa cài (đề xuất) |
