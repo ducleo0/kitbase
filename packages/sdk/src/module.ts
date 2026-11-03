@@ -82,6 +82,7 @@ const column = z.strictObject({
     'bool',
     'enum',
     'datetime',
+    'date',
     'phone',
     'email',
     'address',

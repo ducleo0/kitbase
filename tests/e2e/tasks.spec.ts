@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { vi } from '../../apps/admin/src/i18n/vi.js';
+import { jsonHeaders, loginByUI, newEmail } from './auth-helpers.js';
+
+test('C06-S02: owner installs tasks, approves creation, changes status and undoes through authenticated API', async ({
+  page,
+}) => {
+  await loginByUI(page, newEmail());
+  await page
+    .getByRole('textbox', {
+      name: vi['workspace.create.name_label'],
+      exact: true,
+    })
+    .fill('Doanh nghiệp công việc');
+  await page
+    .getByRole('button', { name: vi['workspace.create.submit'], exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', {
+      name: 'Doanh nghiệp công việc chưa có ứng dụng nào',
+      exact: true,
+    }),
+  ).toBeVisible();
+  const workspace = /\/w\/([^/]+)/.exec(page.url())?.[1];
+  if (!workspace) throw new Error('Missing workspace');
+  const base = `/api/w/${workspace}`;
+  const draft = async (name: string, input: unknown) => {
+    const response = await page.request.post(`${base}/commands/dry-run`, {
+      headers: jsonHeaders,
+      data: {
+        commands: [{ name, input }],
+        idempotencyKey: crypto.randomUUID(),
+      },
+    });
+    expect(response.ok()).toBe(true);
+    const result = (await response.json()) as { id: string; status: string };
+    expect(result.status).toBe('draft');
+    return result.id;
+  };
+  const apply = async (id: string) => {
+    const response = await page.request.post(`${base}/changesets/${id}/apply`, {
+      headers: jsonHeaders,
+    });
+    expect(response.ok()).toBe(true);
+    const result = (await response.json()) as {
+      status: string;
+      runId: string;
+      outputs: { taskId: string }[];
+    };
+    expect(result.status).toBe('applied');
+    return result;
+  };
+  await apply(
+    await draft('platform.install_module', {
+      moduleId: 'tasks',
+      version: '1.0.0',
+    }),
+  );
+  const created = await apply(
+    await draft('tasks.create_task', {
+      title: 'Gọi khách',
+      note: 'Hẹn gọi lại',
+      dueDate: '2024-02-29',
+    }),
+  );
+  const taskId = created.outputs[0]?.taskId;
+  expect(taskId).toBeTruthy();
+  const changed = await apply(
+    await draft('tasks.change_task_status', { taskId, status: 'cancelled' }),
+  );
+  const rejectedId = await draft('tasks.change_task_status', {
+    taskId,
+    status: 'done',
+  });
+  const rejected = await page.request.post(
+    `${base}/changesets/${rejectedId}/apply`,
+    { headers: jsonHeaders },
+  );
+  expect(await rejected.json()).toMatchObject({
+    status: 'rejected',
+    code: 'tasks.transition_not_allowed',
+  });
+  const undo = await page.request.post(`${base}/runs/${changed.runId}/undo`, {
+    headers: jsonHeaders,
+  });
+  expect(undo.ok()).toBe(true);
+  const undoDraft = (await undo.json()) as { id: string; status: string };
+  expect(undoDraft.status).toBe('draft');
+  await apply(undoDraft.id);
+  await apply(
+    await draft('tasks.change_task_status', { taskId, status: 'doing' }),
+  );
+  await apply(
+    await draft('tasks.update_task', { taskId, dueDate: null, note: null }),
+  );
+});

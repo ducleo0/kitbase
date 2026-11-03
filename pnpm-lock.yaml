@@ -120,6 +120,21 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/modules/tasks:
+    dependencies:
+      '@kitbase/mod-contacts':
+        specifier: workspace:^1.0.0
+        version: link:../contacts
+      '@kitbase/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+      kysely:
+        specifier: ~0.29.7
+        version: 0.29.7
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/platform:
     dependencies:
       better-auth:

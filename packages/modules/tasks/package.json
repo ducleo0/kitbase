@@ -1,0 +1,19 @@
+{
+  "name": "@kitbase/mod-tasks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "exports": {
+    "./manifest": "./src/manifest.ts",
+    "./contract": "./src/contract.ts"
+  },
+  "dependencies": {
+    "@kitbase/sdk": "workspace:*",
+    "kysely": "~0.29.7",
+    "zod": "^4.6.7",
+    "@kitbase/mod-contacts": "workspace:^1.0.0"
+  }
+}

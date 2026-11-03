@@ -1,0 +1,86 @@
+import { z } from 'zod';
+import { taskStatuses } from './fields.js';
+
+export const tasksPermissions = {
+  view: 'tasks.view_tasks',
+  edit: 'tasks.edit_tasks',
+} as const;
+export const tasksCommandNames = {
+  create: 'tasks.create_task',
+  update: 'tasks.update_task',
+  changeStatus: 'tasks.change_task_status',
+  restore: 'tasks.restore_task',
+  revertCreation: 'tasks.revert_task_creation',
+} as const;
+export const tasksEventNames = {
+  created: 'tasks.task_created',
+  updated: 'tasks.task_updated',
+  statusChanged: 'tasks.task_status_changed',
+  removed: 'tasks.task_removed',
+} as const;
+export const tasksRejections = {
+  taskNotFound: 'tasks.task_not_found',
+  snapshotNotFound: 'tasks.snapshot_not_found',
+  invalidTransition: 'tasks.transition_not_allowed',
+} as const;
+export const taskAggregateType = 'task';
+const title = z
+  .string()
+  .transform((s) => s.trim().normalize('NFC'))
+  .refine((s) => s.length > 0, 'tasks.title_required')
+  .refine((s) => Array.from(s).length <= 200, 'tasks.title_too_long');
+const note = z
+  .string()
+  .transform((s) => s.trim().normalize('NFC'))
+  .refine((s) => Array.from(s).length <= 5000, 'tasks.note_too_long')
+  .nullable();
+const dueDate = z.iso.date().nullable();
+export const taskStatus = z.enum(taskStatuses);
+export const createTaskInput = z.strictObject({
+  title,
+  note: note.optional().transform((s) => s ?? null),
+  dueDate: dueDate.optional().transform((s) => s ?? null),
+});
+export const updateTaskInput = z
+  .strictObject({
+    taskId: z.uuid(),
+    title: title.optional(),
+    note: note.optional(),
+    dueDate: dueDate.optional(),
+  })
+  .refine(
+    (i) =>
+      i.title !== undefined || i.note !== undefined || i.dueDate !== undefined,
+    'tasks.nothing_to_update',
+  );
+export const changeTaskStatusInput = z.strictObject({
+  taskId: z.uuid(),
+  status: taskStatus,
+});
+export const taskOutput = z.strictObject({ taskId: z.uuid() });
+export const taskMutationOutput = z.strictObject({
+  taskId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export const restoreTaskInput = z.strictObject({
+  taskId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export const restoreTaskOutput = z.strictObject({
+  taskId: z.uuid(),
+  snapshotId: z.uuid().nullable(),
+  recreated: z.boolean(),
+});
+export const taskEventPayload = taskOutput;
+export const taskStatusEventPayload = z.strictObject({
+  taskId: z.uuid(),
+  oldStatus: taskStatus,
+  newStatus: taskStatus,
+});
+export type CreateTaskInput = z.output<typeof createTaskInput>;
+export type UpdateTaskInput = z.output<typeof updateTaskInput>;
+export type ChangeTaskStatusInput = z.output<typeof changeTaskStatusInput>;
+export type TaskOutput = z.output<typeof taskOutput>;
+export type TaskMutationOutput = z.output<typeof taskMutationOutput>;
+export type RestoreTaskInput = z.output<typeof restoreTaskInput>;
+export type RestoreTaskOutput = z.output<typeof restoreTaskOutput>;
