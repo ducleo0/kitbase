@@ -123,7 +123,7 @@ importers:
   packages/modules/tasks:
     dependencies:
       '@kitbase/mod-contacts':
-        specifier: workspace:*
+        specifier: workspace:^1.0.0
         version: link:../contacts
       '@kitbase/sdk':
         specifier: workspace:*
