@@ -1,7 +1,7 @@
 # C06 · Liên hệ, Công việc, kit "Khởi đầu": stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (03/11/2026, PR #96; S10 hoãn theo Q2) · PM · 03/11/2026 · Nguồn: `origin/main` tại `5984372`.
-> Chưa tạo issue. **10 story:** 8 `size:core`, 2 `size:routine` (S02, S06). S10 chỉ làm nếu người dùng chọn giữ ở Q2 ([brief](brief.md)).
+> Issue tạo 03/11/2026: S01 #97, S02 #98, S03 #99, S04 #100, S05 #101, S06 #102, S07 #103, S08 #104, S09 #105; S10 hoãn, không có issue. **10 story:** 8 `size:core`, 2 `size:routine` (S02, S06). Cổng kỹ thuật điểm 1–2: ADR-018 (PR #106). UX S08: PR #107 (thêm tiêu chí 8).
 > Truy vết từ C02: C02-S08 (thực thi dữ liệu mẫu) → **C06-S10**; C02-S09 (màn quản lý cài đặt) → **C06-S08** phần xem và cài kit; phần tắt/bật trên giao diện hoãn (N37, Q3).
 > "Cổng kỹ thuật điểm N" là mục N trong phần "Cổng kỹ thuật" của brief. "Quyền sửa liên hệ", "quyền xem việc"... là các khoá quyền của module theo ADR-015; tên khoá do Dev đặt theo ADR-005 §3.
 
@@ -23,9 +23,9 @@ flowchart LR
 | Story | Chờ thêm | Cần UX | Cần ADR |
 |---|---|---|---|
 | S01, S02, S07 | — | Không | Không (ADR-005, 015, 016) |
-| S03, S04 | Cổng kỹ thuật điểm 1 | Không | **Có** (điểm 1) |
-| S05, S06 | ADR-009 duyệt | Không | ADR-009 (đang viết) |
-| S08 | — | **Có** | Không |
+| S03, S04 | Cổng kỹ thuật điểm 1 | Không | ADR-018 (đã duyệt) |
+| S05, S06 | Bộ chạy truy vấn danh sách (C05) | Không | ADR-009, ADR-018 (đã duyệt) |
+| S08 | — | **Có** (đã duyệt, PR #107) | Không |
 | S09 | C05 merge | `ux-lite` khoá chữ | Không |
 | S10 | Q2 = giữ | Không (dùng bản nháp S08) | **Có** (điểm 3) |
 

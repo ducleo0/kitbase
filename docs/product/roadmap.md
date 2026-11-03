@@ -6,6 +6,7 @@
 > Roadmap kit Bán lẻ ngày 23/10 và task chi tiết của các epic chưa tới lượt đã bỏ (dọn repo 24/10); nội dung cũ còn trong lịch sử git.
 > Người dùng duyệt 28/10/2026 (spec PR #57, ADR-016 PR #58): C02 gồm S01–S07 + S10, nghiệm thu API/test, không cần UX; thực thi seed (S08) và màn quản lý cài đặt (S09) chuyển sang C06 cùng kit thật.
 > Cập nhật 03/11/2026: C04 đã xong (S01–S06, PR #88–#93, release v0.3.0). Người dùng duyệt spec C06 (PR #96) và ADR-009 (PR #95) ngày 03/11/2026, chọn mọi câu hỏi theo đề xuất: hoãn thực thi dữ liệu mẫu (C02-S08, S10 của C06) tới kit ngành, màn Ứng dụng chỉ xem và cài kit, brainstorm kit ngành khi đợt 1 C06 merge.
+> Cập nhật 03/11/2026 (sau duyệt): issue C06 #97–#105; ADR-018 (tham chiếu giữa module, kiểu ngày, PR #106) và UX màn Ứng dụng C06-S08 (PR #107) đã duyệt.
 > Cập nhật 30/10/2026: C01 và C03 đã xong (release v0.1.0); C02 đã xong (S01–S07 + S10, PR #68–#75, release v0.2.0 ngày 30/10/2026). Người dùng chốt Q1–Q3 ngày 30/10/2026: không thêm trạng thái "chưa gửi được" cho lời mời, giữ email đăng nhập và thu hồi phiên như hiện tại, dời webhook vào sang C10. Người dùng duyệt spec C04 (PR #77) và ADR-017 bổ sung ADR-004 (PR #79) ngày 30/10/2026; issue C04 #81–#86.
 
 ## 1. Quy trình mỗi epic
@@ -76,7 +77,7 @@ Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu 
 | C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng. **C01 đợt 2 cần từ C03-S01, S02:** lệnh kiểm quyền theo `actor.permissions` (ADR-015 §4); endpoint lệnh chung từ chối lệnh của actor `account` (ADR-014 §1); `register_business_table` có biến thể cột phân tách `id` (cho `identity.workspace`); ghi nhật ký cả lần bị từ chối vì quyền; bảng `outbox_event` và `ctx.emit` ghi sự kiện cùng transaction | `epics/C03-lop-lenh/` · **đã xong** (v0.1.0) |
 | C04 | Sự kiện và việc nền | M | 004, 017 | Chuyển phát sự kiện từ outbox (bảng outbox làm ở C03), subscriber, việc nền có thử lại, việc theo lịch (webhook vào dời sang C10, chốt 30/10/2026) | `epics/C04-su-kien-viec-nen/` · **đã xong** (v0.3.0) |
 | C05 | Truy vấn và admin tự sinh | L | cần 009 | Danh sách, chi tiết, form, kanban sinh từ manifest, dùng được trên điện thoại | chưa |
-| C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | 005, 015, 016; cần 009 và một ADR mới (tham chiếu chéo module) | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi; nhận thực thi seed tuỳ chọn và màn quản lý cài đặt từ C02-S08/S09, kiểm cùng kit thật. Đợt 1 nghiệm thu bằng API, không chờ C05 | `epics/C06-lien-he-cong-viec/` · **spec đã duyệt, đang làm** (9 story; S10 hoãn theo Q2) |
+| C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | 005, 009, 015, 016, 018 | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi; nhận thực thi seed tuỳ chọn và màn quản lý cài đặt từ C02-S08/S09, kiểm cùng kit thật. Đợt 1 nghiệm thu bằng API, không chờ C05 | `epics/C06-lien-he-cong-viec/` · **spec, ADR-018, UX S08 đã duyệt; đang làm** (9 story, issue #97–#105; S10 hoãn theo Q2) |
 | C07 | Cổng LLM | M | cần 007 | Mọi lượt gọi LLM qua một cổng, đếm chi phí, hạn mức, che dữ liệu cá nhân | chưa |
 | C08 | Agent v0 | L | | Chat đọc dữ liệu và soạn bản nháp trong quyền của người đang chat | chưa |
 | C09 | Tự động hoá | M | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai báo, bật/tắt được | chưa |
