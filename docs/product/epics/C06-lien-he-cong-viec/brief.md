@@ -1,7 +1,7 @@
 # C06 · Liên hệ, Công việc, kit "Khởi đầu"
 
-> Trạng thái: **spec chờ duyệt** · PM · 03/11/2026 · Nguồn: `origin/main` tại `5984372` (C01–C04 đã xong; C02 v0.2.0).
-> Chưa tạo issue. Cần người dùng trả lời Q1–Q5 ở cuối. C05 (admin tự sinh) và ADR-009 (truy vấn) đang làm song song; phần phụ thuộc ghi ở mục "Tách đợt để không bị C05 chặn".
+> Trạng thái: **spec đã duyệt** (người dùng, 03/11/2026, [PR #96](https://github.com/ducleo0/kitbase/pull/96)) · PM · 03/11/2026 · Nguồn: `origin/main` tại `5984372` (C01–C04 đã xong; C02 v0.2.0).
+> **Q1–Q5 đã chốt 03/11/2026** theo đề xuất: S10 (dữ liệu mẫu) hoãn tới kit ngành. ADR-009 đã duyệt cùng ngày (PR #95), Q4 "không có quyền theo dòng, việc của tôi là bộ lọc" áp dụng cho C06. C05 (admin tự sinh) và ADR-009 (truy vấn) đang làm song song; phần phụ thuộc ghi ở mục "Tách đợt để không bị C05 chặn".
 
 ## Vấn đề
 
@@ -104,6 +104,8 @@ Không cần ADR mới: vị trí package module/kit (`modules/<id>`, `kits/<id>
 - **Giả định chưa kiểm:** trường, trạng thái việc, quyền Nhân viên mặc định chưa hỏi shop thật nào.
 
 ## Câu hỏi cho người dùng
+
+> Người dùng chốt 03/11/2026: cả Q1–Q5 theo cột "Đề xuất".
 
 | # | Câu hỏi | Đề xuất | Phương án khác |
 |---|---|---|---|

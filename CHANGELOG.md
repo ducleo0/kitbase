@@ -2,6 +2,19 @@
 
 Ghi các bản phát hành của Kitbase. Thay đổi hợp đồng nền tảng (lệnh, sự kiện, migration) ghi chi tiết ở `packages/platform/CHANGELOG.md`.
 
+## v0.3.0 · 03/11/2026
+
+**C04 · Sự kiện và việc nền**: sự kiện trong outbox (C03) được chuyển phát tới subscriber của module đang dùng, chạy trong đúng workspace, không trùng và ghi qua Lớp lệnh; việc nền có thử lại, hàng việc lỗi và việc theo lịch. Email mời thành viên gửi nền và tự thử lại. Chạy thêm tiến trình nền bằng `pnpm dev:workers` cạnh API (xem `README.md`). Spec ở PR #77, ADR-017 ở PR #79.
+
+### C04 · Sự kiện và việc nền
+
+- **S01** Tiến trình nền riêng trên Postgres (pg-boss): thử lại theo nhóm `internal`/`external`, hàng việc lỗi không lưu payload hay dữ liệu cá nhân, dừng êm tối đa 25 giây, không mất việc khi bị tắt đột ngột (#88).
+- **S02** Chuyển phát sự kiện đã commit tới đúng subscriber của module đang active trong workspace; một bộ chuyển phát được bầu, có dự phòng; NOTIFY đánh thức ngay, quét dự phòng mỗi 2 giây (#89).
+- **S03** Subscriber chạy dưới RLS của workspace, handler và lệnh qua CommandBus cùng dấu `processed_event` trong một transaction; giao trùng không chạy hiệu ứng hai lần; nhật ký ghi nguồn subscriber (#90).
+- **S04** Giữ thứ tự sự kiện theo bản ghi gốc; một chuỗi lỗi không chặn bản ghi khác; thêm `pnpm ops:jobs list|retry|skip` để xử lý việc lỗi có ghi người làm và lý do (#91).
+- **S05** Việc theo lịch: dọn dữ liệu hạ tầng hết hạn mỗi ngày và cảnh báo khi sự kiện chờ quá 60 giây, chạy một lần dù nhiều worker, không chạy bù lịch lỡ (#92).
+- **S06** Email mời và gửi lại chuyển sang subscriber nền: yêu cầu trả về ngay sau khi lưu, SMTP lỗi thì tự thử lại; API bỏ trường `emailFailed` (#93).
+
 ## v0.2.0 · 30/10/2026
 
 **C02 · Module, kit và manifest**: lõi nền tảng biết khai báo, kiểm, đăng ký, cài, vô hiệu hoá và cài lại module/kit bằng hợp đồng công khai, mọi thay đổi đi qua Lớp lệnh (C03). Nghiệm thu bằng API và test, chưa có màn hình mới; chạy trên máy theo `README.md`. Spec ở PR #57, ADR-016 ở PR #58.

@@ -1,6 +1,6 @@
 # C06 · Liên hệ, Công việc, kit "Khởi đầu": stories và tiêu chí nghiệm thu
 
-> Trạng thái: **spec chờ duyệt** · PM · 03/11/2026 · Nguồn: `origin/main` tại `5984372`.
+> Trạng thái: **spec đã duyệt** (03/11/2026, PR #96; S10 hoãn theo Q2) · PM · 03/11/2026 · Nguồn: `origin/main` tại `5984372`.
 > Chưa tạo issue. **10 story:** 8 `size:core`, 2 `size:routine` (S02, S06). S10 chỉ làm nếu người dùng chọn giữ ở Q2 ([brief](brief.md)).
 > Truy vết từ C02: C02-S08 (thực thi dữ liệu mẫu) → **C06-S10**; C02-S09 (màn quản lý cài đặt) → **C06-S08** phần xem và cài kit; phần tắt/bật trên giao diện hoãn (N37, Q3).
 > "Cổng kỹ thuật điểm N" là mục N trong phần "Cổng kỹ thuật" của brief. "Quyền sửa liên hệ", "quyền xem việc"... là các khoá quyền của module theo ADR-015; tên khoá do Dev đặt theo ADR-005 §3.

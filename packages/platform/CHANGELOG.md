@@ -5,6 +5,26 @@
 - Subscriber external `identity.send_invitation_email` dựng thư từ dữ liệu tenant lúc gửi, retry theo C04 và ghi processed_event sau SMTP; Message-ID cố định cho mỗi invitation/sequence. Migration 0019 thêm queue gửi lời mời.
 - API mời/gửi lại bỏ emailFailed; admin giữ thông báo C01 sau commit. API và workers cần cùng INVITATION_TOKEN_SECRET; workers dùng cấu hình SMTP.
 
+## C04-S05 · việc theo lịch
+
+- Hai lịch nội bộ `platform.cleanup` (20:00 UTC mỗi ngày) và `platform.outbox_lag` (mỗi phút), `missed: skip`. Migration 0018 thêm DELETE outbox theo hạn giữ, policy khóa lệnh 30 ngày, index và ba queue provision lúc deploy. Không đổi lệnh, sự kiện, truy vấn hay manifest.
+
+## C04-S04 · thứ tự sự kiện
+
+- Consumer có thứ tự theo workspace/subscriber/aggregate, cursor cùng processed marker trong một transaction (migration 0016). Pin pg-boss 12.38.0, nâng schema 31 → 46 (migration 0017); giữ failed job 30 ngày, completed 7 ngày. Thêm `pnpm ops:jobs list|retry|skip`.
+
+## C04-S03 · subscriber trong workspace
+
+- Context subscriber chỉ có event, public query chỉ đọc và một lô execute qua CommandBus, giới hạn theo module, dependency, nguồn system và quyền. Migration 0015 thêm `processed_event` có RLS; sys chỉ dọn bản ghi quá 30 ngày.
+
+## C04-S02 · chuyển phát sự kiện
+
+- Migration 0014: trigger NOTIFY payload rỗng, con trỏ chuyển phát có RLS. Validator manifest chặn subscriber vào sự kiện ngoài module/dependency/lõi tin cậy, chặn external ở module thường và event version khác 1. Hàng đợi subscriber/DLQ tạo từ snapshot lúc deploy.
+
+## C04-S01 · tiến trình nền
+
+- Worker process riêng (pg-boss), migration 0011–0013 tạo bảng việc, schema pg-boss và queue; runtime role không có quyền DDL. Retry/backoff theo ADR-004 §7, hàng việc lỗi chỉ lưu metadata tối thiểu.
+
 ## C02-S07 · platform 1.3.0
 
 - Thêm `platform.install_kit({kitId,version,executeSeed?})` (`owner_only` qua `platform.manage_modules`, `agent: propose`) và sự kiện v1 `platform.kit_installed({kitId,version})`. Kế hoạch C03 gồm module/phụ thuộc, cấu hình hiệu lực trước/sau, quyền staff và metadata chưa thực thi. Seed execution luôn bị từ chối ở C02.
