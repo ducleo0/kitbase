@@ -348,7 +348,7 @@ Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) khôn
 
 ## C06 · Ứng dụng và bộ ứng dụng (`apps.*`, `kits.*`, nhãn module)
 
-Màn Ứng dụng (C06-S08). `workspace.home.empty_body_apps` và `workspace.home.open_apps` là đề xuất thay `workspace.home.empty_body` khi S08 xong (chờ người dùng chọn, xem `flows/C06.md`). Tên, mô tả module và nhãn quyền là khoá khai trong manifest (`labelKey`); màn Ứng dụng chỉ đọc khoá, không biết module nào. Khoá `apps.demo.*` chỉ dùng trong khung xem thử.
+Màn Ứng dụng (C06-S08). `workspace.home.empty_body_apps` và `workspace.home.open_apps` thay `workspace.home.empty_body` khi S08 xong (người dùng chốt 03/11/2026, `flows/C06.md` Q2). Tên, mô tả module và nhãn quyền là khoá khai trong manifest (`labelKey`); màn Ứng dụng chỉ đọc khoá, không biết module nào. Khoá `apps.demo.*` chỉ dùng trong khung xem thử.
 
 | Khoá | Chữ |
 |---|---|

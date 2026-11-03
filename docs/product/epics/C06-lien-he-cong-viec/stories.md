@@ -192,6 +192,7 @@ flowchart LR
 5. Given cài thất bại (kit đã cài ở phiên khác, dữ liệu đổi sau khi xem, mất mạng), When duyệt, Then Chủ thấy lý do bằng chữ trong `copy/vi.md` và trạng thái không đổi; bản nháp hết hạn hoặc bị thay theo hành vi C03.
 6. Given màn rộng 360px, When thực hiện ca 1–3, Then làm trọn được mà không cuộn ngang; mọi chữ lấy từ `copy/vi.md`.
 7. Given danh mục, When hiển thị, Then chỉ có kit production ("Khởi đầu"), không có fixture.
+8. Given workspace chưa có kit, When Chủ mở Trang chính, Then câu C01 "Phần này sẽ có ở bản sau" được thay bằng câu và nút "Xem bộ ứng dụng" dẫn tới màn Ứng dụng (màn H1 ở `flows/C06.md`; người dùng chốt UX Q2 ngày 03/11/2026).
 
 **Agent:** không thêm công cụ; bản nháp cài kit do agent soạn (C08) hiện trong cùng mẫu bản nháp.
 **Ngoài phạm vi:** tắt/bật module trên giao diện (N37), cài lẻ module, danh mục nhiều kit, mô tả kit dài kèm ảnh.
