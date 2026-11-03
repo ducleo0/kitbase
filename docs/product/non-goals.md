@@ -17,6 +17,22 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N36 | **Lưu trữ/xoá liên hệ, xoá việc** ngoài hoàn tác (C06, duyệt 03/11/2026) | Tạo nhầm thì hoàn tác; việc không làm thì "Đã huỷ"; xoá theo yêu cầu của khách thuộc C13 | Danh sách liên hệ cũ gây khó tìm trong pilot |
 | N38 | **Địa chỉ, nhãn/nhóm, loại liên hệ; việc lặp lại, việc con, bình luận, tệp đính kèm** (C06, duyệt 03/11/2026) | Chưa có dẫn chứng; kit ngành thêm trường bằng bảng phụ (ADR-005 C3) | Kit ngành cần, hoặc ≥ 3 shop pilot xin cùng một thứ |
 
+## 1b. Admin tự sinh (C05, duyệt 03/11/2026)
+
+| # | Không làm | Lý do | Xem xét lại khi |
+|---|---|---|---|
+| N40 | **Sắp xếp do người dùng chọn** trên danh sách (bấm đầu cột) | Mỗi danh sách có thứ tự mặc định do module khai; tìm và lọc thay cho sắp | ≥ 3 shop pilot xin, hoặc kit ngành có danh sách mà một thứ tự mặc định không đủ |
+| N41 | **Cập nhật thời gian thực trên admin** (SSE, ADR-009 G7) | Đội 1–10 người ít khi cùng sửa một bản ghi; admin tải lại sau lệnh của mình, khi quay lại tab, khi làm mới | Pilot gặp sai việc vì xem dữ liệu cũ, hoặc kit ngành có trạng thái đổi từ bên ngoài (webhook hãng vận chuyển) |
+| N42 | **Thao tác hàng loạt từ danh sách** (chọn nhiều dòng rồi đổi, ADR-009 G8) | Việc nhiều bước để agent soạn lô lệnh (C08) | Kit ngành có thao tác lặp mà agent không làm thay được, hoặc ≥ 3 shop pilot xin |
+| N43 | **Nhãn theo ngành ghi đè nhãn mặc định** (ADR-009 G9) | Kit "Khởi đầu" không cần | Kit ngành đầu tiên cần đổi tên trường, trạng thái |
+| N44 | **Lọc "hoặc", bộ lọc người dùng tự lưu** (ADR-009 G4) | Bộ lọc có tên do module khai thay phần lớn nhu cầu | ≥ 3 shop pilot lặp lại cùng một bộ lọc tay |
+| N45 | **Tiền, số, đúng/sai, địa chỉ, JSON trên admin tự sinh** | Chưa module nào dùng; tiền kéo theo quyết định font cột số (`docs/design/principles.md` Q1) | Module đầu tiên cần (kit ngành), cùng lúc chốt font cột số |
+| N46 | **Màn làm tay của module** (`admin.screens`) trong admin | Chưa module nào có | Kit ngành có màn không tự sinh được (ví dụ dán đoạn chat tạo đơn) |
+| N47 | **Nhật ký riêng trên trang chi tiết bản ghi** | Màn Nhật ký C03 đã có mọi thay đổi | Pilot hỏi "ai đã sửa khách này" mà màn Nhật ký không trả lời nhanh được |
+| N48 | **Phát hiện hai người sửa chồng một bản ghi trên form** | Hiếm ở đội nhỏ; mọi lần lưu có nhật ký và hoàn tác được | Pilot mất dữ liệu vì sửa chồng |
+| N49 | **Tạo bản ghi liên quan điền sẵn từ trang chi tiết** ("thêm việc cho khách này") | Form có ô chọn liên kết | Người dùng test C06-S09 vượt mục tiêu 3 phút, hoặc ≥ 3 shop pilot xin |
+| N50 | **Kiểu xem lịch, dashboard tự sinh** | Chưa có dẫn chứng | Kit ngành cần lịch hẹn, hoặc câu hỏi số liệu agent không trả lời được (N15) |
+
 ## 2. Vận hành
 
 | # | Không làm | Lý do | Xem xét lại khi |
