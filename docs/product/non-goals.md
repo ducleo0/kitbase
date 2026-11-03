@@ -11,6 +11,11 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | # | Không làm | Lý do | Xem xét lại khi |
 |---|---|---|---|
 | N07 | **Bảng tự tạo** (agent dựng bảng cho nhu cầu lẻ như "theo dõi nhà cung cấp") | Mở rộng bề mặt lớn, khó kiểm thử, dễ thành Odoo [NT §7, §9] | Sau pilot, khi ≥ 3 shop xin cùng loại dữ liệu ngoài kit |
+| N33 | **Nhắc việc đến hạn** (đề xuất C06, chờ duyệt) | Cần kênh báo cho người dùng chưa có (thông báo, ZNS); lọc "trễ hạn" ở C06-S06 đủ để Chủ tự xem | Kit ngành cần nhắc việc, hoặc ≥ 3 shop pilot quên việc dù có lọc trễ hạn |
+| N34 | **Gắn việc vào bản ghi bất kỳ** của module khác (đơn, lịch hẹn) (đề xuất C06, chờ duyệt) | Cần cơ chế tham chiếu đa module; C06 chỉ gắn việc với một liên hệ | Kit ngành có bản ghi cần gắn việc |
+| N35 | **Nhập/xuất liên hệ từ Excel, danh bạ; gộp liên hệ trùng** (đề xuất C06, chờ duyệt) | Định dạng phụ thuộc kit ngành và dữ liệu shop thật | Trước pilot, khi shop pilot cần chuyển danh sách khách sẵn có |
+| N36 | **Lưu trữ/xoá liên hệ, xoá việc** ngoài hoàn tác (đề xuất C06, chờ duyệt) | Tạo nhầm thì hoàn tác; việc không làm thì "Đã huỷ"; xoá theo yêu cầu của khách thuộc C13 | Danh sách liên hệ cũ gây khó tìm trong pilot |
+| N38 | **Địa chỉ, nhãn/nhóm, loại liên hệ; việc lặp lại, việc con, bình luận, tệp đính kèm** (đề xuất C06, chờ duyệt) | Chưa có dẫn chứng; kit ngành thêm trường bằng bảng phụ (ADR-005 C3) | Kit ngành cần, hoặc ≥ 3 shop pilot xin cùng một thứ |
 
 ## 2. Vận hành
 
@@ -41,3 +46,5 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N29 | **Giao diện tiếng Anh**, đa ngôn ngữ cho website | Người dùng là shop Việt bán cho khách Việt | Có shop bán cho khách nước ngoài, hoặc mở thị trường khác |
 | N30 | **App di động gốc** (iOS/Android) | Admin và agent phải dùng tốt trên **trình duyệt điện thoại**; app gốc tốn gấp đôi công | Thông báo đẩy/ dùng offline thành lý do bỏ cuộc trong pilot |
 | N32 | **Chặn người vào nhờ lời mời tự tạo workspace** khi danh sách cho phép đang bật (thêm 24/10/2026, C01 quyết định 8) | Ở pilot người được mời do Chủ chọn, rủi ro tài khoản rác nhỏ; chặn thì cần thêm trạng thái màn tạo và chọn workspace | Mở đăng ký rộng, hoặc chi phí LLM theo workspace vượt mức |
+| N37 | **Tắt/bật module trên giao diện** (phần của C02-S09) (đề xuất C06, chờ duyệt) | Hiếm dùng; API C02-S06 đã có; màn Ứng dụng C06-S08 chỉ xem và cài kit | Kit có module tuỳ chọn, hoặc shop pilot cần tắt một phần |
+| N39 | **Quyền theo từng bản ghi** (Nhân viên chỉ thấy việc/khách của mình) (đề xuất C06, chờ duyệt) | ADR-015 chỉ có khoá quyền theo module; thêm quyền theo dòng là thay đổi lớn | Shop pilot không muốn nhân viên thấy toàn bộ danh bạ |
