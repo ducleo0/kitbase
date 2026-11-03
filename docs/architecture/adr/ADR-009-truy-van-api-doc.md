@@ -1,6 +1,6 @@
 # ADR-009 · Truy vấn công khai và API đọc dữ liệu
 
-Trạng thái: **đề xuất** · tech-lead · chờ người dùng duyệt
+Trạng thái: **đã duyệt** · người dùng · 03/11/2026 (PR #95), Q1–Q5 chọn phương án (a) theo đề xuất. Chưa áp dụng vào sản phẩm; giả định G1–G9 xem lại khi có spec C05.
 Ngày: 2026-11-03
 Liên quan: [ADR-001](ADR-001-stack-va-monorepo.md) (REST/JSON, Kysely, ngưỡng thêm cache), [ADR-002](ADR-002-lop-lenh.md) §1, §4, §6, [ADR-003](ADR-003-phan-tach-workspace.md) §1–§7, [ADR-004](ADR-004-outbox-su-kien-hang-doi.md) §1 (payload không dữ liệu cá nhân), [ADR-005](ADR-005-manifest-module-kit.md) §1, §3, §4, §6 (C3: bảng phụ), [ADR-015](ADR-015-khoa-quyen-loi.md) §1, §4, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §5, §7 · [`module-manifest.md`](../module-manifest.md) §3 · roadmap C05 ("cần 009"), C06, C08 · luật kiến trúc 2, 4, 6, 7 trong `CLAUDE.md`
 
@@ -354,6 +354,8 @@ Ghi chú thay đổi vào `module-manifest.md` §9 khi story C05 đầu tiên l�
 - Kế hoạch truy vấn cho keyset `(col, id) > (…)` dùng index `(workspace_id, col, id)` khi có policy RLS (`EXPLAIN` trong test hiệu năng).
 
 ## Câu hỏi cho người dùng
+
+> Người dùng chốt 03/11/2026: Q1–Q5 đều chọn **(a)** theo đề xuất.
 
 | # | Câu hỏi | Phương án | Đề xuất |
 |---|---|---|---|
