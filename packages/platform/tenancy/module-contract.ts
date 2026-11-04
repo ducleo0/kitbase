@@ -63,8 +63,12 @@ export async function inspectModuleContract(
     source_columns: string[];
     target_columns: string[];
     primary_columns: string[];
+    delete_action: string;
+    indexed: boolean;
   }>`
-    select s.relname as source, tn.nspname||'.'||t.relname as target,
+    select s.relname as source, tn.nspname||'.'||t.relname as target, f.confdeltype as delete_action,
+      exists(select 1 from pg_index i where i.indrelid=s.oid and i.indisvalid and i.indpred is null and
+        array(select k.num from unnest(i.indkey) with ordinality k(num,pos) where k.pos<=cardinality(f.conkey) order by k.pos)=f.conkey) as indexed,
       array(select a.attname::text from unnest(f.conkey) with ordinality k(num,pos)
         join pg_attribute a on a.attrelid=s.oid and a.attnum=k.num order by k.pos) as source_columns,
       array(select a.attname::text from unnest(f.confkey) with ordinality k(num,pos)
@@ -98,6 +102,24 @@ export async function inspectModuleContract(
         `${manifest.id}.${key.source}: foreign key omits workspace pair to ${key.target}`,
       );
   }
+  for (const [table, metadata] of Object.entries(manifest.tables))
+    for (const [field, column] of Object.entries(metadata.columns)) {
+      if (column.kind !== 'ref') continue;
+      if (
+        !keys.rows.some(
+          (key) =>
+            key.source === table &&
+            key.target === column.ref &&
+            key.source_columns.join(',') === `workspace_id,${field}` &&
+            key.target_columns.join(',') === 'workspace_id,id' &&
+            key.delete_action === 'r' &&
+            key.indexed,
+        )
+      )
+        errors.push(
+          `${manifest.id}.${table}.${field}: ref requires indexed workspace/id RESTRICT foreign key`,
+        );
+    }
   for (const extension of manifest.extends ?? []) {
     const [owner, table] = extension.entity.split('.');
     const target = publicModules.find((module) => module.id === owner)?.tables[

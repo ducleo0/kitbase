@@ -28,10 +28,21 @@ export const contactsEventNames = {
 } as const;
 
 export const contactsRejections = {
+  contactInUse: 'contacts.contact_in_use',
   phoneTaken: 'contacts.phone_taken',
   contactNotFound: 'contacts.contact_not_found',
   snapshotNotFound: 'contacts.snapshot_not_found',
 } as const;
+
+export const contactsQueryNames = {
+  resolve: 'contacts.resolve_contacts',
+} as const;
+export const resolveContactsInput = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(100),
+});
+export const resolveContactsOutput = z.strictObject({
+  items: z.array(z.strictObject({ id: z.uuid() })),
+});
 
 export const contactAggregateType = 'contact';
 

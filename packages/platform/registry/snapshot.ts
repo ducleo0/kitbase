@@ -86,6 +86,7 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     inverse: c.inverse,
   }));
   const queries = module.queries.map((q) => ({
+    collection: q.collection,
     name: q.name,
     permission: q.permission,
     input: q.input,

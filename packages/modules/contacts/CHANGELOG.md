@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.1.0 · C06-S04
+
+- JSON Schema output của lookup lấy kiểu trường và `pii` từ manifest; tên liên hệ giữ `pii: true` theo ADR-009 §7.
+- C06-S04: truy vấn công khai `contacts.resolve_contacts` chỉ trả id cùng workspace; `contacts.list_contacts` lookup tên theo ids. Hoàn tác tạo từ chối `contacts.contact_in_use` kèm `referencedBy` khi còn bản ghi tham chiếu, kể cả module đã tắt.
+
 ## 1.0.0 · C06-S01
 
 - Module mới `contacts` (`@kitbase/mod-contacts`), không phải core. Bảng `contacts.contact` và `contacts.contact_snapshot` (migration `1001_contacts.sql`): có `workspace_id`, RLS, guard ghi qua lệnh và nhật ký; tên, SĐT, email, ghi chú khai `pii`. Nhật ký chỉ ghi `revision` (và `contact_id`/`revision` của bản chụp), không ghi dữ liệu cá nhân.

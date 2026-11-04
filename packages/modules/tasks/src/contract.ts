@@ -25,6 +25,7 @@ export const tasksRejections = {
   snapshotNotFound: 'tasks.snapshot_not_found',
   invalidTransition: 'tasks.transition_not_allowed',
   assigneeUnavailable: 'tasks.assignee_unavailable',
+  contactUnavailable: 'tasks.contact_unavailable',
 } as const;
 export const taskAggregateType = 'task';
 const title = z
@@ -41,6 +42,11 @@ const dueDate = z.iso.date().nullable();
 export const taskStatus = z.enum(taskStatuses);
 export const createTaskInput = z.strictObject({
   title,
+  contactId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .transform((id) => id ?? null),
   assigneeMemberId: z
     .uuid()
     .nullable()
@@ -53,6 +59,7 @@ export const updateTaskInput = z
   .strictObject({
     taskId: z.uuid(),
     title: title.optional(),
+    contactId: z.uuid().nullable().optional(),
     assigneeMemberId: z.uuid().nullable().optional(),
     note: note.optional(),
     dueDate: dueDate.optional(),
@@ -62,6 +69,7 @@ export const updateTaskInput = z
       i.title !== undefined ||
       i.note !== undefined ||
       i.dueDate !== undefined ||
+      i.contactId !== undefined ||
       i.assigneeMemberId !== undefined,
     'tasks.nothing_to_update',
   );

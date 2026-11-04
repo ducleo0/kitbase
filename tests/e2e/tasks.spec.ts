@@ -52,7 +52,7 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
     const result = (await response.json()) as {
       status: string;
       runId: string;
-      outputs: { taskId: string }[];
+      outputs: { taskId: string; contactId: string }[];
     };
     expect(result.status).toBe('applied');
     return result;
@@ -60,19 +60,58 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
   await apply(
     await draft('platform.install_module', {
       moduleId: 'tasks',
-      version: '2.0.0',
+      version: '3.0.0',
     }),
   );
+  const contact = await apply(
+    await draft('contacts.create_contact', { name: 'Khách của công việc' }),
+  );
+  const contactId = contact.outputs[0]?.contactId;
   const created = await apply(
     await draft('tasks.create_task', {
       title: 'Gọi khách',
       note: 'Hẹn gọi lại',
       dueDate: '2024-02-29',
       assigneeMemberId,
+      contactId,
     }),
   );
   const taskId = created.outputs[0]?.taskId;
   expect(taskId).toBeTruthy();
+  const lookup = await page.request.post(`${base}/queries`, {
+    headers: jsonHeaders,
+    data: {
+      queries: [
+        {
+          name: 'tasks.list_tasks',
+          input: { ids: [taskId], include: { refs: true } },
+        },
+      ],
+    },
+  });
+  expect(lookup.ok()).toBe(true);
+  expect(await lookup.json()).toMatchObject({
+    results: [
+      {
+        ok: true,
+        data: {
+          items: [
+            {
+              id: taskId,
+              contact_id: contactId,
+              refs: {
+                contact_id: {
+                  id: contactId,
+                  title: 'Khách của công việc',
+                  hidden: false,
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
   const changed = await apply(
     await draft('tasks.change_task_status', { taskId, status: 'cancelled' }),
   );

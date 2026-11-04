@@ -125,6 +125,13 @@ const app = createApp({
   secret,
   canSignUp,
   workspaces: {
+    queries: (workspaceId, actor, requests) =>
+      createWorkspaceModuleAccess(() => registry).executeQueries(
+        tenancy,
+        workspaceId,
+        actor,
+        requests,
+      ),
     access: createWorkspaceAccess(tenancy, async (workspaceId, actor) =>
       resolvePermissions({
         role: actor.role,

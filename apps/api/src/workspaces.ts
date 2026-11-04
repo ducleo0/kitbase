@@ -14,6 +14,11 @@ import {
 export interface WorkspaceOptions {
   access: WorkspaceAccess;
   bus: WorkspaceCommandOptions<unknown>['bus'];
+  queries?: (
+    workspaceId: string,
+    actor: UserActor,
+    requests: { name: string; input: unknown }[],
+  ) => Promise<unknown>;
   revokeMemberSessions?: (
     workspaceId: string,
     runId: string,
@@ -50,6 +55,41 @@ export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
         : {}),
     }),
   );
+  routes.post('/api/w/:workspaceId/queries', async (context) => {
+    const actor = actors.get(context.req.raw);
+    if (!actor || !options.queries)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    const parsed = z
+      .strictObject({
+        queries: z
+          .array(
+            z.strictObject({ name: z.string().min(1), input: z.unknown() }),
+          )
+          .min(1)
+          .max(20),
+      })
+      .safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success)
+      return context.json({ code: 'query.invalid_input' }, 400);
+    try {
+      return context.json(
+        await options.queries(
+          context.req.param('workspaceId'),
+          actor,
+          parsed.data.queries,
+        ),
+      );
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === '57014'
+      )
+        return context.json({ code: 'query.timeout' }, 503);
+      throw error;
+    }
+  });
   routes.get('/api/w/:workspaceId/members', async (context) => {
     const actor = actors.get(context.req.raw);
     if (!actor) return context.json({ code: 'NOT_FOUND' }, 404);

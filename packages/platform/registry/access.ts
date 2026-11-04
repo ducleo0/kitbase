@@ -1,4 +1,7 @@
 import { sql, type Transaction } from 'kysely';
+import { z } from 'zod';
+import { collectionLookup } from '../query/collection.js';
+import type { CollectionContext } from '../../sdk/src/query.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
 import { moduleAgentTools } from '../../sdk/src/module.js';
@@ -12,8 +15,9 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
   async function available<Database>(
     db: Transaction<Database>,
     workspaceId: string,
+    readOnly = false,
   ) {
-    const rows = await readModuleInstallState(db, workspaceId);
+    const rows = await readModuleInstallState(db, workspaceId, readOnly);
     const registry = getRegistry();
     const accepted = new Map<string, boolean>();
     const active = (module: ModuleManifest): boolean => {
@@ -48,6 +52,75 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
     return registry.list().filter(active);
   }
   return {
+    async executeQueries<Database>(
+      tenancy: Tenancy<Database>,
+      workspaceId: string,
+      actor: CommandActor,
+      requests: readonly { name: string; input: unknown }[],
+    ) {
+      if (actor.kind !== 'user') throw new Error('workspace.forbidden');
+      return tenancy.withWorkspace(
+        workspaceId,
+        actor,
+        async (db) => {
+          await sql`set local statement_timeout = '3s'`.execute(db);
+          const modules = await available(db, workspaceId, true);
+          const context = {
+            actor,
+            db,
+            workspaceId,
+            collection: collectionLookup(db, workspaceId, actor, modules),
+          };
+          const results: (
+            { ok: true; data: unknown } | { ok: false; code: string }
+          )[] = [];
+          for (const request of requests) {
+            const query = getRegistry()
+              .list()
+              .flatMap((module) => module.queries)
+              .find((query) => query.name === request.name);
+            if (!query) {
+              results.push({ ok: false, code: 'query.not_found' });
+              continue;
+            }
+            if (!modules.some((module) => module.queries.includes(query))) {
+              results.push({ ok: false, code: 'query.unavailable' });
+              continue;
+            }
+            if (!actor.permissions.has(query.permission)) {
+              results.push({ ok: false, code: 'workspace.forbidden' });
+              continue;
+            }
+            const parsed = query.input.safeParse(request.input);
+            if (!parsed.success) {
+              results.push({ ok: false, code: 'query.invalid_input' });
+              continue;
+            }
+            try {
+              const executable = query as ModuleQuery & {
+                execute(
+                  context: CollectionContext & {
+                    db: Transaction<Database>;
+                    workspaceId: string;
+                  },
+                  input: unknown,
+                ): Promise<unknown>;
+              };
+              results.push({
+                ok: true,
+                data: await executable.execute(context, parsed.data),
+              });
+            } catch (error) {
+              if (error instanceof z.ZodError)
+                results.push({ ok: false, code: 'query.invalid_input' });
+              else throw error;
+            }
+          }
+          return { results };
+        },
+        { readOnly: true, isolationLevel: 'repeatable read' },
+      );
+    },
     queryGate: async <Database>(
       db: Transaction<Database>,
       workspaceId: string,
@@ -134,6 +207,7 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
             actor: Actor;
             db: Transaction<Database>;
             workspaceId: string;
+            collection: CollectionContext['collection'];
           },
           input: Input,
         ): Promise<Output>;
@@ -145,7 +219,15 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
         // Check object identity too: a caller cannot substitute a handler under a known name.
         if (!modules.some((m) => m.queries.some((q) => q === query)))
           throw new Error('platform.module_unavailable');
-        return query.execute({ actor, db, workspaceId }, input);
+        return query.execute(
+          {
+            actor,
+            db,
+            workspaceId,
+            collection: collectionLookup(db, workspaceId, actor, modules),
+          },
+          input,
+        );
       });
     },
   };

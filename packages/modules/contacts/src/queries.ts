@@ -1,0 +1,39 @@
+import {
+  defineCollectionQuery,
+  defineQuery,
+  type CommandContext,
+} from '@kitbase/sdk';
+import type { DB } from './database.js';
+export const listContacts = defineCollectionQuery({
+  name: 'contacts.list_contacts',
+  entity: 'contacts.contact',
+  permission: 'contacts.view_contacts',
+  fields: ['name'],
+});
+import {
+  contactsPermissions,
+  contactsQueryNames,
+  resolveContactsInput,
+  resolveContactsOutput,
+} from './contract.js';
+
+export const resolveContacts = defineQuery({
+  name: contactsQueryNames.resolve,
+  permission: contactsPermissions.view,
+  input: resolveContactsInput,
+  output: resolveContactsOutput,
+  async handler(
+    ctx: Pick<CommandContext<DB>, 'actor' | 'db' | 'workspaceId'>,
+    input,
+  ) {
+    return {
+      items: await ctx.db
+        .selectFrom('contacts.contact')
+        .select('id')
+        .where('workspace_id', '=', ctx.workspaceId)
+        .where('id', 'in', input.ids)
+        .orderBy('id')
+        .execute(),
+    };
+  },
+});

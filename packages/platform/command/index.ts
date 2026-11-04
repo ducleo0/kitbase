@@ -1,4 +1,6 @@
 import { journalFields } from './journal.js';
+import { collectionLookup } from '../query/collection.js';
+import type { CollectionContext } from '../../sdk/src/query.js';
 import {
   type ActorNameResolver,
   parseHistoryInput,
@@ -130,6 +132,7 @@ class Rejection extends Error {
   constructor(
     readonly code: string,
     readonly paths?: string[],
+    readonly referencedBy?: string[],
   ) {
     super(code);
   }
@@ -909,6 +912,26 @@ export class CommandBus<Database> {
                   source: batch.source,
                   mode: previewOnly ? 'dry_run' : 'apply',
                   db: tx,
+                  references: async ({ table, id }) => {
+                    const moduleId = command.name.split('.')[0] ?? '';
+                    const entity = table.split('.')[1] ?? '';
+                    const owner = this.options.registry
+                      ?.list()
+                      .find((item) => item.id === moduleId);
+                    if (
+                      table !== `${moduleId}.${entity}` ||
+                      !entity ||
+                      !owner?.tables[entity] ||
+                      !z.uuid().safeParse(id).success
+                    )
+                      throw new Rejection('command.invalid_reference_target');
+                    const result = await sql<{
+                      entities: string[];
+                    }>`select platform.referencing_entities(${table}::regclass, ${id}::uuid) as entities`.execute(
+                      tx,
+                    );
+                    return result.rows[0]?.entities ?? [];
+                  },
                   query: async (name, input) => {
                     try {
                       assertHealthy();
@@ -921,7 +944,8 @@ export class CommandBus<Database> {
                               context: Pick<
                                 CommandContext<Database>,
                                 'actor' | 'db' | 'workspaceId'
-                              >,
+                              > &
+                                CollectionContext,
                               input: unknown,
                             ): Promise<unknown>;
                           })
@@ -936,11 +960,32 @@ export class CommandBus<Database> {
                         ))
                       )
                         throw new Rejection('query.not_available');
+                      const active = [];
+                      for (const module of this.options.registry?.list() ??
+                        []) {
+                        const queries = [];
+                        for (const candidate of module.queries)
+                          if (
+                            await this.options.queryAccess(
+                              tx,
+                              batch.workspaceId,
+                              candidate,
+                            )
+                          )
+                            queries.push(candidate);
+                        if (queries.length) active.push({ ...module, queries });
+                      }
                       return await query.execute(
                         {
                           actor: batch.actor,
                           db: tx,
                           workspaceId: batch.workspaceId,
+                          collection: collectionLookup(
+                            tx,
+                            batch.workspaceId,
+                            batch.actor,
+                            active,
+                          ),
                         },
                         input,
                       );
@@ -1017,10 +1062,10 @@ export class CommandBus<Database> {
                       aggregate: { ...aggregate },
                     });
                   },
-                  reject: (code, paths) => {
+                  reject: (code, paths, details) => {
                     const error =
                       /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(code)
-                        ? new Rejection(code, paths)
+                        ? new Rejection(code, paths, details?.referencedBy)
                         : new Error('Invalid rejection code');
                     attemptFailure ??= { error };
                     throw attemptFailure.error;
@@ -1211,7 +1256,9 @@ export class CommandBus<Database> {
             !['40P01', '40001', '55P03'].includes(databaseCode(error) ?? '') ||
             attempt >= 3
           )
-            throw error;
+            throw databaseCode(error) === '23503'
+              ? new Rejection('command.reference_conflict')
+              : error;
           await delay(randomInt(10, 50) * (attempt + 1));
         }
       }
@@ -1228,7 +1275,16 @@ export class CommandBus<Database> {
             ? {
                 ok: false as const,
                 code: error.code,
-                ...(error.paths ? { details: { paths: error.paths } } : {}),
+                ...(error.paths || error.referencedBy
+                  ? {
+                      details: {
+                        ...(error.paths ? { paths: error.paths } : {}),
+                        ...(error.referencedBy
+                          ? { referencedBy: error.referencedBy }
+                          : {}),
+                      },
+                    }
+                  : {}),
               }
             : (successful[index] ?? {
                 ok: false as const,
@@ -1266,7 +1322,16 @@ export class CommandBus<Database> {
         return {
           status: 'rejected',
           code: error.code,
-          ...(error.paths ? { details: { paths: error.paths } } : {}),
+          ...(error.paths || (error instanceof Rejection && error.referencedBy)
+            ? {
+                details: {
+                  ...(error.paths ? { paths: error.paths } : {}),
+                  ...(error instanceof Rejection && error.referencedBy
+                    ? { referencedBy: error.referencedBy }
+                    : {}),
+                },
+              }
+            : {}),
         };
       return { status: 'failed', code: 'command.failed', traceId: runId };
     }
