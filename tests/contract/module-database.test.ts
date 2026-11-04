@@ -253,6 +253,11 @@ it.each([
     'undeclared dependency',
   ],
   ['create index contract_base.idx on other.item(id)', 'outside owned schema'],
+  ['create index idx on other.item(id)', 'outside owned schema'],
+  [
+    'create table contract_base.item(id uuid references identity.account(id))',
+    'undeclared dependency',
+  ],
   [
     'create schema contract_base create table other.item(id uuid)',
     'owned schema',
@@ -276,11 +281,13 @@ it.each([
     validateModuleMigration(base, source);
   }).toThrow(expected);
 });
-it('accepts qualified DDL, quoted identifiers, dependency FKs and identity.workspace', () => {
+it('accepts qualified DDL, owned indexes, dependency FKs and public identity references', () => {
   for (const source of [
     '/* other.table */ CREATE TABLE "contract_base"."item"(id uuid REFERENCES identity.workspace(id), value text DEFAULT \'other.fake;\');',
     'CREATE TABLE contract_extra.item(workspace_id uuid, id uuid, FOREIGN KEY(workspace_id,id) REFERENCES contract_base.record(workspace_id,id));',
     'CREATE UNIQUE INDEX contract_extra.idx ON contract_extra.item(workspace_id,id);',
+    'CREATE INDEX idx ON contract_base.item(workspace_id,id);',
+    'CREATE TABLE contract_base.item(workspace_id uuid, member_id uuid, FOREIGN KEY(workspace_id,member_id) REFERENCES identity.member(workspace_id,id));',
   ])
     expect(() => {
       validateModuleMigration(

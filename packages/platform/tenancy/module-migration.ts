@@ -51,7 +51,7 @@ export function validateModuleMigration(
         owner !== manifest.id &&
         !(
           reference &&
-          ((owner === 'identity' && object === 'workspace') ||
+          ((owner === 'identity' && ['workspace', 'member'].includes(object)) ||
             Object.hasOwn(manifest.dependsOn, owner))
         )
       )
@@ -223,7 +223,17 @@ export function validateModuleMigration(
       at++;
     }
     if (statement[at] === 'concurrently') at++;
-    at = qualified(skipExists(at));
+    at = skipExists(at);
+    // PostgreSQL places an unqualified index in the owning table's schema.
+    // Ownership is established by the mandatory schema-qualified ON target below.
+    if (
+      verb === 'create' &&
+      (kind === 'index' || kind === 'unique') &&
+      statement[at + 1] !== '.'
+    ) {
+      if (!identifier(statement[at])) fail('index requires an identifier');
+      at++;
+    } else at = qualified(at);
     if (verb === 'create' && (kind === 'index' || kind === 'unique')) {
       if (statement[at] !== 'on') fail('index requires ON schema.table');
       qualified(at + 1);

@@ -111,6 +111,8 @@ export interface CommandContext<Database> {
   readonly db: Transaction<Database>;
   // Await nested commands sequentially; they share this transaction.
   execute(call: CommandCall): Promise<unknown>;
+  // Public query contracts, same workspace and transaction; actor permissions apply.
+  query(name: string, input: unknown): Promise<unknown>;
   newId(): string;
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;

@@ -9,6 +9,7 @@ export const tasksCommandNames = {
   create: 'tasks.create_task',
   update: 'tasks.update_task',
   changeStatus: 'tasks.change_task_status',
+  assign: 'tasks.assign_task',
   restore: 'tasks.restore_task',
   revertCreation: 'tasks.revert_task_creation',
 } as const;
@@ -16,12 +17,14 @@ export const tasksEventNames = {
   created: 'tasks.task_created',
   updated: 'tasks.task_updated',
   statusChanged: 'tasks.task_status_changed',
+  assigned: 'tasks.task_assigned',
   removed: 'tasks.task_removed',
 } as const;
 export const tasksRejections = {
   taskNotFound: 'tasks.task_not_found',
   snapshotNotFound: 'tasks.snapshot_not_found',
   invalidTransition: 'tasks.transition_not_allowed',
+  assigneeUnavailable: 'tasks.assignee_unavailable',
 } as const;
 export const taskAggregateType = 'task';
 const title = z
@@ -38,6 +41,11 @@ const dueDate = z.iso.date().nullable();
 export const taskStatus = z.enum(taskStatuses);
 export const createTaskInput = z.strictObject({
   title,
+  assigneeMemberId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .transform((id) => id ?? null),
   note: note.optional().transform((s) => s ?? null),
   dueDate: dueDate.optional().transform((s) => s ?? null),
 });
@@ -45,17 +53,28 @@ export const updateTaskInput = z
   .strictObject({
     taskId: z.uuid(),
     title: title.optional(),
+    assigneeMemberId: z.uuid().nullable().optional(),
     note: note.optional(),
     dueDate: dueDate.optional(),
   })
   .refine(
     (i) =>
-      i.title !== undefined || i.note !== undefined || i.dueDate !== undefined,
+      i.title !== undefined ||
+      i.note !== undefined ||
+      i.dueDate !== undefined ||
+      i.assigneeMemberId !== undefined,
     'tasks.nothing_to_update',
   );
 export const changeTaskStatusInput = z.strictObject({
   taskId: z.uuid(),
   status: taskStatus,
+});
+export const assignTaskInput = z.strictObject({
+  taskId: z.uuid(),
+  assigneeMemberId: z.uuid().nullable(),
+});
+export const taskAssignmentEventPayload = assignTaskInput.extend({
+  oldAssigneeMemberId: z.uuid().nullable(),
 });
 export const taskOutput = z.strictObject({ taskId: z.uuid() });
 export const taskMutationOutput = z.strictObject({

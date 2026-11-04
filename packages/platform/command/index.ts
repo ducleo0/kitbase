@@ -30,7 +30,7 @@ import {
   type RegisteredCommand,
 } from '../../sdk/src/index.js';
 import type { Tenancy } from '../tenancy/index.js';
-import type { ModuleManifest } from '../../sdk/src/module.js';
+import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
 export { defineCommand } from '../../sdk/src/index.js';
 export type {
   AgentCommandBus,
@@ -119,6 +119,11 @@ export interface CommandBusOptions<Database> {
     db: Transaction<Database>,
     workspaceId: string,
     name: string,
+  ) => Promise<boolean>;
+  queryAccess?: (
+    db: Transaction<Database>,
+    workspaceId: string,
+    query: ModuleQuery,
   ) => Promise<boolean>;
 }
 class Rejection extends Error {
@@ -904,6 +909,51 @@ export class CommandBus<Database> {
                   source: batch.source,
                   mode: previewOnly ? 'dry_run' : 'apply',
                   db: tx,
+                  query: async (name, input) => {
+                    try {
+                      assertHealthy();
+                      const query = this.options.registry
+                        ?.list()
+                        .flatMap((module) => module.queries)
+                        .find((item) => item.name === name) as
+                        | (ModuleQuery & {
+                            execute(
+                              context: Pick<
+                                CommandContext<Database>,
+                                'actor' | 'db' | 'workspaceId'
+                              >,
+                              input: unknown,
+                            ): Promise<unknown>;
+                          })
+                        | undefined;
+                      if (
+                        !query ||
+                        !this.options.queryAccess ||
+                        !(await this.options.queryAccess(
+                          tx,
+                          batch.workspaceId,
+                          query,
+                        ))
+                      )
+                        throw new Rejection('query.not_available');
+                      return await query.execute(
+                        {
+                          actor: batch.actor,
+                          db: tx,
+                          workspaceId: batch.workspaceId,
+                        },
+                        input,
+                      );
+                    } catch (error) {
+                      const failure =
+                        error instanceof Error &&
+                        error.message === 'workspace.forbidden'
+                          ? new Rejection('workspace.forbidden')
+                          : error;
+                      attemptFailure ??= { error: failure };
+                      throw attemptFailure.error;
+                    }
+                  },
                   newId,
                   recordAuditInput: (values) => {
                     Object.assign(auditInput, values);

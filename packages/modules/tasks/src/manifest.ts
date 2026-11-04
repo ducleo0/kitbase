@@ -5,11 +5,13 @@ import {
   changeTaskStatus,
   restoreTask,
   revertTaskCreation,
+  assignTask,
 } from './commands.js';
 import {
   taskAggregateType,
   taskEventPayload,
   taskStatusEventPayload,
+  taskAssignmentEventPayload,
   tasksCommandNames,
   tasksEventNames,
   tasksPermissions,
@@ -22,17 +24,19 @@ const values = {
   note: { kind: 'longtext', ...personal },
   due_date: { kind: 'date' },
   status: { kind: 'enum', enumValues: [...taskStatuses] as string[] },
+  assignee_member_id: { kind: 'member' },
 } as const;
 export const tasksCommands = [
   createTask,
   updateTask,
   changeTaskStatus,
+  assignTask,
   restoreTask,
   revertTaskCreation,
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '1.0.0',
+  version: '2.0.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -62,6 +66,7 @@ export const tasksManifest = defineModule({
         note: { ...values.note, readOnly: true },
         due_date: { ...values.due_date, readOnly: true },
         status: { ...values.status, readOnly: true },
+        assignee_member_id: { ...values.assignee_member_id, readOnly: true },
         revision: { kind: 'int', readOnly: true },
         task_created_at: { kind: 'datetime', readOnly: true },
         created_at: { kind: 'datetime', readOnly: true },
@@ -71,6 +76,12 @@ export const tasksManifest = defineModule({
   commands: [...tasksCommands],
   queries: [],
   events: [
+    {
+      type: tasksEventNames.assigned,
+      version: 1,
+      aggregateType: taskAggregateType,
+      payload: taskAssignmentEventPayload,
+    },
     ...[
       tasksEventNames.created,
       tasksEventNames.updated,
@@ -94,6 +105,7 @@ export const tasksManifest = defineModule({
       { use: tasksCommandNames.create },
       { use: tasksCommandNames.update },
       { use: tasksCommandNames.changeStatus },
+      { use: tasksCommandNames.assign },
     ],
   },
 });

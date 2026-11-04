@@ -8,6 +8,7 @@ import type { ColumnType } from 'kysely';
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface TasksTask {
+  assignee_member_id: string | null;
   created_at: Timestamp;
   due_date: Timestamp | null;
   id: string;
@@ -20,6 +21,7 @@ export interface TasksTask {
 }
 
 export interface TasksTaskSnapshot {
+  assignee_member_id: string | null;
   created_at: Timestamp;
   due_date: Timestamp | null;
   id: string;

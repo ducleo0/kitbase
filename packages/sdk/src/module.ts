@@ -75,6 +75,7 @@ const column = z.strictObject({
   kind: z.enum([
     'id',
     'ref',
+    'member',
     'text',
     'longtext',
     'int',
