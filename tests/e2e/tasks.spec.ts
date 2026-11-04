@@ -60,7 +60,7 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
   await apply(
     await draft('platform.install_module', {
       moduleId: 'tasks',
-      version: '1.0.0',
+      version: '2.0.0',
     }),
   );
   const created = await apply(

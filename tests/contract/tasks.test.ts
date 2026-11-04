@@ -423,7 +423,7 @@ async function workspace(install = true, userId = accountId) {
       await run(
         id,
         'platform.install_module',
-        { moduleId: 'tasks', version: '1.0.0' },
+        { moduleId: 'tasks', version: '2.0.0' },
         await actorFor(id, 'owner', userId),
       ),
     ).toMatchObject({ status: 'applied' });
@@ -517,7 +517,7 @@ describe('C06-S02 task commands on Postgres', () => {
       batch(id, actor, [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '1.0.0' },
+          input: { moduleId: 'tasks', version: '2.0.0' },
         },
       ]),
     );
@@ -804,7 +804,7 @@ describe('C06-S02 task commands on Postgres', () => {
     expect(
       await run(a, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '1.0.0',
+        version: '2.0.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect((await rows(a))[0]?.id).toBe(taskId);

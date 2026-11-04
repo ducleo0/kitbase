@@ -11,7 +11,7 @@ import {
 
 export const identityManifest = defineModule({
   id: 'identity',
-  version: '1.1.0',
+  version: '1.2.0',
   core: true,
   labelKey: 'permissions.identity.view_workspace',
   dependsOn: {},
