@@ -82,6 +82,7 @@ export async function inspectModuleContract(
     if (
       targetModule !== manifest.id &&
       key.target !== 'identity.workspace' &&
+      key.target !== 'identity.member' &&
       !Object.hasOwn(manifest.dependsOn, targetModule)
     )
       errors.push(

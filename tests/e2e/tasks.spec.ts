@@ -24,6 +24,13 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
   const workspace = /\/w\/([^/]+)/.exec(page.url())?.[1];
   if (!workspace) throw new Error('Missing workspace');
   const base = `/api/w/${workspace}`;
+  const membersResponse = await page.request.get(`${base}/members`);
+  expect(membersResponse.ok()).toBe(true);
+  const members = (await membersResponse.json()) as {
+    active: { memberId: string }[];
+  };
+  const assigneeMemberId = members.active[0]?.memberId;
+  expect(assigneeMemberId).toBeTruthy();
   const draft = async (name: string, input: unknown) => {
     const response = await page.request.post(`${base}/commands/dry-run`, {
       headers: jsonHeaders,
@@ -61,6 +68,7 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
       title: 'Gọi khách',
       note: 'Hẹn gọi lại',
       dueDate: '2024-02-29',
+      assigneeMemberId,
     }),
   );
   const taskId = created.outputs[0]?.taskId;
@@ -92,5 +100,22 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
   );
   await apply(
     await draft('tasks.update_task', { taskId, dueDate: null, note: null }),
+  );
+  const cleared = await apply(
+    await draft('tasks.assign_task', { taskId, assigneeMemberId: null }),
+  );
+  const restoreAssignee = await page.request.post(
+    `${base}/runs/${cleared.runId}/undo`,
+    { headers: jsonHeaders },
+  );
+  expect(restoreAssignee.ok()).toBe(true);
+  const restoreDraft = (await restoreAssignee.json()) as {
+    id: string;
+    status: string;
+  };
+  expect(restoreDraft.status).toBe('draft');
+  await apply(restoreDraft.id);
+  await apply(
+    await draft('tasks.update_task', { taskId, assigneeMemberId: null }),
   );
 });

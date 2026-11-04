@@ -1,5 +1,6 @@
 import { defineModule } from '../../sdk/src/module.js';
 import { identityPermissions } from './permissions.js';
+import { resolveMembers } from './resolve-members.js';
 import {
   getAccountOverview,
   getWorkspaceContext,
@@ -17,7 +18,12 @@ export const identityManifest = defineModule({
   permissions: [...identityPermissions],
   tables: {},
   commands: workspaceCommands,
-  queries: [getAccountOverview, getWorkspaceContext, listMembers],
+  queries: [
+    getAccountOverview,
+    getWorkspaceContext,
+    listMembers,
+    resolveMembers,
+  ],
   events: workspaceEvents,
   subscriptions: [
     {

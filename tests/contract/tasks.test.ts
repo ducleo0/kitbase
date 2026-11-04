@@ -29,6 +29,7 @@ import {
   resolvePermissions,
   workspaceCommands,
   workspaceEvents,
+  workspaceAggregates,
   createWorkspaceAccess,
 } from '../../packages/platform/identity/workspaces.js';
 import { workspaceCommandRoutes } from '../../apps/api/src/commands.js';
@@ -39,6 +40,7 @@ import {
   productModuleMigrations,
 } from '../../apps/api/src/composition.js';
 import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
+import { resolveMembers } from '../../packages/platform/identity/resolve-members.js';
 
 const registry = createProductRegistry();
 const access = createWorkspaceModuleAccess(() => registry);
@@ -92,6 +94,9 @@ beforeAll(async () => {
   });
   bus = new CommandBus({
     tenancy,
+    registry,
+    queryAccess: access.queryGate,
+    aggregates: workspaceAggregates,
     moduleAccess: access.commandGate,
     commands: () => [
       ...workspaceCommands,
@@ -110,6 +115,246 @@ afterAll(async () => {
   await tenancy.close();
   await admin.destroy();
   await container.stop();
+});
+
+describe('C06-S03 assignments', () => {
+  async function member(id: string, account = accountId) {
+    const result = await sql<{
+      id: string;
+    }>`select id from identity.member where workspace_id=${id} and account_id=${account}`.execute(
+      admin,
+    );
+    const found = result.rows[0];
+    if (!found) throw new Error('member fixture missing');
+    return found.id;
+  }
+  async function staff(id: string) {
+    const memberId = crypto.randomUUID();
+    await admin.transaction().execute(async (db) => {
+      await sql`alter table identity.member disable trigger require_command`.execute(
+        db,
+      );
+      await sql`alter table identity.member disable trigger capture_change`.execute(
+        db,
+      );
+      await sql`insert into identity.member(workspace_id,id,account_id,email,role) values (${id},${memberId},${otherId},'staff@example.test','staff')`.execute(
+        db,
+      );
+      await sql`set constraints all immediate`.execute(db);
+      await sql`alter table identity.member enable trigger require_command`.execute(
+        db,
+      );
+      await sql`alter table identity.member enable trigger capture_change`.execute(
+        db,
+      );
+    });
+    return memberId;
+  }
+  async function assigned(id: string, taskId: string) {
+    return (
+      await sql<{
+        assignee_member_id: string | null;
+        status: string;
+      }>`select assignee_member_id,status from tasks.task where workspace_id=${id} and id=${taskId}`.execute(
+        admin,
+      )
+    ).rows[0];
+  }
+  it('validates create/update/assign, previews without writes and emits only identifiers (AC1,4,6,7)', async () => {
+    const id = await workspace();
+    const owner = await member(id);
+    const employee = await staff(id);
+    const actor = {
+      ...(await actorFor(id, 'staff', otherId)),
+      permissions: new Set(['tasks.edit_tasks', 'identity.view_members']),
+    };
+    const draft = await bus.dryRun(
+      batch(id, actor, [
+        {
+          name: 'tasks.create_task',
+          input: { title: 'Private title', assigneeMemberId: owner },
+        },
+      ]),
+    );
+    expect(draft.status).toBe('draft');
+    expect(await rows(id)).toEqual([]);
+    const created = await bus.applyChangeSet(
+      id,
+      actor,
+      (draft as ChangeSet).id,
+    );
+    expect(created.status).toBe('applied');
+    if (created.status !== 'applied') throw new Error('create failed');
+    const taskId = (created.outputs[0] as { taskId: string }).taskId;
+    expect(await assigned(id, taskId)).toEqual({
+      assignee_member_id: owner,
+      status: 'todo',
+    });
+    expect(
+      await run(
+        id,
+        'tasks.update_task',
+        { taskId, assigneeMemberId: employee },
+        actor,
+      ),
+    ).toMatchObject({ status: 'applied' });
+    const removed = await run(
+      id,
+      'tasks.assign_task',
+      { taskId, assigneeMemberId: null },
+      actor,
+    );
+    expect(removed.status).toBe('applied');
+    expect((await assigned(id, taskId))?.assignee_member_id).toBeNull();
+    const events = await sql<{
+      payload: unknown;
+    }>`select payload from platform.outbox_event where workspace_id=${id} and type='tasks.task_assigned'`.execute(
+      admin,
+    );
+    expect(events.rows.map((r) => r.payload)).toEqual([
+      { taskId, oldAssigneeMemberId: null, assigneeMemberId: owner },
+      { taskId, oldAssigneeMemberId: owner, assigneeMemberId: employee },
+      { taskId, oldAssigneeMemberId: employee, assigneeMemberId: null },
+    ]);
+    const changes = await sql<{
+      before: Record<string, unknown>;
+      after: Record<string, unknown>;
+    }>`select before,after from platform.audit_change where workspace_id=${id} and table_name='tasks.task' order by sequence`.execute(
+      admin,
+    );
+    expect(changes.rows.at(-1)?.before.assignee_member_id).toBe(employee);
+    expect(changes.rows.at(-1)?.after.assignee_member_id).toBeNull();
+    expect(JSON.stringify(changes.rows)).not.toContain('Private title');
+  });
+  it('uses one rejection for absent, foreign, invited and removed members without writes (AC2,6)', async () => {
+    const id = await workspace();
+    const foreign = await workspace(true, otherId);
+    const removed = await staff(id);
+    expect(
+      await run(id, 'identity.remove_member', { memberId: removed }),
+    ).toMatchObject({ status: 'applied' });
+    const { taskId } = await create(id);
+    const invitation = await run(id, 'identity.invite_member', {
+      email: 'pending@example.test',
+      role: 'staff',
+    });
+    if (invitation.status !== 'applied') throw new Error('invite failed');
+    const invitationId = (invitation.outputs[0] as { invitationId: string })
+      .invitationId;
+    const before = await footprint(id);
+    for (const assigneeMemberId of [
+      crypto.randomUUID(),
+      await member(foreign, otherId),
+      removed,
+      invitationId,
+    ]) {
+      for (const [name, input] of [
+        ['tasks.create_task', { title: 'X', assigneeMemberId }],
+        ['tasks.update_task', { taskId, assigneeMemberId }],
+        ['tasks.assign_task', { taskId, assigneeMemberId }],
+      ] as const)
+        expect(await run(id, name, input)).toMatchObject({
+          status: 'rejected',
+          code: 'tasks.assignee_unavailable',
+          details: { paths: ['assigneeMemberId'] },
+        });
+    }
+    expect(await footprint(id)).toEqual(before);
+    const actor = await actorFor(id);
+    const ids = [
+      await member(id),
+      removed,
+      await member(foreign, otherId),
+      invitationId,
+    ];
+    const resolved = await tenancy.withWorkspace(id, actor, (db) =>
+      resolveMembers.execute({ actor, db, workspaceId: id }, { ids }),
+    );
+    expect(resolved.items).toEqual(
+      expect.arrayContaining([
+        { id: removed, active: false },
+        { id: ids[0], active: true },
+      ]),
+    );
+    expect(resolved.items).toHaveLength(2);
+    await expect(
+      tenancy.withWorkspace(id, actor, (db) =>
+        resolveMembers.execute({ actor, db, workspaceId: id }, { ids: [] }),
+      ),
+    ).rejects.toThrow();
+    expect(
+      await run(
+        id,
+        'tasks.assign_task',
+        { taskId, assigneeMemberId: await member(id) },
+        { ...actor, permissions: new Set(['tasks.edit_tasks']) },
+      ),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+  });
+  it('retains removed assignee, allows unrelated edits and reassignment, revalidates undo and stale drafts (AC3,5)', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const employee = await staff(id);
+    const { taskId } = await create(id);
+    await run(id, 'tasks.assign_task', { taskId, assigneeMemberId: employee });
+    const clear = await run(id, 'tasks.assign_task', {
+      taskId,
+      assigneeMemberId: null,
+    });
+    if (clear.status !== 'applied') throw new Error('clear failed');
+    const undo = (await bus.undo(id, owner, clear.runId)) as ChangeSet;
+    expect(undo.status).toBe('draft');
+    expect(await bus.applyChangeSet(id, owner, undo.id)).toMatchObject({
+      status: 'applied',
+    });
+    const stale = (await bus.dryRun(
+      batch(id, owner, [
+        {
+          name: 'tasks.create_task',
+          input: { title: 'X', assigneeMemberId: employee },
+        },
+      ]),
+    )) as ChangeSet;
+    await run(id, 'identity.remove_member', { memberId: employee });
+    expect(await assigned(id, taskId)).toEqual({
+      assignee_member_id: employee,
+      status: 'todo',
+    });
+    expect(
+      await tenancy.withWorkspace(id, owner, (db) =>
+        resolveMembers.execute(
+          { actor: owner, db, workspaceId: id },
+          { ids: [employee] },
+        ),
+      ),
+    ).toEqual({ items: [{ id: employee, active: false }] });
+    expect(
+      await run(id, 'tasks.update_task', { taskId, title: 'Renamed' }),
+    ).toMatchObject({ status: 'applied' });
+    expect(await bus.applyChangeSet(id, owner, stale.id)).toMatchObject({
+      status: 'rejected',
+      code: 'tasks.assignee_unavailable',
+    });
+    const reassigned = await run(id, 'tasks.assign_task', {
+      taskId,
+      assigneeMemberId: await member(id),
+    });
+    if (reassigned.status !== 'applied') throw new Error('assign failed');
+    expect(await bus.undo(id, owner, reassigned.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'tasks.assignee_unavailable',
+    });
+    const clearAgain = await run(id, 'tasks.assign_task', {
+      taskId,
+      assigneeMemberId: null,
+    });
+    if (clearAgain.status !== 'applied') throw new Error('clear failed');
+    await run(id, 'tasks.update_task', { taskId, note: 'Later' });
+    expect(await bus.undo(id, owner, clearAgain.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'command.undo_conflict',
+    });
+  });
 });
 
 async function actorFor(
@@ -249,6 +494,7 @@ describe('C06-S02 task commands on Postgres', () => {
         'tasks.create_task',
         'tasks.update_task',
         'tasks.change_task_status',
+        'tasks.assign_task',
       ].map((use) => ({ use, risk: 'write' })),
     );
     expect(

@@ -101,6 +101,8 @@ const tenancy = await createTenancy<unknown>({
 // Validate the complete composition before serving; core requires no workspace install rows.
 const bus = new CommandBus({
   tenancy,
+  registry,
+  queryAccess: createWorkspaceModuleAccess(() => registry).queryGate,
   moduleAccess: createWorkspaceModuleAccess(() => registry).commandGate,
   commands: () => [
     ...workspaceCommands,
