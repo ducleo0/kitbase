@@ -55,7 +55,18 @@ export function createModuleRegistry(
       errors.push(String(error));
     }
   }
-  for (const manifest of modules.values())
+  for (const manifest of modules.values()) {
+    for (const [table, metadata] of Object.entries(manifest.tables))
+      for (const [field, column] of Object.entries(metadata.columns)) {
+        if (column.kind !== 'ref' || !column.ref) continue;
+        const [owner, entity] = column.ref.split('.');
+        if (owner === manifest.id) continue;
+        const target = modules.get(owner ?? '')?.tables[entity ?? ''];
+        if (!target?.titleField || !target.columns[target.titleField])
+          errors.push(
+            `${manifest.id}: tables.${table}.${field}: cross-module ref target requires a valid titleField`,
+          );
+      }
     for (const [id, range] of Object.entries(manifest.dependsOn)) {
       const target = modules.get(id);
       if (!target) errors.push(`${manifest.id}: missing dependency ${id}`);
@@ -64,6 +75,7 @@ export function createModuleRegistry(
           `${manifest.id}: dependency version ${id}@${target.version} does not satisfy ${range}`,
         );
     }
+  }
   const ordered: ModuleManifest[] = [],
     visited = new Set<string>(),
     visiting = new Set<string>();

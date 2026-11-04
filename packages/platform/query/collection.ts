@@ -40,7 +40,7 @@ export function collectionLookup<Database>(
     const items = (
       await sql<
         Record<string, unknown>
-      >`select ${sql.join(fields.map((field) => sql.ref(field)))} from ${sql.table(definition.entity)} where workspace_id=${workspaceId} and id in (${sql.join(input.ids)}) order by id`.execute(
+      >`select ${sql.join(fields.map((field) => (table.columns[field]?.kind === 'date' ? sql`${sql.ref(field)}::text as ${sql.ref(field)}` : sql.ref(field))))} from ${sql.table(definition.entity)} where workspace_id=${workspaceId} and id in (${sql.join(input.ids)}) order by id`.execute(
         db,
       )
     ).rows;

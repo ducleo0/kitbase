@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { isRegisteredCommand, type Source } from './command.js';
-import { isRegisteredQuery, type CollectionDefinition } from './query.js';
+import {
+  bindCollectionOutput,
+  isRegisteredQuery,
+  type CollectionDefinition,
+} from './query.js';
 import type { SubscriberContext } from './subscriber.js';
 import {
   permissionDeclarationSchema,
@@ -241,6 +245,12 @@ export type AgentToolMetadata = z.infer<typeof tool> & {
 
 /** Declaration only: registration validates references without running consumers. */
 export function defineModule<const T extends ModuleManifest>(definition: T): T {
+  for (const query of definition.queries) {
+    if (!query.collection) continue;
+    const entity = query.collection.entity.split('.')[1] ?? '';
+    const table = definition.tables[entity];
+    if (table) bindCollectionOutput(query.collection, table.columns);
+  }
   const freeze = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;
     // Schemas retain their own implementation state; only freeze plain metadata.

@@ -3,6 +3,48 @@ import { permissionKeySchema, permissionSchema } from './permission.js';
 import type { CommandActor } from './command.js';
 
 const registrations = new WeakSet<object>();
+const collectionOutputs = new WeakMap<object, z.ZodType<CollectionOutput>>();
+
+/** Bind output fields from the owning manifest before publishing its contract. */
+export function bindCollectionOutput(
+  definition: CollectionDefinition,
+  columns: Readonly<
+    Record<string, { kind: string; pii?: boolean | undefined }>
+  >,
+) {
+  const fields: Record<string, z.ZodType> = { id: z.uuid() };
+  const refs: Record<string, z.ZodType> = {};
+  for (const field of definition.fields) {
+    const column = columns[field];
+    if (!column) throw new Error(`Unknown collection field ${field}`);
+    let value: z.ZodType =
+      column.kind === 'int' || column.kind === 'money'
+        ? z.number().int()
+        : column.kind === 'bool'
+          ? z.boolean()
+          : column.kind === 'json'
+            ? z.json()
+            : z.string();
+    value = value.nullable().optional();
+    fields[field] = column.pii ? value.meta({ pii: true }) : value;
+    if (column.kind === 'ref' || column.kind === 'member')
+      refs[field] = z
+        .strictObject({
+          id: z.uuid(),
+          title: z.string().nullable().meta({ pii: true }),
+          hidden: z.boolean(),
+        })
+        .optional();
+  }
+  if (Object.keys(refs).length) fields.refs = z.strictObject(refs).optional();
+  collectionOutputs.set(
+    definition,
+    z.strictObject({
+      items: z.array(z.strictObject(fields)),
+      nextCursor: z.null(),
+    }),
+  );
+}
 export interface CollectionDefinition {
   name: string;
   entity: string;
@@ -43,9 +85,11 @@ export function defineCollectionQuery(definition: CollectionDefinition) {
         .max(100)
         .optional(),
     }),
-    output: z.strictObject({
-      items: z.array(z.record(z.string(), z.unknown())),
-      nextCursor: z.null(),
+    output: z.lazy(() => {
+      const output = collectionOutputs.get(collection);
+      if (!output)
+        throw new Error('Collection must belong to a module manifest');
+      return output;
     }),
     handler: async (context: CollectionContext, input) =>
       context.collection(collection, input),

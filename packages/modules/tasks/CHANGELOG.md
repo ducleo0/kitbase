@@ -2,6 +2,7 @@
 
 ## 3.0.0 · C06-S04
 
+- JSON Schema output của lookup giữ `pii` cho tiêu đề/ghi chú và `refs.*.title`; ngày hạn trả chuỗi ngày lịch. Endpoint query trả `query.unavailable` khi module tắt/chưa cài theo ADR-009 §2.
 - C06-S04: tạo/sửa nhận `contactId` hoặc null, kiểm quyền xem liên hệ và tồn tại trong workspace qua hợp đồng công khai; FK RESTRICT ngăn liên kết mồ côi. Hoàn tác kiểm lại tham chiếu; snapshot giữ lịch sử định danh, không giữ FK tới liên hệ. `tasks.list_tasks` hỗ trợ lookup theo ids/select/include.refs, tên liên hệ che theo quyền truy vấn đích (ADR-009).
 
 ## 2.0.0

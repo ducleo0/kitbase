@@ -84,7 +84,7 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
               continue;
             }
             if (!modules.some((module) => module.queries.includes(query))) {
-              results.push({ ok: false, code: 'platform.module_unavailable' });
+              results.push({ ok: false, code: 'query.unavailable' });
               continue;
             }
             if (!actor.permissions.has(query.permission)) {

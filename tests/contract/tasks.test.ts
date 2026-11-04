@@ -118,6 +118,72 @@ afterAll(async () => {
 });
 
 describe('C06-S04 contact links', () => {
+  it('resolves a contact created earlier in the same batch, including dry-run replay', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const draft = await bus.dryRun(
+      batch(id, owner, [
+        {
+          name: 'contacts.create_contact',
+          ref: 'contact',
+          input: { name: 'Same batch' },
+        },
+        {
+          name: 'tasks.create_task',
+          input: {
+            title: 'Follow up',
+            dueDate: '2024-02-29',
+            contactId: { $ref: 'contact.contactId' },
+          },
+        },
+      ]),
+    );
+    expect(draft.status).toBe('draft');
+    if (draft.status !== 'draft') throw new Error('batch draft failed');
+    expect(await rows(id)).toEqual([]);
+    const applied = await bus.applyChangeSet(id, owner, draft.id);
+    expect(applied.status).toBe('applied');
+    if (applied.status !== 'applied') throw new Error('batch apply failed');
+    const contactId = (applied.outputs[0] as { contactId: string }).contactId;
+    const taskId = (applied.outputs[1] as { taskId: string }).taskId;
+    expect((await linked(id, taskId))?.contact_id).toBe(contactId);
+    expect(
+      await access.executeQueries(tenancy, id, owner, [
+        {
+          name: 'tasks.list_tasks',
+          input: { ids: [taskId] },
+        },
+      ]),
+    ).toMatchObject({
+      results: [{ ok: true, data: { items: [{ due_date: '2024-02-29' }] } }],
+    });
+  });
+
+  it('keeps references valid when contact deletion and linking run concurrently', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const c = await contact(id);
+    const made = await run(id, 'tasks.create_task', {
+      title: 'Concurrent link',
+    });
+    if (made.status !== 'applied') throw new Error('task fixture failed');
+    const taskId = (made.outputs[0] as { taskId: string }).taskId;
+    const undo = await bus.undo(id, owner, c.runId);
+    if (undo.status !== 'draft') throw new Error('undo draft failed');
+    const outcomes = await Promise.all([
+      bus.applyChangeSet(id, owner, undo.id),
+      run(id, 'tasks.update_task', { taskId, contactId: c.contactId }),
+    ]);
+    expect(outcomes.some((result) => result.status === 'applied')).toBe(true);
+    expect(outcomes.some((result) => result.status === 'rejected')).toBe(true);
+    const dangling = await sql<{
+      count: string;
+    }>`select count(*) from tasks.task t left join contacts.contact c on c.workspace_id=t.workspace_id and c.id=t.contact_id where t.workspace_id=${id} and t.contact_id is not null and c.id is null`.execute(
+      admin,
+    );
+    expect(dangling.rows[0]?.count).toBe('0');
+  });
+
   async function contact(id: string) {
     const result = await run(id, 'contacts.create_contact', {
       name: 'Khách liên quan',
@@ -248,7 +314,7 @@ describe('C06-S04 contact links', () => {
     ).toEqual({ results: [{ ok: false, code: 'workspace.forbidden' }] });
     await run(id, 'platform.uninstall_module', { moduleId: 'tasks' });
     expect(await read(owner, [{ name: 'tasks.list_tasks', input }])).toEqual({
-      results: [{ ok: false, code: 'platform.module_unavailable' }],
+      results: [{ ok: false, code: 'query.unavailable' }],
     });
   });
   it('creates, changes and clears one contact through drafts, journals links and retains them across disable/enable (AC1,4,6)', async () => {

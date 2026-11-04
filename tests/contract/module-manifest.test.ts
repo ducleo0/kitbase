@@ -131,7 +131,10 @@ describe('module public manifests', () => {
       labelKey: 'other.label',
       dependsOn: {},
       permissions: [],
-      tables: manifest.tables,
+      tables: {
+        ...manifest.tables,
+        record: { ...manifest.tables.record, titleField: 'value' },
+      },
       commands: [],
       queries: [],
       events: [],

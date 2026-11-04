@@ -2,6 +2,7 @@
 
 ## 1.1.0 · C06-S04
 
+- JSON Schema output của lookup lấy kiểu trường và `pii` từ manifest; tên liên hệ giữ `pii: true` theo ADR-009 §7.
 - C06-S04: truy vấn công khai `contacts.resolve_contacts` chỉ trả id cùng workspace; `contacts.list_contacts` lookup tên theo ids. Hoàn tác tạo từ chối `contacts.contact_in_use` kèm `referencedBy` khi còn bản ghi tham chiếu, kể cả module đã tắt.
 
 ## 1.0.0 · C06-S01
