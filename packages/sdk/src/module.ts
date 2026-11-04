@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isRegisteredCommand, type Source } from './command.js';
-import { isRegisteredQuery } from './query.js';
+import { isRegisteredQuery, type CollectionDefinition } from './query.js';
 import type { SubscriberContext } from './subscriber.js';
 import {
   permissionDeclarationSchema,
@@ -56,6 +56,7 @@ export interface ModuleCommand {
     | { readonly kind: 'command' };
 }
 export interface ModuleQuery {
+  readonly collection?: CollectionDefinition;
   readonly name: string;
   readonly permission: string;
   readonly input: z.ZodType;
@@ -98,6 +99,7 @@ const column = z.strictObject({
 });
 const table = z.strictObject({
   labelKey: text,
+  titleField: id.optional(),
   aggregateRoot: z.boolean().optional(),
   columns: z.record(id, column),
 });
@@ -315,6 +317,35 @@ export function validateModuleManifest(
     );
   }
   const events = new Set(manifest.events.map((e) => e.type));
+  for (const query of manifest.queries) {
+    if (!query.collection) continue;
+    const definition = query.collection;
+    const [owner, entity] = definition.entity.split('.');
+    const table = manifest.tables[entity ?? ''];
+    if (
+      owner !== manifest.id ||
+      !table ||
+      definition.fields.some((field) => !table.columns[field])
+    )
+      fail('queries', `invalid collection ${query.name}`);
+  }
+  for (const [name, table] of Object.entries(manifest.tables))
+    if (table.titleField && !table.columns[table.titleField])
+      fail(`tables.${name}.titleField`, 'unknown column');
+  for (const [table, definition] of Object.entries(manifest.tables))
+    for (const [field, column] of Object.entries(definition.columns)) {
+      if (column.kind !== 'ref') continue;
+      const namespace = column.ref?.split('.')[0];
+      if (
+        !namespace ||
+        (namespace !== manifest.id &&
+          !Object.hasOwn(manifest.dependsOn, namespace))
+      )
+        fail(
+          `tables.${table}.${field}`,
+          'ref requires target and direct dependency',
+        );
+    }
   for (const declared of manifest.events)
     if (declared.version !== 1)
       fail(`events.${declared.type}`, 'unsupported event version; expected 1');

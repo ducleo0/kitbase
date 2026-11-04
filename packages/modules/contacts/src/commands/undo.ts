@@ -145,7 +145,14 @@ export const revertContactCreation = defineCommand<
     const current = await lockContact(ctx, input.contactId);
     if (!current)
       return ctx.reject(contactsRejections.contactNotFound, ['contactId']);
-    // S04 adds the "no task is linked" condition through the tasks contract.
+    const referencedBy = await ctx.references({
+      table: 'contacts.contact',
+      id: current.id,
+    });
+    if (referencedBy.length)
+      return ctx.reject(contactsRejections.contactInUse, undefined, {
+        referencedBy,
+      });
     const snapshotId = await saveSnapshot(ctx, current);
     await ctx.db
       .deleteFrom('contacts.contact')

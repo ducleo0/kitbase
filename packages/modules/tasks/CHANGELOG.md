@@ -1,5 +1,9 @@
 # Công việc
 
+## 3.0.0 · C06-S04
+
+- C06-S04: tạo/sửa nhận `contactId` hoặc null, kiểm quyền xem liên hệ và tồn tại trong workspace qua hợp đồng công khai; FK RESTRICT ngăn liên kết mồ côi. Hoàn tác kiểm lại tham chiếu; snapshot giữ lịch sử định danh, không giữ FK tới liên hệ. `tasks.list_tasks` hỗ trợ lookup theo ids/select/include.refs, tên liên hệ che theo quyền truy vấn đích (ADR-009).
+
 ## 2.0.0
 
 - C06-S03: tạo/sửa/giao việc nhận `assigneeMemberId`, lệnh `tasks.assign_task`, sự kiện `tasks.task_assigned` chỉ chứa ID. Hoàn tác kiểm lại thành viên còn hoạt động qua `identity.resolve_members`.

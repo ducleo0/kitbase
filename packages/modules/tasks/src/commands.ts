@@ -1,6 +1,10 @@
 import { defineCommand, type CommandContext } from '@kitbase/sdk';
 import { sql } from 'kysely';
 import { z } from 'zod';
+import {
+  contactsQueryNames,
+  resolveContactsOutput,
+} from '@kitbase/mod-contacts/contract';
 import type { DB } from './database.js';
 import { canTransition } from './fields.js';
 import {
@@ -40,6 +44,18 @@ const lock = (ctx: Context, id: string) =>
     .forUpdate()
     .executeTakeFirst();
 type Row = NonNullable<Awaited<ReturnType<typeof lock>>>;
+async function validateContact(
+  ctx: Context,
+  next: string | null,
+  previous: string | null,
+) {
+  if (next === null || next === previous) return;
+  const result = resolveContactsOutput.parse(
+    await ctx.query(contactsQueryNames.resolve, { ids: [next] }),
+  );
+  if (!result.items.some((contact) => contact.id === next))
+    ctx.reject(errors.contactUnavailable, ['contactId']);
+}
 const memberResolution = z.strictObject({
   items: z.array(z.strictObject({ id: z.uuid(), active: z.boolean() })),
 });
@@ -77,6 +93,7 @@ async function snapshot(ctx: Context, row: Row) {
       id,
       task_id: row.id,
       assignee_member_id: row.assignee_member_id,
+      contact_id: row.contact_id,
       title: row.title,
       note: row.note,
       due_date: row.due_date,
@@ -112,6 +129,7 @@ export const createTask = defineCommand<CreateTaskInput, TaskOutput, DB>({
   },
   async handler(ctx, input) {
     await validateAssignee(ctx, input.assigneeMemberId, null);
+    await validateContact(ctx, input.contactId, null);
     const taskId = ctx.newId();
     await ctx.db
       .insertInto('tasks.task')
@@ -120,6 +138,7 @@ export const createTask = defineCommand<CreateTaskInput, TaskOutput, DB>({
         id: taskId,
         title: input.title,
         assignee_member_id: input.assigneeMemberId,
+        contact_id: input.contactId,
         note: input.note,
         due_date: input.dueDate,
         status: 'todo',
@@ -153,12 +172,16 @@ export const updateTask = defineCommand<
         ? current.assignee_member_id
         : input.assigneeMemberId;
     await validateAssignee(ctx, assignee, current.assignee_member_id);
+    const contact =
+      input.contactId === undefined ? current.contact_id : input.contactId;
+    await validateContact(ctx, contact, current.contact_id);
     const snapshotId = await snapshot(ctx, current);
     await ctx.db
       .updateTable('tasks.task')
       .set({
         title: input.title ?? current.title,
         assignee_member_id: assignee,
+        contact_id: contact,
         note: input.note === undefined ? current.note : input.note,
         due_date:
           input.dueDate === undefined ? current.due_date : input.dueDate,
@@ -308,12 +331,14 @@ export const restoreTask = defineCommand<
       current?.assignee_member_id ?? null,
     );
     const values = {
+      contact_id: saved.contact_id,
       assignee_member_id: saved.assignee_member_id,
       title: saved.title,
       note: saved.note,
       due_date: saved.due_date,
       status: saved.status,
     };
+    await validateContact(ctx, saved.contact_id, current?.contact_id ?? null);
     if (!current) {
       await ctx.db
         .insertInto('tasks.task')

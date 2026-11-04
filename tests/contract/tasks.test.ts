@@ -117,6 +117,319 @@ afterAll(async () => {
   await container.stop();
 });
 
+describe('C06-S04 contact links', () => {
+  async function contact(id: string) {
+    const result = await run(id, 'contacts.create_contact', {
+      name: 'Khách liên quan',
+    });
+    if (result.status !== 'applied') throw new Error('contact fixture failed');
+    return {
+      contactId: (result.outputs[0] as { contactId: string }).contactId,
+      runId: result.runId,
+    };
+  }
+  async function linked(id: string, taskId: string) {
+    return (
+      await sql<{
+        contact_id: string | null;
+        assignee_member_id: string | null;
+      }>`select contact_id,assignee_member_id from tasks.task where workspace_id=${id} and id=${taskId}`.execute(
+        admin,
+      )
+    ).rows[0];
+  }
+  it('reads reference titles only with the target permission; filters foreign/missing ids and rejects undeclared fields (AC1,2,3,7)', async () => {
+    const id = await workspace();
+    const other = await workspace();
+    const owner = await actorFor(id);
+    const local = await contact(id);
+    const foreign = await contact(other);
+    const created = await run(id, 'tasks.create_task', {
+      title: 'Lookup task',
+      contactId: local.contactId,
+    });
+    if (created.status !== 'applied') throw new Error('task fixture failed');
+    const taskId = (created.outputs[0] as { taskId: string }).taskId;
+    const input = {
+      ids: [taskId],
+      select: ['title', 'contact_id'],
+      include: { refs: true },
+    };
+    const read = (
+      actor: UserActor,
+      requests: { name: string; input: unknown }[],
+    ) => access.executeQueries(tenancy, id, actor, requests);
+    expect(
+      await read(owner, [{ name: 'tasks.list_tasks', input }]),
+    ).toMatchObject({
+      results: [
+        {
+          ok: true,
+          data: {
+            items: [
+              {
+                id: taskId,
+                refs: {
+                  contact_id: {
+                    id: local.contactId,
+                    title: 'Khách liên quan',
+                    hidden: false,
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const noContacts = {
+      ...owner,
+      permissions: new Set(
+        [...owner.permissions].filter(
+          (permission) => permission !== 'contacts.view_contacts',
+        ),
+      ),
+    };
+    const hidden = await read(noContacts, [
+      { name: 'tasks.list_tasks', input },
+      {
+        name: 'contacts.list_contacts',
+        input: { ids: [local.contactId, foreign.contactId] },
+      },
+      { name: 'contacts.resolve_contacts', input: { ids: [local.contactId] } },
+    ]);
+    expect(hidden).toMatchObject({
+      results: [
+        {
+          ok: true,
+          data: {
+            items: [
+              {
+                refs: {
+                  contact_id: {
+                    id: local.contactId,
+                    title: null,
+                    hidden: true,
+                  },
+                },
+              },
+            ],
+          },
+        },
+        { ok: false, code: 'workspace.forbidden' },
+        { ok: false, code: 'workspace.forbidden' },
+      ],
+    });
+    expect(JSON.stringify(hidden)).not.toContain('Khách liên quan');
+    expect(JSON.stringify(hidden)).not.toContain(foreign.contactId);
+    expect(
+      await read(owner, [
+        {
+          name: 'contacts.list_contacts',
+          input: { ids: [foreign.contactId, crypto.randomUUID()] },
+        },
+        {
+          name: 'tasks.list_tasks',
+          input: { ...input, select: ['workspace_id'] },
+        },
+        { name: 'tasks.list_tasks', input: { ids: [] } },
+      ]),
+    ).toEqual({
+      results: [
+        { ok: true, data: { items: [], nextCursor: null } },
+        { ok: false, code: 'query.invalid_input' },
+        { ok: false, code: 'query.invalid_input' },
+      ],
+    });
+    expect(
+      await read({ ...owner, permissions: new Set() }, [
+        { name: 'tasks.list_tasks', input },
+      ]),
+    ).toEqual({ results: [{ ok: false, code: 'workspace.forbidden' }] });
+    await run(id, 'platform.uninstall_module', { moduleId: 'tasks' });
+    expect(await read(owner, [{ name: 'tasks.list_tasks', input }])).toEqual({
+      results: [{ ok: false, code: 'platform.module_unavailable' }],
+    });
+  });
+  it('creates, changes and clears one contact through drafts, journals links and retains them across disable/enable (AC1,4,6)', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const a = await contact(id);
+    const b = await contact(id);
+    const assignee = (
+      await sql<{
+        id: string;
+      }>`select id from identity.member where workspace_id=${id} and account_id=${accountId}`.execute(
+        admin,
+      )
+    ).rows[0]?.id;
+    if (!assignee) throw new Error('member fixture failed');
+    const proposed = await bus.dryRun(
+      batch(id, owner, [
+        {
+          name: 'tasks.create_task',
+          input: {
+            title: 'Gọi lại',
+            contactId: a.contactId,
+            assigneeMemberId: assignee,
+          },
+        },
+      ]),
+    );
+    expect(proposed.status).toBe('draft');
+    expect(await rows(id)).toEqual([]);
+    const created = await bus.applyChangeSet(
+      id,
+      owner,
+      (proposed as ChangeSet).id,
+    );
+    if (created.status !== 'applied') throw new Error('create failed');
+    const taskId = (created.outputs[0] as { taskId: string }).taskId;
+    expect(await linked(id, taskId)).toEqual({
+      contact_id: a.contactId,
+      assignee_member_id: assignee,
+    });
+    const changed = await run(id, 'tasks.update_task', {
+      taskId,
+      contactId: b.contactId,
+    });
+    if (changed.status !== 'applied') throw new Error('update failed');
+    const history = await sql<{
+      before: unknown;
+      after: unknown;
+    }>`select before,after from platform.audit_change where workspace_id=${id} and table_name='tasks.task' and command_run_id=${changed.runId}`.execute(
+      admin,
+    );
+    expect(JSON.stringify(history.rows)).toContain(b.contactId);
+    expect(
+      await run(id, 'platform.uninstall_module', { moduleId: 'tasks' }),
+    ).toMatchObject({ status: 'applied' });
+    expect(
+      await run(id, 'platform.install_module', {
+        moduleId: 'tasks',
+        version: '3.0.0',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect(await linked(id, taskId)).toEqual({
+      contact_id: b.contactId,
+      assignee_member_id: assignee,
+    });
+    expect(
+      await run(id, 'tasks.update_task', { taskId, contactId: null }),
+    ).toMatchObject({ status: 'applied' });
+    expect((await linked(id, taskId))?.contact_id).toBeNull();
+  });
+  it('rejects missing and foreign contacts identically and requires view permission only when attaching (AC2,3,7)', async () => {
+    const a = await workspace();
+    const b = await workspace();
+    const local = await contact(a);
+    const foreign = await contact(b);
+    const { taskId } = await create(a);
+    for (const contactId of [crypto.randomUUID(), foreign.contactId]) {
+      const before = await footprint(a);
+      for (const name of ['tasks.create_task', 'tasks.update_task'])
+        expect(
+          await run(
+            a,
+            name,
+            name.endsWith('create_task')
+              ? { title: 'Gọi', contactId }
+              : { taskId, contactId },
+          ),
+        ).toMatchObject({
+          status: 'rejected',
+          code: 'tasks.contact_unavailable',
+          details: { paths: ['contactId'] },
+        });
+      expect(await footprint(a)).toEqual(before);
+    }
+    const owner = await actorFor(a);
+    const restricted = {
+      ...owner,
+      permissions: new Set(
+        [...owner.permissions].filter((p) => p !== 'contacts.view_contacts'),
+      ),
+    };
+    expect(
+      await run(
+        a,
+        'tasks.update_task',
+        { taskId, contactId: local.contactId },
+        restricted,
+      ),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    expect(
+      await run(a, 'tasks.update_task', { taskId, contactId: local.contactId }),
+    ).toMatchObject({ status: 'applied' });
+    expect(
+      await run(
+        a,
+        'tasks.update_task',
+        { taskId, title: 'Đổi tiêu đề' },
+        restricted,
+      ),
+    ).toMatchObject({ status: 'applied' });
+    expect(
+      await run(
+        a,
+        'tasks.update_task',
+        { taskId, contactId: null },
+        restricted,
+      ),
+    ).toMatchObject({ status: 'applied' });
+  });
+  it('blocks contact creation undo while tasks are linked even when disabled, permits it after unlinking and revalidates stale drafts and undo (AC4,5)', async () => {
+    const id = await workspace();
+    const owner = await actorFor(id);
+    const c = await contact(id);
+    const made = await run(id, 'tasks.create_task', {
+      title: 'Gọi',
+      contactId: c.contactId,
+    });
+    if (made.status !== 'applied') throw new Error('task fixture failed');
+    const taskId = (made.outputs[0] as { taskId: string }).taskId;
+    for (const disabled of [false, true]) {
+      if (disabled)
+        await run(id, 'platform.uninstall_module', { moduleId: 'tasks' });
+      expect(await bus.undo(id, owner, c.runId)).toMatchObject({
+        status: 'rejected',
+        code: 'contacts.contact_in_use',
+        details: { referencedBy: ['tasks.task'] },
+      });
+    }
+    await run(id, 'platform.install_module', {
+      moduleId: 'tasks',
+      version: '3.0.0',
+    });
+    const cleared = await run(id, 'tasks.update_task', {
+      taskId,
+      contactId: null,
+    });
+    if (cleared.status !== 'applied') throw new Error('clear failed');
+    const stale = (await bus.dryRun(
+      batch(id, owner, [
+        {
+          name: 'tasks.update_task',
+          input: { taskId, contactId: c.contactId },
+        },
+      ]),
+    )) as ChangeSet;
+    const undo = (await bus.undo(id, owner, c.runId)) as ChangeSet;
+    expect(await bus.applyChangeSet(id, owner, undo.id)).toMatchObject({
+      status: 'applied',
+    });
+    expect(await bus.applyChangeSet(id, owner, stale.id)).toMatchObject({
+      status: 'rejected',
+      code: 'tasks.contact_unavailable',
+    });
+    expect(await bus.undo(id, owner, cleared.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'tasks.contact_unavailable',
+    });
+    expect((await linked(id, taskId))?.contact_id).toBeNull();
+  });
+});
+
 describe('C06-S03 assignments', () => {
   async function member(id: string, account = accountId) {
     const result = await sql<{
@@ -423,7 +736,7 @@ async function workspace(install = true, userId = accountId) {
       await run(
         id,
         'platform.install_module',
-        { moduleId: 'tasks', version: '2.0.0' },
+        { moduleId: 'tasks', version: '3.0.0' },
         await actorFor(id, 'owner', userId),
       ),
     ).toMatchObject({ status: 'applied' });
@@ -517,7 +830,7 @@ describe('C06-S02 task commands on Postgres', () => {
       batch(id, actor, [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '2.0.0' },
+          input: { moduleId: 'tasks', version: '3.0.0' },
         },
       ]),
     );
@@ -804,7 +1117,7 @@ describe('C06-S02 task commands on Postgres', () => {
     expect(
       await run(a, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '2.0.0',
+        version: '3.0.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect((await rows(a))[0]?.id).toBe(taskId);

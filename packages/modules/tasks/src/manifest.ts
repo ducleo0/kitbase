@@ -1,4 +1,5 @@
 import { defineModule } from '@kitbase/sdk';
+import { listTasks } from './queries.js';
 import {
   createTask,
   updateTask,
@@ -25,6 +26,7 @@ const values = {
   due_date: { kind: 'date' },
   status: { kind: 'enum', enumValues: [...taskStatuses] as string[] },
   assignee_member_id: { kind: 'member' },
+  contact_id: { kind: 'ref', ref: 'contacts.contact' },
 } as const;
 export const tasksCommands = [
   createTask,
@@ -36,7 +38,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '2.0.0',
+  version: '3.0.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -67,6 +69,7 @@ export const tasksManifest = defineModule({
         due_date: { ...values.due_date, readOnly: true },
         status: { ...values.status, readOnly: true },
         assignee_member_id: { ...values.assignee_member_id, readOnly: true },
+        contact_id: { kind: 'id', readOnly: true },
         revision: { kind: 'int', readOnly: true },
         task_created_at: { kind: 'datetime', readOnly: true },
         created_at: { kind: 'datetime', readOnly: true },
@@ -74,7 +77,7 @@ export const tasksManifest = defineModule({
     },
   },
   commands: [...tasksCommands],
-  queries: [],
+  queries: [listTasks],
   events: [
     {
       type: tasksEventNames.assigned,

@@ -58,7 +58,11 @@ export interface CommandBatch {
 }
 export type ApplyResult =
   | { status: 'applied'; runId: string; outputs: unknown[]; replayed?: boolean }
-  | { status: 'rejected'; code: string; details?: { paths: string[] } }
+  | {
+      status: 'rejected';
+      code: string;
+      details?: { paths?: string[]; referencedBy?: string[] };
+    }
   | { status: 'failed'; code: 'command.failed'; traceId: string };
 export interface RowChange {
   table: string;
@@ -73,7 +77,11 @@ export interface ChangeSetPreview {
   results: Array<
     { ref?: string; name: string } & (
       | { ok: true; output: unknown }
-      | { ok: false; code: string; details?: { paths: string[] } }
+      | {
+          ok: false;
+          code: string;
+          details?: { paths?: string[]; referencedBy?: string[] };
+        }
     )
   >;
   changes: RowChange[];
@@ -113,13 +121,18 @@ export interface CommandContext<Database> {
   execute(call: CommandCall): Promise<unknown>;
   // Public query contracts, same workspace and transaction; actor permissions apply.
   query(name: string, input: unknown): Promise<unknown>;
+  references(target: { table: string; id: string }): Promise<string[]>;
   newId(): string;
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;
   emit(type: string, payload: unknown, aggregate: AggregateRef): void;
   recordAuditInput(values: Record<string, unknown>): void;
   recordPrecondition?(value: unknown): void;
-  reject(code: string, paths?: string[]): never;
+  reject(
+    code: string,
+    paths?: string[],
+    details?: { referencedBy: string[] },
+  ): never;
 }
 export interface CommandDef<Input, Output, Database> {
   name: string;

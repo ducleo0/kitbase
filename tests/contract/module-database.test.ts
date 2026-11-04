@@ -164,8 +164,17 @@ it('requires a public extension entity, declared dependency and owned one-to-one
         expect.stringContaining('one-to-one workspace foreign key'),
       ]),
     );
-    // Restore within this transaction so subsequent checks use the same schema.
+    // A workspace FK with NO ACTION still fails ADR-018's explicit RESTRICT contract.
     await sql`alter table contract_extra.detail add foreign key(workspace_id,id) references contract_base.record(workspace_id,id)`.execute(
+      tx,
+    );
+    expect(await inspectModuleContract(tx, extra, [base])).toContain(
+      'contract_extra.detail.id: ref requires indexed workspace/id RESTRICT foreign key',
+    );
+    await sql`alter table contract_extra.detail drop constraint detail_workspace_id_id_fkey`.execute(
+      tx,
+    );
+    await sql`alter table contract_extra.detail add foreign key(workspace_id,id) references contract_base.record(workspace_id,id) on delete restrict`.execute(
       tx,
     );
   });

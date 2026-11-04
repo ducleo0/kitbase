@@ -109,6 +109,7 @@ describe('module public manifests', () => {
     const { manifest } = fixture();
     const extension = {
       ...manifest,
+      dependsOn: { other: '^1.0.0' },
       tables: {
         record: {
           ...manifest.tables.record,
@@ -137,6 +138,9 @@ describe('module public manifests', () => {
       migrations: './migrations',
     };
     expect(() => createModuleRegistry([extension, other])).not.toThrow();
+    expect(() =>
+      createModuleRegistry([{ ...extension, dependsOn: {} }, other]),
+    ).toThrow(/direct dependency/);
     expect(() => createModuleRegistry([extension])).toThrow(
       /sample.*ref.*other.record/s,
     );
