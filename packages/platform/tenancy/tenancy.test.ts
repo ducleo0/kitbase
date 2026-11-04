@@ -117,6 +117,7 @@ describe('foundation migrations', () => {
       'current_workspace_id',
       'immutable_snapshot',
       'notify_outbox_event',
+      'referencing_entities',
       'register_business_table',
       'register_tenant_table',
       'require_command',
