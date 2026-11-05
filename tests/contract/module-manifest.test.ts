@@ -36,6 +36,7 @@ function fixture() {
     permission: 'sample.manage',
     entity: 'sample.record',
     fields: ['value'],
+    filters: [],
   });
   return {
     handler,

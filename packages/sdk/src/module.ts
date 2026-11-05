@@ -6,7 +6,11 @@ import {
   type CollectionDefinition,
 } from './query.js';
 import type { SubscriberContext } from './subscriber.js';
-import { filterOperators, sortableKinds } from './collection-schema.js';
+import {
+  filterOperators,
+  isListCollection,
+  sortableKinds,
+} from './collection-schema.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -505,8 +509,11 @@ export function validateModuleManifest(
       const collection =
         query?.collection ??
         fail('admin.views.query', 'requires collection on the same entity');
-      if (collection.entity !== v.entity)
-        fail('admin.views.query', 'requires collection on the same entity');
+      if (!isListCollection(collection) || collection.entity !== v.entity)
+        fail(
+          'admin.views.query',
+          'requires list collection on the same entity',
+        );
       for (const [key, values, allowed] of [
         ['columns', v.columns, collection.fields],
         ['filters', v.filters, collection.filters ?? []],

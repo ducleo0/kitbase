@@ -145,6 +145,7 @@ const fixture = (
               entity: 'base.record',
               permission: 'base.write',
               fields: ['value'],
+              filters: [],
             }),
           ]
         : [],
