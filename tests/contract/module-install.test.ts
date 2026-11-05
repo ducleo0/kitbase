@@ -13,6 +13,7 @@ import type {
   CommandContext,
 } from '../../packages/sdk/src/command.js';
 import { defineModule } from '../../packages/sdk/src/module.js';
+import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
 import { platformModules } from '../../packages/platform/registry/core.js';
 import {
@@ -135,7 +136,18 @@ const fixture = (
     permissions:
       id === 'base' ? [{ key: 'base.write', labelKey: 'fixture.write' }] : [],
     commands: id === 'base' ? [writeRecord, deleteRecord, nestedWrite] : [],
-    queries: id === 'base' ? [readRecords] : [],
+    queries:
+      id === 'base'
+        ? [
+            readRecords,
+            defineCollectionQuery({
+              name: 'base.list',
+              entity: 'base.record',
+              permission: 'base.write',
+              fields: ['value'],
+            }),
+          ]
+        : [],
     events: [],
     tables:
       id === 'base'
@@ -161,6 +173,7 @@ const fixture = (
                 entity: 'base.record',
                 kind: 'list',
                 permission: 'base.write',
+                query: 'base.list',
                 columns: ['value'],
               },
             ],
@@ -409,6 +422,8 @@ function lifecycleTests() {
     );
     expect(visibleBase?.queries.map((query) => query.name)).toEqual([
       'base.read',
+      // The admin fixture now declares its collection contract (C05-S01).
+      'base.list',
     ]);
     expect(visibleBase?.admin?.views.map((view) => view.entity)).toEqual([
       'base.record',

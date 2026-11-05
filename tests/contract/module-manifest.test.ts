@@ -4,6 +4,7 @@ import {
   defineCommand,
   defineModule,
   defineQuery,
+  defineCollectionQuery,
 } from '../../packages/sdk/src/index.js';
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
 import { validateModuleManifest } from '../../packages/sdk/src/module.js';
@@ -30,12 +31,11 @@ function fixture() {
       inverse: { kind: 'none', reason: 'fixture' },
       handler,
     });
-  const query = defineQuery({
+  const query = defineCollectionQuery({
     name: 'sample.list',
     permission: 'sample.manage',
-    input: z.object({}),
-    output: z.object({}),
-    handler,
+    entity: 'sample.record',
+    fields: ['value'],
   });
   return {
     handler,
@@ -78,6 +78,7 @@ function fixture() {
             entity: 'sample.record',
             kind: 'list',
             permission: 'sample.manage',
+            query: 'sample.list',
             columns: ['value'],
           },
         ],

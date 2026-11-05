@@ -43,7 +43,7 @@ export async function inspectModuleContract(
       ...(deployed ?? []),
       ...Object.keys(declared?.columns ?? {}),
     ])) {
-      if (!declared?.columns[column])
+      if (!declared?.columns[column] && column !== 'search_text')
         errors.push(
           `${manifest.id}.${table}.${column}: missing column metadata`,
         );
@@ -56,6 +56,90 @@ export async function inspectModuleContract(
   for (const violation of await inspectBusinessTables(db))
     if (violation.table.startsWith(`${manifest.id}.`))
       errors.push(`${violation.table}: ${violation.condition}`);
+
+  const indexes = await sql<{
+    table_name: string;
+    method: string;
+    columns: string[];
+    opclasses: string[];
+  }>`select t.relname as table_name, am.amname as method,
+    array(select a.attname::text from unnest(i.indkey) with ordinality k(num,pos)
+      left join pg_attribute a on a.attrelid=t.oid and a.attnum=k.num
+      where k.pos<=i.indnkeyatts order by k.pos) as columns,
+    array(select o.opcname::text from unnest(i.indclass) with ordinality k(num,pos)
+      join pg_opclass o on o.oid=k.num order by k.pos) as opclasses
+    from pg_index i join pg_class t on t.oid=i.indrelid
+    join pg_namespace n on n.oid=t.relnamespace
+    join pg_class ix on ix.oid=i.indexrelid join pg_am am on am.oid=ix.relam
+    where n.nspname=${manifest.id} and i.indisvalid and i.indisready and i.indpred is null
+  `.execute(db);
+  for (const query of manifest.queries) {
+    const collection = query.collection;
+    if (!collection) continue;
+    const table = collection.entity.split('.')[1] ?? '';
+    const metadata = manifest.tables[table];
+    for (const field of new Set([
+      ...(collection.sorts ?? []),
+      ...(collection.filters ?? []).filter(
+        (field) => metadata?.columns[field]?.kind === 'ref',
+      ),
+    ]))
+      if (
+        !indexes.rows.some(
+          (index) =>
+            index.table_name === table &&
+            index.method === 'btree' &&
+            index.columns[0] === 'workspace_id' &&
+            index.columns[1] === field,
+        )
+      )
+        errors.push(
+          `${collection.entity}.${field}: requires btree index (workspace_id, ${field})`,
+        );
+    if (!collection.search) continue;
+    const search = await sql<{
+      generated: string;
+      expression: string;
+      sources: string[];
+    }>`
+      select a.attgenerated as generated, pg_get_expr(d.adbin,d.adrelid) as expression,
+        array(select distinct src.attname::text from pg_depend dep
+          join pg_attribute src on src.attrelid=dep.refobjid and src.attnum=dep.refobjsubid
+          where dep.classid='pg_attrdef'::regclass and dep.objid=d.oid
+            and dep.refobjid=t.oid and dep.refobjsubid>0 and dep.refobjsubid<>a.attnum order by src.attname::text) as sources
+      from pg_class t join pg_namespace n on n.oid=t.relnamespace
+      join pg_attribute a on a.attrelid=t.oid and a.attname='search_text'
+      join pg_attrdef d on d.adrelid=t.oid and d.adnum=a.attnum
+      where n.nspname=${manifest.id} and t.relname=${table}
+    `.execute(db);
+    const expected = Object.entries(metadata?.columns ?? {})
+      .filter(([, column]) => column.searchable)
+      .map(([field]) => field)
+      .sort();
+    const actual = search.rows[0];
+    if (
+      !actual ||
+      actual.generated !== 's' ||
+      !actual.expression.includes('vn_fold(') ||
+      actual.sources.join(',') !== expected.join(',')
+    )
+      errors.push(
+        `${collection.entity}.search_text: stored vn_fold sources must match searchable (${expected.join(',')})`,
+      );
+    if (
+      !indexes.rows.some(
+        (index) =>
+          index.table_name === table &&
+          index.method === 'gin' &&
+          index.columns.length === 1 &&
+          index.columns[0] === 'search_text' &&
+          index.opclasses[0] === 'gin_trgm_ops',
+      )
+    )
+      errors.push(
+        `${collection.entity}.search_text: requires GIN trigram index`,
+      );
+  }
 
   const keys = await sql<{
     source: string;

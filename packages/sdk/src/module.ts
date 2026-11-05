@@ -6,6 +6,7 @@ import {
   type CollectionDefinition,
 } from './query.js';
 import type { SubscriberContext } from './subscriber.js';
+import { filterOperators, sortableKinds } from './collection-schema.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -116,6 +117,9 @@ const view = z.strictObject({
   entity: name,
   kind: z.enum(['list', 'detail', 'form', 'kanban']),
   permission: name,
+  query: name.optional(),
+  command: name.optional(),
+  fields: z.array(id).optional(),
   columns: z.array(id).optional(),
   filters: z.array(id).optional(),
   related: z.array(id).optional(),
@@ -328,7 +332,42 @@ export function validateModuleManifest(
   }
   const events = new Set(manifest.events.map((e) => e.type));
   for (const query of manifest.queries) {
-    if (!query.collection) continue;
+    if (!query.collection) {
+      const pii = new Set(
+        Object.values(manifest.tables).flatMap((table) =>
+          Object.entries(table.columns)
+            .filter(([, column]) => column.pii)
+            .map(([field]) => field),
+        ),
+      );
+      const inspect = (schema: unknown, path: string): void => {
+        if (!schema || typeof schema !== 'object') return;
+        const record = schema as Record<string, unknown>;
+        if (record.properties && typeof record.properties === 'object')
+          for (const [field, value] of Object.entries(
+            record.properties as Record<string, unknown>,
+          )) {
+            if (
+              pii.has(field) &&
+              (!value ||
+                typeof value !== 'object' ||
+                !('pii' in value) ||
+                value.pii !== true)
+            )
+              fail(`${path}.${field}`, 'missing pii annotation');
+          }
+        for (const [key, value] of Object.entries(record)) {
+          if (Array.isArray(value))
+            value.forEach((child: unknown, index) => {
+              inspect(child, `${path}.${key}.${String(index)}`);
+            });
+          else if (value && typeof value === 'object')
+            inspect(value, `${path}.${key}`);
+        }
+      };
+      inspect(z.toJSONSchema(query.output), `queries.${query.name}.output`);
+      continue;
+    }
     const definition = query.collection;
     const [owner, entity] = definition.entity.split('.');
     const table = manifest.tables[entity ?? ''];
@@ -337,7 +376,51 @@ export function validateModuleManifest(
       !table ||
       definition.fields.some((field) => !table.columns[field])
     )
-      fail('queries', `invalid collection ${query.name}`);
+      fail(
+        `queries.${query.name}.fields`,
+        `invalid collection entity or field ${definition.entity}`,
+      );
+    if (definition.fields.includes('search_text'))
+      fail(
+        `queries.${query.name}.fields.search_text`,
+        'technical search column is private',
+      );
+    for (const [key, fields] of [
+      ['filters', definition.filters],
+      ['sorts', definition.sorts],
+      ['countsBy', definition.countsBy],
+    ] as const) {
+      for (const field of fields ?? []) {
+        const column =
+          table?.columns[field] ??
+          fail(`queries.${query.name}.${key}.${field}`, 'unknown column');
+        if (!definition.fields.includes(field))
+          fail(
+            `queries.${query.name}.${key}.${field}`,
+            'must belong to fields',
+          );
+        if (key === 'filters' && !filterOperators[column.kind]?.length)
+          fail(
+            `queries.${query.name}.${key}.${field}`,
+            `unsupported filter kind ${column.kind}`,
+          );
+        if (key === 'sorts' && !sortableKinds.has(column.kind))
+          fail(
+            `queries.${query.name}.${key}.${field}`,
+            `unsupported sort kind ${column.kind}`,
+          );
+        if (key === 'countsBy' && column.kind !== 'enum')
+          fail(`queries.${query.name}.${key}.${field}`, 'requires enum');
+      }
+    }
+    if (
+      definition.defaultSort &&
+      !definition.sorts?.includes(definition.defaultSort.field)
+    )
+      fail(
+        `queries.${query.name}.defaultSort.${definition.defaultSort.field}`,
+        'must belong to sorts',
+      );
   }
   for (const [name, table] of Object.entries(manifest.tables))
     if (table.titleField && !table.columns[table.titleField])
@@ -409,6 +492,52 @@ export function validateModuleManifest(
   for (const v of manifest.admin?.views ?? []) {
     tableRef('admin.views.entity', v.entity);
     permissionRef('admin.views.permission', v.permission);
+    if (v.kind === 'form') {
+      const command =
+        commands.get(v.command ?? '') ??
+        fail('admin.views.command', 'form requires command');
+      const input = z.toJSONSchema(command.input);
+      const fields = new Set(Object.keys(input.properties ?? {}));
+      for (const field of v.fields ?? [])
+        reference('admin.views.fields', field, fields);
+    } else {
+      const query = queries.get(v.query ?? '');
+      const collection =
+        query?.collection ??
+        fail('admin.views.query', 'requires collection on the same entity');
+      if (collection.entity !== v.entity)
+        fail('admin.views.query', 'requires collection on the same entity');
+      for (const [key, values, allowed] of [
+        ['columns', v.columns, collection.fields],
+        ['filters', v.filters, collection.filters ?? []],
+        [
+          'defaultSort',
+          Object.keys(v.defaultSort ?? {}),
+          collection.sorts ?? [],
+        ],
+        ['groupBy', v.groupBy ? [v.groupBy] : [], collection.countsBy ?? []],
+      ] as const)
+        for (const field of values ?? [])
+          reference(`admin.views.${key}`, field, new Set(allowed));
+      for (const related of v.related ?? []) {
+        const table = manifest.tables[related];
+        if (
+          !manifest.queries.some(
+            (query) =>
+              query.collection?.entity === `${manifest.id}.${related}` &&
+              query.collection.filters?.some(
+                (field) =>
+                  table?.columns[field]?.kind === 'ref' &&
+                  table.columns[field].ref === v.entity,
+              ),
+          )
+        )
+          fail(
+            `admin.views.related.${related}`,
+            'requires collection with back-reference filter',
+          );
+      }
+    }
     const columns = new Set(
       Object.keys(
         manifest.tables[v.entity.slice(manifest.id.length + 1)]?.columns ?? {},

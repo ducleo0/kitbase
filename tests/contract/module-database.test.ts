@@ -7,6 +7,7 @@ import { createPool } from '../../packages/platform/tenancy/pool.js';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { defineModule } from '../../packages/sdk/src/module.js';
+import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import type { DB as FixtureDB } from './fixtures/module-base/database.js';
 import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
 import { inspectModuleContract } from '../../packages/platform/tenancy/module-contract.js';
@@ -105,6 +106,123 @@ it('migrates and compares both schemas before any workspace installation', async
     expect(await inspectModuleContract(db, manifest, [base, extra])).toEqual(
       [],
     );
+});
+
+it('checks collection indexes and exact generated searchable source columns on Postgres', async () => {
+  await db.transaction().execute(async (tx) => {
+    await sql`create extension if not exists pg_trgm`.execute(tx);
+    await sql`create function contract_base.vn_fold(text) returns text language sql immutable strict as 'select lower($1)'`.execute(
+      tx,
+    );
+    await sql`alter table contract_base.record add column title text, add column other text`.execute(
+      tx,
+    );
+    const query = defineCollectionQuery({
+      name: 'contract_base.list',
+      entity: 'contract_base.record',
+      permission: 'contract_base.view',
+      fields: ['value', 'title', 'id'],
+      filters: ['id'],
+      sorts: ['value'],
+      defaultSort: { field: 'value', dir: 'asc' },
+      search: true,
+    });
+    const manifest = defineModule({
+      ...base,
+      queries: [query],
+      tables: {
+        record: {
+          ...base.tables.record,
+          columns: {
+            ...base.tables.record.columns,
+            title: { kind: 'text', searchable: true },
+            other: { kind: 'text' },
+          },
+        },
+      },
+    });
+    const errors = () => inspectModuleContract(tx, manifest);
+    expect(await errors()).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('contract_base.record.value: requires btree'),
+        expect.stringContaining('contract_base.record.search_text: stored'),
+        expect.stringContaining(
+          'contract_base.record.search_text: requires GIN',
+        ),
+      ]),
+    );
+    await sql`create index record_wrong_sort on contract_base.record (value, workspace_id)`.execute(
+      tx,
+    );
+    expect(await errors()).toContain(
+      'contract_base.record.value: requires btree index (workspace_id, value)',
+    );
+    await sql`create index record_sort on contract_base.record (workspace_id, value, id)`.execute(
+      tx,
+    );
+    await sql`alter table contract_base.record add column search_text text generated always as (contract_base.vn_fold(title || ' ' || other)) stored`.execute(
+      tx,
+    );
+    await sql`create index record_search on contract_base.record using gin (search_text gin_trgm_ops)`.execute(
+      tx,
+    );
+    expect(await errors()).toEqual([
+      expect.stringContaining('searchable (title)'),
+    ]);
+    await sql`alter table contract_base.record drop column search_text`.execute(
+      tx,
+    );
+    await sql`alter table contract_base.record add column search_text text generated always as (contract_base.vn_fold(title)) stored`.execute(
+      tx,
+    );
+    await sql`create index record_search on contract_base.record using gin (search_text gin_trgm_ops)`.execute(
+      tx,
+    );
+    expect(await errors()).toEqual([]);
+    await sql`alter table contract_base.record add column parent_id uuid`.execute(
+      tx,
+    );
+    const refQuery = defineCollectionQuery({
+      name: 'contract_base.refs',
+      entity: 'contract_base.record',
+      permission: 'contract_base.view',
+      fields: ['parent_id', 'value'],
+      filters: ['parent_id'],
+      sorts: ['value'],
+      defaultSort: { field: 'value', dir: 'asc' },
+    });
+    const refManifest = defineModule({
+      ...manifest,
+      queries: [refQuery],
+      tables: {
+        record: {
+          ...manifest.tables.record,
+          columns: {
+            ...manifest.tables.record.columns,
+            parent_id: { kind: 'ref', ref: 'contract_base.record' },
+          },
+        },
+      },
+    });
+    expect(await inspectModuleContract(tx, refManifest)).toContain(
+      'contract_base.record.parent_id: requires btree index (workspace_id, parent_id)',
+    );
+    await sql`create index record_ref on contract_base.record (workspace_id, parent_id)`.execute(
+      tx,
+    );
+    expect(await inspectModuleContract(tx, refManifest)).not.toContain(
+      'contract_base.record.parent_id: requires btree index (workspace_id, parent_id)',
+    );
+    await sql`alter table contract_base.record drop column parent_id`.execute(
+      tx,
+    );
+    await sql`alter table contract_base.record drop column search_text, drop column title, drop column other`.execute(
+      tx,
+    );
+    await sql`drop index contract_base.record_sort`.execute(tx);
+    await sql`drop index contract_base.record_wrong_sort`.execute(tx);
+    await sql`drop function contract_base.vn_fold(text)`.execute(tx);
+  });
 });
 it('reports exact table/column mismatches in both directions', async () => {
   const changed = {
