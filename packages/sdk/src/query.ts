@@ -1,31 +1,44 @@
 import { z } from 'zod';
 import { permissionKeySchema, permissionSchema } from './permission.js';
 import type { CommandActor } from './command.js';
+import {
+  collectionInputSchema,
+  columnSchema,
+  isListCollection,
+  type CollectionColumn,
+  type CollectionDefinition,
+} from './collection-schema.js';
+export type { CollectionDefinition } from './collection-schema.js';
 
 const registrations = new WeakSet<object>();
 const collectionOutputs = new WeakMap<object, z.ZodType<CollectionOutput>>();
+const collectionInputs = new WeakMap<object, z.ZodType>();
 
 /** Bind output fields from the owning manifest before publishing its contract. */
 export function bindCollectionOutput(
   definition: CollectionDefinition,
-  columns: Readonly<
-    Record<string, { kind: string; pii?: boolean | undefined }>
-  >,
+  columns: Readonly<Record<string, CollectionColumn>>,
 ) {
+  if (isListCollection(definition))
+    collectionInputs.set(
+      definition,
+      collectionInputSchema(definition, columns),
+    );
   const fields: Record<string, z.ZodType> = { id: z.uuid() };
   const refs: Record<string, z.ZodType> = {};
   for (const field of definition.fields) {
     const column = columns[field];
     if (!column) throw new Error(`Unknown collection field ${field}`);
-    let value: z.ZodType =
-      column.kind === 'int' || column.kind === 'money'
+    const scalar = isListCollection(definition)
+      ? columnSchema(column)
+      : column.kind === 'int' || column.kind === 'money'
         ? z.number().int()
         : column.kind === 'bool'
           ? z.boolean()
           : column.kind === 'json'
             ? z.json()
             : z.string();
-    value = value.nullable().optional();
+    const value = scalar.nullable().optional();
     fields[field] = column.pii ? value.meta({ pii: true }) : value;
     if (column.kind === 'ref' || column.kind === 'member')
       refs[field] = z
@@ -33,6 +46,9 @@ export function bindCollectionOutput(
           id: z.uuid(),
           title: z.string().nullable().meta({ pii: true }),
           hidden: z.boolean(),
+          ...(isListCollection(definition)
+            ? { inactive: z.boolean().optional() }
+            : {}),
         })
         .optional();
   }
@@ -41,15 +57,31 @@ export function bindCollectionOutput(
     definition,
     z.strictObject({
       items: z.array(z.strictObject(fields)),
-      nextCursor: z.null(),
+      nextCursor: isListCollection(definition)
+        ? z.string().nullable()
+        : z.null(),
+      ...(isListCollection(definition)
+        ? {
+            total: z
+              .strictObject({
+                value: z.number().int().min(0).max(10000),
+                capped: z.boolean(),
+              })
+              .optional(),
+            counts: z
+              .array(
+                z.strictObject({
+                  value: z.string().nullable(),
+                  count: z.number().int().min(0).max(10000),
+                  capped: z.boolean(),
+                }),
+              )
+              .max(50)
+              .optional(),
+          }
+        : {}),
     }),
   );
-}
-export interface CollectionDefinition {
-  name: string;
-  entity: string;
-  permission: string;
-  fields: readonly string[];
 }
 export const collectionLookupInput = z.strictObject({
   ids: z.array(z.uuid()).min(1).max(100),
@@ -59,7 +91,7 @@ export const collectionLookupInput = z.strictObject({
 export type CollectionLookupInput = z.infer<typeof collectionLookupInput>;
 export interface CollectionOutput {
   items: Record<string, unknown>[];
-  nextCursor: null;
+  nextCursor: string | null;
 }
 export interface CollectionContext {
   actor: CommandActor;
@@ -68,31 +100,54 @@ export interface CollectionContext {
     input: CollectionLookupInput,
   ) => Promise<CollectionOutput>;
 }
-/** Bounded detail lookup; listing, filters and cursors are separate capabilities. */
+/** List options opt into the new contract; fields-only declarations retain ID lookup. */
 export function defineCollectionQuery(definition: CollectionDefinition) {
   if (!definition.entity.startsWith(`${definition.name.split('.')[0] ?? ''}.`))
     throw new Error('Collection entity must belong to its module');
   const collection = Object.freeze({
     ...definition,
     fields: Object.freeze([...definition.fields]),
+    ...(definition.filters
+      ? { filters: Object.freeze([...definition.filters]) }
+      : {}),
+    ...(definition.sorts
+      ? { sorts: Object.freeze([...definition.sorts]) }
+      : {}),
+    ...(definition.countsBy
+      ? { countsBy: Object.freeze([...definition.countsBy]) }
+      : {}),
+    ...(definition.defaultSort
+      ? { defaultSort: Object.freeze({ ...definition.defaultSort }) }
+      : {}),
   });
   return defineQuery({
     name: definition.name,
     permission: definition.permission,
-    input: collectionLookupInput.extend({
-      select: z
-        .array(z.enum(['id', ...definition.fields]))
-        .max(100)
-        .optional(),
-    }),
+    input: isListCollection(definition)
+      ? z.lazy(() => {
+          const input = collectionInputs.get(collection);
+          if (!input)
+            throw new Error('Collection must belong to a module manifest');
+          return input;
+        })
+      : collectionLookupInput.extend({
+          select: z
+            .array(z.enum(['id', ...definition.fields]))
+            .max(100)
+            .optional(),
+        }),
     output: z.lazy(() => {
       const output = collectionOutputs.get(collection);
       if (!output)
         throw new Error('Collection must belong to a module manifest');
       return output;
     }),
-    handler: async (context: CollectionContext, input) =>
-      context.collection(collection, input),
+    handler: async (context: CollectionContext, input) => {
+      // S01 publishes the list contract. S02 supplies its runner; never silently
+      // execute a bounded lookup with list filters ignored.
+      if (isListCollection(collection)) throw new Error('query.unavailable');
+      return context.collection(collection, collectionLookupInput.parse(input));
+    },
     collection,
   });
 }

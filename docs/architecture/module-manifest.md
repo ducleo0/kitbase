@@ -743,6 +743,18 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
 
+**C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
+
+| Chỗ | Hợp đồng được bổ sung |
+|---|---|
+| `defineCollectionQuery` | Ngoài `name`, `entity`, `permission`, `fields`, nhận `filters?`, `sorts?`, `defaultSort?: { field, dir }`, `search?: boolean`, `countsBy?`. `entity` thuộc module sở hữu; `filters`/`sorts`/`countsBy` là tập con của `fields`; `defaultSort.field` thuộc `sorts`; `countsBy` chỉ nhận cột `enum`. Kiểu cột quyết định toán tử và khả năng sắp, gồm `member`/`date` theo ADR-018. |
+| `admin.views[]` | `query` bắt buộc với `list`/`detail`/`kanban`, trỏ truy vấn danh sách trên đúng `entity`; `columns`/`filters`/`defaultSort` nằm trong khai báo của truy vấn, `groupBy` thuộc `countsBy`. `form` phải có `command`; `fields` là các trường trong input của lệnh. `related` cần truy vấn danh sách lọc được theo cột `ref` trỏ ngược về entity. |
+| JSON Schema và `contract_hash` | Schema input/output được sinh theo cột của manifest. Bộ lọc của cột `pii` và trường output tương ứng mang `pii: true`; `refs.title` cũng được đánh dấu. Truy vấn tự viết dùng `.meta({ pii: true })` trên output; validator kiểm trường trùng tên cột `pii` của module, kể cả trong object/mảng lồng nhau. JSON Schema vào/ra và metadata collection nằm trong `contract_hash`. |
+
+**Tương thích với khai báo tra cứu ID của PR #114:** khai báo chỉ có `fields` cùng `name`, `entity`, `permission` giữ schema và bộ chạy lookup cũ: `ids` bắt buộc (1–100), chỉ có thêm `select` và `include.refs`, `nextCursor` là `null`. Khi khai **bất kỳ** thuộc tính nào trong `filters`, `sorts`, `defaultSort`, `search`, `countsBy` (kể cả `filters: []` hoặc `search: false`), SDK chuyển sang hợp đồng danh sách ở §3.2. Vì vậy, danh sách không cần lọc có thể khai `filters: []` để chọn đúng hợp đồng; không dùng lookup làm truy vấn danh sách của admin.
+
+C05-S01 công bố schema và kiểm khai báo/catalog; chưa chạy danh sách, trường mở rộng hay tìm kiếm. Gọi loại danh sách trong giai đoạn này trả `query.unavailable`, tránh chạy lookup rồi bỏ qua bộ lọc. Bộ chạy danh sách và đo hiệu năng theo ADR-009 §8 được bàn giao cho C05-S02. Đây là phần bổ sung minor API của SDK private, ghi trong `packages/sdk/CHANGELOG.md`; chưa có bản SDK phát hành. Quy tắc semver của từng module vẫn theo ADR-016 §5.
+
 ### 9.2 Thay đổi của từng module
 
 Đổi manifest hoặc schema sự kiện thì ghi vào `CHANGELOG.md` của module (`CLAUDE.md`, "Định nghĩa xong"):
