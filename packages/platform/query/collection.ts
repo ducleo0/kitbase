@@ -3,9 +3,13 @@ import type { CommandActor } from '../../sdk/src/command.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import type {
   CollectionDefinition,
+  CollectionListInput,
   CollectionLookupInput,
   CollectionOutput,
 } from '../../sdk/src/query.js';
+import { collectionLookupInput } from '../../sdk/src/query.js';
+import { isListCollection } from '../../sdk/src/collection-schema.js';
+import { collectionList } from './list.js';
 
 /** Identifiers come exclusively from validated, active module metadata. */
 export function collectionLookup<Database>(
@@ -19,7 +23,7 @@ export function collectionLookup<Database>(
     (actor.kind === 'user' && actor.permissions.has(permission));
   return async (
     definition: CollectionDefinition,
-    input: CollectionLookupInput,
+    request: CollectionLookupInput | CollectionListInput,
   ): Promise<CollectionOutput> => {
     const [owner, entity] = definition.entity.split('.');
     const module = modules.find((module) => module.id === owner);
@@ -30,6 +34,15 @@ export function collectionLookup<Database>(
     )
       throw new Error('platform.module_unavailable');
     if (!allowed(definition.permission)) throw new Error('workspace.forbidden');
+    if (isListCollection(definition))
+      return collectionList(
+        db,
+        workspaceId,
+        definition,
+        table,
+        request as CollectionListInput,
+      );
+    const input = collectionLookupInput.parse(request);
     const fields = [...new Set(['id', ...(input.select ?? definition.fields)])];
     if (
       fields.some(

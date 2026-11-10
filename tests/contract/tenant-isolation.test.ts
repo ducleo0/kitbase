@@ -28,6 +28,8 @@ import { registerDeployment } from '../../packages/platform/registry/deployment.
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
 import { defineModule } from '../../packages/sdk/src/module.js';
 import { createWorkspaceRegistryQuery } from '../../packages/platform/registry/workspace.js';
+import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
+import { collectionLookup } from '../../packages/platform/query/collection.js';
 
 const origin = 'http://localhost:5173';
 let container: StartedPostgreSqlContainer;
@@ -768,6 +770,56 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
     );
     for (const query of queries) await queryCases[query.name]?.();
     expect(await snapshot(b)).toEqual(before);
+  });
+
+  it('C05-S02 omits workspace B ids from a list read in A without a distinguishing error', async () => {
+    const query = defineCollectionQuery({
+      name: 'identity.list_fixture',
+      entity: 'identity.member',
+      permission: 'identity.fixture',
+      fields: ['email'],
+      filters: ['email'],
+      sorts: [],
+    });
+    const module = defineModule({
+      id: 'identity',
+      version: '1.0.0',
+      labelKey: 'fixture',
+      dependsOn: {},
+      permissions: [{ key: 'identity.fixture', labelKey: 'fixture' }],
+      commands: [],
+      queries: [query],
+      events: [],
+      migrations: './migrations',
+      tables: {
+        member: { labelKey: 'fixture', columns: { email: { kind: 'email' } } },
+      },
+    });
+    const actor = { ...actorA, permissions: new Set(['identity.fixture']) };
+    const rows = (
+      await sql<{
+        id: string;
+        workspace_id: string;
+      }>`select id,workspace_id from identity.member where workspace_id in (${a},${b})`.execute(
+        admin,
+      )
+    ).rows;
+    const result = await tenancy.withWorkspace(
+      a,
+      actor,
+      (db) =>
+        query.execute(
+          { actor, collection: collectionLookup(db, a, actor, [module]) },
+          { ids: [...rows.map((row) => row.id), crypto.randomUUID()] },
+        ),
+      { readOnly: true, isolationLevel: 'repeatable read' },
+    );
+    expect(result.items.map((item) => item.id).sort()).toEqual(
+      rows
+        .filter((row) => row.workspace_id === a)
+        .map((row) => row.id)
+        .sort(),
+    );
   });
 
   it('T5/AC2 enumerates every Hono workspace route with a real A session and B URL', async () => {

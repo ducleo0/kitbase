@@ -1,5 +1,6 @@
 import { sql, type Transaction } from 'kysely';
 import { z } from 'zod';
+import pino from 'pino';
 import { collectionLookup } from '../query/collection.js';
 import type { CollectionContext } from '../../sdk/src/query.js';
 import type { CommandActor } from '../../sdk/src/command.js';
@@ -11,7 +12,19 @@ import { compareVersions, satisfies } from './semver.js';
 import { readModuleInstallState } from './install-state.js';
 
 /** Reads are shared within a transaction and invalidated synchronously by lifecycle writes. */
-export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
+export function createWorkspaceModuleAccess(
+  getRegistry: () => ModuleRegistry,
+  logger: {
+    info(fields: {
+      query: string;
+      workspace_id: string;
+      actor: string;
+      duration: number;
+      rows: number;
+      code: string | null;
+    }): void;
+  } = pino(),
+) {
   async function available<Database>(
     db: Transaction<Database>,
     workspaceId: string,
@@ -59,6 +72,8 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
       requests: readonly { name: string; input: unknown }[],
     ) {
       if (actor.kind !== 'user') throw new Error('workspace.forbidden');
+      if (requests.length < 1 || requests.length > 20)
+        throw new Error('query.invalid_input');
       return tenancy.withWorkspace(
         workspaceId,
         actor,
@@ -72,48 +87,106 @@ export function createWorkspaceModuleAccess(getRegistry: () => ModuleRegistry) {
             collection: collectionLookup(db, workspaceId, actor, modules),
           };
           const results: (
-            { ok: true; data: unknown } | { ok: false; code: string }
+            | { ok: true; data: unknown }
+            | { ok: false; code: string; paths?: string[] }
           )[] = [];
-          for (const request of requests) {
-            const query = getRegistry()
-              .list()
-              .flatMap((module) => module.queries)
-              .find((query) => query.name === request.name);
-            if (!query) {
-              results.push({ ok: false, code: 'query.not_found' });
-              continue;
-            }
-            if (!modules.some((module) => module.queries.includes(query))) {
-              results.push({ ok: false, code: 'query.unavailable' });
-              continue;
-            }
-            if (!actor.permissions.has(query.permission)) {
-              results.push({ ok: false, code: 'workspace.forbidden' });
-              continue;
-            }
-            const parsed = query.input.safeParse(request.input);
-            if (!parsed.success) {
-              results.push({ ok: false, code: 'query.invalid_input' });
-              continue;
-            }
+          for (const [ordinal, request] of requests.entries()) {
+            const started = performance.now();
+            let queryName = 'unknown';
             try {
-              const executable = query as ModuleQuery & {
-                execute(
-                  context: CollectionContext & {
-                    db: Transaction<Database>;
-                    workspaceId: string;
-                  },
-                  input: unknown,
-                ): Promise<unknown>;
-              };
-              results.push({
-                ok: true,
-                data: await executable.execute(context, parsed.data),
-              });
+              const query = getRegistry()
+                .list()
+                .flatMap((module) => module.queries)
+                .find((query) => query.name === request.name);
+              if (!query) {
+                results.push({ ok: false, code: 'query.not_found' });
+                continue;
+              }
+              queryName = query.name;
+              if (!modules.some((module) => module.queries.includes(query))) {
+                results.push({ ok: false, code: 'query.unavailable' });
+                continue;
+              }
+              if (!actor.permissions.has(query.permission)) {
+                results.push({ ok: false, code: 'workspace.forbidden' });
+                continue;
+              }
+              const parsed = query.input.safeParse(request.input);
+              if (!parsed.success) {
+                results.push({
+                  ok: false,
+                  code: 'query.invalid_input',
+                  paths: parsed.error.issues.map((issue) =>
+                    issue.path.join('.'),
+                  ),
+                });
+                continue;
+              }
+              try {
+                const executable = query as ModuleQuery & {
+                  execute(
+                    context: CollectionContext & {
+                      db: Transaction<Database>;
+                      workspaceId: string;
+                    },
+                    input: unknown,
+                  ): Promise<unknown>;
+                };
+                results.push({
+                  ok: true,
+                  data: await executable.execute(context, parsed.data),
+                });
+              } catch (error) {
+                if (error instanceof z.ZodError)
+                  results.push({ ok: false, code: 'query.invalid_input' });
+                else if (
+                  error instanceof Error &&
+                  ['query.cursor_expired', 'query.invalid_input'].includes(
+                    error.message,
+                  )
+                )
+                  results.push({ ok: false, code: error.message });
+                else throw error;
+              }
             } catch (error) {
-              if (error instanceof z.ZodError)
-                results.push({ ok: false, code: 'query.invalid_input' });
-              else throw error;
+              logger.info({
+                query: queryName,
+                workspace_id: workspaceId,
+                actor: actor.kind,
+                duration: performance.now() - started,
+                rows: 0,
+                code:
+                  typeof error === 'object' &&
+                  error !== null &&
+                  'code' in error &&
+                  error.code === '57014'
+                    ? 'query.timeout'
+                    : 'query.failed',
+              });
+              throw error;
+            } finally {
+              const result = results[results.length - 1];
+              // Every completed query emits only the allowlisted metadata.
+              if (
+                results.length > 0 &&
+                result &&
+                results.length === ordinal + 1
+              )
+                logger.info({
+                  query: queryName,
+                  workspace_id: workspaceId,
+                  actor: actor.kind,
+                  duration: performance.now() - started,
+                  rows:
+                    result.ok &&
+                    typeof result.data === 'object' &&
+                    result.data !== null &&
+                    'items' in result.data &&
+                    Array.isArray(result.data.items)
+                      ? result.data.items.length
+                      : 0,
+                  code: result.ok ? null : result.code,
+                });
             }
           }
           return { results };
