@@ -5,6 +5,7 @@ import {
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import { beforeAll, afterAll, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { readFile } from 'node:fs/promises';
 import {
   defineCollectionQuery,
   defineQuery,
@@ -19,6 +20,7 @@ import {
 import { createPool } from '../../packages/platform/tenancy/pool.js';
 import type { UserActor } from '../../packages/sdk/src/command.js';
 import { workspaceRoutes } from '../../apps/api/src/workspaces.js';
+import { validateModuleMigration } from '../../packages/platform/tenancy/module-migration.js';
 
 const workspaces = Array.from({ length: 5 }, () => crypto.randomUUID());
 function required<T>(value: T | undefined | null): T {
@@ -42,6 +44,7 @@ const query = defineCollectionQuery({
   sorts: ['title', 'stage', 'amount'],
   defaultSort: { field: 'title', dir: 'asc' },
   countsBy: ['stage'],
+  search: true,
 });
 const legacy = defineCollectionQuery({
   name: 'sample.lookup',
@@ -83,7 +86,9 @@ const module = defineModule({
     record: {
       labelKey: 'fixture',
       columns: {
-        title: { kind: 'text', pii: true },
+        title: { kind: 'text', pii: true, searchable: true },
+        phone: { kind: 'phone', pii: true, searchable: true },
+        email: { kind: 'email', pii: true, searchable: true },
         stage: { kind: 'enum', enumValues: ['todo', 'done'] },
         amount: { kind: 'int' },
         created_at: { kind: 'datetime' },
@@ -181,6 +186,28 @@ beforeAll(async () => {
     create policy tenant on sample.record using (workspace_id=current_setting('app.workspace_id')::uuid);
     alter table platform.module_install enable row level security;
     create policy tenant on platform.module_install using (workspace_id=current_setting('app.workspace_id')::uuid)`.execute(
+    admin,
+  );
+  await sql
+    .raw(
+      await readFile(
+        new URL(
+          '../../packages/platform/tenancy/migrations/sql/0021_collection_search.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    )
+    .execute(admin);
+  const documentMigration =
+    'alter table sample.record add column search_text text generated always as (platform.vn_search(array[title,email], array[phone])) stored;';
+  validateModuleMigration(module, documentMigration);
+  await sql`alter table sample.record add column phone text, add column email text`.execute(
+    admin,
+  );
+  await sql.raw(documentMigration).execute(admin);
+  await sql`
+    create index record_search on sample.record using gin(search_text public.gin_trgm_ops)`.execute(
     admin,
   );
   for (const ws of workspaces) {
@@ -415,6 +442,133 @@ it('aborts the whole batch on the 3-second transaction timeout and logs only met
     /PRIVATE_VALUE|PRIVATE_QUERY_NAME/,
   );
 });
+it('searches accents, unordered terms and normalized phones without leaking keys', async () => {
+  for (const raw of ['0912 345 678', '+84 (912) 345-678', '84912345678']) {
+    const result = await sql<{
+      key: string;
+    }>`select platform.vn_phone(${raw}) as key`.execute(admin);
+    expect(result.rows[0]?.key).toBe('0912345678');
+  }
+  for (const expression of [
+    'platform.vn_search(array[title,email], array[phone])',
+    'platform.vn_search(array[title,email,phone], null)',
+  ]) {
+    const source = `alter table sample.record add column search_text text generated always as (${expression}) stored;`;
+    validateModuleMigration(module, source);
+  }
+  for (const expression of [
+    'platform.vn_search(array[title], evil.run())',
+    'evil.vn_search(array[title], null)',
+    'platform.vn_search(array[other.title], null)',
+  ])
+    expect(() => {
+      validateModuleMigration(
+        module,
+        `alter table sample.record add column search_text text generated always as (${expression}) stored;`,
+      );
+    }).toThrow();
+  const id = crypto.randomUUID();
+  await sql`insert into sample.record(workspace_id,id,title,phone,email,stage,amount) values
+    (${workspace},${id},'Nguyễn Thị Lân','0912345678','lan%_mail@example.test','todo',91),
+    (${workspace},gen_random_uuid(),'Đặng Văn Ểnh','+1 (415) 555-2671',null,'done',92),
+    (${workspace},gen_random_uuid(),'Nguyễn Thị Lân',null,null,'todo',93)`.execute(
+    admin,
+  );
+  for (const q of [
+    'lan',
+    'LÂN',
+    'thi lan',
+    'nguyen lan',
+    'lan nguyen',
+    'Nguyễn Lân'.normalize('NFD'),
+    '5678',
+    '0912 345 678',
+    '0912.345.678',
+    '+84912345678',
+    '84912345678',
+    'lan%_mail',
+  ]) {
+    const page = await read({ q });
+    expect(
+      page.items.map((row) => row.id),
+      q,
+    ).toContain(id);
+    expect(JSON.stringify(page)).not.toMatch(
+      /search_text|0912345678|lan%_mail/,
+    );
+  }
+  for (const q of ['nguyen hoa', '56', '567', '0912 ext 345678', '0912FLOWERS'])
+    expect((await read({ q })).items).toEqual([]);
+  expect((await read({ q: 'dang van enh' })).items).toHaveLength(1);
+  expect((await read({ q: '+1 415 555 2671' })).items).toHaveLength(1);
+  expect((await read({ q: '4155552671' })).items).toEqual([]);
+  expect((await read({ q: '014155552671' })).items).toEqual([]);
+  expect((await read({ q: '()' })).items).toEqual([]);
+  expect((await read({ q: '%_' })).items.map((row) => row.id)).toEqual([id]);
+  const response = await routes.request(`/api/w/${workspace}/queries`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      queries: [{ name: query.name, input: { q: 'nguyen lan' } }],
+    }),
+  });
+  expect(response.status).toBe(200);
+  expect(
+    dataSchema
+      .parse(await response.json())
+      .results[0]?.data.items.map((row) => row.id),
+  ).toContain(id);
+  await sql`update sample.record set title='Đổi tên', phone=null where id=${id}`.execute(
+    admin,
+  );
+  expect((await read({ q: '5678' })).items).toEqual([]);
+  await sql`update sample.record set title='Nguyễn Thị Lân', phone='0912345678' where id=${id}`.execute(
+    admin,
+  );
+  expect(
+    (await read({ q: 'lan', filter: { stage: { eq: 'done' } } })).items,
+  ).toEqual([]);
+  const first = await read({
+    q: 'lan',
+    limit: 1,
+    sort: { field: 'amount', dir: 'desc' },
+  });
+  const second = await read({
+    q: 'lan',
+    limit: 1,
+    sort: { field: 'amount', dir: 'desc' },
+    cursor: first.nextCursor,
+  });
+  expect(first.items[0]?.amount).toBe(93);
+  expect(second.items[0]?.amount).toBe(91);
+  expect((await read({ q: 'lan' }, required(workspaces[1]))).items).toEqual([]);
+  for (const q of ['x', '1', 'x'.repeat(101), 'nguyen a'])
+    expect(await run({ q })).toMatchObject({
+      results: [{ ok: false, code: 'query.invalid_input' }],
+    });
+  for (const [record] of logger.info.mock.calls as [
+    Record<string, unknown>,
+  ][]) {
+    expect(Object.keys(record).sort()).toEqual([
+      'actor',
+      'code',
+      'duration',
+      'query',
+      'rows',
+      'workspace_id',
+    ]);
+    const strings = Object.entries(record)
+      .filter(
+        ([key, value]) => key !== 'workspace_id' && typeof value === 'string',
+      )
+      .map(([, value]) => value);
+    expect(JSON.stringify(strings)).not.toMatch(/nguyen|0912|5678|lan%/i);
+  }
+  await sql`delete from sample.record where workspace_id=${workspace} and amount>=91`.execute(
+    admin,
+  );
+});
+
 it('caps total and benchmarks filtered/sorted reads with 50k rows × 5 workspaces', async () => {
   await sql`truncate sample.record`.execute(admin);
   for (const ws of workspaces)
@@ -459,4 +613,25 @@ it('caps total and benchmarks filtered/sorted reads with 50k rows × 5 workspace
     `collection benchmark: rows/workspace=50000 workspaces=5 samples=${String(times.length)} p95=${p95.toFixed(2)}ms`,
   );
   expect(p95).toBeLessThan(300);
+  const searchTimes: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    const start = performance.now();
+    expect(
+      (
+        await read({
+          q: i % 2 ? 'bench 123' : '999',
+          sort: { field: 'amount', dir: 'desc' },
+        })
+      ).items.length,
+    ).toBeGreaterThan(0);
+    if (i >= 5) searchTimes.push(performance.now() - start);
+  }
+  searchTimes.sort((a, b) => a - b);
+  const searchP95 = required(
+    searchTimes[Math.ceil(searchTimes.length * 0.95) - 1],
+  );
+  console.info(
+    `search benchmark: rows/workspace=50000 workspaces=5 samples=${String(searchTimes.length)} p95=${searchP95.toFixed(2)}ms`,
+  );
+  expect(searchP95).toBeLessThan(300);
 });

@@ -108,6 +108,50 @@ it('migrates and compares both schemas before any workspace installation', async
     );
 });
 
+it('checks indexed text/phone document inputs against searchable metadata', async () => {
+  await db.transaction().execute(async (tx) => {
+    await sql`alter table contract_base.record add column title text, add column phone text,
+      add column search_text text generated always as (platform.vn_search(array[title], array[phone])) stored;
+      create index record_search on contract_base.record using gin(search_text public.gin_trgm_ops)`.execute(
+      tx,
+    );
+    const manifest = defineModule({
+      ...base,
+      queries: [
+        defineCollectionQuery({
+          name: 'contract_base.search',
+          entity: 'contract_base.record',
+          permission: 'contract_base.view',
+          fields: ['title', 'phone'],
+          search: true,
+        }),
+      ],
+      tables: {
+        record: {
+          ...base.tables.record,
+          columns: {
+            ...base.tables.record.columns,
+            title: { kind: 'text', searchable: true },
+            phone: { kind: 'phone', pii: true, searchable: true },
+          },
+        },
+      },
+    });
+    expect(await inspectModuleContract(tx, manifest)).toEqual([]);
+    await sql`alter table contract_base.record drop column search_text;
+      alter table contract_base.record add column search_text text generated always as (platform.vn_search(array[title,phone], null)) stored;
+      create index record_search on contract_base.record using gin(search_text public.gin_trgm_ops)`.execute(
+      tx,
+    );
+    expect(await inspectModuleContract(tx, manifest)).toEqual([
+      expect.stringContaining('stored search sources'),
+    ]);
+    await sql`alter table contract_base.record drop column search_text, drop column title, drop column phone`.execute(
+      tx,
+    );
+  });
+});
+
 it('checks collection indexes and exact generated searchable source columns on Postgres', async () => {
   await db.transaction().execute(async (tx) => {
     await sql`create extension if not exists pg_trgm`.execute(tx);

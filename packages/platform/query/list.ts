@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sql, type RawBuilder, type Transaction } from 'kysely';
 import { z } from 'zod';
+import { searchConditions } from './search.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import type {
   CollectionDefinition,
@@ -33,8 +34,8 @@ export async function collectionList<Database>(
   table: ModuleManifest['tables'][string],
   input: CollectionListInput,
 ): Promise<CollectionOutput> {
-  // Search and extended/reference/member/date semantics belong to S03/S04.
-  if (input.q !== undefined || input.include?.ext || input.include?.refs)
+  // Extended/reference/member/date semantics belong to S04.
+  if (input.include?.ext || input.include?.refs)
     throw new Error('query.invalid_input');
   const sort = input.sort ?? definition.defaultSort;
   const field = sort?.field ?? 'id';
@@ -53,6 +54,11 @@ export async function collectionList<Database>(
     sql`r.workspace_id = ${workspaceId}`,
   ];
   if (input.ids) conditions.push(sql`r.id in (${sql.join(input.ids)})`);
+  if (input.q !== undefined) {
+    if (!definition.search || typeof input.q !== 'string')
+      throw new Error('query.invalid_input');
+    conditions.push(...searchConditions(table, input.q));
+  }
   for (const [name, operators] of Object.entries(input.filter ?? {})) {
     if (['ref', 'member', 'date'].includes(table.columns[name]?.kind ?? ''))
       throw new Error('query.invalid_input');
