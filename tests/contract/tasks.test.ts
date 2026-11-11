@@ -303,8 +303,9 @@ describe('C06-S04 contact links', () => {
     ).toEqual({
       results: [
         { ok: true, data: { items: [], nextCursor: null } },
-        { ok: false, code: 'query.invalid_input' },
-        { ok: false, code: 'query.invalid_input' },
+        // C05-S02 AC7: expose only invalid field paths, never input values.
+        { ok: false, code: 'query.invalid_input', paths: ['select.0'] },
+        { ok: false, code: 'query.invalid_input', paths: ['ids'] },
       ],
     });
     expect(

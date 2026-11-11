@@ -106,4 +106,23 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: [
+      'packages/platform/query/**/*.{ts,tsx}',
+      'packages/platform/registry/access.ts',
+      'packages/modules/**/queries.{ts,tsx}',
+      'packages/modules/**/queries/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'MemberExpression[property.name="withSystem"], MemberExpression[property.value="withSystem"], Property[key.name="withSystem"], ImportSpecifier[imported.name="withSystem"]',
+          message:
+            'Query runners must use withWorkspace; withSystem is forbidden (ADR-009 §7).',
+        },
+      ],
+    },
+  },
 );

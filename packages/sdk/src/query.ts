@@ -53,34 +53,32 @@ export function bindCollectionOutput(
         .optional();
   }
   if (Object.keys(refs).length) fields.refs = z.strictObject(refs).optional();
+  const output = z.strictObject({
+    items: z.array(z.strictObject(fields)),
+    nextCursor: isListCollection(definition) ? z.string().nullable() : z.null(),
+  });
   collectionOutputs.set(
     definition,
-    z.strictObject({
-      items: z.array(z.strictObject(fields)),
-      nextCursor: isListCollection(definition)
-        ? z.string().nullable()
-        : z.null(),
-      ...(isListCollection(definition)
-        ? {
-            total: z
-              .strictObject({
-                value: z.number().int().min(0).max(10000),
+    isListCollection(definition)
+      ? output.extend({
+          total: z
+            .strictObject({
+              value: z.number().int().min(0).max(10000),
+              capped: z.boolean(),
+            })
+            .optional(),
+          counts: z
+            .array(
+              z.strictObject({
+                value: z.string().nullable(),
+                count: z.number().int().min(0).max(10000),
                 capped: z.boolean(),
-              })
-              .optional(),
-            counts: z
-              .array(
-                z.strictObject({
-                  value: z.string().nullable(),
-                  count: z.number().int().min(0).max(10000),
-                  capped: z.boolean(),
-                }),
-              )
-              .max(50)
-              .optional(),
-          }
-        : {}),
-    }),
+              }),
+            )
+            .max(50)
+            .optional(),
+        })
+      : output,
   );
 }
 export const collectionLookupInput = z.strictObject({
@@ -89,15 +87,21 @@ export const collectionLookupInput = z.strictObject({
   include: z.strictObject({ refs: z.literal(true).optional() }).optional(),
 });
 export type CollectionLookupInput = z.infer<typeof collectionLookupInput>;
+export type CollectionListInput = z.infer<
+  ReturnType<typeof collectionInputSchema>
+>;
 export interface CollectionOutput {
   items: Record<string, unknown>[];
   nextCursor: string | null;
+  total?: { value: number; capped: boolean } | undefined;
+  counts?:
+    { value: string | null; count: number; capped: boolean }[] | undefined;
 }
 export interface CollectionContext {
   actor: CommandActor;
   collection: (
     definition: CollectionDefinition,
-    input: CollectionLookupInput,
+    input: CollectionLookupInput | CollectionListInput,
   ) => Promise<CollectionOutput>;
 }
 /** List options opt into the new contract; fields-only declarations retain ID lookup. */
@@ -143,10 +147,15 @@ export function defineCollectionQuery(definition: CollectionDefinition) {
       return output;
     }),
     handler: async (context: CollectionContext, input) => {
-      // S01 publishes the list contract. S02 supplies its runner; never silently
-      // execute a bounded lookup with list filters ignored.
-      if (isListCollection(collection)) throw new Error('query.unavailable');
-      return context.collection(collection, collectionLookupInput.parse(input));
+      const schema = collectionInputs.get(collection);
+      if (isListCollection(collection) && !schema)
+        throw new Error('Collection must belong to a module manifest');
+      return context.collection(
+        collection,
+        isListCollection(collection)
+          ? (schema?.parse(input) as CollectionListInput)
+          : collectionLookupInput.parse(input),
+      );
     },
     collection,
   });
