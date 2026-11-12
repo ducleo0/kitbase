@@ -1,5 +1,5 @@
 import { defineModule } from '@kitbase/sdk';
-import { listTasks } from './queries.js';
+import { listTasks, listContactTasks } from './queries.js';
 import {
   createTask,
   updateTask,
@@ -38,7 +38,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '3.0.0',
+  version: '3.1.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -77,7 +77,7 @@ export const tasksManifest = defineModule({
     },
   },
   commands: [...tasksCommands],
-  queries: [listTasks],
+  queries: [listTasks, listContactTasks],
   events: [
     {
       type: tasksEventNames.assigned,
@@ -109,6 +109,7 @@ export const tasksManifest = defineModule({
       { use: tasksCommandNames.update },
       { use: tasksCommandNames.changeStatus },
       { use: tasksCommandNames.assign },
+      { use: listContactTasks.name },
     ],
   },
 });

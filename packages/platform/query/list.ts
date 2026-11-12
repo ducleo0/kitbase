@@ -60,12 +60,17 @@ export async function collectionList<Database>(
     conditions.push(...searchConditions(table, input.q));
   }
   for (const [name, operators] of Object.entries(input.filter ?? {})) {
-    if (['ref', 'member', 'date'].includes(table.columns[name]?.kind ?? ''))
+    const kind = table.columns[name]?.kind;
+    if (['member', 'date'].includes(kind ?? ''))
       throw new Error('query.invalid_input');
     const column = sql.ref(`r.${name}`);
     for (const [operator, value] of Object.entries(
       operators as Record<string, unknown>,
     )) {
+      // Related contact tasks need equality only; other reference semantics
+      // remain unavailable until the broader related-record implementation.
+      if (kind === 'ref' && operator !== 'eq')
+        throw new Error('query.invalid_input');
       switch (operator) {
         case 'eq':
           conditions.push(sql`${column} = ${value}`);

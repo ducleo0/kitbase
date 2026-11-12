@@ -772,7 +772,7 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
     expect(await snapshot(b)).toEqual(before);
   });
 
-  it('C05-S02 omits workspace B ids from a list read in A without a distinguishing error', async () => {
+  it('C05-S02/C06-S05 omits workspace B ids and filter matches from list reads in A', async () => {
     const query = defineCollectionQuery({
       name: 'identity.list_fixture',
       entity: 'identity.member',
@@ -800,7 +800,8 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       await sql<{
         id: string;
         workspace_id: string;
-      }>`select id,workspace_id from identity.member where workspace_id in (${a},${b})`.execute(
+        email: string;
+      }>`select id,workspace_id,email from identity.member where workspace_id in (${a},${b})`.execute(
         admin,
       )
     ).rows;
@@ -820,6 +821,19 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
         .map((row) => row.id)
         .sort(),
     );
+    const foreign = rows.find((row) => row.workspace_id === b);
+    if (!foreign) throw new Error('workspace B fixture missing');
+    const filtered = await tenancy.withWorkspace(
+      a,
+      actor,
+      (db) =>
+        query.execute(
+          { actor, collection: collectionLookup(db, a, actor, [module]) },
+          { filter: { email: { eq: foreign.email } } },
+        ),
+      { readOnly: true, isolationLevel: 'repeatable read' },
+    );
+    expect(filtered).toEqual({ items: [], nextCursor: null });
   });
 
   it('T5/AC2 enumerates every Hono workspace route with a real A session and B URL', async () => {

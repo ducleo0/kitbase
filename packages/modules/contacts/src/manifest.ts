@@ -1,5 +1,5 @@
 import { defineModule } from '@kitbase/sdk';
-import { resolveContacts, listContacts } from './queries.js';
+import { resolveContacts, listContacts, searchContacts } from './queries.js';
 import {
   contactAggregateType,
   contactEventPayload,
@@ -15,7 +15,7 @@ const personal = { pii: true } as const;
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.1.0',
+  version: '1.2.0',
   labelKey: 'modules.contacts',
   dependsOn: {},
   permissions: [
@@ -81,7 +81,7 @@ export const contactsManifest = defineModule({
     restoreContact,
     revertContactCreation,
   ],
-  queries: [resolveContacts, listContacts],
+  queries: [resolveContacts, listContacts, searchContacts],
   events: [
     {
       type: contactsEventNames.created,
@@ -107,6 +107,7 @@ export const contactsManifest = defineModule({
     tools: [
       { use: contactsCommandNames.create },
       { use: contactsCommandNames.update },
+      { use: searchContacts.name },
     ],
   },
 });

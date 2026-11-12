@@ -34,6 +34,7 @@ import {
   workspaceEvents,
 } from '../../packages/platform/identity/workspaces.js';
 import { workspaceCommandRoutes } from '../../apps/api/src/commands.js';
+import { workspaceRoutes } from '../../apps/api/src/workspaces.js';
 import {
   createProductRegistry,
   productCommands,
@@ -61,7 +62,11 @@ const PII = [
 ];
 
 const registry = createProductRegistry();
-const access = createWorkspaceModuleAccess(() => registry);
+const access = createWorkspaceModuleAccess(() => registry, {
+  info: (fields) => {
+    logged.push(fields);
+  },
+});
 let container: StartedPostgreSqlContainer;
 let admin: Kysely<unknown>;
 let tenancy: Tenancy<unknown>;
@@ -173,7 +178,7 @@ async function workspace(install = true, accountId = ownerAccount) {
         batch(id, await actorFor(id, 'owner', accountId), [
           {
             name: 'platform.install_module',
-            input: { moduleId: 'contacts', version: '1.1.0' },
+            input: { moduleId: 'contacts', version: '1.2.0' },
           },
         ]),
       ),
@@ -260,7 +265,7 @@ async function footprint(workspaceId: string) {
 describe('manifest (AC8)', () => {
   it('declares personal fields, view/edit keys and agent drafts, and matches the database', async () => {
     // The registry accepted the manifest (validator C02) under its declared version.
-    expect(registry.get('contacts', '1.1.0')?.id).toBe('contacts');
+    expect(registry.get('contacts', '1.2.0')?.id).toBe('contacts');
     const columns = contactsManifest.tables.contact.columns;
     for (const field of ['name', 'phone', 'email', 'note'] as const)
       expect(columns[field]).toMatchObject({ pii: true });
@@ -279,6 +284,7 @@ describe('manifest (AC8)', () => {
     expect(registry.tools('contacts')).toEqual([
       { use: 'contacts.create_contact', risk: 'write' },
       { use: 'contacts.update_contact', risk: 'write' },
+      { use: 'contacts.search_contacts', risk: 'read' },
     ]);
     for (const command of contactsManifest.commands)
       expect(command.agent).toBe(
@@ -296,6 +302,177 @@ describe('manifest (AC8)', () => {
         'utf8',
       ),
     );
+  });
+});
+
+describe('C06-S05 shared contact collection', () => {
+  async function read(
+    workspaceId: string,
+    input: unknown = {},
+    actor?: UserActor,
+  ) {
+    return access.executeQueries(
+      tenancy,
+      workspaceId,
+      actor ?? (await actorFor(workspaceId)),
+      [{ name: 'contacts.search_contacts', input }],
+    );
+  }
+
+  it('shares the exact collection contract between admin HTTP and agent reads (AC6)', async () => {
+    const id = await workspace();
+    const foreign = await workspace(true, otherAccount);
+    const local = await create(id);
+    const actor = await actorFor(id);
+    const membership = createWorkspaceAccess(
+      tenancy,
+      async (workspaceId, who) =>
+        resolvePermissions({
+          role: who.role,
+          ...(await access.permissionPolicy(tenancy, workspaceId, who)),
+        }),
+    );
+    const routes = workspaceRoutes(
+      {
+        api: {
+          getSession: () => Promise.resolve({ user: { id: ownerAccount } }),
+        },
+      } as unknown as Parameters<typeof workspaceRoutes>[0],
+      {
+        access: membership,
+        bus,
+        queries: (ws, who, requests) =>
+          access.executeQueries(tenancy, ws, who, requests),
+      },
+    );
+    const requests = [
+      { name: 'contacts.search_contacts', input: { q: 'thi lan' } },
+      { name: 'contacts.search_contacts', input: { ids: [local.contactId] } },
+    ];
+    const response = await routes.request(`/api/w/${id}/queries`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ queries: requests }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(
+      await access.executeQueries(
+        tenancy,
+        id,
+        {
+          ...actor,
+          via: {
+            kind: 'agent',
+            agentRunId: crypto.randomUUID(),
+            conversationId: crypto.randomUUID(),
+          },
+        },
+        requests,
+      ),
+    );
+    const denied = await routes.request(`/api/w/${foreign}/queries`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ queries: requests }),
+    });
+    expect(denied.status).toBe(404);
+    expect(registry.tools('contacts')).toContainEqual({
+      use: 'contacts.search_contacts',
+      risk: 'read',
+    });
+  });
+
+  it('finds folded names and normalized phones, excluding notes and short phone fragments (AC1,2)', async () => {
+    const id = await workspace();
+    const local = await create(id);
+    for (const q of [
+      'lan',
+      'LÂN',
+      'thi lan',
+      'lan nguyen',
+      'Lân'.normalize('NFD'),
+      '+84912345678',
+      '0912 345 678',
+      '5678',
+    ]) {
+      expect(await read(id, { q })).toMatchObject({
+        results: [
+          {
+            ok: true,
+            data: {
+              items: [
+                { id: local.contactId, name: LAN.name, phone: '0912345678' },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    for (const q of ['09', '678', 'Hội An', LAN.email]) {
+      expect(await read(id, { q })).toEqual({
+        results: [{ ok: true, data: { items: [], nextCursor: null } }],
+      });
+    }
+    expect(await read(id, { q: '9' })).toMatchObject({
+      results: [{ ok: false, code: 'query.invalid_input' }],
+    });
+    expect(
+      JSON.stringify(await read(id, { ids: [local.contactId] })),
+    ).not.toContain('search_text');
+  });
+
+  it('orders by latest edit and paginates without duplicates, including empty workspaces (AC3)', async () => {
+    const id = await workspace();
+    expect(await read(id)).toEqual({
+      results: [{ ok: true, data: { items: [], nextCursor: null } }],
+    });
+    const first = await create(id, { name: 'First' });
+    const second = await create(id, { name: 'Second' });
+    await run(id, 'contacts.update_contact', {
+      contactId: first.contactId,
+      name: 'Edited first',
+    });
+    const page = await read(id, { limit: 1 });
+    expect(page).toMatchObject({
+      results: [
+        {
+          ok: true,
+          data: {
+            items: [{ id: first.contactId }],
+          },
+        },
+      ],
+    });
+    const result = page.results[0];
+    if (!result?.ok) throw new Error('page failed');
+    const cursor = (result.data as { nextCursor: string }).nextCursor;
+    expect(typeof cursor).toBe('string');
+    expect(await read(id, { limit: 1, cursor })).toMatchObject({
+      results: [
+        {
+          ok: true,
+          data: { items: [{ id: second.contactId }], nextCursor: null },
+        },
+      ],
+    });
+  });
+
+  it('isolates search/detail and rejects missing permission and disabled modules (AC5)', async () => {
+    const a = await workspace();
+    const b = await workspace();
+    const foreign = await create(b);
+    for (const input of [{}, { q: 'lan' }, { ids: [foreign.contactId] }])
+      expect(await read(a, input)).toEqual({
+        results: [{ ok: true, data: { items: [], nextCursor: null } }],
+      });
+    const owner = await actorFor(a);
+    expect(
+      await read(a, {}, { ...owner, permissions: new Set() }),
+    ).toMatchObject({ results: [{ ok: false, code: 'workspace.forbidden' }] });
+    await run(a, 'platform.uninstall_module', { moduleId: 'contacts' });
+    expect(await read(a, {}, owner)).toMatchObject({
+      results: [{ ok: false, code: 'query.unavailable' }],
+    });
   });
 });
 

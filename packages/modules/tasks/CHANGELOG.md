@@ -1,5 +1,9 @@
 # Công việc
 
+## 3.1.0 · C06-S05
+
+- Thêm collection/công cụ đọc `tasks.list_contact_tasks` lọc `contact_id eq` và trạng thái qua bộ chạy chung để đọc việc Cần làm/Đang làm từ chi tiết liên hệ. Tiếp tục yêu cầu quyền xem việc và module active; `tasks.list_tasks` giữ nguyên lookup/refs của C06-S04. Không đổi lệnh/sự kiện.
+
 ## 3.0.0 · C06-S04
 
 - JSON Schema output của lookup giữ `pii` cho tiêu đề/ghi chú và `refs.*.title`; ngày hạn trả chuỗi ngày lịch. Endpoint query trả `query.unavailable` khi module tắt/chưa cài theo ADR-009 §2.
