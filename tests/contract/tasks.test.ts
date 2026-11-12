@@ -118,6 +118,128 @@ afterAll(async () => {
 });
 
 describe('C06-S04 contact links', () => {
+  it('C06-S05 applies reference in and isNull filters within the workspace', async () => {
+    const id = await workspace();
+    const other = await workspace();
+    const owner = await actorFor(id);
+    const local = await contact(id);
+    const another = await contact(id);
+    const foreign = await contact(other);
+    const create = async (workspaceId: string, contactId?: string) => {
+      const made = await run(workspaceId, 'tasks.create_task', {
+        title: 'Reference filter fixture',
+        ...(contactId ? { contactId } : {}),
+      });
+      if (made.status !== 'applied') throw new Error('task fixture failed');
+      return (made.outputs[0] as { taskId: string }).taskId;
+    };
+    const linked = await create(id, local.contactId);
+    const alsoLinked = await create(id, another.contactId);
+    const unlinked = await create(id);
+    await create(other, foreign.contactId);
+    await create(other);
+    const read = async (filter: { in: string[] } | { isNull: boolean }) => {
+      const result = await access.executeQueries(tenancy, id, owner, [
+        {
+          name: 'tasks.list_contact_tasks',
+          input: { filter: { contact_id: filter } },
+        },
+      ]);
+      const entry = result.results[0];
+      expect(entry?.ok).toBe(true);
+      if (!entry?.ok) throw new Error('reference filter query failed');
+      return (entry.data as { items: { id: string }[] }).items
+        .map((item) => item.id)
+        .sort();
+    };
+    expect(await read({ in: [local.contactId, foreign.contactId] })).toEqual([
+      linked,
+    ]);
+    expect(await read({ in: [foreign.contactId] })).toEqual([]);
+    expect(
+      await read({
+        in: [local.contactId, another.contactId, foreign.contactId],
+      }),
+    ).toEqual([linked, alsoLinked].sort());
+    expect(await read({ isNull: true })).toEqual([unlinked]);
+    expect(await read({ isNull: false })).toEqual([linked, alsoLinked].sort());
+  });
+
+  it('C06-S05 reads only open contact tasks through the shared collection and preserves lookup refs', async () => {
+    const id = await workspace();
+    const other = await workspace();
+    const owner = await actorFor(id);
+    const local = await contact(id);
+    const foreign = await contact(other);
+    const expected: string[] = [];
+    for (const status of ['todo', 'doing', 'done', 'cancelled'] as const) {
+      const made = await run(id, 'tasks.create_task', {
+        title: `Related ${status}`,
+        contactId: local.contactId,
+      });
+      if (made.status !== 'applied') throw new Error('task fixture failed');
+      const taskId = (made.outputs[0] as { taskId: string }).taskId;
+      if (status !== 'todo')
+        expect(
+          await run(id, 'tasks.change_task_status', { taskId, status }),
+        ).toMatchObject({ status: 'applied' });
+      if (status === 'todo' || status === 'doing') expected.push(taskId);
+    }
+    await run(id, 'tasks.create_task', { title: 'Unrelated' });
+    await run(other, 'tasks.create_task', {
+      title: 'Foreign',
+      contactId: foreign.contactId,
+    });
+    const input = {
+      filter: {
+        contact_id: { eq: local.contactId },
+        status: { in: ['todo', 'doing'] },
+      },
+    };
+    const read = (actor = owner, contactId = local.contactId) =>
+      access.executeQueries(tenancy, id, actor, [
+        { name: 'contacts.search_contacts', input: { ids: [contactId] } },
+        {
+          name: 'tasks.list_contact_tasks',
+          input: {
+            ...input,
+            filter: { ...input.filter, contact_id: { eq: contactId } },
+          },
+        },
+      ]);
+    const result = await read();
+    expect(result.results[0]).toMatchObject({
+      ok: true,
+      data: { items: [{ id: local.contactId }] },
+    });
+    const tasks = result.results[1];
+    if (!tasks?.ok) throw new Error('related query failed');
+    expect(
+      (tasks.data as { items: { id: string }[] }).items
+        .map((item) => item.id)
+        .sort(),
+    ).toEqual(expected.sort());
+    expect(await read(owner, foreign.contactId)).toMatchObject({
+      results: [
+        { ok: true, data: { items: [] } },
+        { ok: true, data: { items: [] } },
+      ],
+    });
+    const hidden = await read({
+      ...owner,
+      permissions: new Set(['contacts.view_contacts']),
+    });
+    expect(hidden.results[1]).toEqual({
+      ok: false,
+      code: 'workspace.forbidden',
+    });
+    await run(id, 'platform.uninstall_module', { moduleId: 'tasks' });
+    expect((await read()).results[1]).toEqual({
+      ok: false,
+      code: 'query.unavailable',
+    });
+  });
+
   it('resolves a contact created earlier in the same batch, including dry-run replay', async () => {
     const id = await workspace();
     const owner = await actorFor(id);
@@ -374,7 +496,7 @@ describe('C06-S04 contact links', () => {
     expect(
       await run(id, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '3.0.0',
+        version: '3.1.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect(await linked(id, taskId)).toEqual({
@@ -466,7 +588,7 @@ describe('C06-S04 contact links', () => {
     }
     await run(id, 'platform.install_module', {
       moduleId: 'tasks',
-      version: '3.0.0',
+      version: '3.1.0',
     });
     const cleared = await run(id, 'tasks.update_task', {
       taskId,
@@ -803,7 +925,7 @@ async function workspace(install = true, userId = accountId) {
       await run(
         id,
         'platform.install_module',
-        { moduleId: 'tasks', version: '3.0.0' },
+        { moduleId: 'tasks', version: '3.1.0' },
         await actorFor(id, 'owner', userId),
       ),
     ).toMatchObject({ status: 'applied' });
@@ -875,7 +997,9 @@ describe('C06-S02 task commands on Postgres', () => {
         'tasks.update_task',
         'tasks.change_task_status',
         'tasks.assign_task',
-      ].map((use) => ({ use, risk: 'write' })),
+      ]
+        .map((use) => ({ use, risk: 'write' }))
+        .concat([{ use: 'tasks.list_contact_tasks', risk: 'read' }]),
     );
     expect(
       tasksManifest.commands
@@ -897,7 +1021,7 @@ describe('C06-S02 task commands on Postgres', () => {
       batch(id, actor, [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '3.0.0' },
+          input: { moduleId: 'tasks', version: '3.1.0' },
         },
       ]),
     );
@@ -1184,7 +1308,7 @@ describe('C06-S02 task commands on Postgres', () => {
     expect(
       await run(a, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '3.0.0',
+        version: '3.1.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect((await rows(a))[0]?.id).toBe(taskId);

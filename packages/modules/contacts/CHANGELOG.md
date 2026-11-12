@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.2.0 · C06-S05
+
+- Thêm `contacts.search_contacts` dùng collection chung cho danh sách và chi tiết (`ids`), trả tên/SĐT/email/ghi chú/thời gian, tìm không dấu và SĐT, keyset theo `updated_at desc`. Công cụ agent đọc dùng đúng truy vấn này; metadata cá nhân tiếp tục có `pii`. Giữ nguyên lookup `contacts.list_contacts` để tương thích hợp đồng C06-S04.
+- Migration `1002_contact_search.sql` thêm cột sinh riêng tư `search_text`, GIN trigram và index `(workspace_id, updated_at)`; không đổi lệnh/sự kiện.
+
 ## 1.1.0 · C06-S04
 
 - JSON Schema output của lookup lấy kiểu trường và `pii` từ manifest; tên liên hệ giữ `pii: true` theo ADR-009 §7.

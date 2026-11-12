@@ -477,6 +477,25 @@ it('excludes dependency table keys at compile time', () => {
   expect(hasForeignTable).toBe(false);
 });
 
+it('accepts only the owned private search document trigram index (C06-S05 prerequisite)', () => {
+  expect(() => {
+    validateModuleMigration(
+      base,
+      'CREATE INDEX record_search ON contract_base.record USING gin (search_text public.gin_trgm_ops);',
+    );
+  }).not.toThrow();
+  for (const source of [
+    'CREATE INDEX record_search ON other.record USING gin (search_text public.gin_trgm_ops);',
+    'CREATE INDEX record_search ON contract_base.record USING gin (name public.gin_trgm_ops);',
+    'CREATE INDEX record_search ON contract_base.record USING gin (search_text other.gin_trgm_ops);',
+    'CREATE INDEX record_search ON contract_base.record USING gin (platform.vn_fold(name) public.gin_trgm_ops);',
+    'CREATE INDEX record_search ON contract_base.record USING gin (search_text public.gin_trgm_ops) WHERE other.run();',
+  ])
+    expect(() => {
+      validateModuleMigration(base, source);
+    }).toThrow();
+});
+
 it('rejects executable DEFAULT expressions that mutate another schema', async () => {
   await db.transaction().execute(async (tx) => {
     await sql`set local role kitbase_owner`.execute(tx);

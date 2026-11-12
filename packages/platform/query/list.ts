@@ -34,7 +34,7 @@ export async function collectionList<Database>(
   table: ModuleManifest['tables'][string],
   input: CollectionListInput,
 ): Promise<CollectionOutput> {
-  // Extended/reference/member/date semantics belong to S04.
+  // Extended records, reference expansion, and member/date semantics belong to S04.
   if (input.include?.ext || input.include?.refs)
     throw new Error('query.invalid_input');
   const sort = input.sort ?? definition.defaultSort;
@@ -60,7 +60,8 @@ export async function collectionList<Database>(
     conditions.push(...searchConditions(table, input.q));
   }
   for (const [name, operators] of Object.entries(input.filter ?? {})) {
-    if (['ref', 'member', 'date'].includes(table.columns[name]?.kind ?? ''))
+    const kind = table.columns[name]?.kind;
+    if (['member', 'date'].includes(kind ?? ''))
       throw new Error('query.invalid_input');
     const column = sql.ref(`r.${name}`);
     for (const [operator, value] of Object.entries(

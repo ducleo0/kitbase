@@ -10,6 +10,16 @@ export const listContacts = defineCollectionQuery({
   permission: 'contacts.view_contacts',
   fields: ['name'],
 });
+
+export const searchContacts = defineCollectionQuery({
+  name: 'contacts.search_contacts',
+  entity: 'contacts.contact',
+  permission: 'contacts.view_contacts',
+  fields: ['name', 'phone', 'email', 'note', 'created_at', 'updated_at'],
+  sorts: ['updated_at'],
+  defaultSort: { field: 'updated_at', dir: 'desc' },
+  search: true,
+});
 import {
   contactsPermissions,
   contactsQueryNames,

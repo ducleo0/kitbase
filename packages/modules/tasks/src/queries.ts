@@ -14,3 +14,19 @@ export const listTasks = defineCollectionQuery({
     'contact_id',
   ],
 });
+
+/** Related records use the shared collection contract; legacy ID/ref lookup stays intact. */
+export const listContactTasks = defineCollectionQuery({
+  name: 'tasks.list_contact_tasks',
+  entity: 'tasks.task',
+  permission: tasksPermissions.view,
+  fields: [
+    'title',
+    'note',
+    'due_date',
+    'status',
+    'assignee_member_id',
+    'contact_id',
+  ],
+  filters: ['contact_id', 'status'],
+});

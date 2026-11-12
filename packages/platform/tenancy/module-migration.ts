@@ -176,6 +176,18 @@ export function validateModuleMigration(
         fail('search column outside owned schema');
       continue;
     }
+    // The approved trigram index is a column list, not an executable DDL
+    // expression. Keep this grammar closed to the private search document.
+    const searchIndex = statement
+      .join(' ')
+      .match(
+        /^create index [a-z_][a-z_0-9]* on ([a-z_][a-z_0-9]*) \. [a-z_][a-z_0-9]* using gin \( search_text public \. gin_trgm_ops \)$/,
+      );
+    if (searchIndex) {
+      if (searchIndex[1] !== manifest.id)
+        fail('search index outside owned schema');
+      continue;
+    }
     // The sole executable call is the existing C03-S02 registration API.
     if (verb === 'select') {
       const call = statement.join(' ');
