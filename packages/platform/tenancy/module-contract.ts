@@ -117,14 +117,31 @@ export async function inspectModuleContract(
       .map(([field]) => field)
       .sort();
     const actual = search.rows[0];
+    const phoneFields = Object.entries(metadata?.columns ?? {})
+      .filter(([, column]) => column.searchable && column.kind === 'phone')
+      .map(([field]) => field)
+      .sort();
+    const document = actual?.expression.match(
+      /^platform\.vn_search\((ARRAY\[[a-z_0-9, ]+\]|NULL::text\[\]), (ARRAY\[[a-z_0-9, ]+\]|NULL::text\[\])\)$/,
+    );
+    const documentPhones = document?.[2]?.startsWith('ARRAY[')
+      ? document[2]
+          .slice(6, -1)
+          .split(',')
+          .map((value) => value.trim())
+          .sort()
+      : [];
+    const validBuilder = document
+      ? documentPhones.join(',') === phoneFields.join(',')
+      : phoneFields.length === 0 && actual?.expression.includes('vn_fold(');
     if (
       !actual ||
       actual.generated !== 's' ||
-      !actual.expression.includes('vn_fold(') ||
+      !validBuilder ||
       actual.sources.join(',') !== expected.join(',')
     )
       errors.push(
-        `${collection.entity}.search_text: stored vn_fold sources must match searchable (${expected.join(',')})`,
+        `${collection.entity}.search_text: stored search sources must match searchable (${expected.join(',')})`,
       );
     if (
       !indexes.rows.some(

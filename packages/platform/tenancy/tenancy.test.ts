@@ -121,6 +121,9 @@ describe('foundation migrations', () => {
       'register_business_table',
       'register_tenant_table',
       'require_command',
+      'vn_fold',
+      'vn_phone',
+      'vn_search',
     ]);
     expect(functions.rows.every((row) => !row.prosecdef)).toBe(true);
   });

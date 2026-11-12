@@ -164,6 +164,18 @@ export function validateModuleMigration(
         statement[start] ?? '',
       );
     const [verb, kind] = statement;
+    // Closed grammar for the approved search document builder. No arbitrary
+    // expressions, casts, nested calls or cross-schema identifiers are allowed.
+    const searchColumn = statement
+      .join(' ')
+      .match(
+        /^alter table ([a-z_][a-z_0-9]*) \. ([a-z_][a-z_0-9]*) add column search_text text generated always as \( platform \. vn_search \( (array \[ [a-z_][a-z_0-9]*(?: , [a-z_][a-z_0-9]*)* \]|null) , (array \[ [a-z_][a-z_0-9]*(?: , [a-z_][a-z_0-9]*)* \]|null) \) \) stored$/,
+      );
+    if (searchColumn) {
+      if (searchColumn[1] !== manifest.id)
+        fail('search column outside owned schema');
+      continue;
+    }
     // The sole executable call is the existing C03-S02 registration API.
     if (verb === 'select') {
       const call = statement.join(' ');
