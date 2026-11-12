@@ -118,6 +118,53 @@ afterAll(async () => {
 });
 
 describe('C06-S04 contact links', () => {
+  it('C06-S05 applies reference in and isNull filters within the workspace', async () => {
+    const id = await workspace();
+    const other = await workspace();
+    const owner = await actorFor(id);
+    const local = await contact(id);
+    const another = await contact(id);
+    const foreign = await contact(other);
+    const create = async (workspaceId: string, contactId?: string) => {
+      const made = await run(workspaceId, 'tasks.create_task', {
+        title: 'Reference filter fixture',
+        ...(contactId ? { contactId } : {}),
+      });
+      if (made.status !== 'applied') throw new Error('task fixture failed');
+      return (made.outputs[0] as { taskId: string }).taskId;
+    };
+    const linked = await create(id, local.contactId);
+    const alsoLinked = await create(id, another.contactId);
+    const unlinked = await create(id);
+    await create(other, foreign.contactId);
+    await create(other);
+    const read = async (filter: { in: string[] } | { isNull: boolean }) => {
+      const result = await access.executeQueries(tenancy, id, owner, [
+        {
+          name: 'tasks.list_contact_tasks',
+          input: { filter: { contact_id: filter } },
+        },
+      ]);
+      const entry = result.results[0];
+      expect(entry?.ok).toBe(true);
+      if (!entry?.ok) throw new Error('reference filter query failed');
+      return (entry.data as { items: { id: string }[] }).items
+        .map((item) => item.id)
+        .sort();
+    };
+    expect(await read({ in: [local.contactId, foreign.contactId] })).toEqual([
+      linked,
+    ]);
+    expect(await read({ in: [foreign.contactId] })).toEqual([]);
+    expect(
+      await read({
+        in: [local.contactId, another.contactId, foreign.contactId],
+      }),
+    ).toEqual([linked, alsoLinked].sort());
+    expect(await read({ isNull: true })).toEqual([unlinked]);
+    expect(await read({ isNull: false })).toEqual([linked, alsoLinked].sort());
+  });
+
   it('C06-S05 reads only open contact tasks through the shared collection and preserves lookup refs', async () => {
     const id = await workspace();
     const other = await workspace();
