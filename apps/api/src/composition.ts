@@ -2,6 +2,7 @@
 // place that names concrete modules. Platform receives them as data.
 import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
 import { platformModules } from '../../../packages/platform/registry/core.js';
+import { starterKit } from '../../../packages/kits/starter/manifest.js';
 import {
   contactsCommands,
   contactsEvents,
@@ -28,5 +29,8 @@ export const productCommands = [...contactsCommands, ...tasksCommands];
 export const productEvents = [...contactsEvents, ...tasksEvents];
 
 export function createProductRegistry() {
-  return createModuleRegistry([...platformModules, ...productModules]);
+  return createModuleRegistry(
+    [...platformModules, ...productModules],
+    [starterKit],
+  );
 }

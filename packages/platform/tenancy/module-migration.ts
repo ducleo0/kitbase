@@ -1,11 +1,13 @@
 import type { ModuleManifest } from '../../sdk/src/module.js';
+import { z } from 'zod';
 
 /** A deliberately closed SQL subset: unsupported syntax must be reviewed first.
  * Strings/comments are tokens, never searched as SQL. Dynamic SQL, functions,
  * DML, search_path changes, table moves and cascading drops are not accepted.
  */
 export function validateModuleMigration(
-  manifest: Pick<ModuleManifest, 'id' | 'dependsOn'>,
+  manifest: Pick<ModuleManifest, 'id' | 'dependsOn'> &
+    Partial<Pick<ModuleManifest, 'tables'>>,
   source: string,
 ): void {
   const fail = (detail: string): never => {
@@ -22,7 +24,7 @@ export function validateModuleMigration(
     const token = match[0];
     position = lexer.lastIndex;
     if (/^\s|^--|^\/\*/.test(token)) continue;
-    tokens.push(token.startsWith('"') ? token : token.toLowerCase());
+    tokens.push(/^["']/.test(token) ? token : token.toLowerCase());
   }
   const identifier = (token: string | undefined): string | undefined => {
     if (token?.startsWith('"')) return token.slice(1, -1).replaceAll('""', '"');
@@ -164,17 +166,77 @@ export function validateModuleMigration(
         statement[start] ?? '',
       );
     const [verb, kind] = statement;
-    // ADR-018 §7: this closed calendar queue expression contains no executable
-    // user functions, casts or external identifiers. Keep all other GENERATED
-    // expressions subject to the existing rejection rules.
-    const queueColumn = statement
-      .join(' ')
-      .match(
-        /^alter table ([a-z_][a-z_0-9]*) \. ([a-z_][a-z_0-9]*) add column queue_rank integer generated always as \( \( case when status in \( 'todo' , 'doing' \) then 0 else 4000000 end \) \+ coalesce \( due_date - date '0001-01-01' , 3999999 \) \) stored$/,
-      );
-    if (queueColumn) {
-      if (queueColumn[1] !== manifest.id)
-        fail('queue column outside owned schema');
+    // Closed, metadata-checked AST for an integer CASE plus a calendar delta.
+    // Names, enum members, offsets and epoch belong to the module (ADR-018 §7–8).
+    // No general SQL expression/function parser or module-specific names here.
+    if (statement[8] === 'integer' && statement[9] === 'generated') {
+      let at = 0;
+      const take = (...expected: string[]): void => {
+        for (const token of expected)
+          if (statement[at++] !== token)
+            fail('unsupported generated integer expression');
+      };
+      const name = (): string => {
+        const value = identifier(statement[at++]);
+        if (!value)
+          return fail('generated integer requires a column identifier');
+        return value;
+      };
+      const literal = (): string => {
+        const value = statement[at++];
+        if (!value || !/^'(?:''|[^'])*'$/.test(value))
+          return fail('generated integer requires a string literal');
+        return value.slice(1, -1).replaceAll("''", "'");
+      };
+      const integer = (): void => {
+        const value = statement[at++];
+        if (!value || !/^[0-9]+$/.test(value) || Number(value) > 2147483647)
+          fail('generated integer requires an int32 literal');
+      };
+      take('alter', 'table');
+      const owner = name();
+      take('.');
+      const table = name();
+      take('add', 'column');
+      const target = name();
+      take('integer', 'generated', 'always', 'as', '(', '(', 'case', 'when');
+      const enumColumn = name();
+      take('in', '(');
+      const members = [literal()];
+      while (statement[at] === ',') {
+        take(',');
+        members.push(literal());
+      }
+      take(')', 'then');
+      integer();
+      take('else');
+      integer();
+      take('end', ')', '+', 'coalesce', '(');
+      const dateColumn = name();
+      take('-', 'date');
+      if (!z.iso.date().safeParse(literal()).success)
+        fail('generated integer requires an ISO calendar date literal');
+      take(',');
+      integer();
+      take(')', ')', 'stored');
+      if (at !== statement.length)
+        fail('unexpected tokens after generated integer expression');
+      if (owner !== manifest.id) fail('generated column outside owned schema');
+      const columns = Object.hasOwn(manifest.tables ?? {}, table)
+        ? manifest.tables?.[table]?.columns
+        : undefined;
+      const column = (key: string) =>
+        columns && Object.hasOwn(columns, key) ? columns[key] : undefined;
+      if (column(target)?.kind !== 'int' || !column(target)?.readOnly)
+        fail('generated integer target must be a declared read-only int');
+      const source = column(enumColumn);
+      if (
+        source?.kind !== 'enum' ||
+        !members.every((member) => source.enumValues?.includes(member))
+      )
+        fail('generated integer CASE requires declared enum members');
+      if (column(dateColumn)?.kind !== 'date')
+        fail('generated integer delta requires a declared date column');
       continue;
     }
     // Closed grammar for the approved search document builder. No arbitrary

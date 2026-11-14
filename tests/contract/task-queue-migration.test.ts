@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { validateModuleMigration } from '../../packages/platform/tenancy/module-migration.js';
+import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
 
 it('accepts only the owned, approved ADR-018 calendar queue expression', async () => {
   const migration = await readFile(
@@ -10,7 +11,7 @@ it('accepts only the owned, approved ADR-018 calendar queue expression', async (
     ),
     'utf8',
   );
-  const module = { id: 'tasks', dependsOn: {} };
+  const module = tasksManifest;
   expect(() => {
     validateModuleMigration(module, migration);
   }).not.toThrow();
