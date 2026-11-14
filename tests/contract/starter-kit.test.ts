@@ -4,6 +4,8 @@ import {
 } from '@testcontainers/postgresql';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { registryArtifact } from '../../packages/platform/registry/artifact.js';
 import {
   createProductRegistry,
   productCommands,
@@ -224,7 +226,14 @@ async function records(id: string, who?: UserActor) {
   return { contactId, taskId: (task.outputs[0] as { taskId: string }).taskId };
 }
 
-it('production catalog contains only the starter kit and real product modules (AC8,10)', () => {
+it('production catalog contains only the starter kit and real product modules (AC8,10)', async () => {
+  const artifact = await registryArtifact(
+    fileURLToPath(new URL('../../', import.meta.url)),
+  );
+  expect(artifact.errors).toEqual([]);
+  expect(artifact.snapshots.filter((s) => s.kind === 'kit')).toEqual(
+    registry.snapshots().filter((s) => s.kind === 'kit'),
+  );
   expect(
     registry
       .snapshots()
