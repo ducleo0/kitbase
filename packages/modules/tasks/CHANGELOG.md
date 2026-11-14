@@ -1,5 +1,10 @@
 # Công việc
 
+## 3.2.0 · C06-S06
+
+- `tasks.list_tasks` trở thành collection chính và công cụ đọc của agent: lọc trạng thái, người phụ trách (`me`), liên hệ và ngày hạn (`today` theo giờ Việt Nam); phân trang và đếm trạng thái dùng ADR-009. Giữ lookup `ids/select/include.refs`.
+- Migration 1004 thêm `queue_rank` sinh chỉ đọc và index hàng đợi/ngày hạn. Mặc định việc chưa xong đứng trước, hạn sớm trước và không hạn cuối mỗi nhóm. Không đổi lệnh/sự kiện.
+
 ## 3.1.0 · C06-S05
 
 - Thêm collection/công cụ đọc `tasks.list_contact_tasks` lọc `contact_id eq` và trạng thái qua bộ chạy chung để đọc việc Cần làm/Đang làm từ chi tiết liên hệ. Tiếp tục yêu cầu quyền xem việc và module active; `tasks.list_tasks` giữ nguyên lookup/refs của C06-S04. Không đổi lệnh/sự kiện.

@@ -34,14 +34,12 @@ export async function collectionList<Database>(
   table: ModuleManifest['tables'][string],
   input: CollectionListInput,
 ): Promise<CollectionOutput> {
-  // Extended records, reference expansion, and member/date semantics belong to S04.
+  // Reference expansion and contextual member/date values are handled by collectionLookup.
   if (input.include?.ext || input.include?.refs)
     throw new Error('query.invalid_input');
   const sort = input.sort ?? definition.defaultSort;
   const field = sort?.field ?? 'id';
   const dir = sort?.dir ?? 'asc';
-  if (table.columns[field]?.kind === 'date')
-    throw new Error('query.invalid_input');
   const expression = (alias: string): RawBuilder<unknown> => {
     const column = sql.ref(`${alias}.${field}`);
     const values = table.columns[field]?.enumValues;
@@ -60,15 +58,13 @@ export async function collectionList<Database>(
     conditions.push(...searchConditions(table, input.q));
   }
   for (const [name, operators] of Object.entries(input.filter ?? {})) {
-    const kind = table.columns[name]?.kind;
-    if (['member', 'date'].includes(kind ?? ''))
-      throw new Error('query.invalid_input');
     const column = sql.ref(`r.${name}`);
     for (const [operator, value] of Object.entries(
       operators as Record<string, unknown>,
     )) {
       switch (operator) {
         case 'eq':
+        case 'me':
           conditions.push(sql`${column} = ${value}`);
           break;
         case 'in':

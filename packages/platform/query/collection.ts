@@ -10,6 +10,7 @@ import type {
 import { collectionLookupInput } from '../../sdk/src/query.js';
 import { isListCollection } from '../../sdk/src/collection-schema.js';
 import { collectionList } from './list.js';
+import { memberDisplayName } from '../identity/member-names.js';
 
 /** Identifiers come exclusively from validated, active module metadata. */
 export function collectionLookup<Database>(
@@ -17,6 +18,7 @@ export function collectionLookup<Database>(
   workspaceId: string,
   actor: CommandActor,
   modules: readonly ModuleManifest[],
+  now: () => Date = () => new Date(),
 ) {
   const allowed = (permission: string) =>
     actor.kind === 'system' ||
@@ -34,15 +36,47 @@ export function collectionLookup<Database>(
     )
       throw new Error('platform.module_unavailable');
     if (!allowed(definition.permission)) throw new Error('workspace.forbidden');
-    if (isListCollection(definition))
-      return collectionList(
-        db,
-        workspaceId,
-        definition,
-        table,
-        request as CollectionListInput,
-      );
-    const input = collectionLookupInput.parse(request);
+    const input = isListCollection(definition)
+      ? (request as CollectionListInput)
+      : collectionLookupInput.parse(request);
+    let result: CollectionOutput;
+    if (isListCollection(definition)) {
+      const listInput = input as CollectionListInput;
+      const filter: Record<string, Record<string, unknown>> = {};
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(now());
+      for (const [field, operators] of Object.entries(listInput.filter ?? {})) {
+        const normalized = { ...(operators as Record<string, unknown>) };
+        if (table.columns[field]?.kind === 'date')
+          for (const [op, value] of Object.entries(normalized))
+            if (value === 'today') normalized[op] = today;
+        if (table.columns[field]?.kind === 'member' && normalized.me === true) {
+          if (actor.kind !== 'user') throw new Error('query.invalid_input');
+          const member = await sql<{
+            id: string;
+          }>`select id from identity.member where workspace_id=${workspaceId} and account_id=${actor.accountId} and status='active'`.execute(
+            db,
+          );
+          const id = member.rows[0]?.id;
+          if (!id) throw new Error('query.invalid_input');
+          normalized.me = id;
+        }
+        filter[field] = normalized;
+      }
+      result = await collectionList(db, workspaceId, definition, table, {
+        ...listInput,
+        filter,
+        include: listInput.include
+          ? { ...listInput.include, refs: undefined }
+          : undefined,
+      });
+    } else {
+      result = { items: [], nextCursor: null };
+    }
     const fields = [...new Set(['id', ...(input.select ?? definition.fields)])];
     if (
       fields.some(
@@ -50,16 +84,51 @@ export function collectionLookup<Database>(
       )
     )
       throw new Error('query.invalid_input');
-    const items = (
-      await sql<
-        Record<string, unknown>
-      >`select ${sql.join(fields.map((field) => (table.columns[field]?.kind === 'date' ? sql`${sql.ref(field)}::text as ${sql.ref(field)}` : sql.ref(field))))} from ${sql.table(definition.entity)} where workspace_id=${workspaceId} and id in (${sql.join(input.ids)}) order by id`.execute(
-        db,
-      )
-    ).rows;
+    const items = isListCollection(definition)
+      ? result.items
+      : (
+          await sql<
+            Record<string, unknown>
+          >`select ${sql.join(fields.map((field) => (table.columns[field]?.kind === 'date' ? sql`${sql.ref(field)}::text as ${sql.ref(field)}` : sql.ref(field))))} from ${sql.table(definition.entity)} where workspace_id=${workspaceId} and id in (${sql.join(input.ids ?? [])}) order by id`.execute(
+            db,
+          )
+        ).rows;
     if (input.include?.refs) {
       for (const field of fields) {
         const column = table.columns[field];
+        if (column?.kind === 'member' && isListCollection(definition)) {
+          const ids = [
+            ...new Set(
+              items
+                .map((item) => item[field])
+                .filter((id): id is string => typeof id === 'string'),
+            ),
+          ];
+          if (!ids.length) continue;
+          const members = await sql<{
+            id: string;
+            email: string;
+            status: string;
+          }>`select id,email,status from identity.member where workspace_id=${workspaceId} and id in (${sql.join(ids)})`.execute(
+            db,
+          );
+          const byId = new Map(
+            members.rows.map((member) => [member.id, member]),
+          );
+          for (const item of items) {
+            const id = item[field];
+            if (typeof id !== 'string') continue;
+            const member = byId.get(id);
+            const refs = (item.refs ??= {}) as Record<string, unknown>;
+            refs[field] = {
+              id,
+              title: member ? memberDisplayName(member.email) : null,
+              hidden: !member,
+              ...(member?.status === 'removed' ? { inactive: true } : {}),
+            };
+          }
+          continue;
+        }
         if (column?.kind !== 'ref' || !column.ref) continue;
         const [targetOwner, targetEntity] = column.ref.split('.');
         const target = modules.find((module) => module.id === targetOwner);
@@ -100,6 +169,6 @@ export function collectionLookup<Database>(
         }
       }
     }
-    return { items, nextCursor: null };
+    return { ...result, items };
   };
 }
