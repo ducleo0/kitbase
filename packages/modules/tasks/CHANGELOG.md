@@ -1,8 +1,9 @@
 # Công việc
 
-## 3.2.0 · C06-S06
+## 4.0.0 · C06-S06
 
 - `tasks.list_tasks` trở thành collection chính và công cụ đọc của agent: lọc trạng thái, người phụ trách (`me`), liên hệ và ngày hạn (`today` theo giờ Việt Nam); phân trang và đếm trạng thái dùng ADR-009. Giữ lookup `ids/select/include.refs`.
+- Tăng major vì declaration công khai của `tasks.list_tasks` đổi từ lookup sang list, bổ sung schema lọc, sắp xếp, đếm và trường `queue_rank`; hợp đồng 3.x không còn cùng schema. Các input lookup cũ vẫn được bộ chạy hỗ trợ.
 - Migration 1004 thêm `queue_rank` sinh chỉ đọc và index hàng đợi/ngày hạn. Mặc định việc chưa xong đứng trước, hạn sớm trước và không hạn cuối mỗi nhóm. Không đổi lệnh/sự kiện.
 
 ## 3.1.0 · C06-S05
