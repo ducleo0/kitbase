@@ -6,10 +6,12 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { registryArtifact } from '../../packages/platform/registry/artifact.js';
+import { createApplicationsReader } from '../../packages/platform/registry/applications.js';
 import {
   createProductRegistry,
   productCommands,
   productEvents,
+  productApplicationLabels,
   productModuleMigrations,
 } from '../../apps/api/src/composition.js';
 import { workspaceRoutes } from '../../apps/api/src/workspaces.js';
@@ -197,6 +199,11 @@ function api(accountId: string) {
   } as unknown as Auth;
   return workspaceRoutes(auth, {
     bus,
+    applications: createApplicationsReader(
+      tenancy,
+      registry,
+      productApplicationLabels,
+    ),
     access: createWorkspaceAccess(tenancy, async (id, who) =>
       resolvePermissions({
         role: who.role,
@@ -260,6 +267,76 @@ it('production catalog contains only the starter kit and real product modules (A
       ],
     },
   });
+});
+
+it('C06-S08 projects production catalog and current module states without exposing configuration, and denies other workspaces', async () => {
+  const id = await workspace();
+  const app = api(ownerId);
+  const before = await app.request(`/api/w/${id}/applications`);
+  expect(before.status).toBe(200);
+  expect(await before.json()).toEqual({
+    kits: [
+      {
+        id: 'starter',
+        version: '1.0.0',
+        labelKey: 'kits.starter.name',
+        summaryKey: 'kits.starter.summary',
+        installed: false,
+        installedAt: null,
+        modules: [
+          {
+            id: 'contacts',
+            labelKey: 'contacts.module.label',
+            summaryKey: 'contacts.module.summary',
+            status: 'not_installed',
+            staffPermissionKeys: [
+              'permissions.contacts.view',
+              'permissions.contacts.edit',
+            ],
+          },
+          {
+            id: 'tasks',
+            labelKey: 'tasks.module.label',
+            summaryKey: 'tasks.module.summary',
+            status: 'not_installed',
+            staffPermissionKeys: [
+              'permissions.tasks.view',
+              'permissions.tasks.edit',
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(await run(id, install.name, install.input)).toMatchObject({
+    status: 'applied',
+  });
+  expect(
+    await run(id, 'platform.uninstall_module', { moduleId: 'tasks' }),
+  ).toMatchObject({ status: 'applied' });
+  const after = await app.request(`/api/w/${id}/applications`);
+  const result = (await after.json()) as {
+    kits: {
+      installedAt: string;
+      installed: boolean;
+      modules: { id: string; status: string }[];
+    }[];
+  };
+  expect(result.kits[0]).toMatchObject({
+    installed: true,
+    modules: [
+      { id: 'contacts', status: 'active' },
+      { id: 'tasks', status: 'disabled' },
+    ],
+  });
+  const kit = result.kits[0];
+  if (!kit) throw new Error('Missing installed kit');
+  expect(Date.parse(kit.installedAt)).toBeGreaterThan(0);
+  const other = await workspace(otherId);
+  expect((await app.request(`/api/w/${other}/applications`)).status).toBe(404);
+  await expect(
+    createApplicationsReader(tenancy, registry)(other, await actor(id)),
+  ).rejects.toThrow('workspace.forbidden');
 });
 
 it('previews the dependency order and four staff grants, then applies only with owner approval (AC1,2,7)', async () => {
@@ -337,6 +414,9 @@ it('accepted staff can create and edit both entities but cannot manage installat
     }),
   ).toMatchObject({ status: 'applied' });
   const staff = await actor(id, staffId, 'staff');
+  const catalog = await api(staffId).request(`/api/w/${id}/applications`);
+  expect(catalog.status).toBe(200);
+  expect(await catalog.json()).toMatchObject({ kits: [{ installed: true }] });
   const { contactId, taskId } = await records(id, staff);
   for (const [name, input] of [
     ['contacts.update_contact', { contactId, name: 'Changed' }],
