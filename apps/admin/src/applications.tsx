@@ -186,6 +186,9 @@ export function ApplicationsPage({
         back();
         setNotice(true);
       } else {
+        // The replacement preview was computed from current workspace state.
+        // Refresh its before-values rather than reusing the original catalog.
+        await load();
         setState(
           result.changeSet.preview.results[0]?.output?.changed === false
             ? 'already'

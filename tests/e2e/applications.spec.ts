@@ -267,6 +267,15 @@ test('C06-S08 keeps draft on network failure, requires review after drift and ex
     .getByRole('button', { name: vi['commands.draft.open_new'], exact: true })
     .click();
   expect(page.url()).not.toBe(draftUrl);
+  const contactsDiff = page.locator('.apps-diff').filter({
+    has: page.getByRole('heading', {
+      name: vi['contacts.module.label'],
+      exact: true,
+    }),
+  });
+  await expect(
+    contactsDiff.getByText(vi['apps.module.enabled'], { exact: true }),
+  ).toHaveCount(2);
   const installed = await page.request.post(`${base}/commands`, {
     headers: jsonHeaders,
     data: {
