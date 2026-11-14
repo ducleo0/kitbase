@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
 import { Button } from '../../../packages/ui/src/index.js';
 import {
   applicationsSchema,
+  applicationDraftSchema as draftSchema,
+  applicationApplySchema as applySchema,
+  type ApplicationDraft as Draft,
+  type Applications,
   type ApplicationKit,
 } from '../../../packages/sdk/src/applications.js';
 import { vi } from './i18n/vi.js';
@@ -16,34 +19,6 @@ const t = (key: string, args: Record<string, string> = {}) => {
     text,
   );
 };
-const draftSchema = z.object({
-  id: z.uuid(),
-  status: z.enum(['draft', 'applied', 'discarded', 'superseded', 'expired']),
-  createdAt: z.string(),
-  expiresAt: z.string(),
-  batch: z.object({ source: z.object({ kind: z.string() }) }),
-  preview: z.object({
-    results: z.array(
-      z.object({
-        ok: z.boolean(),
-        output: z
-          .object({
-            changed: z.boolean(),
-            staffGrants: z.array(z.string()),
-            modules: z.array(
-              z.object({ moduleId: z.string(), changed: z.boolean() }),
-            ),
-          })
-          .optional(),
-      }),
-    ),
-  }),
-});
-type Draft = z.infer<typeof draftSchema>;
-const applySchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('applied') }),
-  z.object({ status: z.literal('needs_reapproval'), changeSet: draftSchema }),
-]);
 function dateParts(value: string) {
   const date = new Date(value);
   return {
@@ -65,7 +40,7 @@ export function ApplicationsPage({
   workspaceName: string;
   canInstall: boolean;
 }) {
-  const [data, setData] = useState<z.infer<typeof applicationsSchema>>();
+  const [data, setData] = useState<Applications>();
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'load' | 'preview' | 'apply'>();
