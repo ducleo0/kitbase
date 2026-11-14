@@ -840,6 +840,7 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
     const before = await snapshot(b);
     const routeCases: Record<string, object | undefined> = {
       'GET /api/w/:workspaceId/me': undefined,
+      'GET /api/w/:workspaceId/applications': undefined,
       'GET /api/w/:workspaceId/members': undefined,
       'GET /api/w/:workspaceId/changesets/:id': undefined,
       'GET /api/w/:workspaceId/runs/:id': undefined,
