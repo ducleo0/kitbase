@@ -28,6 +28,14 @@ export const productCommands = [...contactsCommands, ...tasksCommands];
 
 export const productEvents = [...contactsEvents, ...tasksEvents];
 
+// Existing snapshots retain their original label keys. Resolve their approved
+// copy aliases at the product boundary without changing immutable manifests.
+export const productApplicationLabels: Readonly<Record<string, string>> = {
+  'modules.contacts': 'contacts.module.label',
+  'permissions.contacts.view_contacts': 'permissions.contacts.view',
+  'permissions.contacts.edit_contacts': 'permissions.contacts.edit',
+};
+
 export function createProductRegistry() {
   return createModuleRegistry(
     [...platformModules, ...productModules],

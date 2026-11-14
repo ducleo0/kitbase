@@ -14,6 +14,7 @@ import {
 export interface WorkspaceOptions {
   access: WorkspaceAccess;
   bus: WorkspaceCommandOptions<unknown>['bus'];
+  applications?: (workspaceId: string, actor: UserActor) => Promise<unknown>;
   queries?: (
     workspaceId: string,
     actor: UserActor,
@@ -55,6 +56,14 @@ export function workspaceRoutes(auth: Auth, options: WorkspaceOptions) {
         : {}),
     }),
   );
+  routes.get('/api/w/:workspaceId/applications', async (context) => {
+    const actor = actors.get(context.req.raw);
+    if (!actor || !options.applications)
+      return context.json({ code: 'NOT_FOUND' }, 404);
+    return context.json(
+      await options.applications(context.req.param('workspaceId'), actor),
+    );
+  });
   routes.post('/api/w/:workspaceId/queries', async (context) => {
     const actor = actors.get(context.req.raw);
     if (!actor || !options.queries)

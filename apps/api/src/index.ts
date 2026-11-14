@@ -1,5 +1,7 @@
 import { CommandBus } from '../../../packages/platform/command/index.js';
 import { createWorkspaceModuleAccess } from '../../../packages/platform/registry/access.js';
+import { createApplicationsReader } from '../../../packages/platform/registry/applications.js';
+import { productApplicationLabels } from './composition.js';
 import {
   createKitCommands,
   kitLifecycleEvents,
@@ -125,6 +127,11 @@ const app = createApp({
   secret,
   canSignUp,
   workspaces: {
+    applications: createApplicationsReader(
+      tenancy,
+      registry,
+      productApplicationLabels,
+    ),
     queries: (workspaceId, actor, requests) =>
       createWorkspaceModuleAccess(() => registry).executeQueries(
         tenancy,

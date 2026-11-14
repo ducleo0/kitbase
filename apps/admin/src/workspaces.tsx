@@ -26,6 +26,7 @@ import { vi } from './i18n/vi.js';
 import { request, RequestError } from './request.js';
 import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
+import { ApplicationsPage } from './applications.js';
 const t = (
   key: keyof typeof vi,
   values: Record<string, string | number> = {},
@@ -46,7 +47,7 @@ export function WorkspaceApp({
   const [overview, setOverview] = useState<AccountOverview>();
   const [context, setContext] = useState<WorkspaceContext>();
   const [page, setPage] = useState<
-    'home' | 'settings' | 'members' | 'history' | 'create'
+    'home' | 'apps' | 'settings' | 'members' | 'history' | 'create'
   >('home');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -120,7 +121,7 @@ export function WorkspaceApp({
   }
   async function openWorkspace(
     id: string,
-    target: 'home' | 'settings' | 'members' | 'history' = 'home',
+    target: 'home' | 'apps' | 'settings' | 'members' | 'history' = 'home',
     remember = false,
   ) {
     activeRequest.current?.abort();
@@ -156,8 +157,8 @@ export function WorkspaceApp({
       window.history.replaceState(
         {},
         '',
-        target === 'history' &&
-          window.location.pathname.startsWith(`/w/${id}/history/`)
+        (target === 'history' || target === 'apps') &&
+          window.location.pathname.startsWith(`/w/${id}/${target}/`)
           ? window.location.pathname
           : `/w/${id}${target === 'home' ? '' : `/${target}`}`,
       );
@@ -175,20 +176,22 @@ export function WorkspaceApp({
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
       const route =
-        /^\/w\/([^/]+)(\/(?:settings|members|history))?(?:\/.*)?$/.exec(
+        /^\/w\/([^/]+)(\/(?:apps|settings|members|history))?(?:\/.*)?$/.exec(
           window.location.pathname,
         );
       const id = route?.[1] ?? result.lastWorkspaceId;
       if (id)
         await openWorkspace(
           id,
-          route?.[2] === '/history'
-            ? 'history'
-            : route?.[2] === '/members'
-              ? 'members'
-              : route?.[2] === '/settings'
-                ? 'settings'
-                : 'home',
+          route?.[2] === '/apps'
+            ? 'apps'
+            : route?.[2] === '/history'
+              ? 'history'
+              : route?.[2] === '/members'
+                ? 'members'
+                : route?.[2] === '/settings'
+                  ? 'settings'
+                  : 'home',
         );
       else {
         setPage('create');
@@ -427,6 +430,24 @@ export function WorkspaceApp({
           <div className="workspace-account">{accountButton}</div>
         </div>
         <nav aria-label={t('commands.nav.label')}>
+          <Button
+            aria-current={page === 'home' ? 'page' : undefined}
+            disabled={busy || !context}
+            onClick={() => {
+              if (context) void openWorkspace(context.workspace.id);
+            }}
+          >
+            {t('nav.home')}
+          </Button>
+          <Button
+            aria-current={page === 'apps' ? 'page' : undefined}
+            disabled={busy || !context}
+            onClick={() => {
+              if (context) void openWorkspace(context.workspace.id, 'apps');
+            }}
+          >
+            {t('nav.apps')}
+          </Button>
           {can('commands.view_history') && (
             <Button
               aria-current={page === 'history' ? 'page' : undefined}
@@ -439,15 +460,6 @@ export function WorkspaceApp({
               {t('commands.nav.history')}
             </Button>
           )}
-          <Button
-            aria-current={page === 'home' ? 'page' : undefined}
-            disabled={busy || !context}
-            onClick={() => {
-              if (context) void openWorkspace(context.workspace.id);
-            }}
-          >
-            {t('nav.home')}
-          </Button>
           <Button
             aria-current={page === 'settings' ? 'page' : undefined}
             disabled={busy || !context}
@@ -504,7 +516,14 @@ export function WorkspaceApp({
             </Button>
           </div>
         ) : context ? (
-          page === 'history' ? (
+          page === 'apps' ? (
+            <ApplicationsPage
+              key={context.workspace.id}
+              workspaceId={context.workspace.id}
+              workspaceName={context.workspace.name}
+              canInstall={can('platform.manage_modules')}
+            />
+          ) : page === 'history' ? (
             <HistoryPage
               key={context.workspace.id}
               workspaceId={context.workspace.id}
@@ -573,7 +592,15 @@ export function WorkspaceApp({
                     name: context.workspace.name,
                   })}
                 </h1>
-                <p>{t('workspace.home.empty_body')}</p>
+                <p>{t('workspace.home.empty_body_apps')}</p>
+                <Button
+                  tone="primary"
+                  onClick={() =>
+                    void openWorkspace(context.workspace.id, 'apps')
+                  }
+                >
+                  {t('workspace.home.open_apps')}
+                </Button>
               </div>
             </>
           )

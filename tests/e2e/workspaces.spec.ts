@@ -52,7 +52,8 @@ test('C01-S03 AC1–6: first workspace, validation, switch, reload, rename and e
   if (!workspaceA) throw new Error('Missing workspace A');
   expect(workspaceA).toBeDefined();
   await expect(
-    page.getByText(vi['workspace.home.empty_body'], { exact: true }),
+    // C06-S08 AC8 replaces the approved C01 placeholder with the apps entry.
+    page.getByText(vi['workspace.home.empty_body_apps'], { exact: true }),
   ).toBeVisible();
   await expectNoOverflow(page);
   await page.screenshot({
