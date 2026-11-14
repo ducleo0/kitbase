@@ -11,12 +11,16 @@ it('accepts only the owned, approved ADR-018 calendar queue expression', async (
     'utf8',
   );
   const module = { id: 'tasks', dependsOn: {} };
-  expect(() => validateModuleMigration(module, migration)).not.toThrow();
+  expect(() => {
+    validateModuleMigration(module, migration);
+  }).not.toThrow();
   for (const source of [
     migration.replaceAll('tasks.task', 'foreign.task'),
     migration.replace('COALESCE(due_date', 'public.evil(due_date'),
     migration.replace("DATE '0001-01-01'", 'public.evil()'),
     migration.replace('STORED;', 'STORED; SELECT public.evil();'),
   ])
-    expect(() => validateModuleMigration(module, source)).toThrow();
+    expect(() => {
+      validateModuleMigration(module, source);
+    }).toThrow();
 });
