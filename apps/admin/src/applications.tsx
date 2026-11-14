@@ -49,6 +49,7 @@ export function ApplicationsPage({
   >();
   const [notice, setNotice] = useState(false);
   const previewKey = useRef<string | undefined>(undefined);
+  const title = useRef<HTMLHeadingElement>(null);
   const base = `/api/w/${workspaceId}`;
   const kit = data?.kits[0];
   const kitName = kit ? t(kit.labelKey) : '';
@@ -198,6 +199,9 @@ export function ApplicationsPage({
         : undefined);
   const denied = !canInstall || actualState === 'denied';
   const terminal = actualState && actualState !== 'denied';
+  useEffect(() => {
+    title.current?.focus();
+  }, [draft?.id, actualState]);
   function moduleList(value: ApplicationKit) {
     return (
       <ul className="apps-modules">
@@ -254,7 +258,9 @@ export function ApplicationsPage({
   return (
     <section className="apps-page stack">
       <header>
-        <h1>{t(draft ? 'commands.draft.title' : 'apps.title')}</h1>
+        <h1 ref={title} tabIndex={-1}>
+          {t(draft ? 'commands.draft.title' : 'apps.title')}
+        </h1>
         <p>
           {t(
             draft
