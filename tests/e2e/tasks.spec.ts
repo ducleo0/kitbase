@@ -60,7 +60,7 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
   await apply(
     await draft('platform.install_module', {
       moduleId: 'tasks',
-      version: '3.1.0',
+      version: '4.0.0',
     }),
   );
   const contact = await apply(
@@ -108,6 +108,49 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
               },
             },
           ],
+        },
+      },
+    ],
+  });
+  // S06: the authenticated endpoint shares list, kanban and agent input.
+  const filtered = await page.request.post(`${base}/queries`, {
+    headers: jsonHeaders,
+    data: {
+      queries: [
+        {
+          name: 'tasks.list_tasks',
+          input: {
+            filter: {
+              status: { in: ['todo', 'doing'] },
+              assignee_member_id: { me: true },
+              contact_id: { eq: contactId },
+              due_date: { lt: 'today' },
+            },
+            include: { total: true, countsBy: 'status', refs: true },
+          },
+        },
+      ],
+    },
+  });
+  expect(filtered.ok()).toBe(true);
+  expect(await filtered.json()).toMatchObject({
+    results: [
+      {
+        ok: true,
+        data: {
+          items: [
+            {
+              id: taskId,
+              due_date: '2024-02-29',
+              refs: {
+                contact_id: { title: 'Khách của công việc' },
+                assignee_member_id: { id: assigneeMemberId, hidden: false },
+              },
+            },
+          ],
+          nextCursor: null,
+          total: { value: 1, capped: false },
+          counts: [{ value: 'todo', count: 1, capped: false }],
         },
       },
     ],

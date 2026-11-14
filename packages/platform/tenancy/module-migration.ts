@@ -164,6 +164,19 @@ export function validateModuleMigration(
         statement[start] ?? '',
       );
     const [verb, kind] = statement;
+    // ADR-018 §7: this closed calendar queue expression contains no executable
+    // user functions, casts or external identifiers. Keep all other GENERATED
+    // expressions subject to the existing rejection rules.
+    const queueColumn = statement
+      .join(' ')
+      .match(
+        /^alter table ([a-z_][a-z_0-9]*) \. ([a-z_][a-z_0-9]*) add column queue_rank integer generated always as \( \( case when status in \( 'todo' , 'doing' \) then 0 else 4000000 end \) \+ coalesce \( due_date - date '0001-01-01' , 3999999 \) \) stored$/,
+      );
+    if (queueColumn) {
+      if (queueColumn[1] !== manifest.id)
+        fail('queue column outside owned schema');
+      continue;
+    }
     // Closed grammar for the approved search document builder. No arbitrary
     // expressions, casts, nested calls or cross-schema identifiers are allowed.
     const searchColumn = statement

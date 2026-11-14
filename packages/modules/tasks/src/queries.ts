@@ -12,7 +12,12 @@ export const listTasks = defineCollectionQuery({
     'status',
     'assignee_member_id',
     'contact_id',
+    'queue_rank',
   ],
+  filters: ['status', 'assignee_member_id', 'contact_id', 'due_date'],
+  sorts: ['queue_rank', 'due_date'],
+  defaultSort: { field: 'queue_rank', dir: 'asc' },
+  countsBy: ['status'],
 });
 
 /** Related records use the shared collection contract; legacy ID/ref lookup stays intact. */

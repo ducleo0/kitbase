@@ -24,6 +24,7 @@ export function createWorkspaceModuleAccess(
       code: string | null;
     }): void;
   } = pino(),
+  now: () => Date = () => new Date(),
 ) {
   async function available<Database>(
     db: Transaction<Database>,
@@ -84,7 +85,7 @@ export function createWorkspaceModuleAccess(
             actor,
             db,
             workspaceId,
-            collection: collectionLookup(db, workspaceId, actor, modules),
+            collection: collectionLookup(db, workspaceId, actor, modules, now),
           };
           const results: (
             | { ok: true; data: unknown }

@@ -117,6 +117,213 @@ afterAll(async () => {
   await container.stop();
 });
 
+describe('C06-S06 task collection', () => {
+  async function task(
+    id: string,
+    input: Record<string, unknown> = {},
+    status = 'todo',
+  ) {
+    const result = await run(id, 'tasks.create_task', {
+      title: 'Queue fixture',
+      ...input,
+    });
+    if (result.status !== 'applied') throw new Error('task fixture failed');
+    const taskId = (result.outputs[0] as { taskId: string }).taskId;
+    if (status !== 'todo')
+      expect(
+        await run(id, 'tasks.change_task_status', { taskId, status }),
+      ).toMatchObject({ status: 'applied' });
+    return taskId;
+  }
+  async function read(
+    id: string,
+    input: unknown = {},
+    who?: UserActor,
+    clock?: () => Date,
+  ) {
+    const reader = createWorkspaceModuleAccess(
+      () => registry,
+      {
+        info: (fields) => {
+          logged.push(fields);
+        },
+      },
+      clock,
+    );
+    const result = await reader.executeQueries(
+      tenancy,
+      id,
+      who ?? (await actorFor(id)),
+      [{ name: 'tasks.list_tasks', input }],
+    );
+    const entry = result.results[0];
+    if (!entry?.ok) throw new Error(JSON.stringify(entry));
+    return entry.data as {
+      items: { id: string; due_date?: string | null }[];
+      nextCursor: string | null;
+      total?: { value: number };
+      counts?: { value: string; count: number }[];
+    };
+  }
+  it('ANDs status, member and contact filters, supports me, and isolates foreign identifiers (AC1,2,5)', async () => {
+    const id = await workspace();
+    const other = await workspace(true, otherId);
+    const owner = await actorFor(id);
+    const member = (
+      await sql<{
+        id: string;
+      }>`select id from identity.member where workspace_id=${id} and account_id=${accountId}`.execute(
+        admin,
+      )
+    ).rows[0]?.id;
+    if (!member) throw new Error('member fixture failed');
+    const contact = await run(id, 'contacts.create_contact', {
+      name: 'Filter fixture',
+    });
+    if (contact.status !== 'applied') throw new Error('contact fixture failed');
+    const contactId = (contact.outputs[0] as { contactId: string }).contactId;
+    const matching = await task(id, { assigneeMemberId: member, contactId });
+    const doing = await task(
+      id,
+      { assigneeMemberId: member, contactId },
+      'doing',
+    );
+    const unlinked = await task(id, { assigneeMemberId: member });
+    await task(id, { contactId });
+    const foreign = await task(other);
+    const ids = (data: Awaited<ReturnType<typeof read>>) =>
+      data.items.map((item) => item.id).sort();
+    expect(
+      ids(
+        await read(id, {
+          filter: {
+            status: { eq: 'todo' },
+            assignee_member_id: { eq: member },
+            contact_id: { eq: contactId },
+          },
+        }),
+      ),
+    ).toEqual([matching]);
+    expect(
+      ids(
+        await read(id, { filter: { assignee_member_id: { me: true } } }, owner),
+      ),
+    ).toEqual([matching, doing, unlinked].sort());
+    expect(
+      ids(await read(id, { filter: { contact_id: { eq: contactId } } })),
+    ).toHaveLength(3);
+    expect(ids(await read(id, { ids: [foreign] }))).toEqual([]);
+    expect(
+      ids(
+        await read(
+          other,
+          { filter: { assignee_member_id: { me: true } } },
+          await actorFor(other, 'owner', otherId),
+        ),
+      ),
+    ).toEqual([]);
+    const request = [{ name: 'tasks.list_tasks', input: {} }];
+    expect(
+      await access.executeQueries(
+        tenancy,
+        id,
+        { ...owner, permissions: new Set() },
+        request,
+      ),
+    ).toEqual({ results: [{ ok: false, code: 'workspace.forbidden' }] });
+    await run(id, 'platform.uninstall_module', { moduleId: 'tasks' });
+    expect(await access.executeQueries(tenancy, id, owner, request)).toEqual({
+      results: [{ ok: false, code: 'query.unavailable' }],
+    });
+  });
+  it('computes overdue across Vietnamese midnight, excluding terminal and undated tasks (AC3)', async () => {
+    const id = await workspace();
+    const todo = await task(id, { dueDate: '2026-11-05' });
+    const doing = await task(id, { dueDate: '2026-11-05' }, 'doing');
+    await task(id, { dueDate: '2026-11-05' }, 'done');
+    await task(id, { dueDate: '2026-11-05' }, 'cancelled');
+    await task(id);
+    const input = {
+      filter: { status: { in: ['todo', 'doing'] }, due_date: { lt: 'today' } },
+    };
+    expect(
+      (await read(id, input, undefined, () => new Date('2026-11-05T16:30:00Z')))
+        .items,
+    ).toEqual([]);
+    expect(
+      (
+        await read(id, input, undefined, () => new Date('2026-11-05T17:10:00Z'))
+      ).items
+        .map((item) => item.id)
+        .sort(),
+    ).toEqual([todo, doing].sort());
+  });
+  it('paginates the default open-first queue, keeps null dates last, and counts kanban groups (AC1,4,6)', async () => {
+    const id = await workspace();
+    const done = await task(id, { dueDate: '2020-01-01' }, 'done');
+    const noDate = await task(id);
+    const later = await task(id, { dueDate: '9999-12-31' }, 'doing');
+    const first = await task(id, { dueDate: '2026-11-05' });
+    const tied = await task(id, { dueDate: '2026-11-05' });
+    const expected = [...[first, tied].sort(), later, noDate, done];
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await read(id, {
+        limit: 2,
+        ...(cursor ? { cursor } : {}),
+        include: { total: true, countsBy: 'status' },
+      });
+      seen.push(...page.items.map((item) => item.id));
+      expect(page.total?.value).toBe(5);
+      expect(page.counts).toEqual(
+        expect.arrayContaining([
+          { value: 'todo', count: 3, capped: false },
+          { value: 'doing', count: 1, capped: false },
+        ]),
+      );
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(expected);
+    expect(
+      (await read(id, { sort: { field: 'due_date', dir: 'desc' } })).items.at(
+        -1,
+      )?.id,
+    ).toBe(noDate);
+    const page = await read(id, { limit: 1 });
+    expect(
+      await access.executeQueries(tenancy, id, await actorFor(id), [
+        {
+          name: 'tasks.list_tasks',
+          input: {
+            cursor: page.nextCursor,
+            filter: { status: { eq: 'doing' } },
+          },
+        },
+      ]),
+    ).toEqual({ results: [{ ok: false, code: 'query.cursor_expired' }] });
+    expect(
+      await run(id, 'tasks.change_task_status', {
+        taskId: first,
+        status: 'done',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect(
+      await run(id, 'tasks.update_task', {
+        taskId: noDate,
+        dueDate: '2020-01-01',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect((await read(id)).items.map((item) => item.id)).toEqual([
+      noDate,
+      tied,
+      later,
+      done,
+      first,
+    ]);
+  });
+});
+
 describe('C06-S04 contact links', () => {
   it('C06-S05 applies reference in and isNull filters within the workspace', async () => {
     const id = await workspace();
@@ -496,7 +703,7 @@ describe('C06-S04 contact links', () => {
     expect(
       await run(id, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '3.1.0',
+        version: '4.0.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect(await linked(id, taskId)).toEqual({
@@ -588,7 +795,7 @@ describe('C06-S04 contact links', () => {
     }
     await run(id, 'platform.install_module', {
       moduleId: 'tasks',
-      version: '3.1.0',
+      version: '4.0.0',
     });
     const cleared = await run(id, 'tasks.update_task', {
       taskId,
@@ -925,7 +1132,7 @@ async function workspace(install = true, userId = accountId) {
       await run(
         id,
         'platform.install_module',
-        { moduleId: 'tasks', version: '3.1.0' },
+        { moduleId: 'tasks', version: '4.0.0' },
         await actorFor(id, 'owner', userId),
       ),
     ).toMatchObject({ status: 'applied' });
@@ -999,7 +1206,10 @@ describe('C06-S02 task commands on Postgres', () => {
         'tasks.assign_task',
       ]
         .map((use) => ({ use, risk: 'write' }))
-        .concat([{ use: 'tasks.list_contact_tasks', risk: 'read' }]),
+        .concat([
+          { use: 'tasks.list_tasks', risk: 'read' },
+          { use: 'tasks.list_contact_tasks', risk: 'read' },
+        ]),
     );
     expect(
       tasksManifest.commands
@@ -1021,7 +1231,7 @@ describe('C06-S02 task commands on Postgres', () => {
       batch(id, actor, [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '3.1.0' },
+          input: { moduleId: 'tasks', version: '4.0.0' },
         },
       ]),
     );
@@ -1308,7 +1518,7 @@ describe('C06-S02 task commands on Postgres', () => {
     expect(
       await run(a, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '3.1.0',
+        version: '4.0.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect((await rows(a))[0]?.id).toBe(taskId);

@@ -38,7 +38,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '3.1.0',
+  version: '4.0.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -53,6 +53,7 @@ export const tasksManifest = defineModule({
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },
         ...values,
+        queue_rank: { kind: 'int', readOnly: true },
         revision: { kind: 'int', readOnly: true },
         created_at: { kind: 'datetime', readOnly: true },
         updated_at: { kind: 'datetime', readOnly: true },
@@ -109,6 +110,7 @@ export const tasksManifest = defineModule({
       { use: tasksCommandNames.update },
       { use: tasksCommandNames.changeStatus },
       { use: tasksCommandNames.assign },
+      { use: listTasks.name },
       { use: listContactTasks.name },
     ],
   },
