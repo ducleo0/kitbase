@@ -404,6 +404,36 @@ Màn Ứng dụng (C06-S08). `workspace.home.empty_body_apps` và `workspace.hom
 | `permissions.contacts.edit` | Thêm và sửa liên hệ |
 | `permissions.tasks.view` | Xem công việc |
 | `permissions.tasks.edit` | Thêm và sửa công việc |
+| `contacts.field.name` | Tên liên hệ |
+| `contacts.field.phone` | Số điện thoại |
+| `contacts.field.email` | Email |
+| `contacts.field.note` | Ghi chú |
+| `contacts.error.name_required` | Nhập tên liên hệ. |
+| `contacts.error.name_too_long` | Tên liên hệ không được quá 200 ký tự. |
+| `contacts.error.invalid_phone` | Nhập số di động 10 số hoặc số cố định 11 số bắt đầu bằng 02. |
+| `contacts.error.invalid_email` | Email chưa đúng. Kiểm tra lại nhé. |
+| `contacts.error.note_too_long` | Ghi chú không được quá 5.000 ký tự. |
+| `contacts.error.nothing_to_update` | Chọn ít nhất một thông tin cần cập nhật. |
+| `contacts.error.phone_taken` | Số điện thoại này đã được dùng. Kiểm tra liên hệ đang dùng trước khi lưu. |
+| `contacts.error.contact_not_found` | Không tìm thấy liên hệ. Tải lại danh sách rồi thử lại. |
+| `tasks.field.title` | Tên công việc |
+| `tasks.field.status` | Trạng thái |
+| `tasks.field.assignee` | Người phụ trách |
+| `tasks.field.contact` | Liên hệ |
+| `tasks.field.due_date` | Hạn hoàn thành |
+| `tasks.field.note` | Ghi chú |
+| `tasks.status.todo` | Cần làm |
+| `tasks.status.doing` | Đang làm |
+| `tasks.status.done` | Xong |
+| `tasks.status.cancelled` | Đã huỷ |
+| `tasks.error.title_required` | Nhập tên công việc. |
+| `tasks.error.title_too_long` | Tên công việc không được quá 200 ký tự. |
+| `tasks.error.nothing_to_update` | Chọn ít nhất một thông tin cần cập nhật. |
+| `tasks.error.note_too_long` | Ghi chú không được quá 5.000 ký tự. |
+| `tasks.error.transition_not_allowed` | Không chuyển được công việc sang trạng thái này. Tải lại danh sách rồi chọn trạng thái khác. |
+| `tasks.error.assignee_unavailable` | Không thể giao việc cho thành viên này. Chọn thành viên đang hoạt động. |
+| `tasks.error.contact_unavailable` | Không thể gắn liên hệ này. Chọn liên hệ khác để tiếp tục. |
+| `tasks.error.task_not_found` | Không tìm thấy công việc. Tải lại danh sách rồi thử lại. |
 | `apps.demo.label` | C06 · Xem thử màn Ứng dụng |
 | `apps.demo.other_screen` | Màn này đã có ở demo C01 và C03. Demo C06 chỉ dựng Trang chính và Ứng dụng. |
 | `apps.demo.a1` | A1 · Chưa cài · Chủ |
