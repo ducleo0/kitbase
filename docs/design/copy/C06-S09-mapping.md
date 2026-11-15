@@ -1,6 +1,6 @@
 # C06-S09 · Ánh xạ copy và bàn giao UX core
 
-Trạng thái: đã thêm khoá trường, trạng thái và lỗi riêng module vào `copy/vi.md`. UX core đã chốt cách xử lý lỗi số điện thoại trùng: lỗi cạnh trường phone; renderer C05 chỉ hiện tên và link sau khi resolve tham chiếu qua read gate. Fallback không tiết lộ tên dùng khoá chung `admin.reference_unavailable` do UX core sở hữu.
+Trạng thái: đã thêm khoá trường, trạng thái và lỗi riêng module vào `copy/vi.md`. UX core đề xuất cách xử lý lỗi số điện thoại trùng: lỗi cạnh trường phone; renderer C05 resolve tham chiếu qua read gate và chỉ hiện tên/link nếu được quyền xem. Đây là đề xuất mới, còn chờ người dùng duyệt UX C05/ADR; chưa được coi là quyết định đã duyệt hoặc AC3 đã đạt. Fallback không tiết lộ tên dự kiến dùng khoá chung `admin.reference_unavailable` do UX core sở hữu.
 
 ## Ánh xạ trường
 
@@ -18,7 +18,7 @@ Trạng thái: đã thêm khoá trường, trạng thái và lỗi riêng module
 
 Khoá module và quyền đã có trong `docs/design/copy/vi.md`: `contacts.module.label`, `contacts.module.summary`, `tasks.module.label`, `tasks.module.summary`, cùng các khoá quyền `permissions.contacts.*` và `permissions.tasks.*`. Không cần tạo bản trùng.
 
-`contacts` khai báo `labelKey` cho từng cột trong manifest. `tasks` hiện khai báo kiểu cột trong `values` nhưng chưa có `labelKey`; các khoá `tasks.field.*` bên trên cần được renderer C05 ánh xạ theo tên cột trước khi hiển thị.
+`contacts` đã khai báo `labelKey` cho từng cột trong manifest. Các cột `tasks` hiện chưa khai báo `labelKey`; Dev của C06-S09 cần bổ sung `labelKey` vào metadata từng field trong manifest module và metadata nhãn cho các giá trị trạng thái. Renderer C05 chỉ đọc các khoá metadata đã khai báo, không nhận diện module hoặc tự ánh xạ tên cột.
 
 ## Ánh xạ trạng thái và lỗi
 
@@ -49,16 +49,18 @@ Khoá module và quyền đã có trong `docs/design/copy/vi.md`: `contacts.modu
 
 Khoá validation tương ứng đã được thêm. C06-S09 không tạo câu lỗi cho form chung thuộc C05.
 
-## Quyết định UX core cho số điện thoại trùng
+## Đề xuất UX core đang chờ duyệt: số điện thoại trùng
 
 - `packages/modules/contacts/src/commands/shared.ts` gọi `ctx.reject(contactsRejections.phoneTaken, ['phone', \`contacts.contact/${holder.id}\`])` khi số đã được dùng. Payload có mã `contacts.phone_taken`, trường `phone` và ID liên hệ; không có tên liên hệ.
 - `packages/modules/contacts/src/contract.ts` khai báo `phoneTaken: 'contacts.phone_taken'`; không có schema output bổ sung danh tính liên hệ đang giữ số.
-- `docs/product/epics/C06-lien-he-cong-viec/stories.md` AC3 yêu cầu người dùng “biết liên hệ nào đang dùng số đó”. UX core chốt C05 resolve tham chiếu bằng read gate; chỉ khi được phép xem mới hiện tên và liên kết “Mở liên hệ {name}”.
+- `docs/product/epics/C06-lien-he-cong-viec/stories.md` AC3 yêu cầu người dùng “biết liên hệ nào đang dùng số đó”. UX core đề xuất C05 resolve tham chiếu bằng read gate; chỉ khi được phép xem mới hiện tên và liên kết “Mở liên hệ {name}”. Cách làm này cần người dùng duyệt trong UX C05/ADR trước khi được triển khai.
 - Không suy ra tên từ rejection. Khi tham chiếu không đọc được, dùng `admin.reference_unavailable`; không phân biệt bản ghi không tồn tại, bị vô hiệu hoặc thuộc workspace khác.
 - AC1 và AC4 giao renderer/form/trạng thái rỗng cho hợp đồng và mẫu C05. Chữ chung của list/detail/form/board thuộc C05; không tự định nghĩa thêm ở đây.
 
 ## Bàn giao
 
-UX core đã chốt đủ cách hiển thị để AC3 đạt yêu cầu mà không thêm tên liên hệ vào rejection/contract. Khoá chung `admin.reference_unavailable` thuộc UX core; C06-S09 chỉ thêm thông báo lỗi và nhãn liên kết riêng module.
+AC3 vẫn chưa được xác nhận đạt cho đến khi người dùng duyệt đề xuất UX C05/ADR và cách resolve qua read gate được triển khai. Không thêm tên liên hệ vào rejection/contract và không suy ra tên từ ID. Khoá chung `admin.reference_unavailable` thuộc UX core.
 
-Không sửa luồng C05, màn hình hay component. Không chụp ảnh: chỉ thay đổi tài liệu copy; renderer C05 chịu trách nhiệm hiển thị thông báo cạnh trường phone và giữ nội dung gọn ở 360px.
+PR copy này không tự đổi trạng thái hoặc mở #105 thành ready; cổng Dev chỉ được xem xét sau khi các phê duyệt và phụ thuộc liên quan đã hoàn tất.
+
+Không sửa luồng C05, màn hình hay component. Không chụp ảnh: chỉ thay đổi tài liệu copy; khi UX C05 được duyệt, renderer chung phải đọc metadata module và hiển thị lỗi cạnh trường phone ở 360px.
