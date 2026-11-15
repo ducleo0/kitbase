@@ -41,6 +41,7 @@ const base = defineModule({
 const extra = defineModule({
   ...base,
   id: 'contract_extra',
+  permissions: [{ key: 'contract_extra.view', labelKey: 'fixture' }],
   dependsOn: { contract_base: '*' },
   tables: {
     detail: {
@@ -57,6 +58,8 @@ const extra = defineModule({
       entity: 'contract_base.record',
       table: 'detail',
       namespace: 'contract_extra',
+      key: 'id',
+      permission: 'contract_extra.view',
       fields: ['value'],
     },
   ],
@@ -337,6 +340,15 @@ it('requires a public extension entity, declared dependency and owned one-to-one
       tx,
     );
     await sql`alter table contract_extra.detail add foreign key(workspace_id,id) references contract_base.record(workspace_id,id) on delete restrict`.execute(
+      tx,
+    );
+    await sql`alter table contract_extra.detail drop constraint detail_pkey; alter table contract_extra.detail add primary key(id,workspace_id)`.execute(
+      tx,
+    );
+    expect(await inspectModuleContract(tx, extra, [base])).toContain(
+      'contract_extra.detail.id: requires btree index (workspace_id, id)',
+    );
+    await sql`alter table contract_extra.detail drop constraint detail_pkey; alter table contract_extra.detail add primary key(workspace_id,id)`.execute(
       tx,
     );
   });

@@ -222,6 +222,18 @@ export async function inspectModuleContract(
         );
     }
   for (const extension of manifest.extends ?? []) {
+    if (
+      !indexes.rows.some(
+        (index) =>
+          index.table_name === extension.table &&
+          index.method === 'btree' &&
+          index.columns[0] === 'workspace_id' &&
+          index.columns[1] === extension.key,
+      )
+    )
+      errors.push(
+        `${manifest.id}.${extension.table}.${extension.key}: requires btree index (workspace_id, ${extension.key})`,
+      );
     const [owner, table] = extension.entity.split('.');
     const target = publicModules.find((module) => module.id === owner)?.tables[
       table ?? ''
@@ -241,6 +253,10 @@ export async function inspectModuleContract(
         (key) =>
           key.source === extension.table &&
           key.target === extension.entity &&
+          key.source_columns.length === 2 &&
+          key.source_columns.includes(extension.key) &&
+          key.target_columns[key.source_columns.indexOf(extension.key)] ===
+            'id' &&
           key.source_columns.includes('workspace_id') &&
           key.target_columns[key.source_columns.indexOf('workspace_id')] ===
             'workspace_id' &&

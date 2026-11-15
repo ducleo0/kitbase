@@ -71,7 +71,7 @@ export function collectionLookup<Database>(
         ...listInput,
         filter,
         include: listInput.include
-          ? { ...listInput.include, refs: undefined }
+          ? { ...listInput.include, refs: undefined, ext: undefined }
           : undefined,
       });
     } else {
@@ -135,9 +135,11 @@ export function collectionLookup<Database>(
         const targetTable = target?.tables[targetEntity ?? ''];
         const query = target?.queries.find(
           (query) =>
-            query.collection?.entity === column.ref &&
+            query.collection !== undefined &&
+            query.collection.entity === column.ref &&
+            isListCollection(query.collection) &&
             targetTable?.titleField &&
-            query.collection?.fields.includes(targetTable.titleField) &&
+            query.collection.fields.includes(targetTable.titleField) &&
             allowed(query.permission),
         );
         const ids = [
@@ -168,6 +170,41 @@ export function collectionLookup<Database>(
           };
         }
       }
+    }
+    if (
+      isListCollection(definition) &&
+      input.include &&
+      'ext' in input.include &&
+      input.include.ext &&
+      items.length
+    ) {
+      const ids = items.map((item) => item.id);
+      for (const owner of modules)
+        for (const extension of owner.extends ?? []) {
+          if (
+            extension.entity !== definition.entity ||
+            !allowed(extension.permission)
+          )
+            continue;
+          const columns = owner.tables[extension.table]?.columns ?? {};
+          const selected = [...new Set([extension.key, ...extension.fields])];
+          const rows = await sql<
+            Record<string, unknown>
+          >`select ${sql.join(selected.map((field) => (columns[field]?.kind === 'date' ? sql`${sql.ref(field)}::text as ${sql.ref(field)}` : columns[field]?.kind === 'datetime' ? sql`to_char(${sql.ref(field)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${sql.ref(field)}` : sql.ref(field))))} from ${sql.table(`${owner.id}.${extension.table}`)} where workspace_id=${workspaceId} and ${sql.ref(extension.key)} in (${sql.join(ids)})`.execute(
+            db,
+          );
+          const byId = new Map(
+            rows.rows.map((row) => [row[extension.key], row]),
+          );
+          for (const item of items) {
+            const row = byId.get(item.id);
+            if (!row) continue;
+            const ext = (item.ext ??= {}) as Record<string, unknown>;
+            ext[extension.namespace] = Object.fromEntries(
+              extension.fields.map((field) => [field, row[field]]),
+            );
+          }
+        }
     }
     return { ...result, items };
   };

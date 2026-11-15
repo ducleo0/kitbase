@@ -159,6 +159,8 @@ export const moduleManifestSchema = z.strictObject({
         entity: name,
         table: id,
         namespace: id,
+        key: id,
+        permission: permissionKeySchema,
         fields: z.array(id),
       }),
     )
@@ -622,11 +624,22 @@ export function validateModuleManifest(
     if (c.target !== 'site') tableRef('checks.target', c.target);
     reference('checks.query', c.query, queries);
   }
+  const extensionNamespaces = new Set<string>();
   for (const e of manifest.extends ?? []) {
+    const namespace = `${e.entity}:${e.namespace}`;
+    if (extensionNamespaces.has(namespace))
+      fail('extends.namespace', 'duplicate namespace for entity');
+    extensionNamespaces.add(namespace);
     reference('extends.entity', e.entity, declaredTables);
     if (e.namespace !== manifest.id)
       fail('extends.namespace', `invalid namespace ${e.namespace}`);
     tableRef('extends.table', `${manifest.id}.${e.table}`);
+    permissionRef('extends.permission', e.permission);
+    const key = manifest.tables[e.table]?.columns[e.key];
+    if (!key || key.kind !== 'ref' || key.ref !== e.entity)
+      fail('extends.key', 'requires ref column pointing to extended entity');
+    if (e.fields.includes('search_text'))
+      fail('extends.fields', 'technical search column is private');
     for (const c of e.fields)
       reference(
         'extends.fields',

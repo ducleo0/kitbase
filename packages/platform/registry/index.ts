@@ -9,6 +9,7 @@ import { isPlatformModule } from './core.js';
 import { validateKitManifest, type KitManifest } from '../../sdk/src/kit.js';
 import { satisfies } from './semver.js';
 import { snapshotModule, snapshotKit } from './snapshot.js';
+import { bindCollectionOutput } from '../../sdk/src/query.js';
 
 /** Build atomically from the composition root's declarations; no I/O or consumers. */
 export function createModuleRegistry(
@@ -145,6 +146,37 @@ export function createModuleRegistry(
     }
   if (errors.length)
     throw new Error(`Registry rejected:\n${errors.join('\n')}`);
+  // The composition root knows all public extension declarations. Bind their
+  // output contracts here; runtime availability and permission still gate reads.
+  for (const manifest of ordered)
+    for (const query of manifest.queries) {
+      if (!query.collection) continue;
+      const table =
+        manifest.tables[query.collection.entity.split('.')[1] ?? ''];
+      if (!table) continue;
+      const extensions = Object.fromEntries(
+        ordered.flatMap((owner) =>
+          (owner.extends ?? [])
+            .filter(
+              (extension) => extension.entity === query.collection?.entity,
+            )
+            .map((extension) => [
+              extension.namespace,
+              Object.fromEntries(
+                extension.fields.map((field) => {
+                  const column = owner.tables[extension.table]?.columns[field];
+                  if (!column)
+                    throw new Error(
+                      `Invalid extension column ${owner.id}.${field}`,
+                    );
+                  return [field, column];
+                }),
+              ),
+            ]),
+        ),
+      );
+      bindCollectionOutput(query.collection, table.columns, extensions);
+    }
   const snapshots = [
     ...ordered.map(snapshotModule),
     ...[...kits.values()]
