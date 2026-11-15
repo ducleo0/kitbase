@@ -392,6 +392,7 @@ export const vi = {
   "admin.invalid_email": "Email chưa đúng định dạng. Kiểm tra lại trước khi lưu.",
   "admin.duplicate": "Giá trị này đã được dùng. Mở bản ghi đang dùng để kiểm tra.",
   "admin.open_duplicate": "Mở bản ghi đang dùng",
+  "admin.open_reference": "Mở bản ghi {name}",
   "admin.reference_loading": "Đang kiểm tra bản ghi liên quan…",
   "admin.reference_unavailable": "Bạn chưa mở được bản ghi đang dùng giá trị này. Nhờ Chủ doanh nghiệp kiểm tra.",
   "admin.save_error": "Chưa lưu được. Nội dung bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm Lưu bản ghi để thử lại.",
