@@ -18,7 +18,7 @@ Trạng thái: đã thêm khoá trường, trạng thái và lỗi riêng module
 
 Khoá module và quyền đã có trong `docs/design/copy/vi.md`: `contacts.module.label`, `contacts.module.summary`, `tasks.module.label`, `tasks.module.summary`, cùng các khoá quyền `permissions.contacts.*` và `permissions.tasks.*`. Không cần tạo bản trùng.
 
-`contacts` đã khai báo `labelKey` cho từng cột trong manifest. Các cột `tasks` hiện chưa khai báo `labelKey`; Dev của C06-S09 cần bổ sung `labelKey` vào metadata từng field trong manifest module và metadata nhãn cho các giá trị trạng thái. Renderer C05 chỉ đọc các khoá metadata đã khai báo, không nhận diện module hoặc tự ánh xạ tên cột.
+`contacts` đã khai báo `labelKey` cho từng cột trong manifest. Dev của C06-S09 cần bổ sung `labelKey` cho từng field của `tasks` trong manifest module, bao gồm `tasks.field.status`, cùng metadata nhãn cho từng giá trị trạng thái. Renderer C05 chỉ đọc các khoá metadata đã khai báo, không nhận diện module hoặc tự ánh xạ tên cột.
 
 ## Ánh xạ trạng thái và lỗi
 
@@ -28,12 +28,14 @@ Khoá module và quyền đã có trong `docs/design/copy/vi.md`: `contacts.modu
 | `doing` | `tasks.status.doing` | `packages/modules/tasks/src/fields.ts` |
 | `done` | `tasks.status.done` | `packages/modules/tasks/src/fields.ts`; AC2 gọi trạng thái này là “Xong” |
 | `cancelled` | `tasks.status.cancelled` | `packages/modules/tasks/src/fields.ts` |
-| `contacts.phone_taken` | `contacts.error.phone_taken` cạnh `contacts.field.phone`; tên/link dùng `contacts.open_phone_owner` sau read gate; fallback `admin.reference_unavailable` | `packages/modules/contacts/src/contract.ts`, `commands/shared.ts`; quyết định UX core C05 |
+| `tasks.field.status` | `tasks.field.status` | `packages/modules/tasks/src/fields.ts`; Dev bổ sung `labelKey` vào manifest |
+| `contacts.phone_taken` | `contacts.error.phone_taken` cạnh `contacts.field.phone`; phần mở bản ghi tham chiếu dùng copy chung do UX C05 generic hóa sau read gate; fallback `admin.reference_unavailable` | `packages/modules/contacts/src/contract.ts`, `commands/shared.ts`; đề xuất UX core mới, chờ người dùng duyệt UX C05/ADR; chưa đạt AC3 |
 | `contacts.contact_not_found` | `contacts.error.contact_not_found` | `packages/modules/contacts/src/contract.ts`; `commands/update-contact.ts` |
 | `tasks.transition_not_allowed` | `tasks.error.transition_not_allowed` | `packages/modules/tasks/src/contract.ts`; `commands.ts` |
 | `tasks.assignee_unavailable` | `tasks.error.assignee_unavailable` | `packages/modules/tasks/src/contract.ts`; `commands.ts` |
 | `tasks.contact_unavailable` | `tasks.error.contact_unavailable` | `packages/modules/tasks/src/contract.ts`; `commands.ts` |
 | `tasks.task_not_found` | `tasks.error.task_not_found` | `packages/modules/tasks/src/contract.ts`; `commands.ts` |
+| `tasks.nothing_to_update` | `tasks.error.nothing_to_update` | `packages/modules/tasks/src/contract.ts` (validation form tại dòng 83) |
 
 | Mã kiểm tra dữ liệu | Khoá copy | Nguồn |
 |---|---|---|
@@ -46,6 +48,7 @@ Khoá module và quyền đã có trong `docs/design/copy/vi.md`: `contacts.modu
 | `tasks.title_required` | `tasks.error.title_required` | `packages/modules/tasks/src/contract.ts` |
 | `tasks.title_too_long` | `tasks.error.title_too_long` | `packages/modules/tasks/src/contract.ts` |
 | `tasks.note_too_long` | `tasks.error.note_too_long` | `packages/modules/tasks/src/contract.ts` |
+| `tasks.nothing_to_update` | `tasks.error.nothing_to_update` | `packages/modules/tasks/src/contract.ts` (validation form tại dòng 83) |
 
 Khoá validation tương ứng đã được thêm. C06-S09 không tạo câu lỗi cho form chung thuộc C05.
 
