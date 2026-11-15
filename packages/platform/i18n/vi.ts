@@ -414,8 +414,8 @@ export const vi = {
     'Số điện thoại này đã được dùng. Kiểm tra liên hệ đang dùng trước khi lưu.',
   'contacts.error.contact_not_found':
     'Không tìm thấy liên hệ. Tải lại danh sách rồi thử lại.',
-  'contacts.open_phone_owner': 'Mở liên hệ {name}',
   'tasks.field.title': 'Tên công việc',
+  'tasks.field.status': 'Trạng thái',
   'tasks.field.assignee': 'Người phụ trách',
   'tasks.field.contact': 'Liên hệ',
   'tasks.field.due_date': 'Hạn hoàn thành',
@@ -426,6 +426,7 @@ export const vi = {
   'tasks.status.cancelled': 'Đã huỷ',
   'tasks.error.title_required': 'Nhập tên công việc.',
   'tasks.error.title_too_long': 'Tên công việc không được quá 200 ký tự.',
+  'tasks.error.nothing_to_update': 'Chọn ít nhất một thông tin cần cập nhật.',
   'tasks.error.note_too_long': 'Ghi chú không được quá 5.000 ký tự.',
   'tasks.error.transition_not_allowed':
     'Không chuyển được công việc sang trạng thái này. Tải lại danh sách rồi chọn trạng thái khác.',
