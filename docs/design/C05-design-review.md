@@ -1,0 +1,60 @@
+# C05 · Soát thiết kế lần đầu · 15/11/2026
+
+Trạng thái: **đề xuất chờ người dùng bấm thử và duyệt**. UX tự soát theo `.claude/skills/design-review/SKILL.md`, checklist ux.md và principles.md. Không phải QA sản phẩm, không thay cổng duyệt UX của issue #126. Nguồn spec S05–S11; mẫu cũ C01/C03/C06 chỉ tham chiếu, không soát lại màn cũ.
+
+## Bản xem thử
+
+- `screens/C05-demo.html`: file tự chứa token/copy, mở trực tiếp không server; đổi màn/trạng thái/quyền/theme ở đầu trang.
+- `flows/C05.md`: luồng, quyền, lỗi reference, phạm vi mô phỏng và điểm bàn giao TL/Dev.
+- `components/C05.md`: các trạng thái của component và quy tắc responsive/truy cập.
+- `copy/vi.md` mục C05: copy admin chung + demo; không chỉnh contacts/tasks copy riêng của UX C06.
+
+Build: `python3 docs/design/tools/build_screen.py C05-demo` → 459 khoá, 0 khoá literal bị thiếu. Builder chỉ quét literal `t(...)`; QA trình duyệt kiểm thêm không có khoá `admin.*` rơi ra màn. Nguồn CSS thật được nhúng, không phụ thuộc relative stylesheet; Be Vietnam Pro dùng Google Fonts, offline có fallback.
+
+## Ma trận tiêu chí → thiết kế
+
+| Story / tiêu chí | Màn / nhánh thể hiện | Phần cần QA sản phẩm |
+|---|---|---|
+| S05.1–7 | Nav hai mục ví dụ + năm mục lõi; state denied/unavailable/no_modules, mobile menu dọc; nhãn không có tên kỹ thuật | Metadata chỉ active/permitted; refetch khi quyền/module đổi; không import manifest |
+| S06.1–6,8 | List hai tầng/bảng, tìm không dấu debounce, tổng, Xem thêm25, loading/empty/filtered/error, detail/back và refresh | Tổng 10.000+, cursor, URL/history/log không PII, refresh tab và sau lệnh thật, giữ scroll trong router |
+| S06.7 | Không có control kiểu ngoài phạm vi; flow quy định từ chối manifest | CI từ chối kiểu không hỗ trợ |
+| S07.1–4,6–8 | Chip trạng thái/Quá hạn, picker Của tôi/link, clear, no-results đọc điều kiện; badge Quá hạn có dấu+chữ | AND, member đã rời vẫn lọc được, cờ marker/namedFilters, không thêm request |
+| S07.5 | Không có UI cho filter tự khai sai | Kiểm manifest/toán tử |
+| S08.1–3,5–7 | Detail, gọi/email/copy; linked record/Không có quyền xem; left; related có thêm/rỗng; missing; reader bỏ Sửa | Gated link, RLS/missing đồng nhất, trường mở rộng và policy thật |
+| S08.4 | Một khối liên quan trên detail | Đếm một request |
+| S09.1–10 | Form, field error/focus, duplicate/reference_unavailable, offline/session/choice_gone, save→detail→undo; reader denied | Command source/admin, nhật ký, idempotency, field/schema validation, dirty field-only, undo C03/references, draft qua reauth |
+| S10.1–6 | Link/member sheet, tìm focus, bỏ chọn, Tôi đầu, disabled explanation, left và stale choice | Chỉ active member; permission/RLS, giữ nguyên ref cũ và từ chối ref mới đã mất |
+| S11.1–7 | Board20/cột + thêm riêng, đếm, scroll-snap, drag/menu, allowed adjacent transition ví dụ, lỗi rollback/retry, reader, cột rỗng | Dữ liệu/allowedTransitions từ manifest, query một lượt, optimistic concurrency, counters, menu cả keyboard, undo C03 |
+| S11.8 | Mẫu admin không phụ thuộc ngành; dùng Liên hệ/Công việc làm dữ liệu ví dụ theo brief | Fixture thứ hai thêm qua điểm ghép, diff không sửa apps/admin/platform và e2e thực |
+
+## Checklist tự soát
+
+| Nhóm luật | Kết quả và bằng chứng |
+|---|---|
+| Phạm vi KC3/KC14/KC15 | Đạt ở thiết kế: mỗi màn một h1/một hành động chính; không chat, bulk, export, sort, calendar. Dữ liệu giả Việt, dấu dài, email `.invalid`. C05 lưu ngay là ngoại lệ đã duyệt Q4, không bản nháp agent. Hoàn tác sản phẩm tái dùng C03. |
+| Trạng thái KTT1/KTT6/KTT8–10 | Có state selector và quyền reader; loading/empty/filtered/error/denied/unavailable/missing, lỗi lưu/session/reference. Empty không gợi ý chat theo ngoại lệ brief C05. Hợp đồng giữ dòng cũ khi tải lại ghi trong flow/component; không dùng demo tĩnh để khẳng định network behaviour. |
+| Component KD1/KD5 | Bảng component đủ default/hover/focus/pressed/disabled/loading/empty/error. Chỉ nút chính/viền; không có hành động phá huỷ mới. |
+| Màu KM1/KM3/KM5/KM10 | Dùng token; không thêm cặp màu mới. Text/token có tỷ lệ AA trong tokens.css, viền strong≥3:1. Màu trạng thái có chữ+dấu; cột không mảng nền; border đứt chỉ cột rỗng. |
+| Chữ KV1–3/KT8–14 | Copy C05 có khoá; dữ liệu mẫu là ngoại lệ nội dung; định dạng số điện thoại/ngày/giờ Việt Nam. Chuỗi dấu cuối demo. Native date input theo locale trình duyệt; detail/list giữ DD/MM/YYYY. |
+| Responsive KR1–9/KP1/KP6/KP9 | Assertions 360/768/1280: trang không cuộn ngang, list mobile hai tầng, board/chip trong khung; picker trong viewport, control≥44px; form 16px và Lưu dính đáy. Cột có snap; không thao tác chỉ hover. |
+| Overlay KO1/KO2/KO7/KO10 | Một native dialog, sheet mobile có safe-area, đóng/Esc trả focus; form không nằm trong sheet. Toast vị trí C03. Demo giữ toast tới đóng để đọc; production giữ timing C03. |
+| Truy cập KA1–5/KTT4 | Một h1, nhãn/input, label picker, aria-pressed/current/expanded, live tổng/toast, focus ring, giảm chuyển động; test chọn qua keyboard/Esc. Full screen-reader/real router cần QA sau code. |
+| Theme KDM1–5 | Sáng/Tối/Hệ thống; token dark surface/overlay và on-primary. Assertions render dark; không thay token nên không đo cặp màu mới. |
+
+Quan sát hình: mở **một lần** ảnh picker 360 của lượt kiểm đầu để so màu/viền/focus và alignment sheet (các assertion không đánh giá màu). Kết luận: chữ/nền, focus và sheet rõ, không tràn; lượt cuối bổ sung nhóm form/tay nắm, không đổi palette. Các ảnh còn lại lưu cho người dùng duyệt, không mở thêm.
+
+## Kiểm cuối và bằng chứng
+
+Lệnh độc lập không Docker:
+
+`node docs/design/tools/check-C05.mjs <repo-có-node_modules>`
+
+Chạy bởi chat chính với module root checkout gốc trên nguồn đã khóa: **PASS 493 kiểm, 0 lỗi JS**, ba khổ 360/768/1280. Script chỉ dùng file://. Báo cáo máy: `screens/C05-evidence/summary.json`. Ảnh đại diện: `list-360.png`, `picker-360.png`, `form-error-360.png`, `board-dark-1280.png`. Không chụp mọi state ở mọi khổ.
+
+Kiểm gồm: 17 trạng thái × 4 màn × 3 khổ, không overflow/một h1; tìm/back giữ q; Xem thêm list25→32, related2→27, cột20→24; field error focus, picker focus/Esc, save/undo, gated duplicate fallback, giữ form khi offline, chuyển/hoàn tác board, reader không menu/drag, dark, touch targets và không lỗi JS. Đây là kiểm prototype, không bằng chứng an toàn dữ liệu/hiệu năng.
+
+`git diff --check` và `node --check docs/design/tools/check-C05.mjs` đạt. Không chạy test sản phẩm/lint toàn repo vì thay đổi chỉ tài liệu/prototype; CI của PR do chat chính theo dõi.
+
+## Còn lại
+
+Người dùng bấm thử và duyệt năm quyết định trong flow. TL chốt ADR-019/reference mapping và các cổng metadata. Dev/QA hiện thực hợp đồng API, quyền, hiệu năng và C03 undo sau duyệt; không coi bản review này là cho phép code hoặc merge.
