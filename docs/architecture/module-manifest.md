@@ -241,7 +241,7 @@ namedFilters?: string[];                 // list/kanban: khoá của đúng quer
 form?: {                                // bắt buộc cho form theo chuẩn mới
   mode: 'create' | 'edit';
   bindings: Record<string, string>;      // input → cột entity
-  idInput?: string;                     // edit: UUID input, ngoài fields
+  idInput?: string;                     // edit bắt buộc: UUID không null cấp đầu, ngoài fields/bindings
   idOutput: string;                     // UUID output mở trang chi tiết
 };
 // edit cũng có query; fields vẫn là tên INPUT theo thứ tự, không là tên cột.
@@ -256,7 +256,7 @@ reference?: { entity: EntityName; id: UUID };
 |---|---|
 | Named filters | Cùng allowlist `collection.filters`, AND với filter thường, không overwrite cùng cột; `matches` do server tính cho `markRows` mà không cần cột đó trong select hay đọc từng dòng. Không thay cơ chế lookup/danh sách C05-S01. Metadata/schema/hash bao gồm khai báo; dữ liệu dẫn xuất từ PII vẫn đánh dấu PII. |
 | Máy trạng thái | Cạnh duy nhất trên enum; groupBy/entity khớp; tối đa 19 cột kanban để giữ 20 query/lô, một request. Command public của module, source admin, risk write, có inverse command; ba input binding khác nhau đúng schema, không input bắt buộc khác. Metadata lọc cạnh theo quyền/cấu hình; handler kiểm lại cạnh và expected source dưới khoá bản ghi. Không suy máy từ record metadata cũ. |
-| Form | Một form/mode/entity; fields bind đủ và đúng kiểu, không readOnly; edit query cùng entity cung cấp cột, input sửa optional; tạo phủ required input và output UUID; không tự suy camelCase/snake_case. Sửa gửi id + ô đổi; omit giữ nguyên, null theo schema; không đổi thì không gửi. |
+| Form | Một form/mode/entity; fields bind đủ và đúng kiểu, không readOnly. Edit query cùng entity và query.fields chứa mọi cột đích binding; idInput bắt buộc trỏ input.properties UUID không null cấp đầu, ngoài fields/bindings. Kiểm property tồn tại qua properties kể cả optional, không qua required; kiểm kiểu giá trị riêng với required/nullable, optional không tự cho phép null. Mọi ô sửa phải optional; optional sai kiểu vẫn bị từ chối. Tạo phủ required input và output UUID; không tự suy camelCase/snake_case. Sửa gửi id + ô đổi; omit giữ nguyên, null theo schema; không đổi thì không gửi. |
 | Reference lỗi | Module đích khai query collection trên bảng chính nó, fields có titleField; mapping metadata chỉ khi active/được quyền. Reference lỗi chỉ trỏ entity của module phát lỗi hoặc dependency hợp lệ. Resolve qua endpoint/gate/RLS, không dùng resolve_* chỉ-id của ADR-018. Tên không nằm trong rejection/log; không xem được thì không tên/link; referencedBy chỉ đổi nhãn từ metadata được xem. |
 | Kiểu admin | Chỉ text/longtext/phone/email/enum/date/datetime/ref/member trên cột hiển thị/binding/ext; id là kỹ thuật. Kind chưa hỗ trợ trả lỗi rõ view/field/kind, không cấm cột chỉ dùng qua API. Ví dụ orders bên dưới có money/address nên chưa phải fixture renderer C05 hợp lệ. |
 | Nhãn G9 | **Hoãn tới kit ngành**; chỉ dùng labelKey mặc định, không thực thi override nhãn trong C05. |
