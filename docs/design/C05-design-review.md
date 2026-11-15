@@ -49,9 +49,9 @@ Lệnh độc lập không Docker:
 
 `node docs/design/tools/check-C05.mjs <repo-có-node_modules>`
 
-Chạy bởi chat chính với module root checkout gốc trên nguồn đã khóa: **PASS 493 kiểm, 0 lỗi JS**, ba khổ 360/768/1280. Script chỉ dùng file://. Báo cáo máy: `screens/C05-evidence/summary.json`. Ảnh đại diện: `list-360.png`, `picker-360.png`, `form-error-360.png`, `board-dark-1280.png`. Không chụp mọi state ở mọi khổ.
+Chạy bởi chat chính với module root checkout gốc trên nguồn đã khóa: **PASS 508 kiểm, 0 lỗi JS**, ba khổ 360/768/1280. Script chỉ dùng file://. Báo cáo máy: `screens/C05-evidence/summary.json`. Ảnh đại diện: `list-360.png`, `picker-360.png`, `form-error-360.png`, `board-dark-1280.png`. Không chụp mọi state ở mọi khổ.
 
-Kiểm gồm: 17 trạng thái × 4 màn × 3 khổ, không overflow/một h1; tìm/back giữ q; Xem thêm list25→32, related2→27, cột20→24; field error focus, picker focus/Esc, save/undo, gated duplicate fallback, giữ form khi offline, chuyển/hoàn tác board, reader không menu/drag, dark, touch targets và không lỗi JS. Đây là kiểm prototype, không bằng chứng an toàn dữ liệu/hiệu năng.
+Kiểm gồm: 17 trạng thái × 4 màn × 3 khổ, không overflow/một h1; tìm/back giữ q; Xem thêm list25→32, related2→27, cột20→24; field error focus, picker focus/Esc, trả focus về nút mới sau chọn bộ lọc/chuyển trạng thái bằng bàn phím, save/undo, gated duplicate fallback, giữ form khi offline, chuyển/hoàn tác board, reader không menu/drag, dark, touch targets và không lỗi JS. Renderer dùng `admin.open_reference` chung với tên resolve an toàn, không chọn key module khi metadata không khai nhãn link. Đây là kiểm prototype, không bằng chứng an toàn dữ liệu/hiệu năng.
 
 `git diff --check` và `node --check docs/design/tools/check-C05.mjs` đạt. Không chạy test sản phẩm/lint toàn repo vì thay đổi chỉ tài liệu/prototype; CI của PR do chat chính theo dõi.
 

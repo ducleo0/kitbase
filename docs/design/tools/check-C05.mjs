@@ -29,6 +29,13 @@ for(const width of [360,768,1280]){
  await page.locator('[data-open="1"]').click();assert.equal(await page.locator('.record').count(),2);await page.locator('[data-action="relatedMore"]').click();assert.equal(await page.locator('.record').count(),27);checks+=2;await page.locator('[data-action="back"]').click();assert.equal(await page.locator('#search').inputValue(),'nguyen');checks++;
  await page.locator('[data-action="clear"]').click();assert.equal(await page.locator('.record').count(),25);await page.locator('[data-action="more"]').click();assert.equal(await page.locator('.record').count(),32);checks+=2;
  if(width===360)await page.screenshot({path:path.join(out,'list-360.png'),fullPage:true});
+ for(const action of ['personFilter','linkFilter']){
+  const opener=page.locator(`[data-action="${action}"]`);await opener.focus();await page.keyboard.press('Enter');
+  await page.locator('[data-choice]').first().focus();await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#picker').evaluate(el=>el.open),false);
+  assert(await page.locator(`[data-action="${action}"]`).evaluate(el=>el===document.activeElement));checks+=2;
+  await page.locator('[data-action="clear"]').click();
+ }
  await page.locator('[data-action="create"]').click();await page.locator('#save').click();assert.equal(await page.locator('input[name=name]').evaluate(el=>el===document.activeElement),true);checks++;
  await page.locator('input[name=name]').fill('Đỗ Thị Thuỳ');await page.locator('input[name=email]').fill('thuy@example.invalid');
  await page.locator('[data-action="pickPerson"]').click();assert(await page.locator('#pickSearch').evaluate(el=>el===document.activeElement));await overflow();checks++;
@@ -40,7 +47,7 @@ for(const width of [360,768,1280]){
  await page.locator('#state').selectOption('reference_unavailable');await page.locator('#save').click();assert.equal(await page.locator('[data-error=phone] button').count(),0);checks++;
  await page.locator('#state').selectOption('offline');const original=await page.locator('input[name=name]').inputValue();await page.locator('#save').click();assert(await page.locator('#saveError').isVisible());assert.equal(await page.locator('input[name=name]').inputValue(),original);checks+=2;
  if(width===360)await page.screenshot({path:path.join(out,'form-error-360.png'),fullPage:true});
- await page.locator('#state').selectOption('data');await page.locator('#screen').selectOption('board');assert.equal(await page.locator('[data-drop="0"] article').count(),20);await page.locator('[data-action="columnMore0"]').click();assert.equal(await page.locator('[data-drop="0"] article').count(),24);checks+=2;await page.locator('[data-move="1"]').click();await page.locator('[data-choice="1"]').click();assert(await page.locator('[data-drop="1"] [data-drag="1"]').isVisible());checks++;
+ await page.locator('#state').selectOption('data');await page.locator('#screen').selectOption('board');assert.equal(await page.locator('[data-drop="0"] article').count(),20);await page.locator('[data-action="columnMore0"]').click();assert.equal(await page.locator('[data-drop="0"] article').count(),24);checks+=2;await page.locator('[data-move="1"]').focus();await page.keyboard.press('Enter');await page.locator('[data-choice="1"]').focus();await page.keyboard.press('Enter');assert(await page.locator('[data-drop="1"] [data-drag="1"]').isVisible());assert(await page.locator('[data-move="1"]').evaluate(el=>el===document.activeElement));checks+=2;
  await page.locator('[data-action="undo"]').click();await page.locator('[data-action="closeToast"]').click();assert(await page.locator('[data-drop="0"] [data-drag="1"]').isVisible());checks++;
  await page.locator('#role').selectOption('reader');assert.equal(await page.locator('[data-move]').count(),0);assert.equal(await page.locator('[draggable=true]').count(),0);checks+=2;
  await page.locator('#role').selectOption('owner');await page.locator('#theme').selectOption('dark');await overflow();
