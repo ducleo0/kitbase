@@ -1,0 +1,144 @@
+# ADR-019 · Bộ lọc có tên, form và chuyển trạng thái trên admin tự sinh
+
+Trạng thái: **đề xuất — chờ người dùng duyệt**, chưa cho phép Dev dùng các trường mới.
+Ngày: 15/11/2026
+Nguồn: [issue #128](https://github.com/ducleo0/kitbase/issues/128), [C05 brief](../../product/epics/C05-admin-tu-sinh/brief.md) cổng 2–6, [stories](../../product/epics/C05-admin-tu-sinh/stories.md) S06/S07/S09/S11; nền `68ed234cd2307633d287fcd0fb37178ee1e12f27`.
+Liên quan: ADR-005 §1/§4, ADR-009 §3/§4/§6/§7/§9, ADR-018 §4/§6/§7, ADR-002 §8/§10/§11.
+
+## Bối cảnh
+
+ADR-009 đủ để đọc dữ liệu nhưng chưa định nghĩa bộ lọc có tên, kiểu `stateMachines`, cách bind trường form vào input lệnh và lỗi có bản ghi liên quan. Nếu mỗi màn tự đoán tên input hoặc tự tính trễ hạn, module mới sẽ cần sửa lõi. C06-S09 cần nhận ra việc trễ hạn và biết liên hệ nào đang dùng SĐT trùng, trong quyền hiện tại của người xem.
+
+Tìm kiếm C05-S03 đã được bổ sung trực tiếp trong ADR-009 §5. ADR này **không thay đổi** chuẩn hoá tìm kiếm, toán tử lọc, phân trang, giới hạn lô, quyền, RLS hay chính sách log của ADR-009/018. Ghi ở đây là hợp đồng đề xuất; phê duyệt spec C05 không thay cho phê duyệt ADR này.
+
+## Các phương án
+
+| Vấn đề | Phương án chọn | Phương án khác và chi phí đổi |
+|---|---|---|
+| Bộ lọc và dấu trên dòng | Cùng khai báo điều kiện; máy chủ đánh giá trong lượt đọc | Client tính lại: dễ sai ngày/quyền, cần đủ cột và hai bộ logic |
+| Chuyển trạng thái | Metadata hữu hạn trỏ đúng lệnh; lệnh kiểm lại khi ghi | Hàm JS do module gửi xuống: khó kiểm/schema hoá; ghi thẳng từ kanban phá Lớp lệnh |
+| Sửa bản ghi | Bind rõ input → cột, gửi patch những ô đổi | Gửi lại cả bản ghi: ghi đè các ô người dùng chưa sửa |
+| Tên trong lỗi | Lỗi chỉ có id; query đích có gate trả tên | Nhét tên vào rejection: lộ PII khi chỉ có quyền ghi; khó thu hồi quyền |
+
+## Quyết định đề xuất
+
+### 1. Bộ lọc có tên và dấu nhận biết (bổ sung ADR-009 §3/§4/§6)
+
+```ts
+// Bổ sung cho defineCollectionQuery; Filter<Q> là đúng kiểu filter đang có.
+namedFilters?: Record<string, {
+  labelKey: I18nKey;
+  filter: Filter<Q>;
+  markRows?: true;
+}>;
+// View list/kanban chọn các khoá được hiện thành lựa chọn một chạm.
+// AdminViewDef.namedFilters?: string[];
+// Input collection thêm: namedFilter?: string; include.matches?: true;
+// Mỗi item thêm khi xin include.matches: matches: string[];
+```
+
+- Khoá local trong truy vấn, duy nhất và đúng quy tắc identifier của SDK; không là dữ liệu người dùng lưu. `filter` không rỗng, chỉ trường thuộc `collection.filters`, giá trị/toán tử đúng schema ADR-009 §3 và ADR-018 §6. Không hàm, SQL, OR, `not`, trường mở rộng hay biểu thức tuỳ ý. Ví dụ “chưa xong và trước hôm nay” dùng `status: { in: ['todo', 'doing'] }, due_date: { lt: 'today' }`.
+- `namedFilter` chọn tối đa một khai báo. Điều kiện thường, bộ lọc có tên, `ids` và `q` cùng đúng; hai điều kiện trên cùng trường vẫn AND, **không ghi đè** nhau. Không khớp trả danh sách rỗng; khoá không có trả `query.invalid_input`.
+- `include.matches` trả danh sách khoá có `markRows: true` mà **từng dòng** khớp, kể cả khi không chọn `namedFilter`; không khớp trả `[]`. Máy chủ tính từ các cột cần thiết trong SQL của trang, độc lập với `select` và không trả các cột bị bỏ chọn. Không thêm HTTP request hoặc truy vấn theo từng dòng. Tổng và đếm nhóm dùng điều kiện danh sách, không bị điều kiện đánh dấu thu hẹp.
+- `me` và `today` dùng cùng actor/ngày giờ Việt Nam trong một lô đọc, đồng hồ tiêm được. Thiếu actor người dùng mà bộ lọc được chọn hoặc dấu được xin cần `me` thì `query.invalid_input`. Sau nửa đêm, dữ liệu chỉ cập nhật theo lịch làm mới G7 hiện có, không thêm timer/SSE.
+- Băm con trỏ gồm bộ lọc có tên được chọn, định nghĩa hiệu lực và các giá trị động đã resolve của điều kiện lọc. Đổi định nghĩa, actor hoặc ngày làm thay đổi điều kiện lọc thì con trỏ cũ trả `query.cursor_expired`; chỉ thay dấu không đổi tập kết quả thì không cần hết hạn con trỏ.
+- Metadata trả khai báo đã kiểm và `labelKey`; JSON Schema sinh enum cho input và `matches`. Dấu có điều kiện dựa trên cột `pii` cũng mang `pii: true` ở schema output `matches`; không log khoá khớp, giá trị điều kiện hay kết quả. UX chọn hình dấu và chữ từ khoá i18n, không suy diễn nghiệp vụ trong admin.
+- Validator kiểm view chỉ dùng khoá của đúng query, không trùng; query không khai bộ lọc mới giữ hợp đồng cũ. Khi khai khả năng này, tên cột `matches` không được có trong output fields để tránh đè dữ liệu nghiệp vụ; lỗi chỉ rõ field bị xung đột. Không đưa `namedFilters` vào cơ chế phân biệt lookup/danh sách của C05-S01: query dùng trên admin vẫn phải khai khả năng collection như `filters`.
+
+### 2. Máy trạng thái và `moveWith` (bổ sung ADR-005 §1, ADR-009 §6)
+
+```ts
+interface StateMachineDef {
+  entity: EntityName;                   // bảng của module sở hữu
+  field: string;                        // cột enum; thứ tự enumValues là thứ tự cột
+  transitions: Array<{
+    from: string; to: string; command: CommandName;
+    idInput: string; toInput: string; expectedFromInput: string;
+    optional?: string;                  // khoá cấu hình bật/tắt chuyển, không phải quyền
+  }>;
+}
+// Kanban: moveWith?: `stateMachine:${string}`;
+```
+
+- Cặp `from → to` duy nhất, khác nhau, cả hai thuộc enum của `field`. `groupBy` của view phải bằng `field`, entity/query khớp máy trạng thái và cột có trong `countsBy`. Không `moveWith` thì chỉ đọc; máy có trạng thái cuối không cần transition đi ra. Kanban giữ cách đọc ADR-009 §4: một query đếm và một query/trạng thái; validator giới hạn enum của view tối đa 19 giá trị để luôn nằm trong 20 query/lô và một HTTP request, không tự tăng giới hạn.
+- `command` là lệnh public của chính module, nhận source `admin`, `risk: 'write'`. Ba tên input khác nhau, là thuộc tính cấp đầu của JSON Schema input: UUID id, enum/chuỗi chấp nhận giá trị đích và enum/chuỗi chấp nhận giá trị nguồn. Input do admin dựng là `{ [idInput]: row.id, [toInput]: to, [expectedFromInput]: from }`; không có input bắt buộc nào khác. Lệnh phải có inverse dạng `command` để bảng có hoàn tác theo S11; khả năng hoàn tác lấy từ lệnh, không khai boolean thứ hai có thể lệch.
+- Khoá `optional` đọc từ cấu hình hiệu lực `stateMachines.<machine>.optional.<key>` theo ADR-005/016, chỉ bật khi `true`, mặc định tắt; validator kiểm kiểu boolean trong config mặc định. C05 không thêm màn chỉnh cấu hình. Không có khoá này thì transition luôn bật. Lệnh cũng phải kiểm cấu hình hiện tại, không chỉ metadata.
+- `platform.get_workspace_schema` trả định nghĩa hiệu lực sau cấu hình và quyền: bỏ transition mà actor thiếu quyền lệnh; giữ đủ enum/cột để người chỉ xem vẫn đọc bảng. Metadata dùng chung cho admin/agent; module tắt thì bỏ cả máy. Trạng thái hiện tại chọn tập transition đi ra; menu chỉ hiện tập đó, đích thả chỉ nhận tập đó. Điều kiện nghiệp vụ phụ thuộc dữ liệu vẫn do lệnh từ chối, không thêm DSL điều kiện.
+- Lệnh khoá bản ghi, so trạng thái hiện tại với `expectedFromInput`, kiểm lại cạnh hợp lệ/cấu hình/quyền rồi mới ghi qua C03. Lệch nguồn → mã lỗi nghiệp vụ của module, rollback; kể cả từ trạng thái mới vẫn có cạnh tới cùng đích. Đây là chống stale riêng thao tác chuyển, không mở phạm vi phát hiện sửa chồng của form (N48).
+- C06 hiện có `canTransition` và lệnh `tasks.change_task_status` với `{ taskId, status }`. Khi hiện thực S11/C06-S09, module khai máy và bổ sung **optional** `expectedStatus` cho lệnh để các caller cũ giữ nguyên; admin luôn gửi nó. Schema metadata kiểm thuộc tính tồn tại; contract test chứng minh lệnh thực thi kiểm nguồn khi có giá trị. Không thay logic trạng thái đã được C06 duyệt; phải dùng một nguồn định nghĩa cho cạnh và kiểm trong handler, không giữ hai danh sách lệch nhau.
+- Hiển thị lạc quan, lỗi trả thẻ về cột trước, làm mới dữ liệu/đếm và báo lý do; retry theo C03. Chỉ khi lệnh đã thành công mới xác nhận toast hoàn tác; lệnh vẫn là chốt bảo vệ nếu client gửi cạnh không hợp lệ.
+
+### 3. Form tạo/sửa và nguồn dữ liệu (bổ sung ADR-009 §6)
+
+```ts
+// Bổ sung AdminViewDef khi kind === 'form'; fields vẫn là tên INPUT theo thứ tự.
+form?: {
+  mode: 'create' | 'edit';
+  bindings: Record<string, string>;      // input field → cột entity, kể cả camelCase → snake_case
+  idInput?: string;                     // bắt buộc edit; không nằm trong fields
+  idOutput: string;                     // output lệnh → id mở trang chi tiết
+};
+// query bắt buộc cho edit, cùng entity; create không cần query nạp giá trị.
+```
+
+- Có tối đa một form mỗi mode/entity ở C05; `command`, `form` và `fields` bắt buộc khi module dùng hợp đồng này. Mỗi trường trong `fields` có đúng một binding tới cột không readOnly của entity; không hai input cùng cột, không binding thừa. Binding không làm đổi tên input lệnh. Kiểu JSON Schema của input phải tương thích kiểu nghĩa cột; nhãn/PII từ cột, required/nullable/giới hạn từ schema input, lỗi nghiệp vụ vẫn do lệnh.
+- Form sửa lấy snapshot qua đúng `query` với `ids: [id]`, chọn các cột binding và các trường cần cho trang, `include.refs` khi cần. Không có item thì dùng mẫu không còn thấy bản ghi; không đi đường đọc khác. Khi mở form riêng, đây là một lượt đọc; khi sửa từ chi tiết đã có đủ dữ liệu hợp lệ thì dùng snapshot chi tiết. Không gửi thêm request để lấy từng ô.
+- Tạo gửi các giá trị người dùng nhập và default từ schema lệnh; không gửi thuộc tính chưa nhập nếu schema cho phép thiếu, không tự lấy default DB hoặc suy từ `kind`. Các input bắt buộc phải được phủ bởi `fields`; không cho hidden input nghiệp vụ, workspace/actor lấy từ request. `idOutput` phải là thuộc tính UUID cấp đầu trong output của lệnh. Không dùng snapshotId làm id bản ghi.
+- Sửa gửi `idInput` từ route đã đọc và **chỉ các input thay đổi** so với snapshot. Mọi input sửa trong `fields` phải optional trong schema lệnh; thiếu nghĩa là giữ nguyên. Xoá giá trị gửi `null` chỉ khi schema cho phép; chuỗi rỗng chỉ đổi thành null khi quy ước schema input yêu cầu, không suy đoán chung. Không đổi ô nào thì không gửi lệnh. Lệnh cần cả bản ghi hoặc input bắt buộc chưa bind không đủ điều kiện cho form sửa chung C05.
+- Dùng apply source `admin` và idempotency C03; giữ key cho retry cùng payload khi chưa biết kết quả, payload mới dùng key mới. Khoá nút khi gửi. Thành công dùng `idOutput` mở chi tiết và invalidate dữ liệu liên quan theo G7; lỗi giữ input. Không so revision/updated_at trong form ở C05, không cam kết chống sửa cùng một ô.
+
+### 4. Lỗi theo ô và bản ghi liên quan (bổ sung ADR-002 §11, ADR-018 §4)
+
+```ts
+// Bổ sung tương thích vào details của kết quả rejected; không bỏ paths/referencedBy.
+field?: string;                         // đường dẫn INPUT; C05 chỉ hỗ trợ ô cấp đầu
+reference?: { entity: EntityName; id: UUID };
+// Bổ sung manifest.admin: referenceQueries?: Record<EntityName, QueryName>;
+```
+
+- `code` ánh xạ khoá copy; `field` ánh xạ ô theo tên input, không theo cột DB. `reference` chỉ hợp lệ cùng `field`; không có tên, SĐT, email, giá trị bị từ chối hay câu SQL. Lỗi schema nhiều ô vẫn trả `details.paths`, admin lấy đường dẫn input hợp lệ và focus ô sai đầu tiên theo thứ tự `fields`; lỗi không ánh xạ được hiện ở banner. `field` là ô chính khi có cả hai dạng; không tạo hai thông báo trùng nhau.
+- Hợp đồng hiện tại lưu lỗi trùng của contacts bằng `paths: ['phone', 'contacts.contact/<uuid>']`. Adapter C03 chuẩn hoá mẫu **entity/UUID đã kiểm** thành `field: 'phone', reference: { entity: 'contacts.contact', id }` và giữ `paths` cho caller cũ. Không diễn giải chuỗi tuỳ ý thành URL/HTML hoặc field. Handler mới có thể trả typed details trực tiếp; đổi chữ ký SDK là phần hiện thực, không giả rằng API này đã có trên main.
+- Module sở hữu **đích** khai `admin.referenceQueries[entity]` là collection query chính trên bảng của chính nó, có `titleField` trong `fields`; không dùng `resolve_*` của ADR-018 (chỉ trả id/trạng thái). Metadata chỉ trả mapping khi module active và actor có quyền query; mapping không cấp thêm quyền. Máy chủ vẫn kiểm queryGate/RLS ở mỗi request. Runtime chỉ nhận reference trỏ bảng công khai của module phát lỗi hoặc dependency được khai hợp lệ; adapter legacy cũng kiểm allowlist này. Client không tự chọn query từ tên entity.
+- Sau rejection có reference, admin tìm mapping trong schema hiện tại và gọi endpoint đọc theo lô với `{ ids: [id], select: [titleField] }`. Tên chỉ đến từ item đọc được; response và JSON Schema giữ đánh dấu `pii`. Mở được route chi tiết chung entity/id trong workspace sau khi kiểm metadata cho detail; không có detail được phép thì có thể hiện tên nhưng không hiện liên kết mở. Lượt resolve lỗi này là lượt đọc theo hành động thất bại, không phải lượt nạp danh sách/chi tiết/kanban của chỉ số một request.
+- Không mapping, không đủ quyền, module tắt, không tìm thấy hoặc id khác workspace: cùng fallback lỗi theo ô, không tên, không link, không phân biệt tồn tại; không cố đọc trực tiếp DB. Lỗi mạng khi resolve giữ lỗi chính và input, cho thử lại theo mẫu UX. Thu hồi quyền trong lúc đang resolve phải xoá tên/link cũ, không dùng cache của actor/workspace trước.
+- Log rejection chỉ có mã và đường dẫn ô đã kiểm, không log `reference.id`, `paths` thô hoặc dữ liệu resolve. URL không chứa SĐT/tên; id route không chứa giá trị form. Không đưa tên đã resolve ngược vào rejection/nhật ký lệnh.
+- `referencedBy` khi hoàn tác bị chặn vẫn là danh sách entity không id/đếm (ADR-018). Đổi thành `TableMeta.labelKey` khi entity có trong metadata **được phép xem**; phần không có nhãn dùng câu chung theo copy. Không nạp lại metadata của module tắt/không quyền để lộ tên loại dữ liệu, không hiện tên kỹ thuật. Không thay quy tắc chặn xoá kể cả module đích đã tắt.
+
+### 5. Kiểu trường hỗ trợ và G9 (bổ sung ADR-009 §6)
+
+- Admin C05 hỗ trợ `text`, `longtext`, `phone`, `email`, `enum`, `date`, `datetime`, `ref`, `member`. `id` là định danh kỹ thuật, không là ô nhập hay cột nghiệp vụ tự sinh. Bộ chọn `ref`/`member` hiện thực ở S10; khai form có hai kiểu này không phải lý do dựng component riêng trong C06.
+- Validator kiểm các cột hiển thị ở list/detail/kanban, cột binding của form và trường mở rộng được tự động hiển thị. Từ chối `int`, `money`, `bool`, `address`, `json` hoặc kiểu chưa biết với đường dẫn view/field và tên kind; không âm thầm ẩn ô. Không kiểm cấm cột DB chỉ dùng nội bộ hoặc qua API; không cấm `id`, `workspace_id`, khoá kỹ thuật trong schema query chỉ vì chúng không phải ô giao diện. `groupBy` chỉ enum; bộ lọc vẫn theo allowlist riêng ADR-009/018.
+- Ví dụ `orders` trong module-manifest là minh hoạ kit tương lai, không phải fixture admin hợp lệ C05: có money/address chưa được renderer hỗ trợ. Không mở rộng kiểu chỉ để ví dụ đó qua validator.
+- **G9 hoãn tới kit ngành.** C05 trả và dùng `labelKey` mặc định của manifest; không áp override nhãn từ kit/config/workspace, không thêm schema override. Nhãn theo ngành cần spec/UX và hợp đồng riêng khi có kit ngành, trước khi Dev làm. Đây là điều chỉnh G9 ở ADR-009 §6 được đề xuất bằng ADR này, không thay luật cấu hình hiệu lực khác.
+
+### 6. Phiên bản và trình tự hiện thực
+
+Chuẩn manifest **1.2 đề xuất**, chưa thay bản 1.1 đang có hiệu lực. SDK thêm các kiểu, validator và schema mới ở các story dưới; không migration dữ liệu nghiệp vụ/backfill. `contract_hash`/snapshot phải gồm named filters, state machine, bindings và referenceQueries dưới dạng JSON chuẩn hoá, ngoài schema lệnh/query hiện có; `schemaHash` gồm metadata hiệu lực theo quyền/cấu hình.
+
+Thêm khả năng/input optional/output optional là minor SDK/module theo ADR-005/009/016. Bỏ/đổi nghĩa bộ lọc hoặc cạnh chuyển, binding hay query resolve làm caller cũ không còn đúng là major của module. Bắt buộc mới chỉ áp dụng khi module khai **khả năng mới**: `form`/máy trạng thái có kiểu mới, không cưỡng bức đổi snapshot lịch sử. Form cũ vẫn đăng ký được theo 1.1 nhưng renderer mới chỉ dùng form có metadata đầy đủ; module hiện hành chưa có form production phải được cập nhật cùng story trước khi nghiệm thu. Validator bắt kiểu `StateMachineDef` đối với máy được `moveWith` tham chiếu; record cũ không được tham chiếu vẫn đăng ký được như metadata trơ, không xuất thành khả năng chuyển cho admin/agent. Khi muốn dùng máy đó phải khai lại theo kiểu mới và ghi changelog, không đoán input từ tên lệnh. Nếu implementation muốn bỏ tương thích legacy hay bắt validator mới trên mọi record cũ, đó là thay đổi major SDK/module, không được ghi nhầm là minor.
+
+| Cổng | Có sẵn / quyết định mới | Story và bằng chứng Dev/QA bắt buộc |
+|---|---|---|
+| 1 · Search | ADR-009 §5 đã chốt; không đổi ở đây | S03: tái dùng bằng chứng đã có; không mở ADR search mới |
+| 2 · Bộ lọc có tên | §1 mới, toán tử ADR-009/018 giữ nguyên | S07: schema từ chối field/operator/key sai; AND cùng cột; lọc+tìm+cursor; `matches` đúng khi không select cột, không N+1; ngày VN qua nửa đêm; actor `me`; tổng không bị dấu thu hẹp; A↔B và log không PII |
+| 3 · Chuyển trạng thái | §2 mới, ghi/undo C03 giữ nguyên | S11: validator cạnh/input/groupBy và tối đa 19 cột, một request; chỉ-view không hành động; optional tắt; gọi thẳng cạnh sai bị chặn; stale nguồn dù cạnh mới hợp lệ; rollback thẻ/đếm; undo; C06-S09 khai lại máy/lệnh của tasks |
+| 4 · Form/lỗi | §3/§4 mới; lookup `ids`, gate, RLS, inverse có sẵn | S09: camelCase→snake_case, tạo→idOutput, chỉ ô đổi, null/omit, no-op, retry không trùng, lỗi đúng ô; resolve cùng workspace trong quyền thấy đúng tên; denied/disabled/missing/cross-workspace không tên/link; không PII trong rejection/log; referencedBy nhãn hoặc fallback |
+| 5 · Kiểu trường | §5 mới, phạm vi Q1 đã duyệt | S06/S08/S09: validator nêu đúng view/field/kind; kiểu API nội bộ không bị cấm; render đủ allowlist; S10 picker ref/member, người đã rời theo ADR-018; fixture thứ hai S11 AC8 không sửa admin/platform |
+| 6 · G9 | §5 hoãn theo spec | S05: metadata/render dùng nhãn manifest dù config kit có override; không thêm hỗ trợ override |
+
+Các story giữ cổng UX và dependency đã duyệt; bảng này không tự chuyển issue sang ready. C06-S09 áp hợp đồng chung, không có nhánh đặc biệt cho contacts/tasks trong lõi. Dev đặt test tính năng trong `tests/`; QA độc lập kiểm request count, PII, RLS và cạnh gọi trực tiếp. Chưa có bằng chứng test sản phẩm cho hợp đồng đề xuất này.
+
+## Hệ quả
+
+Module mới đủ metadata thì dựng được màn và agent dùng cùng hợp đồng; không cần logic ngành trong admin. Máy chủ thêm tính dấu trên trang và validate metadata, nhưng không cần hạ tầng mới. C06 phải thêm khai báo máy/form và mapping đọc tên; lệnh chuyển cần kiểm trạng thái nguồn khi admin gửi. Dữ liệu riêng tư chỉ hiện sau lần đọc được phép, nên lỗi trùng có thể chỉ hiện câu chung nếu actor không có quyền xem liên hệ.
+
+## Cần người dùng duyệt
+
+1. Hợp đồng named filters và `matches` do máy chủ tính (§1).
+2. Máy trạng thái có input mapping, expected source và inverse bắt buộc cho kanban C05 (§2).
+3. Form sửa dùng patch, typed lỗi và đọc tên qua query có gate; fallback không lộ bản ghi (§3–§4).
+4. Allowlist kiểu, hoãn G9 và kế hoạch phiên bản 1.2 (§5–§6).
+
+## Khi nào xem lại
+
+Kit ngành cần tiền/số/địa chỉ hoặc nhãn ghi đè; module cần nhiều form cùng mode, input lồng nhau hay guard theo từng bản ghi; bộ lọc cần OR/bộ lọc người dùng lưu; đo p95 không đạt ADR-009 sau khi thêm dấu. Mỗi nhu cầu cần spec và thay đổi hợp đồng được duyệt, không tự mở rộng DSL trong implementation.
