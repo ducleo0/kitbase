@@ -10,6 +10,7 @@ import type { Tenancy } from '../tenancy/index.js';
 import type { ModuleRegistry } from './index.js';
 import { compareVersions, satisfies } from './semver.js';
 import { readModuleInstallState } from './install-state.js';
+import { workspaceSchemaQuery } from './schema.js';
 
 /** Reads are shared within a transaction and invalidated synchronously by lifecycle writes. */
 export function createWorkspaceModuleAccess(
@@ -85,6 +86,7 @@ export function createWorkspaceModuleAccess(
             actor,
             db,
             workspaceId,
+            modules,
             collection: collectionLookup(db, workspaceId, actor, modules, now),
           };
           const results: (
@@ -95,16 +97,22 @@ export function createWorkspaceModuleAccess(
             const started = performance.now();
             let queryName = 'unknown';
             try {
-              const query = getRegistry()
-                .list()
-                .flatMap((module) => module.queries)
-                .find((query) => query.name === request.name);
+              const query =
+                request.name === workspaceSchemaQuery.name
+                  ? workspaceSchemaQuery
+                  : getRegistry()
+                      .list()
+                      .flatMap((module) => module.queries)
+                      .find((query) => query.name === request.name);
               if (!query) {
                 results.push({ ok: false, code: 'query.not_found' });
                 continue;
               }
               queryName = query.name;
-              if (!modules.some((module) => module.queries.includes(query))) {
+              if (
+                query !== workspaceSchemaQuery &&
+                !modules.some((module) => module.queries.includes(query))
+              ) {
                 results.push({ ok: false, code: 'query.unavailable' });
                 continue;
               }

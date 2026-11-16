@@ -1,0 +1,64 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { defineQuery, type CollectionContext } from '../../sdk/src/query.js';
+import type { ModuleManifest } from '../../sdk/src/module.js';
+import type { CommandActor } from '../../sdk/src/command.js';
+import {
+  workspaceSchemaOutput,
+  type WorkspaceSchema,
+} from '../../sdk/src/workspace-schema.js';
+
+/** Only active manifests supplied by the workspace gate may reach this projector. */
+export function workspaceSchema(
+  modules: readonly ModuleManifest[],
+  actor: CommandActor,
+): WorkspaceSchema {
+  const allowed = (permission: string) =>
+    actor.kind === 'user' && actor.permissions.has(permission);
+  const visible = modules.map((module) => ({
+    id: module.id,
+    labelKey: module.labelKey,
+    views: (module.admin?.views ?? [])
+      .filter(
+        (view) =>
+          allowed(view.permission) &&
+          (!view.query ||
+            module.queries.some(
+              (query) => query.name === view.query && allowed(query.permission),
+            )) &&
+          (!view.command ||
+            module.commands.some(
+              (command) =>
+                command.name === view.command && allowed(command.permission),
+            )),
+      )
+      .map((view) => ({
+        entity: view.entity,
+        kind: view.kind,
+        labelKey:
+          module.tables[view.entity.split('.')[1] ?? '']?.labelKey ??
+          module.labelKey,
+        ...(view.query ? { query: view.query } : {}),
+        ...(view.command ? { command: view.command } : {}),
+      })),
+    screens: (module.admin?.screens ?? [])
+      .filter((screen) => allowed(screen.permission))
+      .map(({ id, labelKey }) => ({ id, labelKey })),
+  }));
+  return {
+    modules: visible,
+    schemaHash: createHash('sha256')
+      .update(JSON.stringify(visible))
+      .digest('hex'),
+  };
+}
+
+export const workspaceSchemaQuery = defineQuery({
+  name: 'platform.get_workspace_schema',
+  permission: 'identity.view_workspace',
+  input: z.strictObject({}),
+  output: workspaceSchemaOutput,
+  handler(context: CollectionContext & { modules: readonly ModuleManifest[] }) {
+    return Promise.resolve(workspaceSchema(context.modules, context.actor));
+  },
+});
