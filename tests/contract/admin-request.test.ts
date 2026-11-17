@@ -33,6 +33,36 @@ it.each([
     expect(event.detail.workspaceId).toBe('a');
   },
 );
+it.each([
+  ['/api/w/a/commands/dry-run', 400],
+  ['/api/w/a/changesets/draft/apply', 409],
+] as const)(
+  'invalidates workspace metadata after denied command at %s',
+  async (path, status) => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ status: 'rejected', code: 'workspace.forbidden' }),
+            { status },
+          ),
+        ),
+    );
+    await expect(
+      request(path, { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({ code: 'workspace.forbidden', status });
+    expect(dispatchEvent).toHaveBeenCalledOnce();
+    const event = dispatchEvent.mock.calls[0]?.[0] as CustomEvent<{
+      workspaceId: string;
+    }>;
+    expect(event.type).toBe('workspace-metadata-invalidated');
+    expect(event.detail.workspaceId).toBe('a');
+  },
+);
 it('does not recursively invalidate a denied metadata refresh', async () => {
   const dispatchEvent = vi.fn();
   vi.stubGlobal('window', { dispatchEvent });

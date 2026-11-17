@@ -32,6 +32,7 @@ export async function request<Result>(
     workspaceId &&
     (response.status === 403 ||
       [
+        'workspace.forbidden',
         'query.not_found',
         'query.unavailable',
         'platform.module_unavailable',
