@@ -500,7 +500,7 @@ export function validateModuleManifest(
     permissionRef('admin.views.permission', v.permission);
     const displayedTable =
       manifest.tables[v.entity.slice(manifest.id.length + 1)];
-    for (const field of v.kind === 'form' ? [] : (v.columns ?? [])) {
+    for (const field of v.kind === 'list' ? (v.columns ?? []) : []) {
       const kind = displayedTable?.columns[field]?.kind;
       if (
         kind &&

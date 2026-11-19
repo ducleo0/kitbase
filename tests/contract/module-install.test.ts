@@ -175,7 +175,8 @@ const fixture = (
                 kind: 'list',
                 permission: 'base.write',
                 query: 'base.list',
-                columns: ['value'],
+                // Integer data remains queryable, outside the admin list renderer.
+                columns: [],
               },
             ],
           },

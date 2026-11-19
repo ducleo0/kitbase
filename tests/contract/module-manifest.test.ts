@@ -80,7 +80,8 @@ function fixture() {
             kind: 'list',
             permission: 'sample.manage',
             query: 'sample.list',
-            columns: ['value'],
+            // Money remains queryable; this registry fixture does not render it.
+            columns: [],
           },
         ],
       },

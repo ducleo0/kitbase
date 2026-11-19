@@ -93,6 +93,75 @@ it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
   },
 );
 
+it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
+  'accepts undisplayed %s data without expanding supported list kinds',
+  (kind) => {
+    const module = fixture('sample');
+    expect(() =>
+      validateModuleManifest({
+        ...module,
+        tables: {
+          ...module.tables,
+          first: {
+            ...module.tables.first,
+            columns: { title: { kind: 'text' }, value: { kind } },
+          },
+        },
+      }),
+    ).not.toThrow();
+  },
+);
+
+it.each([
+  'text',
+  'longtext',
+  'phone',
+  'email',
+  'enum',
+  'date',
+  'datetime',
+  'ref',
+  'member',
+] as const)('accepts supported displayed list kind %s', (kind) => {
+  const module = fixture('sample');
+  expect(() =>
+    validateModuleManifest({
+      ...module,
+      tables: {
+        ...module.tables,
+        first: {
+          labelKey: 'admin.list',
+          columns: {
+            title: {
+              kind,
+              ...(kind === 'ref' ? { ref: 'sample.second' } : {}),
+            },
+          },
+        },
+      },
+    }),
+  ).not.toThrow();
+});
+
+it('does not apply list rendering restrictions to other view declarations', () => {
+  const module = fixture('sample');
+  expect(() =>
+    validateModuleManifest({
+      ...module,
+      tables: {
+        ...module.tables,
+        first: {
+          labelKey: 'admin.list',
+          columns: { title: { kind: 'money' } },
+        },
+      },
+      admin: {
+        views: [{ ...module.admin.views[0], kind: 'detail' }],
+      },
+    }),
+  ).not.toThrow();
+});
+
 it('projects declared enum keys and the title/search metadata without row data', () => {
   const module = fixture('sample');
   const schema = workspaceSchema(
