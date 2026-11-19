@@ -27,6 +27,7 @@ import { request, RequestError } from './request.js';
 import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
+import { CollectionList, type ListMemory } from './collection-list.js';
 import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
@@ -62,6 +63,7 @@ export function WorkspaceApp({
     | `collections/${string}`
   >('home');
   const [schema, setSchema] = useState<WorkspaceSchema>();
+  const listMemories = useRef(new Map<string, ListMemory>());
   const [navigationOpen, setNavigationOpen] = useState(true);
   const metadataRequest = useRef(0);
   async function loadSchema(id: string, controller: AbortController | null) {
@@ -626,7 +628,7 @@ export function WorkspaceApp({
           </div>
         ) : context ? (
           page.startsWith('collections/') ? (
-            <section className="empty-workspace">
+            <section>
               {!schema ? (
                 <p role="status">{t('common.loading')}</p>
               ) : (
@@ -639,7 +641,16 @@ export function WorkspaceApp({
                     (entry) => entry.entity === entity && entry.kind === 'list',
                   );
                   return view ? (
-                    <h1>{metadataLabel(view.labelKey)}</h1>
+                    <CollectionList
+                      key={`${context.workspace.id}/${entity}`}
+                      workspaceId={context.workspace.id}
+                      view={view}
+                      memories={listMemories.current}
+                      createView={module?.views.find(
+                        (entry) =>
+                          entry.entity === entity && entry.kind === 'form',
+                      )}
+                    />
                   ) : (
                     <>
                       <h1>

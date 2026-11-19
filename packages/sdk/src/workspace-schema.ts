@@ -13,6 +13,17 @@ export const workspaceSchemaOutput = z.object({
           labelKey: z.string(),
           query: z.string().optional(),
           command: z.string().optional(),
+          titleField: z.string().optional(),
+          search: z.boolean().optional(),
+          columns: z
+            .array(
+              z.object({
+                field: z.string(),
+                kind: z.string(),
+                labelKey: z.string().optional(),
+              }),
+            )
+            .optional(),
         }),
       ),
       screens: z.array(z.object({ id: z.string(), labelKey: z.string() })),

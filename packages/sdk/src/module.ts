@@ -498,6 +498,29 @@ export function validateModuleManifest(
   for (const v of manifest.admin?.views ?? []) {
     tableRef('admin.views.entity', v.entity);
     permissionRef('admin.views.permission', v.permission);
+    const displayedTable =
+      manifest.tables[v.entity.slice(manifest.id.length + 1)];
+    for (const field of v.kind === 'form' ? [] : (v.columns ?? [])) {
+      const kind = displayedTable?.columns[field]?.kind;
+      if (
+        kind &&
+        ![
+          'text',
+          'longtext',
+          'phone',
+          'email',
+          'enum',
+          'date',
+          'datetime',
+          'ref',
+          'member',
+        ].includes(kind)
+      )
+        fail(
+          `admin.views.${v.kind}.${field}`,
+          `unsupported admin kind ${kind}`,
+        );
+    }
     if (v.kind === 'form') {
       const command =
         commands.get(v.command ?? '') ??
