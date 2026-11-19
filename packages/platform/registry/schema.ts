@@ -52,6 +52,16 @@ export function workspaceSchema(
                 columns: (view.columns ?? []).map((field) => ({
                   field,
                   kind: table?.columns[field]?.kind ?? 'text',
+                  ...(table?.columns[field]?.enumValues
+                    ? {
+                        enumLabels: Object.fromEntries(
+                          table.columns[field].enumValues.map((value) => [
+                            value,
+                            `${view.entity}.${field}.${value}`,
+                          ]),
+                        ),
+                      }
+                    : {}),
                   ...(table?.columns[field]?.labelKey
                     ? { labelKey: table.columns[field].labelKey }
                     : {}),

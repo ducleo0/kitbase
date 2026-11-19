@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { defineModule } from '../../packages/sdk/src/module.js';
+import {
+  defineModule,
+  validateModuleManifest,
+} from '../../packages/sdk/src/module.js';
 import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import { workspaceSchema } from '../../packages/platform/registry/schema.js';
 
@@ -73,3 +76,61 @@ it.each(['sample', 'another'])(
     );
   },
 );
+
+it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
+  'rejects unsupported displayed kind %s at manifest validation',
+  (kind) => {
+    const module = fixture('sample');
+    expect(() =>
+      validateModuleManifest({
+        ...module,
+        tables: {
+          ...module.tables,
+          first: { labelKey: 'admin.list', columns: { title: { kind } } },
+        },
+      }),
+    ).toThrow(`unsupported admin kind ${kind}`);
+  },
+);
+
+it('projects declared enum keys and the title/search metadata without row data', () => {
+  const module = fixture('sample');
+  const schema = workspaceSchema(
+    [
+      {
+        ...module,
+        tables: {
+          ...module.tables,
+          first: {
+            labelKey: 'admin.list',
+            titleField: 'title',
+            columns: {
+              title: {
+                kind: 'enum',
+                enumValues: ['active'],
+                labelKey: 'sample.first.title',
+              },
+            },
+          },
+        },
+      },
+    ],
+    {
+      kind: 'user',
+      accountId: crypto.randomUUID(),
+      role: 'owner',
+      permissions: new Set(['sample.screen', 'sample.first']),
+    },
+  );
+  expect(schema.modules[0]?.views[0]).toMatchObject({
+    titleField: 'title',
+    search: false,
+    columns: [
+      {
+        field: 'title',
+        kind: 'enum',
+        enumLabels: { active: 'sample.first.title.active' },
+      },
+    ],
+  });
+});

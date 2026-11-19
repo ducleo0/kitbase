@@ -21,6 +21,7 @@ export const workspaceSchemaOutput = z.object({
                 field: z.string(),
                 kind: z.string(),
                 labelKey: z.string().optional(),
+                enumLabels: z.record(z.string(), z.string()).optional(),
               }),
             )
             .optional(),

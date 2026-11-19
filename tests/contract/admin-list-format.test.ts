@@ -21,3 +21,22 @@ it('formats dates without host timezone and datetimes in Vietnam, empty and prot
     ),
   ).not.toContain('secret-id');
 });
+
+it('renders only declared enum labels without exposing raw values', () => {
+  expect(
+    formatAdminValue(
+      {
+        field: 'stage',
+        kind: 'enum',
+        enumLabels: { secret: 'fixture.untranslated' },
+      },
+      { stage: 'secret' },
+    ),
+  ).toBe('—');
+  expect(
+    formatAdminValue(
+      { field: 'stage', kind: 'enum', enumLabels: { secret: 'admin.list' } },
+      { stage: 'secret' },
+    ),
+  ).toBe('Danh sách');
+});

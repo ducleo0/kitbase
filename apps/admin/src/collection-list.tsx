@@ -56,6 +56,12 @@ export function formatAdminValue(column: Column, row: Row): string {
           hourCycle: 'h23',
         }).format(date);
   }
+  if (column.kind === 'enum' && typeof value === 'string')
+    return (
+      (vi as Readonly<Partial<Record<string, string>>>)[
+        column.enumLabels?.[value] ?? ''
+      ] ?? '—'
+    );
   return typeof value === 'string' ? value : '—';
 }
 const output = z.object({
@@ -161,12 +167,18 @@ export function CollectionList({
     }
   }
   useEffect(() => {
-    if (!state.current.loaded || search !== state.current.search) {
+    if (
+      !state.current.loaded ||
+      search !== state.current.search ||
+      controller.current?.signal.aborted
+    ) {
       const timer = window.setTimeout(
         () => void load(search),
         search === state.current.search ? 0 : 300,
       );
-      return () => { window.clearTimeout(timer); };
+      return () => {
+        window.clearTimeout(timer);
+      };
     }
     return undefined;
     // A view is mounted with a stable workspace/entity key.
@@ -174,8 +186,9 @@ export function CollectionList({
   useEffect(() => {
     const refresh = (event: Event) => {
       if (
-        event instanceof CustomEvent<{ workspaceId: string }> &&
-        event.detail?.workspaceId !== workspaceId
+        event instanceof CustomEvent &&
+        z.object({ workspaceId: z.string() }).safeParse(event.detail).data
+          ?.workspaceId !== workspaceId
       )
         return;
       if (document.visibilityState === 'visible')
@@ -202,8 +215,12 @@ export function CollectionList({
       setSkeleton(false);
       return;
     }
-    const timer = window.setTimeout(() => { setSkeleton(true); }, 300);
-    return () => { window.clearTimeout(timer); };
+    const timer = window.setTimeout(() => {
+      setSkeleton(true);
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [busy, memory.loaded]);
   if (selected || creating)
     return (
@@ -213,8 +230,9 @@ export function CollectionList({
             inDetail.current = false;
             setSelected(undefined);
             setCreating(false);
-            window.requestAnimationFrame(() => { window.scrollTo(0, state.current.scroll); },
-            );
+            window.requestAnimationFrame(() => {
+              window.scrollTo(0, state.current.scroll);
+            });
           }}
         >
           {vi['admin.back']}
@@ -260,7 +278,11 @@ export function CollectionList({
           {vi['admin.refresh']}
         </Button>
         {createView && (
-          <Button onClick={() => { setCreating(true); }}>
+          <Button
+            onClick={() => {
+              setCreating(true);
+            }}
+          >
             {vi['admin.create']}
           </Button>
         )}
@@ -313,7 +335,11 @@ export function CollectionList({
                     memory.search,
                   )}
                 </p>
-                <Button onClick={() => { setSearch(''); }}>
+                <Button
+                  onClick={() => {
+                    setSearch('');
+                  }}
+                >
                   {vi['admin.clear']}
                 </Button>
               </>
@@ -338,7 +364,7 @@ export function CollectionList({
                   className="collection-row"
                   key={typeof row.id === 'string' ? row.id : index}
                   onClick={() => {
-                inDetail.current = true;
+                    inDetail.current = true;
                     state.current.scroll = window.scrollY;
                     setSelected(row);
                     window.scrollTo(0, 0);
