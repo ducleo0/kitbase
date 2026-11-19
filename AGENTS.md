@@ -1,5 +1,14 @@
 # Kitbase · hướng dẫn cho Codex
 
+## Ghi nhớ điều phối · 14/11/2026
+
+- Sau khi một bước đã hoàn tất (PR đã merge hoặc người dùng đã duyệt), tự mở phiên Codex mới trong project Kitbase cho issue/bước tiếp theo với model `gpt-6-luna`, reasoning `low` (Luna Light). Người dùng đã cho phép hành vi này; không chỉ nhắc họ mở phiên và không hỏi lại. Dùng công cụ tạo thread nếu có; bàn giao mã issue, nguồn repo và trạng thái ngắn, không chép lịch sử. Phiên mới điều phối Dev/QA theo vai; quyền merge vẫn cần người dùng cho phép rõ ràng cho từng PR. Nếu không có công cụ tạo phiên hoặc model không khả dụng, báo đúng giới hạn, không giả vờ đã mở.
+- Người dùng yêu cầu tự xử lý đến bàn giao. Nếu issue kế tiếp còn draft nhưng các phụ thuộc và phê duyệt đã đủ, kiểm bằng chứng, ghi vào issue, chuyển ready và dùng worktree sạch; không chỉ báo preflight lỗi rồi dừng vì checkout cũ bẩn.
+- Không để người dùng chờ im lặng hoặc lặp `wait_agent` hàng giờ. Khi không nhận được tiến độ, yêu cầu agent báo ngay SHA, test đã đạt, lệnh đang chờ và blocker; nếu vẫn không phản hồi thì ngắt để lấy trạng thái và tiếp quản. Quy tắc này thay cho thời gian chờ cố định trong workflow điều phối.
+- Agent con phải báo chat chính trước khi gọi push hoặc thao tác có thể chờ duyệt quyền. Khi bị treo ở duyệt, chat chính ngắt agent rồi tự chạy lệnh trơn trong lượt chính; không để hai bên push đồng thời. Báo rõ đang chờ duyệt, chưa được duyệt hay bị từ chối; không coi im lặng là đồng ý.
+- Khi code đã commit và test đạt, tiếp tục từ SHA đó tới push, PR, CI và QA; không chạy lại test đã đạt khi chưa có thay đổi hoặc nghi vấn mới.
+- Cập nhật cho người dùng phải có bằng chứng cụ thể (SHA, số test, PR, CI hoặc blocker), không chỉ nói agent vẫn đang làm. Xin lỗi ngắn khi đã để chờ quá lâu và sửa cách xử lý ngay.
+
 Codex đã tự nạp file này vào ngữ cảnh. **Không chạy `cat AGENTS.md`.**
 
 Quy tắc chung của dự án (cổng duyệt, vùng sở hữu, kiến trúc, Git, bảo mật, định nghĩa xong) nằm trong `CLAUDE.md`, dùng chung cho Claude Code và Codex.
