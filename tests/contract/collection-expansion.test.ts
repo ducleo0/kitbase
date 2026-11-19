@@ -9,8 +9,12 @@ import {
   defineModule,
   validateModuleManifest,
 } from '../../packages/sdk/src/module.js';
-import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
+import {
+  defineCollectionQuery,
+  defineQuery,
+} from '../../packages/sdk/src/query.js';
 import type { UserActor } from '../../packages/sdk/src/command.js';
+import { defineCommand } from '../../packages/sdk/src/command.js';
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
 import { createWorkspaceModuleAccess } from '../../packages/platform/registry/access.js';
 import { collectionLookup } from '../../packages/platform/query/collection.js';
@@ -147,11 +151,14 @@ beforeAll(async () => {
     create table records.record(workspace_id uuid not null,id uuid not null,title text,target_id uuid,member_id uuid,due_date date,primary key(workspace_id,id));
     create table targets.record(workspace_id uuid not null,id uuid not null,title text,primary key(workspace_id,id));
     create table details.detail(workspace_id uuid not null,record_id uuid not null,private_note text,date_value date,timestamp_value timestamptz,primary key(workspace_id,record_id));
-    create table identity.member(workspace_id uuid not null,id uuid not null,account_id uuid,email text,status text,primary key(workspace_id,id));
+    create table identity.member(workspace_id uuid not null,id uuid not null,account_id uuid,email text,status text,role text not null default 'owner',primary key(workspace_id,id));
     create table platform.module_install(workspace_id uuid,module_id text,version text,status text);
     create table platform.module_version(id text,version text,manifest jsonb);
+    create table platform.kit_install(workspace_id uuid,kit_id text,version text);
+    create table platform.kit_version(id text,version text,manifest jsonb);
     insert into platform.module_version values ('records','1.0.0','{"dependsOn":{}}'),('targets','1.0.0','{"dependsOn":{}}'),('details','1.0.0','{"dependsOn":{}}');
     grant usage on schema records,targets,details,identity,platform to kitbase_app;
+    grant update on platform.module_install to kitbase_app;
     grant select on all tables in schema records,targets,details,identity,platform to kitbase_app`.execute(
     admin,
   );
@@ -192,7 +199,7 @@ beforeAll(async () => {
   await sql`insert into details.detail values (${foreignWorkspace},${foreignId},'Foreign only extension',null,null)`.execute(
     admin,
   );
-  await sql`insert into identity.member values (${workspace},${memberId},${actor.accountId},'owner@example.test','active'),(${workspace},${removedId},${crypto.randomUUID()},'departed@example.test','removed'),(${foreignWorkspace},${foreignId},${crypto.randomUUID()},'foreign@example.test','active')`.execute(
+  await sql`insert into identity.member(workspace_id,id,account_id,email,status) values (${workspace},${memberId},${actor.accountId},'owner@example.test','active'),(${workspace},${removedId},${crypto.randomUUID()},'departed@example.test','removed'),(${foreignWorkspace},${foreignId},${crypto.randomUUID()},'foreign@example.test','active')`.execute(
     admin,
   );
   const roleUrl = (name: string, password: string) => {
@@ -464,4 +471,413 @@ it('rejects missing or invalid extension keys/permissions, duplicate namespaces 
   expect(
     await read({ sort: { field: 'ext.details.private_note', dir: 'asc' } }),
   ).toMatchObject({ results: [{ ok: false, code: 'query.invalid_input' }] });
+});
+
+it('recovers core lists through both entry points without reading disabled targets or extensions', async () => {
+  await sql`update platform.module_install set status='disabled' where workspace_id=${workspace} and module_id='targets'`.execute(
+    admin,
+  );
+  const reader = { ...actor, permissions: new Set<string>() };
+  let targetReads = 0;
+  let statements = 0;
+  const plugin: KyselyPlugin = {
+    transformQuery(args) {
+      statements++;
+      if (JSON.stringify(args.node).includes('"name":"targets"')) targetReads++;
+      return args.node;
+    },
+    transformResult(args) {
+      return Promise.resolve(args.result);
+    },
+  };
+  const measured: Tenancy<unknown> = {
+    ...tenancy,
+    withWorkspace: (ws, who, fn, options) =>
+      tenancy.withWorkspace(
+        ws,
+        who,
+        (db) => fn(db.withPlugin(plugin)),
+        options,
+      ),
+  };
+  try {
+    const counts: number[] = [];
+    for (const limit of [1, 25]) {
+      statements = 0;
+      const result = items(
+        await access.executeQueries(measured, workspace, reader, [
+          {
+            name: list.name,
+            input: { ids, limit, include: { refs: true, ext: true } },
+          },
+        ]),
+      );
+      counts.push(statements);
+      expect(result).toHaveLength(limit);
+      expect(
+        result.every((item) =>
+          JSON.stringify(item.refs).includes(
+            JSON.stringify({ id: targetId, title: null, hidden: true }),
+          ),
+        ),
+      ).toBe(true);
+      expect(result.every((item) => !Object.hasOwn(item, 'ext'))).toBe(true);
+    }
+    expect(counts[0]).toBe(counts[1]);
+    expect(targetReads).toBe(0);
+    const single = await access.executeQuery(tenancy, workspace, reader, list, {
+      ids,
+      limit: 1,
+      include: { refs: true },
+    });
+    expect(single.items[0]).toMatchObject({
+      refs: { target_id: { id: targetId, title: null, hidden: true } },
+    });
+    expect(items(await read({ ids, limit: 1 }, reader))[0]).not.toHaveProperty(
+      'refs',
+    );
+    const foreign = items(
+      await read(
+        { ids: [foreignId], include: { refs: true, ext: true } },
+        reader,
+      ),
+    );
+    expect(JSON.stringify(foreign)).not.toMatch(/Foreign|foreign@example/);
+    expect(foreign[0]).not.toHaveProperty('ext');
+    expect(reader.permissions.size).toBe(0);
+    expect(
+      (await access.permissionPolicy(tenancy, workspace, reader)).declared,
+    ).not.toContainEqual(expect.objectContaining({ key: 'records.view' }));
+    expect(
+      await access.capabilities(tenancy, workspace, reader),
+    ).not.toContainEqual(expect.objectContaining({ id: 'records' }));
+    expect(
+      await tenancy.withWorkspace(workspace, reader, (db) =>
+        access.queryGate(db, workspace, list),
+      ),
+    ).toBe(false);
+  } finally {
+    await sql`update platform.module_install set status='active' where workspace_id=${workspace} and module_id='targets'`.execute(
+      admin,
+    );
+  }
+  expect(
+    items(await read({ ids, limit: 1, include: { refs: true } }))[0],
+  ).toMatchObject({
+    refs: { target_id: { title: 'Local target', hidden: false } },
+  });
+});
+
+it('derives recovery permissions from current membership and kit without trusting caller role or grants', async () => {
+  await sql`update platform.module_install set status='disabled' where workspace_id=${workspace} and module_id='targets'`.execute(
+    admin,
+  );
+  await sql`update identity.member set role='staff' where workspace_id=${workspace} and id=${memberId}`.execute(
+    admin,
+  );
+  await sql`insert into platform.kit_version values ('fixture','1.0.0','{"roles":{"staff":["records.view"]}}')`.execute(
+    admin,
+  );
+  await sql`insert into platform.kit_install values (${workspace},'fixture','1.0.0')`.execute(
+    admin,
+  );
+  try {
+    const noPermissions = { ...actor, permissions: new Set<string>() };
+    expect(items(await read({ ids, limit: 1 }, noPermissions))).toHaveLength(1);
+    await sql`update platform.kit_version set manifest='{"roles":{"staff":[]}}'`.execute(
+      admin,
+    );
+    expect(await read({ ids, limit: 1 }, actor)).toMatchObject({
+      results: [{ ok: false, code: 'workspace.forbidden' }],
+    });
+    await expect(
+      access.executeQuery(tenancy, workspace, actor, list, { ids, limit: 1 }),
+    ).rejects.toThrow('workspace.forbidden');
+    await sql`update identity.member set status='removed' where workspace_id=${workspace} and id=${memberId}`.execute(
+      admin,
+    );
+    await expect(read({ ids, limit: 1 })).rejects.toThrow(
+      'workspace.forbidden',
+    );
+    await expect(
+      access.executeQueries(
+        tenancy,
+        workspace,
+        { kind: 'system', name: 'fixture' },
+        [{ name: list.name, input: {} }],
+      ),
+    ).rejects.toThrow('workspace.forbidden');
+    const ownerOnly = defineModule({
+      ...source,
+      permissions: [
+        { key: 'records.view', labelKey: 'fixture', grant: 'owner_only' },
+      ],
+    });
+    const ownerAccess = createWorkspaceModuleAccess(
+      () => createModuleRegistry([ownerOnly, target, details]),
+      logger,
+    );
+    await sql`update identity.member set status='active' where workspace_id=${workspace} and id=${memberId}`.execute(
+      admin,
+    );
+    await sql`update platform.kit_version set manifest='{"roles":{"staff":["records.view"]}}'`.execute(
+      admin,
+    );
+    expect(
+      await ownerAccess.executeQueries(tenancy, workspace, actor, [
+        { name: list.name, input: {} },
+      ]),
+    ).toMatchObject({ results: [{ ok: false, code: 'workspace.forbidden' }] });
+  } finally {
+    await sql`update platform.module_install set status='active' where workspace_id=${workspace} and module_id='targets'`.execute(
+      admin,
+    );
+    await sql`update identity.member set role='owner',status='active' where workspace_id=${workspace} and id=${memberId}`.execute(
+      admin,
+    );
+    await sql`delete from platform.kit_install; delete from platform.kit_version`.execute(
+      admin,
+    );
+  }
+});
+
+it('refuses arbitrary handlers with collection metadata and substituted core query objects', async () => {
+  const handler = vi.fn(() => Promise.resolve({ items: [], nextCursor: null }));
+  if (!list.collection) throw new Error('Missing core collection');
+  const command = defineCommand({
+    name: 'records.write',
+    permission: 'records.view',
+    input: z.object({}),
+    output: z.object({}),
+    sources: ['admin', 'undo'],
+    visibility: 'public',
+    risk: 'write',
+    agent: 'propose',
+    emits: [],
+    inverse: { kind: 'none', reason: 'fixture' },
+    handler: () => Promise.resolve({}),
+  });
+  const custom = defineQuery({
+    name: 'records.custom',
+    permission: 'records.view',
+    input: list.input,
+    output: list.output,
+    collection: list.collection,
+    handler,
+  });
+  const lookup = defineCollectionQuery({
+    name: 'records.lookup',
+    entity: 'records.record',
+    permission: 'records.view',
+    fields: ['title'],
+  });
+  const alternate = createModuleRegistry([
+    defineModule({
+      ...source,
+      events: [
+        {
+          type: 'records.changed',
+          version: 1,
+          aggregateType: 'record',
+          payload: z.object({}),
+        },
+      ],
+      queries: [list, custom, lookup],
+      commands: [command],
+      subscriptions: [
+        {
+          id: 'records.listener',
+          on: ['records.changed'],
+          kind: 'internal',
+          retry: 'internal',
+          ordered: false,
+          handler: () => Promise.resolve({}),
+        },
+      ],
+    }),
+    target,
+    details,
+  ]);
+  const gate = createWorkspaceModuleAccess(() => alternate, logger);
+  await sql`update platform.module_install set status='disabled' where workspace_id=${workspace} and module_id='targets'`.execute(
+    admin,
+  );
+  try {
+    expect(
+      await tenancy.withWorkspace(workspace, actor, (db) =>
+        gate.commandGate(db, workspace, command.name),
+      ),
+    ).toBe(false);
+    expect(
+      await tenancy.withWorkspace(workspace, actor, (db) =>
+        gate.subscriberGate(db, workspace, 'records.listener'),
+      ),
+    ).toBe(false);
+    expect(
+      await gate.executeQueries(tenancy, workspace, actor, [
+        { name: custom.name, input: {} },
+        { name: lookup.name, input: { ids } },
+      ]),
+    ).toMatchObject({
+      results: [
+        { ok: false, code: 'query.unavailable' },
+        { ok: false, code: 'query.unavailable' },
+      ],
+    });
+    await expect(
+      gate.executeQuery(tenancy, workspace, actor, custom, {}),
+    ).rejects.toThrow('platform.module_unavailable');
+    await expect(
+      gate.executeQuery(
+        tenancy,
+        workspace,
+        actor,
+        { ...list, execute: handler },
+        {},
+      ),
+    ).rejects.toThrow('platform.module_unavailable');
+    expect(handler).not.toHaveBeenCalled();
+  } finally {
+    await sql`update platform.module_install set status='active' where workspace_id=${workspace} and module_id='targets'`.execute(
+      admin,
+    );
+  }
+});
+
+it('checks transitive installed dependencies and supports compatible newer code without expanding recovery-only modules', async () => {
+  const foundation = defineModule({
+    ...base,
+    id: 'foundation',
+    version: '1.1.0',
+    dependsOn: {},
+    permissions: [],
+    queries: [],
+    tables: {},
+  });
+  const dependentTarget = defineModule({
+    ...target,
+    version: '1.1.0',
+    dependsOn: { foundation: '^1.0.0' },
+  });
+  const composed = createModuleRegistry([
+    defineModule({ ...source, version: '1.1.0' }),
+    dependentTarget,
+    details,
+    foundation,
+  ]);
+  const gate = createWorkspaceModuleAccess(() => composed, logger);
+  const request = [
+    { name: list.name, input: { ids, limit: 1, include: { refs: true } } },
+  ];
+  await sql`insert into platform.module_version values ('foundation','1.0.0','{"dependsOn":{}}')`.execute(
+    admin,
+  );
+  await sql`insert into platform.module_install values (${workspace},'foundation','1.0.0','disabled')`.execute(
+    admin,
+  );
+  try {
+    expect(
+      items(await gate.executeQueries(tenancy, workspace, actor, request))[0],
+    ).toMatchObject({ refs: { target_id: { title: null, hidden: true } } });
+    await sql`update platform.module_version set manifest='{"dependsOn":{"foundation":"^2.0.0"}}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    expect(
+      await gate.executeQueries(tenancy, workspace, actor, request),
+    ).toMatchObject({ results: [{ ok: false, code: 'query.unavailable' }] });
+    await sql`update platform.module_version set manifest='{"dependsOn":{}}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    const missingCode = {
+      ...composed,
+      get: (id: string) => (id === 'foundation' ? undefined : composed.get(id)),
+      list: () =>
+        composed.list().filter((module) => module.id !== 'foundation'),
+    };
+    expect(
+      await createWorkspaceModuleAccess(
+        () => missingCode,
+        logger,
+      ).executeQueries(tenancy, workspace, actor, request),
+    ).toMatchObject({ results: [{ ok: false, code: 'query.unavailable' }] });
+    await sql`delete from platform.module_install where workspace_id=${workspace} and module_id='foundation'`.execute(
+      admin,
+    );
+    expect(
+      await gate.executeQueries(tenancy, workspace, actor, request),
+    ).toMatchObject({ results: [{ ok: false, code: 'query.unavailable' }] });
+  } finally {
+    await sql`update platform.module_version set manifest='{"dependsOn":{}}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    await sql`delete from platform.module_install where workspace_id=${workspace} and module_id='foundation'`.execute(
+      admin,
+    );
+  }
+});
+
+it('fails closed for missing, incompatible and malformed dependency installations and disabled sources', async () => {
+  const unavailable = async () => {
+    expect(await read({ ids, limit: 1 })).toMatchObject({
+      results: [{ ok: false, code: 'query.unavailable' }],
+    });
+  };
+  try {
+    await sql`update platform.module_install set status='disabled' where workspace_id=${workspace} and module_id in ('targets','records')`.execute(
+      admin,
+    );
+    await unavailable();
+    await sql`update platform.module_install set status='active' where workspace_id=${workspace} and module_id='records'`.execute(
+      admin,
+    );
+    await sql`delete from platform.module_install where workspace_id=${workspace} and module_id='targets'`.execute(
+      admin,
+    );
+    await unavailable();
+    for (const version of ['2.0.0', '1.1.0']) {
+      await sql`insert into platform.module_version values ('targets',${version},'{"dependsOn":{}}')`.execute(
+        admin,
+      );
+      await sql`insert into platform.module_install values (${workspace},'targets',${version},'disabled')`.execute(
+        admin,
+      );
+      await unavailable();
+      await sql`delete from platform.module_install where workspace_id=${workspace} and module_id='targets'`.execute(
+        admin,
+      );
+    }
+    await sql`insert into platform.module_install values (${workspace},'targets','1.0.0','disabled')`.execute(
+      admin,
+    );
+    await sql`update platform.module_version set manifest='{"dependsOn":null}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    await unavailable();
+    await sql`update platform.module_version set manifest='{"dependsOn":{"records":"*"}}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    await unavailable();
+    await sql`update platform.module_version set manifest='{"dependsOn":{"absent":"*"}}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    await unavailable();
+    await sql`update platform.module_version set manifest='{"dependsOn":{}}' where id='targets' and version='1.0.0'`.execute(
+      admin,
+    );
+    await sql`update platform.module_version set manifest='{"dependsOn":{"targets":"^2.0.0"}}' where id='records'`.execute(
+      admin,
+    );
+    await unavailable();
+    await sql`update platform.module_version set manifest='{"dependsOn":null}' where id='records'`.execute(
+      admin,
+    );
+    await unavailable();
+  } finally {
+    await sql`update platform.module_version set manifest='{"dependsOn":{}}'`.execute(
+      admin,
+    );
+    await sql`update platform.module_install set status='active',version='1.0.0' where workspace_id=${workspace}`.execute(
+      admin,
+    );
+  }
 });

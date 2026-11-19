@@ -11,6 +11,7 @@ import {
 export type { CollectionDefinition } from './collection-schema.js';
 
 const registrations = new WeakSet<object>();
+const coreCollections = new WeakSet<object>();
 const collectionOutputs = new WeakMap<object, z.ZodType<CollectionOutput>>();
 const collectionInputs = new WeakMap<object, z.ZodType>();
 
@@ -150,7 +151,7 @@ export function defineCollectionQuery(definition: CollectionDefinition) {
       ? { defaultSort: Object.freeze({ ...definition.defaultSort }) }
       : {}),
   });
-  return defineQuery({
+  const query = defineQuery({
     name: definition.name,
     permission: definition.permission,
     input: isListCollection(definition)
@@ -185,6 +186,16 @@ export function defineCollectionQuery(definition: CollectionDefinition) {
     },
     collection,
   });
+  coreCollections.add(query);
+  return query;
+}
+/** Only declarations created by the core factory may bypass module handlers. */
+export function isCoreListQuery(query: { collection?: CollectionDefinition }) {
+  return (
+    coreCollections.has(query) &&
+    !!query.collection &&
+    isListCollection(query.collection)
+  );
 }
 export function isRegisteredQuery(query: object): boolean {
   return registrations.has(query);

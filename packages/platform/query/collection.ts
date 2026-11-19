@@ -19,6 +19,7 @@ export function collectionLookup<Database>(
   actor: CommandActor,
   modules: readonly ModuleManifest[],
   now: () => Date = () => new Date(),
+  sources: readonly ModuleManifest[] = modules,
 ) {
   const allowed = (permission: string) =>
     actor.kind === 'system' ||
@@ -28,7 +29,7 @@ export function collectionLookup<Database>(
     request: CollectionLookupInput | CollectionListInput,
   ): Promise<CollectionOutput> => {
     const [owner, entity] = definition.entity.split('.');
-    const module = modules.find((module) => module.id === owner);
+    const module = sources.find((module) => module.id === owner);
     const table = module?.tables[entity ?? ''];
     if (
       !table ||

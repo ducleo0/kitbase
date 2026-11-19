@@ -5,11 +5,20 @@ import { collectionLookup } from '../query/collection.js';
 import type { CollectionContext } from '../../sdk/src/query.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
-import { moduleAgentTools } from '../../sdk/src/module.js';
+import { moduleAgentTools, moduleVersionSchema } from '../../sdk/src/module.js';
 import type { Tenancy } from '../tenancy/index.js';
 import type { ModuleRegistry } from './index.js';
 import { compareVersions, satisfies } from './semver.js';
 import { readModuleInstallState } from './install-state.js';
+import {
+  installedDependenciesSchema,
+  recoverableSources,
+  recoveryActor,
+} from './read-recovery.js';
+import {
+  isCoreListQuery,
+  type CollectionListInput,
+} from '../../sdk/src/query.js';
 import { workspaceSchemaQuery } from './schema.js';
 
 /** Reads are shared within a transaction and invalidated synchronously by lifecycle writes. */
@@ -41,15 +50,20 @@ export function createWorkspaceModuleAccess(
       if (previous !== undefined) return previous;
       accepted.set(module.id, false);
       const row = rows.find((r) => r.module_id === module.id);
+      const snapshotDependencies = installedDependenciesSchema.safeParse(
+        row?.depends_on,
+      );
       if (
         !row ||
         row.status !== 'active' ||
+        !moduleVersionSchema.safeParse(row.version).success ||
+        !snapshotDependencies.success ||
         row.version.split('.')[0] !== module.version.split('.')[0] ||
         compareVersions(module.version, row.version) < 0
       )
         return false;
       const dependencies = [
-        ...Object.entries(row.depends_on),
+        ...Object.entries(snapshotDependencies.data),
         ...Object.entries(module.dependsOn),
       ];
       if (
@@ -82,6 +96,12 @@ export function createWorkspaceModuleAccess(
         async (db) => {
           await sql`set local statement_timeout = '3s'`.execute(db);
           const modules = await available(db, workspaceId, true);
+          let recovery:
+            | {
+                modules: ModuleManifest[];
+                actor: Awaited<ReturnType<typeof recoveryActor>>;
+              }
+            | undefined;
           const context = {
             actor,
             db,
@@ -109,14 +129,27 @@ export function createWorkspaceModuleAccess(
                 continue;
               }
               queryName = query.name;
-              if (
-                query !== workspaceSchemaQuery &&
-                !modules.some((module) => module.queries.includes(query))
-              ) {
-                results.push({ ok: false, code: 'query.unavailable' });
-                continue;
+              const active =
+                query === workspaceSchemaQuery ||
+                modules.some((module) => module.queries.includes(query));
+              if (!active) {
+                const sources = isCoreListQuery(query)
+                  ? await recoverableSources(db, workspaceId, getRegistry())
+                  : [];
+                if (!sources.some((module) => module.queries.includes(query))) {
+                  results.push({ ok: false, code: 'query.unavailable' });
+                  continue;
+                }
+                recovery ??= {
+                  modules: sources,
+                  actor: await recoveryActor(db, workspaceId, actor, sources),
+                };
               }
-              if (!actor.permissions.has(query.permission)) {
+              if (
+                !(active ? actor : recovery?.actor)?.permissions.has(
+                  query.permission,
+                )
+              ) {
                 results.push({ ok: false, code: 'workspace.forbidden' });
                 continue;
               }
@@ -143,7 +176,22 @@ export function createWorkspaceModuleAccess(
                 };
                 results.push({
                   ok: true,
-                  data: await executable.execute(context, parsed.data),
+                  data:
+                    !active && recovery && query.collection
+                      ? query.output.parse(
+                          await collectionLookup(
+                            db,
+                            workspaceId,
+                            recovery.actor,
+                            modules,
+                            now,
+                            recovery.modules,
+                          )(
+                            query.collection,
+                            parsed.data as CollectionListInput,
+                          ),
+                        )
+                      : await executable.execute(context, parsed.data),
                 });
               } catch (error) {
                 if (error instanceof z.ZodError)
@@ -296,21 +344,51 @@ export function createWorkspaceModuleAccess(
       },
       input: Input,
     ): Promise<Output> {
-      return tenancy.withWorkspace(workspaceId, actor, async (db) => {
-        const modules = await available(db, workspaceId);
-        // Check object identity too: a caller cannot substitute a handler under a known name.
-        if (!modules.some((m) => m.queries.some((q) => q === query)))
-          throw new Error('platform.module_unavailable');
-        return query.execute(
-          {
-            actor,
-            db,
-            workspaceId,
-            collection: collectionLookup(db, workspaceId, actor, modules),
-          },
-          input,
-        );
-      });
+      return tenancy.withWorkspace(
+        workspaceId,
+        actor,
+        async (db) => {
+          await sql`set local statement_timeout = '3s'`.execute(db);
+          const modules = await available(db, workspaceId, true);
+          // Check object identity too: a caller cannot substitute a handler under a known name.
+          if (!modules.some((m) => m.queries.some((q) => q === query))) {
+            const sources = isCoreListQuery(query)
+              ? await recoverableSources(db, workspaceId, getRegistry())
+              : [];
+            if (
+              !sources.some((module) => module.queries.includes(query)) ||
+              !query.collection
+            )
+              throw new Error('platform.module_unavailable');
+            const reader = await recoveryActor(db, workspaceId, actor, sources);
+            if (!reader.permissions.has(query.permission))
+              throw new Error('workspace.forbidden');
+            return query.output.parse(
+              await collectionLookup(
+                db,
+                workspaceId,
+                reader,
+                modules,
+                now,
+                sources,
+              )(
+                query.collection,
+                query.input.parse(input) as CollectionListInput,
+              ),
+            ) as Output;
+          }
+          return query.execute(
+            {
+              actor,
+              db,
+              workspaceId,
+              collection: collectionLookup(db, workspaceId, actor, modules),
+            },
+            input,
+          );
+        },
+        { readOnly: true, isolationLevel: 'repeatable read' },
+      );
     },
   };
 }
