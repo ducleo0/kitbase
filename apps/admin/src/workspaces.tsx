@@ -269,7 +269,8 @@ export function WorkspaceApp({
       const detail = (event as CustomEvent<{ workspaceId: string }>).detail;
       const controller = activeRequest.current;
       if (selected.current !== detail.workspaceId) return;
-      setSchema(undefined);
+      // Keep the current view mounted while reloading metadata. Its listener
+      // refreshes rows for this same event and must not lose that request/state.
       void loadSchema(detail.workspaceId, controller).catch(
         (value: unknown) => {
           if (

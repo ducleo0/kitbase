@@ -42,8 +42,10 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
     }),
   );
   let calls = 0;
+  let schemaCalls = 0;
   let mode: 'rows' | 'error' | 'empty' = 'rows';
   const terms: string[] = [];
+  let revision = '';
   await page.route(`**/api/w/${id}/queries`, async (route) => {
     const query = z
       .object({
@@ -61,6 +63,7 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
       .parse(route.request().postDataJSON()).queries[0];
     if (!query) throw new Error('Missing query');
     if (query.name === 'platform.get_workspace_schema') {
+      schemaCalls++;
       await route.fulfill({
         json: {
           results: [
@@ -123,7 +126,7 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
         ? []
         : Array.from({ length: 25 }, (_, index) => ({
             id: String(start + index),
-            title: `Bản ghi ${String(start + index)} ${'Tên rất dài '.repeat(8)}`,
+            title: `${revision}Bản ghi ${String(start + index)} ${'Tên rất dài '.repeat(8)}`,
             day: '2026-11-05',
             stage: 'active',
           }));
@@ -202,6 +205,37 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
   );
   await expect(rows).toHaveCount(25);
   await expectNoOverflow(page);
+  revision = 'Đã cập nhật ';
+  await page.evaluate((workspaceId) => {
+    window.dispatchEvent(
+      new CustomEvent('workspace-metadata-invalidated', {
+        detail: { workspaceId },
+      }),
+    );
+  }, id);
+  await expect(rows.first()).toContainText('Đã cập nhật');
+  await search.fill('lan');
+  await expect(rows).toHaveCount(0);
+  const beforeInvalidation = { rows: calls, schema: schemaCalls };
+  const beforeScroll = await page.evaluate(() => window.scrollY);
+  await page.evaluate((workspaceId) => {
+    for (const target of ['another-workspace', workspaceId])
+      window.dispatchEvent(
+        new CustomEvent('workspace-metadata-invalidated', {
+          detail: { workspaceId: target },
+        }),
+      );
+  }, id);
+  await expect.poll(() => calls).toBe(beforeInvalidation.rows + 1);
+  await expect.poll(() => schemaCalls).toBe(beforeInvalidation.schema + 1);
+  await expect(search).toHaveValue('lan');
+  await expect(rows).toHaveCount(0);
+  expect(terms.at(-1)).toBe('lan');
+  expect(await page.evaluate(() => window.scrollY)).toBe(beforeScroll);
+  await page
+    .getByRole('button', { name: vi['admin.clear'], exact: true })
+    .click();
+  await expect(rows.first()).toContainText('Đã cập nhật');
   for (const button of await page.locator('.collection-page button').all()) {
     const box = await button.boundingBox();
     if (box) {
