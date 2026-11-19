@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "checks": 508,
+  "widths": [
+    360,
+    768,
+    1280
+  ],
+  "screens": [
+    "list",
+    "detail",
+    "form",
+    "picker",
+    "board"
+  ],
+  "pageErrors": []
+}

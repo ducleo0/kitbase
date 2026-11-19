@@ -462,9 +462,16 @@ h1 {
 }
 .workspace-sidebar nav {
   display: flex;
+  flex-direction: column;
   padding: 0 var(--kb-space-2);
   gap: var(--kb-space-1);
-  overflow-x: auto;
+  min-width: 0;
+}
+.workspace-navigation-toggle {
+  margin: var(--kb-space-2);
+}
+.workspace-sidebar nav.navigation-collapsed {
+  display: none;
 }
 .workspace-sidebar nav .btn {
   border: 0;
@@ -474,7 +481,10 @@ h1 {
   background: transparent;
   background-image: none;
   color: var(--kb-text-muted);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  justify-content: flex-start;
 }
 .workspace-sidebar nav .btn:hover {
   color: var(--kb-text);
@@ -584,6 +594,12 @@ h1 {
   box-shadow: var(--kb-shadow-pop);
 }
 @media (min-width: 768px) {
+  .workspace-navigation-toggle {
+    display: none;
+  }
+  .workspace-sidebar nav.navigation-collapsed {
+    display: flex;
+  }
   .workspace-app {
     display: grid;
     grid-template-columns: var(--kb-w-sidebar) minmax(0, 1fr);
