@@ -184,6 +184,13 @@ test('B4 staff sees a readonly name and cannot see rename; switching cancels a l
   await page.route('**/api/me/last-workspace', (route) =>
     route.fulfill({ json: { ok: true } }),
   );
+  await page.route('**/api/w/*/queries', (route) =>
+    route.fulfill({
+      json: {
+        results: [{ ok: true, data: { schemaHash: 'staff', modules: [] } }],
+      },
+    }),
+  );
   let delayA = false;
   let releaseA = () => {};
   const delayed = new Promise<void>((resolve) => {

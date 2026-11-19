@@ -27,6 +27,12 @@ import { request, RequestError } from './request.js';
 import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
+import {
+  workspaceSchemaOutput,
+  type WorkspaceSchema,
+} from '../../../packages/sdk/src/workspace-schema.js';
+const metadataLabel = (key: string) =>
+  (vi as Readonly<Partial<Record<string, string>>>)[key] ?? vi['admin.list'];
 const t = (
   key: keyof typeof vi,
   values: Record<string, string | number> = {},
@@ -47,8 +53,44 @@ export function WorkspaceApp({
   const [overview, setOverview] = useState<AccountOverview>();
   const [context, setContext] = useState<WorkspaceContext>();
   const [page, setPage] = useState<
-    'home' | 'apps' | 'settings' | 'members' | 'history' | 'create'
+    | 'home'
+    | 'apps'
+    | 'settings'
+    | 'members'
+    | 'history'
+    | 'create'
+    | `collections/${string}`
   >('home');
+  const [schema, setSchema] = useState<WorkspaceSchema>();
+  const [navigationOpen, setNavigationOpen] = useState(true);
+  const metadataRequest = useRef(0);
+  async function loadSchema(id: string, controller: AbortController | null) {
+    const revision = ++metadataRequest.current;
+    const response = await request<{
+      results: (
+        { ok: true; data: WorkspaceSchema } | { ok: false; code: string }
+      )[];
+    }>(`/api/w/${id}/queries`, {
+      method: 'POST',
+      body: JSON.stringify({
+        queries: [{ name: 'platform.get_workspace_schema', input: {} }],
+      }),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    const result = response.results[0];
+    if (!result?.ok)
+      throw new RequestError(
+        result?.code ?? 'query.failed',
+        result?.code === 'workspace.forbidden' ? 403 : 400,
+      );
+    if (
+      selected.current === id &&
+      metadataRequest.current === revision &&
+      activeRequest.current === controller &&
+      !controller?.signal.aborted
+    )
+      setSchema(workspaceSchemaOutput.parse(result.data));
+  }
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [fieldError, setFieldError] = useState('');
@@ -121,7 +163,13 @@ export function WorkspaceApp({
   }
   async function openWorkspace(
     id: string,
-    target: 'home' | 'apps' | 'settings' | 'members' | 'history' = 'home',
+    target:
+      | 'home'
+      | 'apps'
+      | 'settings'
+      | 'members'
+      | 'history'
+      | `collections/${string}` = 'home',
     remember = false,
   ) {
     activeRequest.current?.abort();
@@ -129,6 +177,7 @@ export function WorkspaceApp({
     activeRequest.current = controller;
     selected.current = id;
     setContext(undefined);
+    setSchema(undefined);
     setLoading(true);
     setError('');
     setFieldError('');
@@ -154,6 +203,7 @@ export function WorkspaceApp({
       setContext(result);
       setName(result.workspace.name);
       setPage(target);
+      await loadSchema(id, controller);
       window.history.replaceState(
         {},
         '',
@@ -176,22 +226,24 @@ export function WorkspaceApp({
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
       const route =
-        /^\/w\/([^/]+)(\/(?:apps|settings|members|history))?(?:\/.*)?$/.exec(
+        /^\/w\/([^/]+)(\/(?:collections\/[^/]+|apps|settings|members|history))?(?:\/.*)?$/.exec(
           window.location.pathname,
         );
       const id = route?.[1] ?? result.lastWorkspaceId;
       if (id)
         await openWorkspace(
           id,
-          route?.[2] === '/apps'
-            ? 'apps'
-            : route?.[2] === '/history'
-              ? 'history'
-              : route?.[2] === '/members'
-                ? 'members'
-                : route?.[2] === '/settings'
-                  ? 'settings'
-                  : 'home',
+          route?.[2]?.startsWith('/collections/')
+            ? (route[2].slice(1) as `collections/${string}`)
+            : route?.[2] === '/apps'
+              ? 'apps'
+              : route?.[2] === '/history'
+                ? 'history'
+                : route?.[2] === '/members'
+                  ? 'members'
+                  : route?.[2] === '/settings'
+                    ? 'settings'
+                    : 'home',
         );
       else {
         setPage('create');
@@ -208,6 +260,27 @@ export function WorkspaceApp({
     void initialize();
     return () => {
       activeRequest.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<{ workspaceId: string }>).detail;
+      const controller = activeRequest.current;
+      if (selected.current !== detail.workspaceId) return;
+      setSchema(undefined);
+      void loadSchema(detail.workspaceId, controller).catch(
+        (value: unknown) => {
+          if (
+            selected.current === detail.workspaceId &&
+            activeRequest.current === controller
+          )
+            handleError(value);
+        },
+      );
+    };
+    window.addEventListener('workspace-metadata-invalidated', refresh);
+    return () => {
+      window.removeEventListener('workspace-metadata-invalidated', refresh);
     };
   }, []);
   function createNew() {
@@ -429,7 +502,21 @@ export function WorkspaceApp({
           </Button>
           <div className="workspace-account">{accountButton}</div>
         </div>
-        <nav aria-label={t('commands.nav.label')}>
+        <Button
+          className="workspace-navigation-toggle"
+          aria-expanded={navigationOpen}
+          aria-controls="workspace-navigation"
+          onClick={() => {
+            setNavigationOpen(!navigationOpen);
+          }}
+        >
+          {t('admin.navigation')}
+        </Button>
+        <nav
+          id="workspace-navigation"
+          className={navigationOpen ? '' : 'navigation-collapsed'}
+          aria-label={t('commands.nav.label')}
+        >
           <Button
             aria-current={page === 'home' ? 'page' : undefined}
             disabled={busy || !context}
@@ -478,6 +565,28 @@ export function WorkspaceApp({
           >
             {t('members.title')}
           </Button>
+          {schema?.modules.flatMap((module) =>
+            module.views
+              .filter((view) => view.kind === 'list')
+              .map((view) => (
+                <Button
+                  key={view.entity}
+                  aria-current={
+                    page === `collections/${view.entity}` ? 'page' : undefined
+                  }
+                  disabled={busy || !context}
+                  onClick={() => {
+                    if (context)
+                      void openWorkspace(
+                        context.workspace.id,
+                        `collections/${view.entity}`,
+                      );
+                  }}
+                >
+                  {metadataLabel(view.labelKey)}
+                </Button>
+              )),
+          )}
         </nav>
         <div className="sidebar-account">{overview?.email}</div>
       </aside>
@@ -516,7 +625,42 @@ export function WorkspaceApp({
             </Button>
           </div>
         ) : context ? (
-          page === 'apps' ? (
+          page.startsWith('collections/') ? (
+            <section className="empty-workspace">
+              {!schema ? (
+                <p role="status">{t('common.loading')}</p>
+              ) : (
+                (() => {
+                  const entity = page.slice('collections/'.length);
+                  const module = schema.modules.find(
+                    (entry) => entry.id === entity.split('.')[0],
+                  );
+                  const view = module?.views.find(
+                    (entry) => entry.entity === entity && entry.kind === 'list',
+                  );
+                  return view ? (
+                    <h1>{metadataLabel(view.labelKey)}</h1>
+                  ) : (
+                    <>
+                      <h1>
+                        {t(
+                          module
+                            ? 'workspace.forbidden.title'
+                            : 'admin.unavailable',
+                        )}
+                      </h1>
+                      {module && <p>{t('admin.denied')}</p>}
+                      <Button
+                        onClick={() => void openWorkspace(context.workspace.id)}
+                      >
+                        {t('workspace.forbidden.home')}
+                      </Button>
+                    </>
+                  );
+                })()
+              )}
+            </section>
+          ) : page === 'apps' ? (
             <ApplicationsPage
               key={context.workspace.id}
               workspaceId={context.workspace.id}

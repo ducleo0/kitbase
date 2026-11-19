@@ -336,6 +336,60 @@ afterAll(async () => {
   await container.stop();
 });
 
+it('C05-S05: workspace metadata uses active installation state and current actor permissions', async () => {
+  const id = await workspace();
+  const other = await workspace();
+  const owner = {
+    ...actor,
+    permissions: new Set([...actor.permissions, 'base.write']),
+  };
+  const access = createWorkspaceModuleAccess(() => registry);
+  const schema = async (workspaceId: string, current = owner) => {
+    const response = await access.executeQueries(
+      tenancy,
+      workspaceId,
+      current,
+      [{ name: 'platform.get_workspace_schema', input: {} }],
+    );
+    const result = response.results[0];
+    expect(result?.ok).toBe(true);
+    return (
+      result as {
+        ok: true;
+        data: { modules: { id: string; views: { entity: string }[] }[] };
+      }
+    ).data;
+  };
+  expect(
+    (await schema(id)).modules.some((module) => module.id === 'base'),
+  ).toBe(false);
+  expect(await bus(true).applyDirect(batch(id, 'base'))).toMatchObject({
+    status: 'applied',
+  });
+  expect(
+    (await schema(id)).modules.find((module) => module.id === 'base')?.views,
+  ).toMatchObject([{ entity: 'base.record' }]);
+  expect(
+    (await schema(other)).modules.some((module) => module.id === 'base'),
+  ).toBe(false);
+  expect(
+    (await schema(id, actor)).modules.find((module) => module.id === 'base')
+      ?.views,
+  ).toEqual([]);
+  const preview = await draft({
+    ...batch(id),
+    commands: [
+      { name: 'platform.uninstall_module', input: { moduleId: 'base' } },
+    ],
+  });
+  expect(await bus(true).applyChangeSet(id, actor, preview.id)).toMatchObject({
+    status: 'applied',
+  });
+  expect(
+    (await schema(id)).modules.some((module) => module.id === 'base'),
+  ).toBe(false);
+});
+
 function lifecycleTests() {
   it('disables through approval, blocks stale commands/queries per workspace, reinstalls unchanged data and undoes uninstall', async () => {
     const id = await workspace();
