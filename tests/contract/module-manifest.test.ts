@@ -123,6 +123,8 @@ describe('module public manifests', () => {
           entity: 'other.record',
           table: 'record',
           namespace: 'sample',
+          key: 'value',
+          permission: 'sample.manage',
           fields: ['value'],
         },
       ],

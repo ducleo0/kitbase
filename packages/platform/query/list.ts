@@ -34,7 +34,7 @@ export async function collectionList<Database>(
   table: ModuleManifest['tables'][string],
   input: CollectionListInput,
 ): Promise<CollectionOutput> {
-  // Reference expansion and contextual member/date values are handled by collectionLookup.
+  // Expansion and contextual member/date values are handled by collectionLookup.
   if (input.include?.ext || input.include?.refs)
     throw new Error('query.invalid_input');
   const sort = input.sort ?? definition.defaultSort;
