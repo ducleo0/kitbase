@@ -1,26 +1,46 @@
 import { expect, test } from '@playwright/test';
 import { z } from 'zod';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
-import { expectNoOverflow, loginByUI, newEmail } from './auth-helpers.js';
+import type {
+  AccountOverview,
+  WorkspaceContext,
+} from '../../packages/platform/identity/workspaces.js';
+import { expectNoOverflow } from './auth-helpers.js';
 
 test('C05-S06 list pages, private debounced search, memory, states and refresh', async ({
   page,
 }, info) => {
-  await loginByUI(page, newEmail());
-  await page
-    .getByRole('textbox', {
-      name: vi['workspace.create.name_label'],
-      exact: true,
-    })
-    .fill('Danh sách thử');
-  await page
-    .getByRole('button', { name: vi['workspace.create.submit'], exact: true })
-    .click();
-  await expect(
-    page.getByRole('heading', { name: 'Danh sách thử chưa có ứng dụng nào' }),
-  ).toBeVisible();
-  const id = /\/w\/([^/]+)/.exec(page.url())?.[1];
-  if (!id) throw new Error('Missing workspace');
+  // This list fixture already stubs queries. Stub its account context too so
+  // each viewport does not spend the shared auth quota on unrelated setup.
+  const id = '00000000-0000-4000-8000-000000000006';
+  const email = 'list-fixture@example.com';
+  const workspace = { id, name: 'Danh sách thử' };
+  await page.route('**/api/auth/**', async (route) => {
+    expect(new URL(route.request().url()).pathname).toBe(
+      '/api/auth/get-session',
+    );
+    await route.fulfill({
+      json: { user: { id, email }, session: { id: 'list-fixture' } },
+    });
+  });
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
+      json: {
+        email,
+        workspaces: [{ ...workspace, role: 'owner' }],
+        lastWorkspaceId: id,
+      } satisfies AccountOverview,
+    }),
+  );
+  await page.route(`**/api/w/${id}/me`, (route) =>
+    route.fulfill({
+      json: {
+        workspace,
+        role: 'owner',
+        permissions: [],
+      } satisfies WorkspaceContext,
+    }),
+  );
   let calls = 0;
   let mode: 'rows' | 'error' | 'empty' = 'rows';
   const terms: string[] = [];
