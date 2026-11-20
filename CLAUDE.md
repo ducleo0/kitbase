@@ -47,6 +47,7 @@ Quyết định, hợp đồng và kết quả bàn giao nằm trong file, issue
 ### Giao việc cho agent
 
 - **Chat chính điều phối** (giao việc, chờ agent, vòng sửa, báo cáo): đọc `.claude/skills/orchestrate/SKILL.md` một lần mỗi phiên. Agent con không cần đọc.
+- **Dev bằng DeepSeek (OpenCode):** Claude điều phối theo `.claude/skills/ds-implement/SKILL.md` (`/ds-implement C03-S02`): chia phiếu task, DeepSeek code qua `scripts/ds-run.sh`, QA bằng Codex (`scripts/codex-review.sh`), Codex không chạy được thì Sonnet.
 - **Mọi vai:** đọc quy tắc bắt buộc một lần mỗi phiên; tài liệu dài thì tìm mục bằng `rg` rồi đọc đúng đoạn. Không chép tài liệu hay lịch sử Dev cho QA.
 - **Mọi vai:** chỉ chạy lại kiểm tra khi có thay đổi, lỗi hoặc nghi vấn chưa giải quyết. Log đầy đủ để ngoài chat; chỉ trả lệnh, kết quả và đoạn lỗi liên quan.
 - **Codex:** thêm quy tắc tiết kiệm token trong `AGENTS.md` mục 2.
