@@ -15,6 +15,28 @@ export const workspaceSchemaOutput = z.object({
           command: z.string().optional(),
           titleField: z.string().optional(),
           search: z.boolean().optional(),
+          namedFilters: z
+            .record(
+              z.string(),
+              z.object({
+                labelKey: z.string(),
+                filter: z.record(z.string(), z.record(z.string(), z.unknown())),
+                markRows: z.literal(true).optional(),
+              }),
+            )
+            .optional(),
+          filters: z
+            .array(
+              z.object({
+                field: z.string(),
+                kind: z.string(),
+                labelKey: z.string().optional(),
+                enumLabels: z.record(z.string(), z.string()).optional(),
+                query: z.string().optional(),
+                titleField: z.string().optional(),
+              }),
+            )
+            .optional(),
           columns: z
             .array(
               z.object({

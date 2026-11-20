@@ -50,31 +50,60 @@ export function collectionLookup<Database>(
         month: '2-digit',
         day: '2-digit',
       }).format(now());
-      for (const [field, operators] of Object.entries(listInput.filter ?? {})) {
-        const normalized = { ...(operators as Record<string, unknown>) };
-        if (table.columns[field]?.kind === 'date')
-          for (const [op, value] of Object.entries(normalized))
-            if (value === 'today') normalized[op] = today;
-        if (table.columns[field]?.kind === 'member' && normalized.me === true) {
-          if (actor.kind !== 'user') throw new Error('query.invalid_input');
-          const member = await sql<{
-            id: string;
-          }>`select id from identity.member where workspace_id=${workspaceId} and account_id=${actor.accountId} and status='active'`.execute(
-            db,
-          );
-          const id = member.rows[0]?.id;
-          if (!id) throw new Error('query.invalid_input');
-          normalized.me = id;
+      let memberId: string | undefined;
+      const resolve = async (source: Readonly<Record<string, unknown>>) => {
+        const filter: Record<string, Record<string, unknown>> = {};
+        for (const [field, operators] of Object.entries(source)) {
+          const normalized = { ...(operators as Record<string, unknown>) };
+          if (table.columns[field]?.kind === 'date')
+            for (const [op, value] of Object.entries(normalized))
+              if (value === 'today') normalized[op] = today;
+          if (
+            table.columns[field]?.kind === 'member' &&
+            normalized.me === true
+          ) {
+            if (actor.kind !== 'user') throw new Error('query.invalid_input');
+            if (!memberId) {
+              const member = await sql<{
+                id: string;
+              }>`select id from identity.member where workspace_id=${workspaceId} and account_id=${actor.accountId} and status='active'`.execute(
+                db,
+              );
+              const id = member.rows[0]?.id;
+              if (!id) throw new Error('query.invalid_input');
+              memberId = id;
+            }
+            normalized.me = memberId;
+          }
+          filter[field] = normalized;
         }
-        filter[field] = normalized;
-      }
-      result = await collectionList(db, workspaceId, definition, table, {
-        ...listInput,
-        filter,
-        include: listInput.include
-          ? { ...listInput.include, refs: undefined, ext: undefined }
-          : undefined,
-      });
+        return filter;
+      };
+      Object.assign(filter, await resolve(listInput.filter ?? {}));
+      const namedFilters: Record<
+        string,
+        Record<string, Record<string, unknown>>
+      > = {};
+      for (const [key, named] of Object.entries(definition.namedFilters ?? {}))
+        if (
+          key === listInput.namedFilter ||
+          (listInput.include?.matches && named.markRows)
+        )
+          namedFilters[key] = await resolve(named.filter);
+      result = await collectionList(
+        db,
+        workspaceId,
+        definition,
+        table,
+        {
+          ...listInput,
+          filter,
+          include: listInput.include
+            ? { ...listInput.include, refs: undefined, ext: undefined }
+            : undefined,
+        },
+        namedFilters,
+      );
     } else {
       result = { items: [], nextCursor: null };
     }

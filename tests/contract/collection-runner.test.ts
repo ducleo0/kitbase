@@ -21,6 +21,8 @@ import { createPool } from '../../packages/platform/tenancy/pool.js';
 import type { UserActor } from '../../packages/sdk/src/command.js';
 import { workspaceRoutes } from '../../apps/api/src/workspaces.js';
 import { validateModuleMigration } from '../../packages/platform/tenancy/module-migration.js';
+import { collectionLookup } from '../../packages/platform/query/collection.js';
+import { collectionInputSchema } from '../../packages/sdk/src/collection-schema.js';
 
 const workspaces = Array.from({ length: 5 }, () => crypto.randomUUID());
 function required<T>(value: T | undefined | null): T {
@@ -45,12 +47,34 @@ const query = defineCollectionQuery({
   defaultSort: { field: 'title', dir: 'asc' },
   countsBy: ['stage'],
   search: true,
+  namedFilters: {
+    pending: {
+      labelKey: 'fixture',
+      filter: { stage: { eq: 'todo' }, amount: { lt: 20 } },
+      markRows: true,
+    },
+  },
 });
 const legacy = defineCollectionQuery({
   name: 'sample.lookup',
   entity: 'sample.record',
   permission: 'sample.view',
   fields: ['title'],
+});
+const contextual = defineCollectionQuery({
+  name: 'sample.contextual',
+  entity: 'sample.record',
+  permission: 'sample.view',
+  fields: ['title', 'stage', 'due_date', 'member_id'],
+  filters: ['stage', 'due_date', 'member_id'],
+  namedFilters: {
+    overdue: {
+      labelKey: 'fixture',
+      filter: { stage: { in: ['todo'] }, due_date: { lt: 'today' } },
+      markRows: true,
+    },
+    mine: { labelKey: 'fixture', filter: { member_id: { me: true } } },
+  },
 });
 const forbidden = defineQuery({
   name: 'sample.secret',
@@ -79,7 +103,7 @@ const module = defineModule({
     { key: 'sample.secret', labelKey: 'fixture' },
   ],
   commands: [],
-  queries: [query, legacy, forbidden, slow],
+  queries: [query, legacy, forbidden, slow, contextual],
   events: [],
   migrations: './migrations',
   tables: {
@@ -92,6 +116,8 @@ const module = defineModule({
         stage: { kind: 'enum', enumValues: ['todo', 'done'] },
         amount: { kind: 'int' },
         created_at: { kind: 'datetime' },
+        due_date: { kind: 'date' },
+        member_id: { kind: 'member' },
       },
     },
   },
@@ -138,6 +164,7 @@ const dataSchema = z.object({
             title: z.string().nullable().optional(),
             stage: z.string().optional(),
             amount: z.number().optional(),
+            matches: z.array(z.string()).optional(),
           }),
         ),
         nextCursor: z.string().nullable(),
@@ -205,6 +232,19 @@ beforeAll(async () => {
   await sql`alter table sample.record add column phone text, add column email text`.execute(
     admin,
   );
+  await sql`alter table sample.record add column due_date date default '2026-11-20', add column member_id uuid;
+    create schema identity;
+    create table identity.member(id uuid, workspace_id uuid, account_id uuid, status text);
+    grant usage on schema identity to kitbase_app;
+    grant select on identity.member to kitbase_app;
+    alter table identity.member enable row level security;
+    alter table identity.member force row level security;
+    create policy tenant on identity.member using(workspace_id=current_setting('app.workspace_id')::uuid)`.execute(
+    admin,
+  );
+  await sql`insert into identity.member values (${actor.accountId}, ${workspace}, ${actor.accountId}, 'active')`.execute(
+    admin,
+  );
   await sql.raw(documentMigration).execute(admin);
   await sql`
     create index record_search on sample.record using gin(search_text public.gin_trgm_ops)`.execute(
@@ -215,6 +255,9 @@ beforeAll(async () => {
       admin,
     );
     await sql`insert into sample.record(workspace_id,id,title,stage,amount) select ${ws}::uuid, gen_random_uuid(), case when i%7=0 then null else lpad((i%11)::text,3,'0') end, case when i%2=0 then 'todo' else 'done' end, i from generate_series(1,60) i`.execute(
+      admin,
+    );
+    await sql`update sample.record set member_id=${actor.accountId} where workspace_id=${ws} and amount%2=0`.execute(
       admin,
     );
   }
@@ -229,6 +272,77 @@ beforeAll(async () => {
     sysUrl: roleUrl('kitbase_sys'),
     logger: { info: () => undefined },
   });
+});
+it('C05-S07 resolves Vietnam midnight and actor me, expires contextual cursors without selecting condition columns', async () => {
+  const readAt = (date: string, input: unknown, who = actor) =>
+    tenancy.withWorkspace(
+      workspace,
+      who,
+      async (db) =>
+        collectionLookup(
+          db,
+          workspace,
+          who,
+          [module],
+          () => new Date(date),
+        )(
+          required(contextual.collection),
+          collectionInputSchema(
+            required(contextual.collection),
+            module.tables.record.columns,
+          ).parse(input),
+        ),
+      { readOnly: true },
+    );
+  const before = await readAt('2026-11-20T16:30:00Z', {
+    include: { matches: true },
+    select: ['id'],
+  });
+  expect(
+    before.items.every((row) => JSON.stringify(row.matches) === '[]'),
+  ).toBe(true);
+  const after = await readAt('2026-11-20T17:10:00Z', {
+    namedFilter: 'overdue',
+    include: { matches: true, total: true },
+    select: ['id'],
+    limit: 2,
+  });
+  expect(after.total?.value).toBe(30);
+  expect(
+    after.items.every((row) => JSON.stringify(row.matches) === '["overdue"]'),
+  ).toBe(true);
+  expect(Object.keys(required(after.items[0])).sort()).toEqual([
+    'id',
+    'matches',
+  ]);
+  await expect(
+    readAt('2026-11-21T17:10:00Z', {
+      namedFilter: 'overdue',
+      cursor: after.nextCursor,
+    }),
+  ).rejects.toThrow('query.cursor_expired');
+  const mine = await readAt('2026-11-20T17:10:00Z', {
+    namedFilter: 'mine',
+    include: { total: true },
+  });
+  expect(mine.total?.value).toBe(30);
+  await expect(
+    tenancy.withWorkspace(
+      workspace,
+      { kind: 'system', name: 'test' },
+      async (db) =>
+        collectionLookup(db, workspace, { kind: 'system', name: 'test' }, [
+          module,
+        ])(
+          required(contextual.collection),
+          collectionInputSchema(
+            required(contextual.collection),
+            module.tables.record.columns,
+          ).parse({ namedFilter: 'mine' }),
+        ),
+      { readOnly: true },
+    ),
+  ).rejects.toThrow('query.invalid_input');
 });
 afterAll(async () => {
   await tenancy.close();
@@ -331,6 +445,51 @@ it('AND filters, select, enum order and requested exact counts work', async () =
       (r) => r.stage === 'todo',
     ),
   ).toBe(true);
+});
+it('C05-S07 marks within page SQL, ANDs same-field filters, keeps totals and tenant isolation', async () => {
+  const data = await read({
+    select: ['amount'],
+    limit: 100,
+    include: { matches: true, total: true },
+  });
+  expect(data.items).toHaveLength(60);
+  expect(data.total?.value).toBe(60);
+  expect(data.items.filter((r) => r.matches?.includes('pending'))).toHaveLength(
+    9,
+  );
+  expect(data.items.every((r) => !Object.hasOwn(r, 'stage'))).toBe(true);
+  const empty = await read({
+    namedFilter: 'pending',
+    filter: { stage: { eq: 'done' } },
+  });
+  expect(empty.items).toEqual([]);
+  const first = await read({
+    namedFilter: 'pending',
+    q: '00',
+    limit: 2,
+    include: { matches: true },
+  });
+  expect(first.items.every((r) => r.matches?.includes('pending'))).toBe(true);
+  expect(first.nextCursor).toBeTruthy();
+  const next = await read({
+    namedFilter: 'pending',
+    q: '00',
+    limit: 2,
+    cursor: first.nextCursor,
+    include: { matches: true },
+  });
+  expect(next.items.every((r) => r.matches?.includes('pending'))).toBe(true);
+  const changed = await run({ q: '00', cursor: first.nextCursor });
+  expect(changed).toMatchObject({
+    results: [{ ok: false, code: 'query.cursor_expired' }],
+  });
+  const other = await read(
+    { namedFilter: 'pending', limit: 100 },
+    required(workspaces[1]),
+  );
+  expect(other.items.some((r) => data.items.some((a) => a.id === r.id))).toBe(
+    false,
+  );
 });
 it('expires changed-filter, changed-ids/sort, malformed and deleted-anchor cursors', async () => {
   const { nextCursor } = await read({

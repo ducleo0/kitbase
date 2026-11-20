@@ -49,6 +49,45 @@ export function workspaceSchema(
               return {
                 ...(table?.titleField ? { titleField: table.titleField } : {}),
                 search: collection?.search === true,
+                namedFilters: Object.fromEntries(
+                  Object.entries(collection?.namedFilters ?? {}).filter(
+                    ([key]) => view.namedFilters?.includes(key),
+                  ),
+                ),
+                filters: (view.filters ?? []).map((field) => {
+                  const column = table?.columns[field];
+                  const target = column?.ref;
+                  const targetModule = modules.find(
+                    (candidate) => candidate.id === target?.split('.')[0],
+                  );
+                  const targetTable =
+                    targetModule?.tables[target?.split('.')[1] ?? ''];
+                  const lookup = targetModule?.queries.find(
+                    (q) =>
+                      q.collection?.entity === target && allowed(q.permission),
+                  );
+                  return {
+                    field,
+                    kind: column?.kind ?? 'text',
+                    labelKey: column?.labelKey,
+                    ...(column?.enumValues
+                      ? {
+                          enumLabels: Object.fromEntries(
+                            column.enumValues.map((value) => [
+                              value,
+                              `${view.entity}.${field}.${value}`,
+                            ]),
+                          ),
+                        }
+                      : {}),
+                    ...(lookup && targetTable?.titleField
+                      ? {
+                          query: lookup.name,
+                          titleField: targetTable.titleField,
+                        }
+                      : {}),
+                  };
+                }),
                 columns: (view.columns ?? []).map((field) => ({
                   field,
                   kind: table?.columns[field]?.kind ?? 'text',

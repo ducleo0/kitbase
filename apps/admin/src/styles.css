@@ -1002,3 +1002,15 @@ h1 {
     display: none;
   }
 }
+.collection-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+  padding-block: 8px;
+}
+.collection-filters > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}

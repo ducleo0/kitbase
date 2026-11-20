@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { Button, Input } from '../../../packages/ui/src/index.js';
+import { Button, Input, Dialog } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
@@ -15,6 +15,9 @@ export type ListMemory = {
   total?: { value: number; capped: boolean };
   scroll: number;
   loaded: boolean;
+  filter?: Record<string, { eq?: string; me?: true }>;
+  filterLabels?: Record<string, string>;
+  namedFilter?: string;
 };
 export const adminLabel = (key: string | undefined) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key ?? ''] ??
@@ -105,6 +108,14 @@ export function CollectionList({
       },
   );
   const [search, setSearch] = useState(memory.search);
+  const [filter, setFilter] = useState(memory.filter ?? {});
+  const [filterLabels, setFilterLabels] = useState(memory.filterLabels ?? {});
+  const [namedFilter, setNamedFilter] = useState(memory.namedFilter ?? '');
+  const [picker, setPicker] = useState<NonNullable<View['filters']>[number]>();
+  const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
+  const [choiceSearch, setChoiceSearch] = useState('');
+  const [choiceError, setChoiceError] = useState(false);
+  const [choiceBusy, setChoiceBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [skeleton, setSkeleton] = useState(false);
@@ -112,11 +123,14 @@ export function CollectionList({
   const [creating, setCreating] = useState(false);
   const inDetail = useRef(false);
   const state = useRef(memory);
+  const criteria = useRef({ filter, filterLabels, namedFilter });
+  criteria.current = { filter, filterLabels, namedFilter };
   const controller = useRef<AbortController | null>(null);
   const columns = (view.columns ?? []).slice(0, 6);
   const title =
     columns.find((column) => column.field === view.titleField) ?? columns[0];
   async function load(term: string, append = false) {
+    const { filter, filterLabels, namedFilter } = criteria.current;
     controller.current?.abort();
     const active = new AbortController();
     controller.current = active;
@@ -133,11 +147,19 @@ export function CollectionList({
                 name: view.query,
                 input: {
                   limit: 25,
-                  ...(term ? { search: term } : {}),
+                  ...(term.length >= 2 ? { q: term } : {}),
+                  filter,
+                  ...(namedFilter ? { namedFilter } : {}),
                   ...(append && state.current.cursor
                     ? { cursor: state.current.cursor }
                     : {}),
-                  include: { total: true, refs: true },
+                  include: {
+                    total: true,
+                    refs: true,
+                    ...(Object.keys(view.namedFilters ?? {}).length
+                      ? { matches: true }
+                      : {}),
+                  },
                 },
               },
             ],
@@ -149,6 +171,9 @@ export function CollectionList({
       if (!result?.ok) throw new Error('query.failed');
       const next: ListMemory = {
         search: term,
+        filter,
+        filterLabels,
+        namedFilter,
         rows: append
           ? [...state.current.rows, ...result.data.items]
           : result.data.items,
@@ -170,6 +195,8 @@ export function CollectionList({
     if (
       !state.current.loaded ||
       search !== state.current.search ||
+      JSON.stringify(filter) !== JSON.stringify(state.current.filter ?? {}) ||
+      namedFilter !== (state.current.namedFilter ?? '') ||
       controller.current?.signal.aborted
     ) {
       const timer = window.setTimeout(
@@ -182,7 +209,108 @@ export function CollectionList({
     }
     return undefined;
     // A view is mounted with a stable workspace/entity key.
-  }, [search]);
+  }, [search, filter, namedFilter]);
+  useEffect(() => {
+    if (!picker) return;
+    const active = new AbortController();
+    setChoices([]);
+    setChoiceError(false);
+    setChoiceBusy(true);
+    setChoiceSearch('');
+    void (async () => {
+      const found = new Map<string, string>();
+      if (picker.kind === 'member') {
+        const members = z
+          .object({
+            active: z.array(
+              z.object({ memberId: z.string(), email: z.string() }),
+            ),
+          })
+          .parse(
+            await request(`/api/w/${workspaceId}/members`, {
+              signal: active.signal,
+            }),
+          );
+        for (const member of members.active)
+          found.set(
+            member.memberId,
+            member.email.split('@')[0] ?? member.email,
+          );
+      }
+      let cursor: string | null = null;
+      do {
+        const body = output.parse(
+          await request(`/api/w/${workspaceId}/queries`, {
+            method: 'POST',
+            signal: active.signal,
+            body: JSON.stringify({
+              queries: [
+                {
+                  name: picker.kind === 'member' ? view.query : picker.query,
+                  input: {
+                    limit: 100,
+                    select: [
+                      picker.kind === 'member'
+                        ? picker.field
+                        : picker.titleField,
+                    ],
+                    include: { refs: true },
+                    ...(cursor ? { cursor } : {}),
+                  },
+                },
+              ],
+            }),
+          }),
+        );
+        const result = body.results[0];
+        if (!result?.ok) throw new Error('query.failed');
+        for (const row of result.data.items) {
+          if (picker.kind === 'member') {
+            const ref = z
+              .record(
+                z.string(),
+                z.object({
+                  id: z.string(),
+                  title: z.string().nullable(),
+                  hidden: z.boolean(),
+                  inactive: z.boolean().optional(),
+                }),
+              )
+              .safeParse(row.refs);
+            const member = ref.success ? ref.data[picker.field] : undefined;
+            if (member && !member.hidden)
+              found.set(
+                member.id,
+                member.inactive
+                  ? vi['admin.left'].replace('{name}', member.title ?? '—')
+                  : (member.title ?? '—'),
+              );
+          } else if (typeof row.id === 'string') {
+            const label = row[picker.titleField ?? ''];
+            found.set(row.id, typeof label === 'string' ? label : '—');
+          }
+        }
+        cursor = result.data.nextCursor;
+      } while (cursor && !active.signal.aborted);
+      if (!active.signal.aborted)
+        setChoices([...found].map(([id, label]) => ({ id, label })));
+    })()
+      .catch(() => {
+        if (!active.signal.aborted) setChoiceError(true);
+      })
+      .finally(() => {
+        if (!active.signal.aborted) setChoiceBusy(false);
+      });
+    return () => {
+      active.abort();
+    };
+  }, [picker]);
+  const clear = () => {
+    setSearch('');
+    setFilter({});
+    setFilterLabels({});
+    setNamedFilter('');
+  };
   useEffect(() => {
     const refresh = (event: Event) => {
       if (
@@ -287,6 +415,116 @@ export function CollectionList({
           </Button>
         )}
       </div>
+      {!!(
+        (view.filters?.length ?? 0) +
+        Object.keys(view.namedFilters ?? {}).length
+      ) && (
+        <div className="collection-filters" aria-label={vi['admin.filter']}>
+          <Button
+            aria-pressed={!namedFilter && !Object.keys(filter).length}
+            onClick={clear}
+          >
+            {vi['admin.all']}
+          </Button>
+          {Object.entries(view.namedFilters ?? {}).map(([key, value]) => (
+            <Button
+              key={key}
+              aria-pressed={namedFilter === key}
+              onClick={() => {
+                setNamedFilter(namedFilter === key ? '' : key);
+              }}
+            >
+              {adminLabel(value.labelKey)}
+            </Button>
+          ))}
+          {(view.filters ?? []).map((field) =>
+            field.kind === 'enum' ? (
+              Object.entries(field.enumLabels ?? {}).map(([value, label]) => (
+                <Button
+                  key={`${field.field}/${value}`}
+                  aria-pressed={filter[field.field]?.eq === value}
+                  onClick={() => {
+                    setFilter({ ...filter, [field.field]: { eq: value } });
+                    setFilterLabels({
+                      ...filterLabels,
+                      [field.field]: adminLabel(label),
+                    });
+                  }}
+                >
+                  {adminLabel(label)}
+                </Button>
+              ))
+            ) : field.kind === 'member' ||
+              (field.kind === 'ref' && field.query) ? (
+              <Button
+                key={field.field}
+                onClick={() => {
+                  setPicker(field);
+                }}
+              >
+                {filterLabels[field.field] ??
+                  (field.kind === 'member'
+                    ? vi['admin.mine']
+                    : adminLabel(field.labelKey))}
+              </Button>
+            ) : null,
+          )}
+          <Button onClick={clear}>{vi['admin.clear']}</Button>
+        </div>
+      )}
+      {picker && (
+        <Dialog
+          title={adminLabel(picker.labelKey)}
+          onClose={() => {
+            setPicker(undefined);
+          }}
+        >
+          <Input
+            aria-label={vi['admin.search']}
+            value={choiceSearch}
+            onChange={(event) => {
+              setChoiceSearch(event.target.value);
+            }}
+          />
+          {picker.kind === 'member' && (
+            <Button
+              onClick={() => {
+                setFilter({ ...filter, [picker.field]: { me: true } });
+                setFilterLabels({
+                  ...filterLabels,
+                  [picker.field]: vi['admin.mine'],
+                });
+                setPicker(undefined);
+              }}
+            >
+              {vi['admin.mine']}
+            </Button>
+          )}
+          {choiceBusy && <p role="status">{vi['common.loading']}</p>}
+          {choiceError && <p role="alert">{vi['admin.load_error']}</p>}
+          {choices
+            .filter((choice) =>
+              choice.label
+                .toLocaleLowerCase()
+                .includes(choiceSearch.toLocaleLowerCase()),
+            )
+            .map((choice) => (
+              <Button
+                key={choice.id}
+                onClick={() => {
+                  setFilter({ ...filter, [picker.field]: { eq: choice.id } });
+                  setFilterLabels({
+                    ...filterLabels,
+                    [picker.field]: choice.label,
+                  });
+                  setPicker(undefined);
+                }}
+              >
+                {choice.label}
+              </Button>
+            ))}
+        </Dialog>
+      )}
       <div className="collection-results" aria-busy={busy}>
         {busy && memory.loaded && (
           <div
@@ -327,17 +565,29 @@ export function CollectionList({
         )}
         {memory.loaded && !memory.rows.length && !busy && !error && (
           <div className="collection-placeholder">
-            {memory.search ? (
+            {memory.search ||
+            memory.namedFilter ||
+            Object.keys(memory.filter ?? {}).length ? (
               <>
                 <p>
                   {vi['admin.no_results'].replace(
                     '{conditions}',
-                    memory.search,
+                    [
+                      memory.search,
+                      memory.namedFilter
+                        ? adminLabel(
+                            view.namedFilters?.[memory.namedFilter]?.labelKey,
+                          )
+                        : '',
+                      ...Object.values(memory.filterLabels ?? {}),
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
                   )}
                 </p>
                 <Button
                   onClick={() => {
-                    setSearch('');
+                    clear();
                   }}
                 >
                   {vi['admin.clear']}
@@ -384,6 +634,14 @@ export function CollectionList({
                       {formatAdminValue(column, row)}
                     </span>
                   ))}
+                  {z
+                    .array(z.string())
+                    .safeParse(row.matches)
+                    .data?.map((key) => (
+                      <span className="collection-choice" key={key}>
+                        ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
+                      </span>
+                    ))}
                 </button>
               ))}
             </div>

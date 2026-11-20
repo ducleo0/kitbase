@@ -53,7 +53,7 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
           z.object({
             name: z.string(),
             input: z.object({
-              search: z.string().optional(),
+              q: z.string().optional(),
               cursor: z.string().optional(),
               limit: z.number().optional(),
             }),
@@ -114,7 +114,7 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
       return;
     }
     calls++;
-    terms.push(query.input.search ?? '');
+    terms.push(query.input.q ?? '');
     expect(query.input.limit).toBe(25);
     if (mode === 'error') {
       await route.fulfill({ status: 500, json: {} });
@@ -122,7 +122,7 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
     }
     const start = query.input.cursor ? 25 : 0;
     const items =
-      mode === 'empty' || query.input.search
+      mode === 'empty' || query.input.q
         ? []
         : Array.from({ length: 25 }, (_, index) => ({
             id: String(start + index),
