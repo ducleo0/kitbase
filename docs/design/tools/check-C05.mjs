@@ -47,6 +47,15 @@ for(const width of [360,768,1280]){
  await page.locator('#state').selectOption('reference_unavailable');await page.locator('#save').click();assert.equal(await page.locator('[data-error=phone] button').count(),0);checks++;
  await page.locator('#state').selectOption('offline');const original=await page.locator('input[name=name]').inputValue();await page.locator('#save').click();assert(await page.locator('#saveError').isVisible());assert.equal(await page.locator('input[name=name]').inputValue(),original);checks+=2;
  if(width===360)await page.screenshot({path:path.join(out,'form-error-360.png'),fullPage:true});
+ // Issue #145: record chip (KP12) and picker pointing (KO11).
+ await page.locator('#state').selectOption('data');await page.locator('#screen').selectOption('detail');
+ const hit=page.locator('.chip-hit');assert.equal(await hit.count(),1);assert.equal(await hit.getAttribute('aria-label'),'Mở bản ghi Nguyễn Thị Lan');assert((await hit.boundingBox()).height>=43.9);checks+=3;
+ assert.equal(await page.locator('dd .chip-mark.member').count(),1);checks++;
+ if(width===360)await page.screenshot({path:path.join(out,'detail-chip-360.png'),fullPage:true});
+ await page.locator('#state').selectOption('pick_denied');assert.equal(await page.locator('.chip-hit').count(),0);checks++;
+ await page.locator('#state').selectOption('data');await page.locator('#screen').selectOption('form');
+ await page.locator('[data-action="pickPerson"]').click();assert.equal(await page.locator('#pickSearch').getAttribute('aria-activedescendant'),'opt-0');
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');assert.equal(await page.locator('#personChoice').getAttribute('data-value'),'Trần Minh Quân');assert(await page.locator('#personChoice .chip').isVisible());checks+=3;
  await page.locator('#state').selectOption('data');await page.locator('#screen').selectOption('board');assert.equal(await page.locator('[data-drop="0"] article').count(),20);await page.locator('[data-action="columnMore0"]').click();assert.equal(await page.locator('[data-drop="0"] article').count(),24);checks+=2;await page.locator('[data-move="1"]').focus();await page.keyboard.press('Enter');await page.locator('[data-choice="1"]').focus();await page.keyboard.press('Enter');assert(await page.locator('[data-drop="1"] [data-drag="1"]').isVisible());assert(await page.locator('[data-move="1"]').evaluate(el=>el===document.activeElement));checks+=2;
  await page.locator('[data-action="undo"]').click();await page.locator('[data-action="closeToast"]').click();assert(await page.locator('[data-drop="0"] [data-drag="1"]').isVisible());checks++;
  await page.locator('#role').selectOption('reader');assert.equal(await page.locator('[data-move]').count(),0);assert.equal(await page.locator('[draggable=true]').count(),0);checks+=2;
@@ -57,6 +66,6 @@ for(const width of [360,768,1280]){
  await page.close();
 }
 assert.deepEqual(errors,[]);checks++;
-await fs.writeFile(path.join(out,'summary.json'),JSON.stringify({result:'PASS',checks,widths:[360,768,1280],screens:['list','detail','form','picker','board'],pageErrors:errors},null,2)+'\n');
+await fs.writeFile(path.join(out,'summary.json'),JSON.stringify({result:'PASS',checks,widths:[360,768,1280],screens:['list','detail','form','picker','board','chip'],pageErrors:errors},null,2)+'\n');
 console.log(JSON.stringify({result:'PASS',checks,evidence:out}));
 }finally{await browser.close()}

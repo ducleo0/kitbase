@@ -1,6 +1,6 @@
 {
   "result": "PASS",
-  "checks": 508,
+  "checks": 532,
   "widths": [
     360,
     768,
@@ -11,7 +11,8 @@
     "detail",
     "form",
     "picker",
-    "board"
+    "board",
+    "chip"
   ],
   "pageErrors": []
 }

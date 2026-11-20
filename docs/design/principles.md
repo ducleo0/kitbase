@@ -5,6 +5,9 @@
 > Nguồn: luật Kitbase (`CLAUDE.md`, `.claude/agents/ux.md`) và bản tham khảo `references/evondevkit/`
 > (MIT, commit 4d02153). Luật lấy từ bản tham khảo ghi mã gốc, ví dụ `(evondevKit M12)`; chi tiết và
 > lý do dài thì mở file gốc, ở đây không chép lại.
+> Nguồn thứ hai: nghiên cứu Twenty CRM `research/twenty-crm.md` (đề xuất T1–T11, issue #145). Luật lấy từ
+> đó ghi `(Twenty T<n>)`, viết lại bằng lời Kitbase, không chép `DESIGN.md` của Twenty (AGPL). Bảng chốt
+> từng đề xuất nằm trong issue #145; đề xuất không lấy ghi ở mục **Không lấy** cuối file.
 > **Thứ tự ưu tiên khi vênh nhau:** `CLAUDE.md` và `ux.md` > file này > bản tham khảo.
 
 **Cách đọc mã luật.** Mỗi nhóm một tiền tố: `KC` chung · `KN` agent và bản nháp · `KM` màu ·
@@ -189,7 +192,8 @@ Bảng màu đã đo tương phản ở cả hai theme (ghi trong `tokens.css`).
 - **KI4. Icon trái trong nút chỉ khi glyph gọi đúng hành động** (thêm, tải xuống, lọc). Nút gửi form, nút trong hộp xác nhận chỉ có chữ (evondevKit I1).
 - **KI5. Cùng nhóm không lặp một icon cho mọi mục**; ba mục ba icon y hệt thì bỏ icon (evondevKit F17).
 - **KI6. Ảnh theo tỉ lệ token** (`--kb-ratio-product`, `--kb-ratio-cover`), cắt `cover`; ảnh thiếu là khung cùng tỉ lệ nền `--kb-surface-2` với icon, không để khối trống hay vỡ (`ux.md`).
-- **KI7. Avatar thiếu ảnh là chữ cái đầu của tên đã lưu** (không bao giờ "?"; chưa có tên thì chữ đầu email); cùng một người thì cùng một hình ở mọi chỗ. Cỡ `--kb-avatar-sm` trong dòng danh sách, `--kb-avatar-md` ở đầu trang chi tiết (evondevKit `components/avatar.md`).
+- **KI7. Avatar thiếu ảnh là chữ cái đầu của tên đã lưu** (không bao giờ "?"; chưa có tên thì chữ đầu email); cùng một người thì cùng một hình ở mọi chỗ. Cỡ `--kb-avatar-sm` trong dòng danh sách, `--kb-avatar-md` ở đầu trang chi tiết, `--kb-avatar-xs` trong chip bản ghi (KP12) (evondevKit `components/avatar.md`).
+- **KI8. Một khái niệm một icon, tra từ điển `components/icons.md`.** Liên hệ, Công việc, Thành viên, Ứng dụng, Nhật ký, Hoàn tác… mỗi thứ có đúng một icon Lucide ở mọi màn, và một icon không mang hai khái niệm. Khái niệm chưa có trong từ điển thì thêm vào từ điển trước rồi mới vẽ. Icon của module do manifest chọn trong từ điển, không tự vẽ (Twenty T6; KI1, KI5, KD7).
 
 ## KD · Đồng nhất
 
@@ -224,7 +228,8 @@ Admin sinh từ manifest, nên đồng nhất không phải chuyện gu: một m
   | số, tiền | căn phải (KT11) | căn trái trong khối nhãn–giá trị | ô số, bàn phím số |
   | ngày, giờ | `22/10/2026`, `14:30` | như danh sách | ô chọn ngày |
   | lựa chọn có trạng thái | badge (KM8) | badge | radio (≤ 5) hoặc select |
-  | liên kết bản ghi khác | link | link | ô chọn có tìm |
+  | liên kết bản ghi khác (`ref`) | chip bản ghi tĩnh, cả dòng mở bản ghi (KP12) | chip bản ghi bấm được, mở bản ghi đích (KP12) | ô chọn có tìm; giá trị đã chọn hiện chip tĩnh |
+  | thành viên (`member`) | chip thành viên tĩnh (KP12) | chip thành viên tĩnh; người đã rời kèm "đã rời" | ô chọn có tìm; giá trị đã chọn hiện chip tĩnh |
   | ảnh | ô vuông nhỏ theo tỉ lệ | ảnh theo tỉ lệ | khu tải ảnh |
   | điện thoại, email | một dòng | link `tel:`, `mailto:` + nút sao chép cạnh giá trị | ô có `type`, `inputmode` đúng |
   | trống | `—` | `—` | ô trống |
@@ -234,11 +239,13 @@ Admin sinh từ manifest, nên đồng nhất không phải chuyện gu: một m
 - **KP4. Lọc và tìm:** tab trạng thái (chọn một) ở đầu danh sách; điện thoại không vừa một hàng thì thành nút chọn trạng thái có nhãn. Chip lọc cuộn ngang, không xuống dòng lẻ. Có lọc đang bật thì có lối xoá lọc ở cuối hàng và trong câu rỗng do lọc (evondevKit R6, R10, `layouts/app.md`, `components/small-controls.md`).
 - **KP5. Danh sách dài:** quá 25 dòng thì phân trang hoặc tải thêm; có tổng thì hiện tổng, không có thì không bịa (evondevKit I16).
 - **KP6. Form:** một cột, nhãn trên ô; từ 8 trường thì chia nhóm có tiêu đề; nút chính cuối form, điện thoại có thanh nút dính đáy khi form dài hơn một màn; lỗi tại chỗ, bấm gửi mà sai thì đưa con trỏ tới ô sai đầu tiên; banner chỉ cho lỗi không gắn ô nào (mất mạng, hết phiên) (evondevKit `layouts/form.md`; nhóm KF).
-- **KP7. Chi tiết bản ghi:** đầu trang là tên (`--kb-text-lg` `--kb-weight-semibold`), badge trạng thái, tối đa một nút chính, việc còn lại vào "…". Thân là khối nhãn–giá trị (nhãn `--kb-text-muted`, giá trị `--kb-weight-medium`; điện thoại nhãn trên giá trị dưới). Tab đầu là bản ghi con chính, có số đếm; tab dòng chảy (nhật ký) không số. Bản ghi khác nhắc tới là link. Việc gắn với một giá trị (gọi, sao chép) nằm cạnh giá trị đó (evondevKit `layouts/app.md` Trang chi tiết bản ghi, `components/description-list.md`).
+- **KP7. Chi tiết bản ghi:** đầu trang là tên (`--kb-text-lg` `--kb-weight-semibold`), badge trạng thái, tối đa một nút chính, việc còn lại vào "…". Thân là khối nhãn–giá trị (nhãn `--kb-text-muted`, giá trị `--kb-weight-medium`; điện thoại nhãn trên giá trị dưới). Tab đầu là bản ghi con chính, có số đếm; tab dòng chảy (nhật ký) không số. Bản ghi khác nhắc tới là chip bản ghi (KP12; trước đây là link, đổi theo Twenty T5). Đầu trang chứa lệnh, thân chứa trường (KP13). Việc gắn với một giá trị (gọi, sao chép) nằm cạnh giá trị đó (evondevKit `layouts/app.md` Trang chi tiết bản ghi, `components/description-list.md`).
 - **KP8. Nhật ký và lịch sử:** mới nhất ở trên; mỗi dòng một vòng icon theo tông, việc thường ngày để trung tính, chỉ mốc kết thúc của chính bản ghi mới xanh; mỗi dòng ghi ai làm và giờ tuyệt đối; dòng do agent có link về chat và Hoàn tác khi còn được (KN6, KN7). Dài thì hiện khoảng 10 dòng rồi nút xem thêm nối tiếp tại chỗ (evondevKit `components/timeline.md`).
 - **KP9. Kanban:** cột là trạng thái, đầu cột icon + tên + số (không tô nền cột); thẻ là card, padding 16, khe 12; điện thoại mỗi cột rộng gần hết màn, cuộn ngang có hít; đổi cột được cả bằng kéo thả lẫn bằng menu "…" trên thẻ; cột rỗng viền đứt không nền (evondevKit `layouts/app.md` Bảng kanban, `components/empty-state.md`, N9).
 - **KP10. Cài đặt:** mỗi mục là một khối chia kẻ; máy tính nhãn trái điều khiển phải, điện thoại nhãn trên. Công tắc có hiệu lực ngay; ô chữ có nút lưu của đúng khối đó, không có nút lưu chung cả trang. Vùng nguy hiểm ở cuối (evondevKit `layouts/app.md` Trang cài đặt, `components/choice-controls.md`).
 - **KP11. Không tìm thấy, chưa có quyền, lỗi máy chủ:** nằm trong khung app (thanh điều hướng còn), khối căn giữa không card, tiêu đề `--kb-weight-semibold` không đỏ, một câu vì sao, một nút đưa về chỗ hợp lý (danh sách của loại bản ghi đó) (evondevKit `layouts/app.md` Trang lỗi).
+- **KP12. Bản ghi hay thành viên được nhắc tới là chip**, không phải chữ đậm, chữ link trần hay "@tên". Chip = ô chữ cái đầu + tên, cùng một hình ở danh sách, bảng, thẻ kanban, chi tiết, ô chọn và kết quả chọn (KD7). Thành viên: ô tròn (giống avatar KI7). Bản ghi: ô vuông bo nhỏ, để không lẫn với người trong doanh nghiệp. Chip **bấm được chỉ khi nó là thứ bấm được duy nhất ở chỗ đó**: ở chi tiết, chip bản ghi mở bản ghi đích, chữ màu link (KM3); trong dòng danh sách và thẻ kanban cả dòng đã mở bản ghi nên chip tĩnh, chữ thường. Không đọc được đích thì không có chip: chữ `admin.no_access` màu `--kb-text-muted`. Đặc tả ở `components/C05.md` (Twenty T5).
+- **KP13. Lệnh ở đầu trang, trường ở thân.** Lệnh là việc làm (Sửa, Đổi trạng thái, Gửi…): nằm ở đầu trang chi tiết, một lệnh chính (KC3), còn lại vào nút "…"; không còn lệnh nào cho "…" thì không có nút "…". Trường là dữ liệu (Trạng thái, Người phụ trách): nằm ở thân, kể cả khi có một lệnh ghi vào trường đó. Lệnh lấy từ những gì màn được khai và actor có quyền; lệnh actor không làm được thì ẩn (KTT10), không làm mờ. Việc gắn với một giá trị (gọi, sao chép) vẫn nằm cạnh giá trị đó (KP7) (Twenty T2).
 
 ## KTT · Trạng thái và tương tác
 
@@ -301,6 +308,7 @@ Admin sinh từ manifest, nên đồng nhất không phải chuyện gu: một m
   Ra nhanh hơn vào. Chỉ animate `transform` và `opacity`. Không nảy, không chuyển động khi tải trang. Bật giảm chuyển động thì chỉ còn mờ dần (KA5).
 - **KO9. Mở lớp nổi khoá cuộn trang; đóng thì trả focus về nút đã mở** (hoặc theo KTT12 nếu nút đó đã mất) (evondevKit I23).
 - **KO10. Không chồng hai sheet.** Bước tiếp theo trong sheet thì thay nội dung sheet và có nút lùi; không dùng hộp thoại chỉ để thông báo (dùng toast) (evondevKit `layouts/overlay.md` Menu con, Hộp xác nhận).
+- **KO11. Danh sách lựa chọn mở ra là chọn được ngay.** Menu và danh sách trong ô chọn: mục đầu (hoặc kết quả tìm đầu) được trỏ sẵn bằng nền `--kb-hover` (KTT4), phím lên/xuống dời mục trỏ, Enter chọn mục đang trỏ; có ô tìm thì con trỏ gõ vẫn ở ô tìm, gõ lại thì mục trỏ về kết quả đầu. Chạm thì chọn đúng dòng chạm. Danh sách phải cuộn thì chiều cao dừng ở giữa một dòng (menu bám nút: khoảng 5,5 mục) để dòng bị cắt báo còn nữa. Menu chọn một thì đóng sau khi chọn (Twenty T8; KO3, KF9).
 
 ## KR · Responsive
 
@@ -356,6 +364,9 @@ Chạy trước khi gắn `status:needs-approval`. Mỗi mục dẫn về luật
 - [ ] Viền điều khiển `--kb-line-strong`, viền trang trí `--kb-line`; bóng chỉ ở lớp nổi (KM10, KM11).
 - [ ] Nút thuộc bốn dạng KD5; việc nguy hiểm đúng ba câu KO5 (kể cả ngoại lệ bước đi tiếp duy nhất).
 - [ ] Không gradient, không viền đứt ngoài chỗ cho phép, không số âm thiếu lý do (KM12, KS9, KS7).
+- [ ] Mỗi icon tra được trong `components/icons.md`; không hai khái niệm chung một icon (KI8).
+- [ ] Bản ghi và thành viên được nhắc tới là chip; chip chỉ bấm được khi chỗ đó không có vùng bấm khác (KP12).
+- [ ] Chi tiết: lệnh ở đầu trang, trường ở thân; không có "…" rỗng; lệnh thiếu quyền ẩn (KP13).
 
 **Chữ**
 - [ ] Mọi chữ có trong `copy/vi.md`, đúng bảng thuật ngữ (KV1).
@@ -375,6 +386,7 @@ Chạy trước khi gắn `status:needs-approval`. Mỗi mục dẫn về luật
 - [ ] Mọi cặp chữ/nền mới đã đo ≥ 4.5:1, viền điều khiển ≥ 3:1 (KA1).
 - [ ] Vùng chạm ≥ 44 × 44px (KA2, KS8).
 - [ ] Đi hết màn bằng bàn phím, vòng focus thấy được (KA3, KTT4).
+- [ ] Menu và ô chọn: mục đầu trỏ sẵn, Enter chọn, danh sách cuộn dừng giữa dòng (KO11).
 - [ ] Một `<h1>`, nhãn và `aria-*` đủ (KA4).
 - [ ] Bật giảm chuyển động: không còn trượt, phóng (KA5).
 
@@ -409,3 +421,6 @@ Luật của bản tham khảo bị bỏ hoặc sửa vì trái Kitbase.
 | Bảng màu biểu đồ, card số liệu, trang báo cáo, lịch, command palette ⌘K, sidebar thu gọn, phím tắt, trang bảng giá, logo | Chưa lấy; mở file gốc khi có story cần | Chưa có story (KC15) |
 | S16: ảnh mẫu từ Unsplash, avatar từ randomuser | Ảnh mẫu có giấy phép tự do, ghi nguồn cạnh prototype; avatar mẫu dùng chữ cái | Prototype phải mở được trực tiếp; tránh ảnh người thật trông như dữ liệu khách |
 | `locked-rules.md` (luật chủ dự án evondevKit đã chốt) | Chỉ là mặc định tham khảo | Luật "khoá" của Kitbase là thứ người dùng Kitbase duyệt |
+| Twenty: chữ 13px, control 32px, máy tính trước, bảng cuộn ngang trên điện thoại, thao tác chỉ hiện khi rê, side panel không nút ✕, Tabler, Inter, squircle, sửa mọi ô trên bảng | Giữ luật Kitbase tương ứng | Xem `research/twenty-crm.md` mục 5 |
+| Twenty T10: ô chọn giữ lựa chọn không dùng được, làm mờ, xếp cuối, kèm lý do | Ô chọn thành viên chỉ có người đang hoạt động; người đã rời chỉ hiện ở giá trị cũ kèm "đã rời" | Trái C05-S10 tiêu chí 3–4 và KM14 (không làm mờ chữ bằng `opacity`); muốn đổi thì PM sửa tiêu chí trước |
+| Twenty T11: màu nhấn có danh sách nghĩa đóng, rê luôn xám | Đã có ở KM3 (bốn việc) và KM13 (rê là lớp phủ) | Trùng; "giá trị vừa đổi" chưa có story dùng (KC15) |

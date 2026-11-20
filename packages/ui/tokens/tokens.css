@@ -10,7 +10,7 @@
   /* ===== Màu: bề mặt và chữ ===== */
   --kb-bg: #f4f6f2;              /* nền trang */
   --kb-surface: #ffffff;         /* card, danh sách, ô nhập, thanh trên */
-  --kb-surface-2: #eaede7;       /* khối tô trung tính: badge xám, ô chỉ đọc, hộp lưu ý thông tin */
+  --kb-surface-2: #eaede7;       /* khối tô trung tính: badge xám, ô chỉ đọc, hộp lưu ý thông tin, chip bản ghi (chữ 14.08, chữ primary 6.29; tối: 12.33, 7.08) */
   --kb-surface-overlay: #ffffff; /* lớp nổi nhỏ: menu, toast, popover. Nền tối sáng hơn card một bậc (KDM2) */
   --kb-line: #d8ddd5;            /* viền trang trí: card, đường chia, khung menu */
   --kb-line-strong: #848e87;     /* viền điều khiển: ô nhập, select, checkbox, radio, nút viền (3.39 trên surface, 3.11 trên bg) */
@@ -84,6 +84,7 @@
   --kb-icon-sm: 16px;     /* trong nút, badge, dòng chữ 14px */
   --kb-icon-md: 20px;     /* nút chỉ biểu tượng, thanh điều hướng, toast */
   --kb-icon-lg: 24px;     /* ô biểu tượng ở màn trạng thái */
+  --kb-avatar-xs: 20px;   /* ô chữ cái trong chip bản ghi (KP12) */
   --kb-avatar-sm: 32px;
   --kb-avatar-md: 40px;
   --kb-shadow-pop: 0 8px 28px rgb(16 22 19 / 0.16);    /* menu, popover, toast */

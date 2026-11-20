@@ -58,3 +58,18 @@ Kiểm gồm: 17 trạng thái × 4 màn × 3 khổ, không overflow/một h1; t
 ## Còn lại
 
 Người dùng bấm thử và duyệt năm quyết định trong flow. TL chốt ADR-019/reference mapping và các cổng metadata. Dev/QA hiện thực hợp đồng API, quyền, hiệu năng và C03 undo sau duyệt; không coi bản review này là cho phép code hoặc merge.
+
+## Soát lại 20/11/2026 · issue #145 (Twenty T2, T5, T6, T8)
+
+`principles.md` đổi (KI8, KP0, KP7, KP12, KP13, KO11) và thêm token `--kb-avatar-xs`, nên soát lại C05 toàn bộ bằng script và đối chiếu luật mới với màn đã duyệt C01, C03, C06 (chỉ đọc, không sửa).
+
+| Mục | Kết quả |
+|---|---|
+| KP12 chip | Đạt: chi tiết (liên kết bấm được, người phụ trách tĩnh, đã rời, thiếu quyền không chip), danh sách ≥768, thẻ bảng, form, dòng ô chọn. Vùng bấm chip ≥44px, tên truy cập `admin.open_reference`. Không lồng chip bấm được vào dòng hay thẻ |
+| KO11 | Đạt: `combobox` + `listbox`, `aria-activedescendant`, Enter chọn kết quả đang trỏ, chiều cao danh sách tối đa 5,5 dòng; ô chọn chuyển trạng thái focus lựa chọn đầu |
+| KP13 | Đạt, màn không đổi: một lệnh Sửa bản ghi, không "…", reader không có lệnh |
+| KI8 | C05 không dùng icon Lucide (dấu chữ ○ ✓ ! có sẵn từ bản trình). Đối chiếu màn đã duyệt: hai chỗ lệch ghi ở `components/icons.md` (Liên hệ dùng `users` ở C06; "đã hoàn tác" dùng `arrow-left-right` ở C03), chờ người dùng duyệt, không sửa |
+| KA1 | Cặp mới: chữ `--kb-primary` trên `--kb-surface-2` 6.29:1 sáng, 7.08:1 tối; chữ cái `--kb-text-muted` trên `--kb-surface` đã đo (6.46/6.72). Ghi trong `tokens.css` |
+| KM1, KS1, KS3 | Chỉ token; bo ô chữ cái bản ghi cố ý `--kb-radius-sm` trong chip tròn (ghi lý do ở `components/C05.md`) |
+
+Lệnh: `python3 docs/design/tools/build_screen.py C05-demo` (0 khoá thiếu); `node docs/design/tools/check-C05.mjs <checkout có node_modules>` → **PASS 532 kiểm** (thêm 8 kiểm chip/ô chọn mỗi khổ), ba khổ 360/768/1280, 0 lỗi JS. Ảnh mới: `screens/C05-evidence/detail-chip-360.png` (đã xem: chip đúng hình, không tràn, dấu tiếng Việt đúng).
