@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { defineModule } from '../../packages/sdk/src/module.js';
+import {
+  defineModule,
+  validateModuleManifest,
+} from '../../packages/sdk/src/module.js';
 import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import { workspaceSchema } from '../../packages/platform/registry/schema.js';
 
@@ -73,3 +76,130 @@ it.each(['sample', 'another'])(
     );
   },
 );
+
+it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
+  'rejects unsupported displayed kind %s at manifest validation',
+  (kind) => {
+    const module = fixture('sample');
+    expect(() =>
+      validateModuleManifest({
+        ...module,
+        tables: {
+          ...module.tables,
+          first: { labelKey: 'admin.list', columns: { title: { kind } } },
+        },
+      }),
+    ).toThrow(`unsupported admin kind ${kind}`);
+  },
+);
+
+it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
+  'accepts undisplayed %s data without expanding supported list kinds',
+  (kind) => {
+    const module = fixture('sample');
+    expect(() =>
+      validateModuleManifest({
+        ...module,
+        tables: {
+          ...module.tables,
+          first: {
+            ...module.tables.first,
+            columns: { title: { kind: 'text' }, value: { kind } },
+          },
+        },
+      }),
+    ).not.toThrow();
+  },
+);
+
+it.each([
+  'text',
+  'longtext',
+  'phone',
+  'email',
+  'enum',
+  'date',
+  'datetime',
+  'ref',
+  'member',
+] as const)('accepts supported displayed list kind %s', (kind) => {
+  const module = fixture('sample');
+  expect(() =>
+    validateModuleManifest({
+      ...module,
+      tables: {
+        ...module.tables,
+        first: {
+          labelKey: 'admin.list',
+          columns: {
+            title: {
+              kind,
+              ...(kind === 'ref' ? { ref: 'sample.second' } : {}),
+            },
+          },
+        },
+      },
+    }),
+  ).not.toThrow();
+});
+
+it('does not apply list rendering restrictions to other view declarations', () => {
+  const module = fixture('sample');
+  expect(() =>
+    validateModuleManifest({
+      ...module,
+      tables: {
+        ...module.tables,
+        first: {
+          labelKey: 'admin.list',
+          columns: { title: { kind: 'money' } },
+        },
+      },
+      admin: {
+        views: [{ ...module.admin.views[0], kind: 'detail' }],
+      },
+    }),
+  ).not.toThrow();
+});
+
+it('projects declared enum keys and the title/search metadata without row data', () => {
+  const module = fixture('sample');
+  const schema = workspaceSchema(
+    [
+      {
+        ...module,
+        tables: {
+          ...module.tables,
+          first: {
+            labelKey: 'admin.list',
+            titleField: 'title',
+            columns: {
+              title: {
+                kind: 'enum',
+                enumValues: ['active'],
+                labelKey: 'sample.first.title',
+              },
+            },
+          },
+        },
+      },
+    ],
+    {
+      kind: 'user',
+      accountId: crypto.randomUUID(),
+      role: 'owner',
+      permissions: new Set(['sample.screen', 'sample.first']),
+    },
+  );
+  expect(schema.modules[0]?.views[0]).toMatchObject({
+    titleField: 'title',
+    search: false,
+    columns: [
+      {
+        field: 'title',
+        kind: 'enum',
+        enumLabels: { active: 'sample.first.title.active' },
+      },
+    ],
+  });
+});

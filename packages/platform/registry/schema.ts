@@ -40,6 +40,35 @@ export function workspaceSchema(
           module.labelKey,
         ...(view.query ? { query: view.query } : {}),
         ...(view.command ? { command: view.command } : {}),
+        ...(view.kind === 'list'
+          ? (() => {
+              const table = module.tables[view.entity.split('.')[1] ?? ''];
+              const collection = module.queries.find(
+                (query) => query.name === view.query,
+              )?.collection;
+              return {
+                ...(table?.titleField ? { titleField: table.titleField } : {}),
+                search: collection?.search === true,
+                columns: (view.columns ?? []).map((field) => ({
+                  field,
+                  kind: table?.columns[field]?.kind ?? 'text',
+                  ...(table?.columns[field]?.enumValues
+                    ? {
+                        enumLabels: Object.fromEntries(
+                          table.columns[field].enumValues.map((value) => [
+                            value,
+                            `${view.entity}.${field}.${value}`,
+                          ]),
+                        ),
+                      }
+                    : {}),
+                  ...(table?.columns[field]?.labelKey
+                    ? { labelKey: table.columns[field].labelKey }
+                    : {}),
+                })),
+              };
+            })()
+          : {}),
       })),
     screens: (module.admin?.screens ?? [])
       .filter((screen) => allowed(screen.permission))
