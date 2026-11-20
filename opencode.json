@@ -8,7 +8,12 @@
   "instructions": ["CLAUDE.md"],
   "permission": {
     "edit": "allow",
-    "read": { "*": "allow", "*.env": "deny", "*.env.*": "deny", "*.env.example": "allow" },
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow"
+    },
     "webfetch": "deny",
     "bash": {
       "*": "allow",
