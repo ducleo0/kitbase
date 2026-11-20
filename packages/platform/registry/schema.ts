@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { defineQuery, type CollectionContext } from '../../sdk/src/query.js';
+import {
+  defineQuery,
+  isCoreListQuery,
+  type CollectionContext,
+} from '../../sdk/src/query.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import {
@@ -64,8 +68,15 @@ export function workspaceSchema(
                     targetModule?.tables[target?.split('.')[1] ?? ''];
                   const lookup = targetModule?.queries.find(
                     (q) =>
-                      q.collection?.entity === target && allowed(q.permission),
+                      q.collection !== undefined &&
+                      q.collection.entity === target &&
+                      isCoreListQuery(q) &&
+                      !!targetTable?.titleField &&
+                      q.collection.fields.includes(targetTable.titleField) &&
+                      allowed(q.permission),
                   );
+                  // Without a readable list source, omit picker metadata so the
+                  // admin does not offer a control that cannot load choices.
                   return {
                     field,
                     kind: column?.kind ?? 'text',
