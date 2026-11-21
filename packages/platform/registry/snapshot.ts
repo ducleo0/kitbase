@@ -98,6 +98,10 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     events: module.events,
     permissions: module.permissions,
     operationAdapters: module.operationAdapters,
+    // Keep existing contracts unchanged when optional display metadata is absent.
+    ...(module.admin?.icon === undefined
+      ? {}
+      : { admin: { icon: module.admin.icon } }),
   });
   const manifest = metadata({
     ...module,
