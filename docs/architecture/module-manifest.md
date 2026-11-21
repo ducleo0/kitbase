@@ -2,7 +2,7 @@
 
 Trạng thái: đi kèm [ADR-005](adr/ADR-005-manifest-module-kit.md) (đã duyệt 23/10/2026); bổ sung bởi [ADR-009](adr/ADR-009-truy-van-api-doc.md) và [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (đã duyệt 03/11/2026)
 Phiên bản chuẩn: **1.1** · 03/11/2026 · lịch sử ở §9.1
-Đề xuất tiếp theo: **1.2 — chưa duyệt**, [ADR-019](adr/ADR-019-hop-dong-admin-tu-sinh.md), hợp đồng chi tiết ở §3.4; không thay hiệu lực chuẩn 1.1 hay mở khoá story.
+Đề xuất tiếp theo: **1.2 — ADR-019 đã duyệt 21/11/2026**, hợp đồng chi tiết ở §3.4 và §3.5; chuẩn 1.1 vẫn là hiệu lực cho tới khi story hiện thực hoàn tất.
 Liên quan: [ADR-002](adr/ADR-002-lop-lenh.md) (lệnh), [ADR-003](adr/ADR-003-phan-tach-workspace.md) (quyền, RLS), [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) (sự kiện, subscriber), [ADR-009](adr/ADR-009-truy-van-api-doc.md) (truy vấn công khai, admin tự sinh), [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (tham chiếu giữa module, thành viên, kiểu ngày)
 
 Tài liệu này là spec cho Dev khi viết module hoặc kit, và cho QA khi viết contract test. Quyết định và lý do nằm ở ADR-005, ADR-009, ADR-018; ở đây là **hình dạng cụ thể** và **ví dụ**. Chỗ nào file này khác ADR, ADR thắng.
@@ -213,7 +213,7 @@ task: { labelKey: 'tasks.task', titleField: 'title', columns: {
 } }
 ```
 
-### 3.4 Hợp đồng admin 1.2 đề xuất (ADR-019, chờ người dùng duyệt)
+### 3.4 Hợp đồng admin 1.2 (ADR-019 đã duyệt, chờ hiện thực)
 
 Phần này **chưa có trong SDK**, không dùng trước khi ADR-019 được duyệt và story tương ứng hiện thực. Kiểu hiện hành ở §3/§3.2 giữ nguyên cho tới lúc đó. Quyết định, ràng buộc và test nằm trong ADR-019 §1–§6.
 
@@ -251,6 +251,18 @@ referenceQueries?: Record<EntityName, QueryName>;
 field?: string;
 reference?: { entity: EntityName; id: UUID };
 ```
+
+### 3.5 Icon module 1.2 (ADR-019 §7, đã duyệt; chờ hiện thực)
+
+```ts
+interface ModuleManifest {
+  admin?: {
+    icon?: ModuleIconName; // tên trong từ điển KI8; allowlist có kiểu trong @kitbase/sdk
+  };
+}
+```
+
+`ModuleIconName` chỉ gồm các tên ở mục “Khung và ứng dụng” trong [`docs/design/components/icons.md`](../design/components/icons.md). SDK duy trì union và validator từ chối tên ngoài union; runtime không đọc file Markdown và SDK không phụ thuộc package UI. Khoá optional, chỉ phục vụ biểu tượng mục module trong điều hướng; thiếu thì không vẽ icon. Không khai SVG/component hoặc icon theo từng view/screen. Trường và giá trị mới là phần bổ sung tương thích của 1.2, nằm trong snapshot/hash manifest và theo quy tắc minor tại ADR-005 §4. Chưa được dùng trong module cho tới khi story hoàn tất.
 
 | Khả năng | Validator / bộ chạy phải giữ |
 |---|---|
@@ -793,7 +805,7 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.0 | 23/10/2026 | ADR-005 | Bản đầu: hình dạng manifest module, kit, CI kiểm ranh giới | C02 |
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
-| **1.2 đề xuất, chưa duyệt** | 15/11/2026 | ADR-019 §1–§6, issue #128 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05. Chỉ thực thi sau duyệt, không tự ready |
+| **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
 
