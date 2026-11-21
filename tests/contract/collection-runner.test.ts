@@ -529,6 +529,24 @@ it('isolates IDs across tenants and preserves bounded legacy lookup', async () =
     results: [{ ok: false, code: 'query.invalid_input' }],
   });
 });
+it('C05-S08 returns the same empty detail result for missing, deleted and foreign IDs', async () => {
+  const deleted = crypto.randomUUID();
+  await sql`insert into sample.record(workspace_id,id,title,stage,amount) values (${workspace},${deleted},'Detail fixture','todo',0)`.execute(
+    admin,
+  );
+  expect((await read({ ids: [deleted] })).items).toHaveLength(1);
+  await sql`delete from sample.record where workspace_id=${workspace} and id=${deleted}`.execute(
+    admin,
+  );
+  const foreign = required(
+    (await read({}, required(workspaces[1]))).items[0],
+  ).id;
+  const results = await Promise.all(
+    [deleted, foreign, crypto.randomUUID()].map((id) => read({ ids: [id] })),
+  );
+  for (const result of results)
+    expect(result).toEqual({ items: [], nextCursor: null });
+});
 it('returns per-query authorization/not-found/input errors and uniform unavailable gates', async () => {
   expect(
     await access.executeQueries(tenancy, workspace, actor, [

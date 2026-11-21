@@ -90,11 +90,13 @@ export function CollectionList({
   view,
   memories,
   createView,
+  onOpen,
 }: {
   workspaceId: string;
   view: View;
   memories: Map<string, ListMemory>;
   createView?: View | undefined;
+  onOpen?: ((id: string) => void) | undefined;
 }) {
   const key = `${workspaceId}/${view.entity}`;
   const [memory, setMemory] = useState<ListMemory>(
@@ -616,6 +618,10 @@ export function CollectionList({
                   onClick={() => {
                     inDetail.current = true;
                     state.current.scroll = window.scrollY;
+                    if (onOpen && typeof row.id === 'string') {
+                      onOpen(row.id);
+                      return;
+                    }
                     setSelected(row);
                     window.scrollTo(0, 0);
                   }}

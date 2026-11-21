@@ -28,6 +28,7 @@ import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
 import { CollectionList, type ListMemory } from './collection-list.js';
+import { RecordDetail } from './record-detail.js';
 import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
@@ -228,7 +229,7 @@ export function WorkspaceApp({
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
       const route =
-        /^\/w\/([^/]+)(\/(?:collections\/[^/]+|apps|settings|members|history))?(?:\/.*)?$/.exec(
+        /^\/w\/([^/]+)(\/(?:collections\/[^/]+(?:\/[^/]+)?|apps|settings|members|history))?(?:\/.*)?$/.exec(
           window.location.pathname,
         );
       const id = route?.[1] ?? result.lastWorkspaceId;
@@ -262,6 +263,19 @@ export function WorkspaceApp({
     void initialize();
     return () => {
       activeRequest.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    const restore = () => {
+      const route = /^\/w\/([^/]+)\/(collections\/[^/]+(?:\/[^/]+)?)$/.exec(
+        window.location.pathname,
+      );
+      if (route?.[1] === selected.current && route[2])
+        setPage(route[2] as `collections/${string}`);
+    };
+    window.addEventListener('popstate', restore);
+    return () => {
+      window.removeEventListener('popstate', restore);
     };
   }, []);
   useEffect(() => {
@@ -634,19 +648,73 @@ export function WorkspaceApp({
                 <p role="status">{t('common.loading')}</p>
               ) : (
                 (() => {
-                  const entity = page.slice('collections/'.length);
+                  const [entity = '', recordId] = page
+                    .slice('collections/'.length)
+                    .split('/');
                   const module = schema.modules.find(
                     (entry) => entry.id === entity.split('.')[0],
                   );
                   const view = module?.views.find(
                     (entry) => entry.entity === entity && entry.kind === 'list',
                   );
+                  const detail = module?.views.find(
+                    (entry) =>
+                      entry.entity === entity && entry.kind === 'detail',
+                  );
+                  const navigate = (target: string, id?: string) => {
+                    const path =
+                      `collections/${target}${id ? `/${encodeURIComponent(id)}` : ''}` as const;
+                    setPage(path);
+                    window.history.pushState(
+                      {},
+                      '',
+                      `/w/${context.workspace.id}/${path}`,
+                    );
+                    window.scrollTo(0, 0);
+                  };
+                  if (recordId)
+                    return detail ? (
+                      <RecordDetail
+                        key={`${context.workspace.id}/${entity}/${recordId}`}
+                        workspaceId={context.workspace.id}
+                        id={recordId}
+                        view={detail}
+                        editView={module?.views.find(
+                          (entry) =>
+                            entry.entity === entity &&
+                            entry.kind === 'form' &&
+                            entry.formMode === 'edit',
+                        )}
+                        onBack={() => {
+                          navigate(entity);
+                        }}
+                        onOpen={navigate}
+                      />
+                    ) : (
+                      <>
+                        <h1>{t('admin.missing')}</h1>
+                        <Button
+                          onClick={() => {
+                            navigate(entity);
+                          }}
+                        >
+                          {t('admin.back')}
+                        </Button>
+                      </>
+                    );
                   return view ? (
                     <CollectionList
                       key={`${context.workspace.id}/${entity}`}
                       workspaceId={context.workspace.id}
                       view={view}
                       memories={listMemories.current}
+                      onOpen={
+                        detail
+                          ? (id) => {
+                              navigate(entity, id);
+                            }
+                          : undefined
+                      }
                       createView={module?.views.find(
                         (entry) =>
                           entry.entity === entity && entry.kind === 'form',

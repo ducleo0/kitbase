@@ -13,7 +13,22 @@ export const workspaceSchemaOutput = z.object({
           labelKey: z.string(),
           query: z.string().optional(),
           command: z.string().optional(),
+          formMode: z.enum(['create', 'edit']).optional(),
           titleField: z.string().optional(),
+          related: z
+            .array(
+              z.object({
+                entity: z.string(),
+                query: z.string(),
+                field: z.string(),
+                titleField: z.string(),
+                labelKey: z.string(),
+                sort: z
+                  .object({ field: z.string(), dir: z.enum(['asc', 'desc']) })
+                  .optional(),
+              }),
+            )
+            .optional(),
           search: z.boolean().optional(),
           namedFilters: z
             .record(
@@ -42,6 +57,7 @@ export const workspaceSchemaOutput = z.object({
               z.object({
                 field: z.string(),
                 kind: z.string(),
+                ref: z.string().optional(),
                 labelKey: z.string().optional(),
                 enumLabels: z.record(z.string(), z.string()).optional(),
               }),
