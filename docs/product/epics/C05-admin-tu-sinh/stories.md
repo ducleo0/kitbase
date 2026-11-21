@@ -1,7 +1,7 @@
 # C05 · Truy vấn và admin tự sinh: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (product owner, 03/11/2026, Q1–Q5 theo đề xuất) · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141`.
-> Chưa tạo issue. **11 story:** 9 `size:core`, 2 `size:routine` (S08, S10). Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
+> Spec ban đầu gồm 11 story; bổ sung C05-S12 theo phạm vi đã duyệt tại [issue #152](https://github.com/ducleo0/kitbase/issues/152) (21/11/2026). **12 story:** 10 `size:core`, 2 `size:routine` (S08, S10). Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
 > "Cổng điểm N" là mục N trong phần "Cổng kỹ thuật" của brief. "Module fixture" là module trung lập chỉ đăng ký trong test và môi trường local (như fixture C02, C04), không có trong bản production (C06-S07 ca 10). Tên truy vấn, khoá quyền, mã lỗi do Dev đặt theo ADR-009, ADR-005 §3.
 
 ## Thứ tự và cách kiểm
@@ -265,3 +265,23 @@ flowchart LR
 **Agent:** chuyển trạng thái dùng đúng lệnh mà agent soạn bản nháp; khai báo chuyển được phép có trong metadata để agent không đề xuất chuyển sai.
 **Ngoài phạm vi:** kéo nhiều thẻ cùng lúc; sắp thứ tự thẻ trong cột bằng tay; giới hạn số thẻ mỗi cột (WIP).
 **Phụ thuộc:** S02 (đếm theo nhóm), S06, S07 (cho ca 6), S09 (mẫu lưu và hoàn tác); cổng điểm 3; UX C05 duyệt. **Size:** core.
+
+---
+
+### C05-S12 · Khai báo icon module và kiểm manifest
+
+**Là** người phát triển module, **tôi muốn** khai báo tên icon tuỳ chọn trong manifest và được SDK kiểm tra **để** module có metadata icon hợp lệ cho bước giao diện sau.
+
+**Tiêu chí chấp nhận**
+
+1. Given module viết bằng TypeScript, When khai báo `admin.icon`, Then SDK có type/allowlist `ModuleIconName` và gợi ý tên đồng bộ với bảng “Khung và ứng dụng” trong KI8.
+2. Given manifest khai `admin.icon` thuộc allowlist, When kiểm bằng validator, Then manifest hợp lệ; Given tên ngoài allowlist KI8, Then bị từ chối với đường dẫn lỗi phù hợp.
+3. Given manifest không khai `admin.icon`, When kiểm bằng validator, Then manifest tiếp tục hợp lệ.
+4. Given manifest có icon hợp lệ, When tạo snapshot và contract hash, Then giá trị icon được giữ trong biểu diễn chuẩn hoá, thứ tự/chuẩn hoá ổn định.
+5. Given các trường hợp icon hợp lệ, ngoài allowlist, thiếu trường và snapshot/hash, When chạy contract tests, Then đủ các trường hợp trên được kiểm và không nới validator hiện có.
+6. Given SDK hỗ trợ metadata icon, When kiểm dependency và runtime, Then không thêm dependency UI vào SDK và không đọc Markdown trong runtime.
+
+**Agent:** không thêm thao tác hay dữ liệu nghiệp vụ cho agent; đây là metadata manifest.
+**Ngoài phạm vi:** renderer và UI; nối tên icon với registry do story giao diện riêng thực hiện. Không migration/backfill; thiếu icon không chặn C05.
+**Phụ thuộc:** [ADR-019 §7](../../../architecture/adr/ADR-019-hop-dong-admin-tu-sinh.md) và [module-manifest.md §3.5](../../../architecture/module-manifest.md) đã merge qua PR #153 (`a7a43cde73674b9dd4b1745d3fb17789f8df3d87`); KI8 [icons.md](../../../design/components/icons.md) qua PR #147. **Size:** core.
+**Nguồn phạm vi và nghiệm thu:** [issue #152](https://github.com/ducleo0/kitbase/issues/152), đã duyệt; QA độc lập kiểm validator/hash.
