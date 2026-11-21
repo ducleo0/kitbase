@@ -1,9 +1,9 @@
 # ADR-019 · Bộ lọc có tên, form và chuyển trạng thái trên admin tự sinh
 
-Trạng thái: **đề xuất — chờ người dùng duyệt**, chưa cho phép Dev dùng các trường mới.
+Trạng thái: **đã duyệt 21/11/2026**; các trường mới chỉ được dùng sau story hiện thực và QA.
 Ngày: 15/11/2026
 Nguồn: [issue #128](https://github.com/ducleo0/kitbase/issues/128), [C05 brief](../../product/epics/C05-admin-tu-sinh/brief.md) cổng 2–6, [stories](../../product/epics/C05-admin-tu-sinh/stories.md) S06/S07/S09/S11; nền `68ed234cd2307633d287fcd0fb37178ee1e12f27`.
-Liên quan: ADR-005 §1/§4, ADR-009 §3/§4/§6/§7/§9, ADR-018 §4/§6/§7, ADR-002 §8/§10/§11.
+Liên quan: ADR-005 §1/§4, ADR-009 §3/§4/§6/§7/§9, ADR-018 §4/§6/§7, ADR-002 §8/§10/§11 · issue #149, UX KI8 ở [`icons.md`](../../design/components/icons.md).
 
 ## Bối cảnh
 
@@ -19,6 +19,7 @@ Tìm kiếm C05-S03 đã được bổ sung trực tiếp trong ADR-009 §5. ADR
 | Chuyển trạng thái | Metadata hữu hạn trỏ đúng lệnh; lệnh kiểm lại khi ghi | Hàm JS do module gửi xuống: khó kiểm/schema hoá; ghi thẳng từ kanban phá Lớp lệnh |
 | Sửa bản ghi | Bind rõ input → cột, gửi patch những ô đổi | Gửi lại cả bản ghi: ghi đè các ô người dùng chưa sửa |
 | Tên trong lỗi | Lỗi chỉ có id; query đích có gate trả tên | Nhét tên vào rejection: lộ PII khi chỉ có quyền ghi; khó thu hồi quyền |
+| Icon module | Khoá `icon` tuỳ chọn nhận tên từ từ điển KI8; SDK giữ allowlist có kiểu và kiểm lúc validate manifest | Đọc Markdown khi runtime: phụ thuộc tài liệu và khó kiểm kiểu; nhận chuỗi tuỳ ý: không bảo đảm đúng từ điển |
 
 ## Quyết định đề xuất
 
@@ -115,7 +116,7 @@ reference?: { entity: EntityName; id: UUID };
 
 ### 6. Phiên bản và trình tự hiện thực
 
-Chuẩn manifest **1.2 đề xuất**, chưa thay bản 1.1 đang có hiệu lực. SDK thêm các kiểu, validator và schema mới ở các story dưới; không migration dữ liệu nghiệp vụ/backfill. `contract_hash`/snapshot phải gồm named filters, state machine, bindings và referenceQueries dưới dạng JSON chuẩn hoá, ngoài schema lệnh/query hiện có; `schemaHash` gồm metadata hiệu lực theo quyền/cấu hình.
+Chuẩn manifest **1.2 đã được duyệt**, nhưng chưa có hiệu lực trong SDK cho tới khi story tương ứng hoàn tất; bản 1.1 vẫn là bản hiện hành. SDK thêm các kiểu, validator và schema mới ở các story dưới; không migration dữ liệu nghiệp vụ/backfill. `contract_hash`/snapshot phải gồm named filters, state machine, bindings, referenceQueries và `admin.icon` dưới dạng JSON chuẩn hoá, ngoài schema lệnh/query hiện có; `schemaHash` gồm metadata hiệu lực theo quyền/cấu hình.
 
 Thêm khả năng/input optional/output optional là minor SDK/module theo ADR-005/009/016. Bỏ/đổi nghĩa bộ lọc hoặc cạnh chuyển, binding hay query resolve làm caller cũ không còn đúng là major của module. Bắt buộc mới chỉ áp dụng khi module khai **khả năng mới**: `form`/máy trạng thái có kiểu mới, không cưỡng bức đổi snapshot lịch sử. Form cũ vẫn đăng ký được theo 1.1 nhưng renderer mới chỉ dùng form có metadata đầy đủ; module hiện hành chưa có form production phải được cập nhật cùng story trước khi nghiệm thu. Validator bắt kiểu `StateMachineDef` đối với máy được `moveWith` tham chiếu; record cũ không được tham chiếu vẫn đăng ký được như metadata trơ, không xuất thành khả năng chuyển cho admin/agent. Khi muốn dùng máy đó phải khai lại theo kiểu mới và ghi changelog, không đoán input từ tên lệnh. Nếu implementation muốn bỏ tương thích legacy hay bắt validator mới trên mọi record cũ, đó là thay đổi major SDK/module, không được ghi nhầm là minor.
 
@@ -130,6 +131,16 @@ Thêm khả năng/input optional/output optional là minor SDK/module theo ADR-0
 
 Các story giữ cổng UX và dependency đã duyệt; bảng này không tự chuyển issue sang ready. C06-S09 áp hợp đồng chung, không có nhánh đặc biệt cho contacts/tasks trong lõi. Dev đặt test tính năng trong `tests/`; QA độc lập kiểm request count, PII, RLS và cạnh gọi trực tiếp. Chưa có bằng chứng test sản phẩm cho hợp đồng đề xuất này.
 
+### 7. Khoá icon module (bổ sung ADR-005 §1 và `module-manifest.md` §3.5)
+
+`admin.icon?: ModuleIconName` là metadata hiển thị tuỳ chọn của module; nó chỉ dùng để dựng biểu tượng cạnh mục module trong điều hướng admin và không ảnh hưởng quyền, route hay vòng đời module. Khi thiếu khoá, renderer không vẽ icon cho mục module. Không dùng khoá này để khai icon cho từng view/screen, không nhận SVG/component do module cung cấp.
+
+`ModuleIconName` là union hằng trong `@kitbase/sdk`, được duy trì đồng bộ với cột “Khung và ứng dụng” ở `docs/design/components/icons.md` (KI8). Validator từ chối giá trị ngoài union. Không đọc Markdown trong runtime và không thêm dependency UI vào SDK. Khi thêm/bỏ/đổi tên icon trong KI8, cập nhật union và test SDK trong cùng thay đổi; review design vẫn theo cổng UX hiện hành.
+
+Đây là trường optional, chỉ mở rộng hình dạng manifest; thêm tên vào union cũng chỉ mở rộng tập giá trị. Cả hai là bổ sung tương thích trong manifest 1.2 và tăng minor theo ADR-005 §4; trường được đưa vào snapshot/hash chuẩn hoá của manifest. Không cần migration dữ liệu nghiệp vụ hoặc backfill. Chuẩn 1.1 hiện hành và module chưa khai icon giữ nguyên hợp lệ.
+
+| 7 · Icon | §7 mới, KI8 của UX | Story Dev: thêm union `ModuleIconName` và `admin.icon?` vào SDK; validator chỉ nhận union; snapshot/hash giữ trường; test thiếu icon và icon hợp lệ/không hợp lệ; renderer dùng icon theo tên ở bước giao diện riêng |
+
 ## Hệ quả
 
 Module mới đủ metadata thì dựng được màn và agent dùng cùng hợp đồng; không cần logic ngành trong admin. Máy chủ thêm tính dấu trên trang và validate metadata, nhưng không cần hạ tầng mới. C06 phải thêm khai báo máy/form và mapping đọc tên; lệnh chuyển cần kiểm trạng thái nguồn khi admin gửi. Dữ liệu riêng tư chỉ hiện sau lần đọc được phép, nên lỗi trùng có thể chỉ hiện câu chung nếu actor không có quyền xem liên hệ.
@@ -140,6 +151,9 @@ Module mới đủ metadata thì dựng được màn và agent dùng cùng hợ
 2. Máy trạng thái có input mapping, expected source và inverse bắt buộc cho kanban C05 (§2).
 3. Form sửa dùng patch, typed lỗi và đọc tên qua query có gate; fallback không lộ bản ghi (§3–§4).
 4. Allowlist kiểu, hoãn G9 và kế hoạch phiên bản 1.2 (§5–§6).
+5. Khoá `admin.icon` optional và union tên icon duy trì trong SDK theo KI8 (§7).
+
+Quyết định được người dùng duyệt ngày 21/11/2026 theo chỉ thị tại chat chính; Tech Lead ghi nhận phạm vi và giao story hiện thực tương ứng. Phê duyệt này chỉ áp dụng các hợp đồng §1–§7, không duyệt các thay đổi giao diện/renderer ngoài phạm vi đã nêu.
 
 ## Khi nào xem lại
 
