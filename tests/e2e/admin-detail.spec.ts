@@ -203,6 +203,21 @@ test('C05-S08 detail batches reads, formats fields, hides denied refs, pages rel
   await expect(
     page.getByRole('heading', { name: title, exact: true }),
   ).toBeVisible();
+  const statusBadge = page.locator('.record-status');
+  await expect(statusBadge).toBeVisible();
+  await expect(statusBadge.locator('[aria-hidden="true"]')).toHaveText('○');
+  await expect(statusBadge.locator('span').last()).toHaveText(vi['admin.all']);
+  await expect(statusBadge).toHaveCSS('display', 'inline-flex');
+  expect(
+    await statusBadge.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return (
+        parseFloat(style.borderRadius) > 0 &&
+        parseFloat(style.paddingLeft) > 0 &&
+        style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+      );
+    }),
+  ).toBe(true);
   expect(reads).toHaveLength(1);
   expect(reads[0]).toEqual([
     {

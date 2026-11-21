@@ -186,8 +186,9 @@ export function RecordDetail({
             )}
           </header>
           {status && (
-            <p className="collection-choice">
-              {formatAdminValue(status, record)}
+            <p className="record-status">
+              <span aria-hidden="true">○</span>
+              <span>{formatAdminValue(status, record)}</span>
             </p>
           )}
           <dl>

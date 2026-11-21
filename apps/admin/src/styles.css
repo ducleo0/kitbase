@@ -971,6 +971,16 @@ h1 {
 .collection-choice {
   color: var(--kb-primary);
 }
+.record-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: var(--kb-space-1);
+  font-size: var(--kb-text-xs);
+  padding: var(--kb-space-1) var(--kb-space-2);
+  border-radius: var(--kb-radius-full);
+  background: var(--kb-surface-2);
+}
 .collection-page dd {
   margin: 0 0 var(--kb-space-4);
   overflow-wrap: anywhere;
