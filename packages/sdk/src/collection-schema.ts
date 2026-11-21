@@ -10,6 +10,16 @@ export interface CollectionDefinition {
   defaultSort?: { readonly field: string; readonly dir: 'asc' | 'desc' };
   search?: boolean;
   countsBy?: readonly string[];
+  namedFilters?: Readonly<
+    Record<
+      string,
+      {
+        labelKey: string;
+        filter: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+        markRows?: true;
+      }
+    >
+  >;
 }
 
 export function isListCollection(definition: CollectionDefinition): boolean {
@@ -101,6 +111,7 @@ export function collectionInputSchema(
   return z.strictObject({
     ids: z.array(z.uuid()).min(1).max(100).optional(),
     filter: z.strictObject(filters).optional(),
+    namedFilter: z.enum(Object.keys(definition.namedFilters ?? {})).optional(),
     ...(definition.search ? { q: z.string().min(2).max(100).optional() } : {}),
     sort: z
       .strictObject({
@@ -120,6 +131,9 @@ export function collectionInputSchema(
         countsBy: z.enum(definition.countsBy ?? []).optional(),
         ext: z.literal(true).optional(),
         refs: z.literal(true).optional(),
+        matches: definition.namedFilters
+          ? z.literal(true).optional()
+          : z.never().optional(),
       })
       .optional(),
   });

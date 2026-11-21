@@ -52,6 +52,48 @@ function fixture(overrides: Partial<CollectionDefinition> = {}) {
 }
 
 describe('collection list declaration', () => {
+  it('validates named filter conditions and exposes bounded input and PII matches (C05-S07)', () => {
+    const { query } = fixture({
+      namedFilters: {
+        overdue: {
+          labelKey: 'fixture',
+          filter: { stage: { in: ['todo'] }, due_date: { lt: 'today' } },
+          markRows: true,
+        },
+        private: {
+          labelKey: 'fixture',
+          filter: { secret: { eq: 'sensitive' } },
+          markRows: true,
+        },
+      },
+    });
+    expect(
+      query.input.safeParse({
+        namedFilter: 'overdue',
+        include: { matches: true },
+      }).success,
+    ).toBe(true);
+    expect(query.input.safeParse({ namedFilter: 'missing' }).success).toBe(
+      false,
+    );
+    expect(z.toJSONSchema(query.output)).toMatchObject({
+      properties: {
+        items: { items: { properties: { matches: { pii: true } } } },
+      },
+    });
+    for (const filter of [
+      { missing: { eq: 'x' } },
+      { stage: { not: 'done' } },
+      { stage: { eq: 'invalid' } },
+      {},
+    ])
+      expect(() =>
+        validateModuleManifest(
+          fixture({ namedFilters: { bad: { labelKey: 'fixture', filter } } })
+            .manifest,
+        ),
+      ).toThrow();
+  });
   it('registers and hashes schemas including pii and list options', () => {
     const { query, manifest } = fixture();
     expect(validateModuleManifest(manifest).queries[0]?.name).toBe(

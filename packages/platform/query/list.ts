@@ -33,6 +33,9 @@ export async function collectionList<Database>(
   definition: CollectionDefinition,
   table: ModuleManifest['tables'][string],
   input: CollectionListInput,
+  namedFilters: Readonly<
+    Record<string, Record<string, Record<string, unknown>>>
+  > = {},
 ): Promise<CollectionOutput> {
   // Expansion and contextual member/date values are handled by collectionLookup.
   if (input.include?.ext || input.include?.refs)
@@ -57,40 +60,52 @@ export async function collectionList<Database>(
       throw new Error('query.invalid_input');
     conditions.push(...searchConditions(table, input.q));
   }
-  for (const [name, operators] of Object.entries(input.filter ?? {})) {
-    const column = sql.ref(`r.${name}`);
-    for (const [operator, value] of Object.entries(
-      operators as Record<string, unknown>,
-    )) {
-      switch (operator) {
-        case 'eq':
-        case 'me':
-          conditions.push(sql`${column} = ${value}`);
-          break;
-        case 'in':
-          conditions.push(sql`${column} in (${sql.join(value as unknown[])})`);
-          break;
-        case 'isNull':
-          conditions.push(
-            value ? sql`${column} is null` : sql`${column} is not null`,
-          );
-          break;
-        case 'gt':
-          conditions.push(sql`${column} > ${value}`);
-          break;
-        case 'gte':
-          conditions.push(sql`${column} >= ${value}`);
-          break;
-        case 'lt':
-          conditions.push(sql`${column} < ${value}`);
-          break;
-        case 'lte':
-          conditions.push(sql`${column} <= ${value}`);
-          break;
-        default:
-          throw new Error('query.invalid_input');
+  const filterConditions = (filter: Record<string, unknown>) => {
+    const conditions: RawBuilder<unknown>[] = [];
+    for (const [name, operators] of Object.entries(filter)) {
+      const column = sql.ref(`r.${name}`);
+      for (const [operator, value] of Object.entries(
+        operators as Record<string, unknown>,
+      )) {
+        switch (operator) {
+          case 'eq':
+          case 'me':
+            conditions.push(sql`${column} = ${value}`);
+            break;
+          case 'in':
+            conditions.push(
+              sql`${column} in (${sql.join(value as unknown[])})`,
+            );
+            break;
+          case 'isNull':
+            conditions.push(
+              value ? sql`${column} is null` : sql`${column} is not null`,
+            );
+            break;
+          case 'gt':
+            conditions.push(sql`${column} > ${value}`);
+            break;
+          case 'gte':
+            conditions.push(sql`${column} >= ${value}`);
+            break;
+          case 'lt':
+            conditions.push(sql`${column} < ${value}`);
+            break;
+          case 'lte':
+            conditions.push(sql`${column} <= ${value}`);
+            break;
+          default:
+            throw new Error('query.invalid_input');
+        }
       }
     }
+    return conditions;
+  };
+  conditions.push(...filterConditions(input.filter ?? {}));
+  if (input.namedFilter) {
+    const selected = namedFilters[input.namedFilter];
+    if (!selected) throw new Error('query.invalid_input');
+    conditions.push(...filterConditions(selected));
   }
   const where = sql.join(conditions, sql` and `);
   const hash = createHash('sha256')
@@ -100,6 +115,13 @@ export async function collectionList<Database>(
         workspaceId,
         ids: input.ids,
         filter: input.filter,
+        namedFilter: input.namedFilter,
+        namedDefinition: input.namedFilter
+          ? definition.namedFilters?.[input.namedFilter]
+          : undefined,
+        namedCondition: input.namedFilter
+          ? namedFilters[input.namedFilter]
+          : undefined,
         q: input.q,
         sort: { field, dir },
       }),
@@ -118,6 +140,16 @@ export async function collectionList<Database>(
     }
   }
   const fields = [...new Set(['id', ...(input.select ?? definition.fields)])];
+  const matches = input.include?.matches
+    ? sql`, array_remove(array[${sql.join(
+        Object.entries(namedFilters)
+          .filter(([key]) => definition.namedFilters?.[key]?.markRows)
+          .map(
+            ([key, filter]) =>
+              sql`case when ${sql.join(filterConditions(filter), sql` and `)} then ${key}::text else null end`,
+          ),
+      )}]::text[], null) as matches`
+    : sql``;
   const limit = input.limit;
   const comparison = dir === 'asc' ? sql`>` : sql`<`;
   const anchor = expression('a');
@@ -132,7 +164,7 @@ export async function collectionList<Database>(
     valid: boolean;
   }>`
     with anchor as (select * from ${sql.table(definition.entity)} a where a.workspace_id=${workspaceId} and a.id=${after ?? null}),
-    page as (select ${sql.join(fields.map((name) => (table.columns[name]?.kind === 'datetime' ? sql`to_char(${sql.ref(`r.${name}`)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${sql.ref(name)}` : sql.ref(`r.${name}`))))}
+    page as (select ${sql.join(fields.map((name) => (table.columns[name]?.kind === 'datetime' ? sql`to_char(${sql.ref(`r.${name}`)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${sql.ref(name)}` : sql.ref(`r.${name}`))))}${matches}
       from ${sql.table(definition.entity)} r where ${where} and ${pageCondition}
       order by ${order} ${sql.raw(dir)} nulls last, r.id ${sql.raw(dir)} limit ${limit + 1})
     select coalesce((select jsonb_agg(to_jsonb(page)) from page), '[]'::jsonb) as items,

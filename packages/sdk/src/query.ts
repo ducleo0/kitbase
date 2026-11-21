@@ -57,6 +57,17 @@ export function bindCollectionOutput(
         .optional();
   }
   if (Object.keys(refs).length) fields.refs = z.strictObject(refs).optional();
+  if (definition.namedFilters) {
+    const marked = Object.entries(definition.namedFilters).filter(
+      ([, value]) => value.markRows,
+    );
+    const matches = z.array(z.enum(marked.map(([key]) => key))).optional();
+    fields.matches = marked.some(([, value]) =>
+      Object.keys(value.filter).some((field) => columns[field]?.pii),
+    )
+      ? matches.meta({ pii: true })
+      : matches;
+  }
   if (isListCollection(definition) && Object.keys(extensions).length)
     fields.ext = z
       .strictObject(

@@ -7,6 +7,7 @@ import {
 } from './query.js';
 import type { SubscriberContext } from './subscriber.js';
 import {
+  collectionInputSchema,
   filterOperators,
   isListCollection,
   sortableKinds,
@@ -126,6 +127,7 @@ const view = z.strictObject({
   fields: z.array(id).optional(),
   columns: z.array(id).optional(),
   filters: z.array(id).optional(),
+  namedFilters: z.array(id).optional(),
   related: z.array(id).optional(),
   groupBy: id.optional(),
   moveWith: text.optional(),
@@ -391,6 +393,32 @@ export function validateModuleManifest(
         `queries.${query.name}.fields.search_text`,
         'technical search column is private',
       );
+    if (definition.namedFilters) {
+      if (definition.fields.includes('matches'))
+        fail(
+          `queries.${query.name}.fields.matches`,
+          'reserved for named filter matches',
+        );
+      for (const [key, named] of Object.entries(definition.namedFilters)) {
+        const path = `queries.${query.name}.namedFilters.${key}`;
+        if (
+          !id.safeParse(key).success ||
+          !z
+            .strictObject({
+              labelKey: text,
+              filter: z.record(z.string(), z.record(z.string(), z.unknown())),
+              markRows: z.literal(true).optional(),
+            })
+            .safeParse(named).success ||
+          !Object.keys(named.filter).length ||
+          Object.values(named.filter).some((ops) => !Object.keys(ops).length) ||
+          !collectionInputSchema(definition, table?.columns ?? {}).safeParse({
+            filter: named.filter,
+          }).success
+        )
+          fail(path, 'invalid named filter condition or key');
+      }
+    }
     for (const [key, fields] of [
       ['filters', definition.filters],
       ['sorts', definition.sorts],
@@ -543,6 +571,11 @@ export function validateModuleManifest(
         ['columns', v.columns, collection.fields],
         ['filters', v.filters, collection.filters ?? []],
         [
+          'namedFilters',
+          v.namedFilters,
+          Object.keys(collection.namedFilters ?? {}),
+        ],
+        [
           'defaultSort',
           Object.keys(v.defaultSort ?? {}),
           collection.sorts ?? [],
@@ -551,6 +584,8 @@ export function validateModuleManifest(
       ] as const)
         for (const field of values ?? [])
           reference(`admin.views.${key}`, field, new Set(allowed));
+      if (new Set(v.namedFilters).size !== (v.namedFilters?.length ?? 0))
+        fail('admin.views.namedFilters', 'duplicate named filter');
       for (const related of v.related ?? []) {
         const table = manifest.tables[related];
         if (

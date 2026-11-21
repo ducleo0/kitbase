@@ -94,6 +94,8 @@ export function createWorkspaceModuleAccess(
         workspaceId,
         actor,
         async (db) => {
+          const readTime = now();
+          const readClock = () => readTime;
           await sql`set local statement_timeout = '3s'`.execute(db);
           const modules = await available(db, workspaceId, true);
           let recovery:
@@ -107,7 +109,13 @@ export function createWorkspaceModuleAccess(
             db,
             workspaceId,
             modules,
-            collection: collectionLookup(db, workspaceId, actor, modules, now),
+            collection: collectionLookup(
+              db,
+              workspaceId,
+              actor,
+              modules,
+              readClock,
+            ),
           };
           const results: (
             | { ok: true; data: unknown }
@@ -184,7 +192,7 @@ export function createWorkspaceModuleAccess(
                             workspaceId,
                             recovery.actor,
                             modules,
-                            now,
+                            readClock,
                             recovery.modules,
                           )(
                             query.collection,

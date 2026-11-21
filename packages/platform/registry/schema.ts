@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { defineQuery, type CollectionContext } from '../../sdk/src/query.js';
+import {
+  defineQuery,
+  isCoreListQuery,
+  type CollectionContext,
+} from '../../sdk/src/query.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import {
@@ -49,6 +53,52 @@ export function workspaceSchema(
               return {
                 ...(table?.titleField ? { titleField: table.titleField } : {}),
                 search: collection?.search === true,
+                namedFilters: Object.fromEntries(
+                  Object.entries(collection?.namedFilters ?? {}).filter(
+                    ([key]) => view.namedFilters?.includes(key),
+                  ),
+                ),
+                filters: (view.filters ?? []).map((field) => {
+                  const column = table?.columns[field];
+                  const target = column?.ref;
+                  const targetModule = modules.find(
+                    (candidate) => candidate.id === target?.split('.')[0],
+                  );
+                  const targetTable =
+                    targetModule?.tables[target?.split('.')[1] ?? ''];
+                  const lookup = targetModule?.queries.find(
+                    (q) =>
+                      q.collection !== undefined &&
+                      q.collection.entity === target &&
+                      isCoreListQuery(q) &&
+                      !!targetTable?.titleField &&
+                      q.collection.fields.includes(targetTable.titleField) &&
+                      allowed(q.permission),
+                  );
+                  // Without a readable list source, omit picker metadata so the
+                  // admin does not offer a control that cannot load choices.
+                  return {
+                    field,
+                    kind: column?.kind ?? 'text',
+                    labelKey: column?.labelKey,
+                    ...(column?.enumValues
+                      ? {
+                          enumLabels: Object.fromEntries(
+                            column.enumValues.map((value) => [
+                              value,
+                              `${view.entity}.${field}.${value}`,
+                            ]),
+                          ),
+                        }
+                      : {}),
+                    ...(lookup && targetTable?.titleField
+                      ? {
+                          query: lookup.name,
+                          titleField: targetTable.titleField,
+                        }
+                      : {}),
+                  };
+                }),
                 columns: (view.columns ?? []).map((field) => ({
                   field,
                   kind: table?.columns[field]?.kind ?? 'text',
