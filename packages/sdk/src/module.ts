@@ -21,6 +21,21 @@ import {
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const text = z.string().min(1);
 const name = permissionKeySchema;
+/** KI8: docs/design/components/icons.md, “Khung và ứng dụng”. */
+export const moduleIconNames = [
+  'house',
+  'layout-grid',
+  'package',
+  'users',
+  'contact-round',
+  'list-checks',
+  'history',
+  'settings',
+  'monitor-smartphone',
+  'file-pen-line',
+] as const;
+export type ModuleIconName = (typeof moduleIconNames)[number];
+
 export const moduleVersionSchema = z
   .string()
   .regex(
@@ -183,6 +198,7 @@ export const moduleManifestSchema = z.strictObject({
     .optional(),
   admin: z
     .strictObject({
+      icon: z.enum(moduleIconNames).optional(),
       views: z.array(view),
       screens: z
         .array(z.strictObject({ id: name, labelKey: text, permission: name }))
