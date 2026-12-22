@@ -551,7 +551,12 @@ describe('create and edit', () => {
       ).toEqual({
         status: 'rejected',
         code: 'contacts.phone_taken',
-        details: { paths: ['phone', `contacts.contact/${first.contactId}`] },
+        details: {
+          // ADR-019 §4: the legacy paths stay; field/reference are added.
+          paths: ['phone', `contacts.contact/${first.contactId}`],
+          field: 'phone',
+          reference: { entity: 'contacts.contact', id: first.contactId },
+        },
       });
       // Re-spelling the contact's own number is not a conflict.
       expect(
@@ -581,7 +586,12 @@ describe('create and edit', () => {
     ).toEqual({
       status: 'rejected',
       code: 'contacts.phone_taken',
-      details: { paths: ['phone', `contacts.contact/${holder.contactId}`] },
+      details: {
+        // ADR-019 §4: the legacy paths stay; field/reference are added.
+        paths: ['phone', `contacts.contact/${holder.contactId}`],
+        field: 'phone',
+        reference: { entity: 'contacts.contact', id: holder.contactId },
+      },
     });
     expect(
       await run(a, 'contacts.update_contact', {
@@ -591,7 +601,12 @@ describe('create and edit', () => {
     ).toEqual({
       status: 'rejected',
       code: 'contacts.phone_taken',
-      details: { paths: ['phone', `contacts.contact/${holder.contactId}`] },
+      details: {
+        // ADR-019 §4: the legacy paths stay; field/reference are added.
+        paths: ['phone', `contacts.contact/${holder.contactId}`],
+        field: 'phone',
+        reference: { entity: 'contacts.contact', id: holder.contactId },
+      },
     });
     expect(await footprint(a)).toEqual(before);
 

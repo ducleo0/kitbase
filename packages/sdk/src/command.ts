@@ -56,12 +56,22 @@ export interface CommandBatch {
   commands: CommandCall[];
   idempotencyKey: string;
 }
+/**
+ * Rejection details (ADR-002 §11, ADR-018 §4, ADR-019 §4). `field` is a
+ * top-level input name; `reference` only accompanies `field` and carries no value.
+ */
+export interface RejectionDetails {
+  paths?: string[];
+  referencedBy?: string[];
+  field?: string;
+  reference?: { entity: string; id: string };
+}
 export type ApplyResult =
   | { status: 'applied'; runId: string; outputs: unknown[]; replayed?: boolean }
   | {
       status: 'rejected';
       code: string;
-      details?: { paths?: string[]; referencedBy?: string[] };
+      details?: RejectionDetails;
     }
   | { status: 'failed'; code: 'command.failed'; traceId: string };
 export interface RowChange {
@@ -80,7 +90,7 @@ export interface ChangeSetPreview {
       | {
           ok: false;
           code: string;
-          details?: { paths?: string[]; referencedBy?: string[] };
+          details?: RejectionDetails;
         }
     )
   >;
@@ -131,7 +141,7 @@ export interface CommandContext<Database> {
   reject(
     code: string,
     paths?: string[],
-    details?: { referencedBy: string[] },
+    details?: Omit<RejectionDetails, 'paths'>,
   ): never;
 }
 export interface CommandDef<Input, Output, Database> {

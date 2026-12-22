@@ -99,8 +99,24 @@ test('C05-S08 detail batches reads, formats fields, hides denied refs, pages rel
             entity: 'sample.record',
             kind: 'form',
             command: 'sample.edit',
+            query: 'sample.records',
             formMode: 'edit',
             labelKey: 'admin.demo.records',
+            // ADR-019 §6: only forms with full metadata are rendered.
+            form: {
+              idInput: 'recordId',
+              idOutput: 'id',
+              fields: [
+                {
+                  input: 'name',
+                  field: 'name',
+                  kind: 'text',
+                  labelKey: 'admin.demo.name',
+                  required: false,
+                  nullable: false,
+                },
+              ],
+            },
           },
         ]
       : []),

@@ -30,6 +30,7 @@ import {
   type ChangeSetApplyResult,
   type UserActor,
   type RegisteredCommand,
+  type RejectionDetails,
 } from '../../sdk/src/index.js';
 import type { Tenancy } from '../tenancy/index.js';
 import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
@@ -133,10 +134,78 @@ class Rejection extends Error {
     readonly code: string,
     readonly paths?: string[],
     readonly referencedBy?: string[],
+    readonly field?: string,
+    readonly reference?: { entity: string; id: string },
   ) {
     super(code);
   }
 }
+const inputField = /^[A-Za-z][A-Za-z0-9_]*$/;
+const legacyReference =
+  /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\/([0-9a-fA-F-]{36})$/;
+/**
+ * ADR-019 §4: typed field/reference details, plus the legacy
+ * `[field, '<entity>/<uuid>']` paths form. A reference must point to a table of
+ * the rejecting module or of one of its declared dependencies; otherwise only
+ * the original paths are kept.
+ */
+export function rejectionFieldDetails(
+  commandName: string,
+  modules: readonly ModuleManifest[],
+  paths: string[] | undefined,
+  details?: Omit<RejectionDetails, 'paths'>,
+): Pick<RejectionDetails, 'field' | 'reference'> {
+  const owner = modules.find(
+    (module) => module.id === commandName.split('.')[0],
+  );
+  const allowed = (entity: string) =>
+    !!owner &&
+    [owner.id, ...Object.keys(owner.dependsOn)].some((id) => {
+      const module = modules.find((candidate) => candidate.id === id);
+      return (
+        !!module &&
+        entity.startsWith(`${id}.`) &&
+        Object.hasOwn(module.tables, entity.slice(id.length + 1))
+      );
+    });
+  const checked = (
+    field: string | undefined,
+    reference: { entity: string; id: string } | undefined,
+  ) =>
+    field && inputField.test(field)
+      ? {
+          field,
+          ...(reference &&
+          allowed(reference.entity) &&
+          z.uuid().safeParse(reference.id).success
+            ? { reference: { entity: reference.entity, id: reference.id } }
+            : {}),
+        }
+      : {};
+  if (details?.field) return checked(details.field, details.reference);
+  const legacy =
+    paths?.length === 2 ? legacyReference.exec(paths[1] ?? '') : null;
+  if (legacy?.[1] && legacy[2])
+    return checked(paths?.[0], { entity: legacy[1], id: legacy[2] });
+  return {};
+}
+const rejectionDetails = (
+  error: Rejection | UndoRejection,
+): { details?: RejectionDetails } => {
+  const details: RejectionDetails = {
+    ...(error.paths ? { paths: error.paths } : {}),
+    ...(error instanceof Rejection && error.referencedBy
+      ? { referencedBy: error.referencedBy }
+      : {}),
+    ...(error instanceof Rejection && error.field
+      ? { field: error.field }
+      : {}),
+    ...(error instanceof Rejection && error.reference
+      ? { reference: error.reference }
+      : {}),
+  };
+  return Object.keys(details).length ? { details } : {};
+};
 const canonical = (value: unknown): string => {
   if (value instanceof Set) return canonical([...value].sort());
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -1063,9 +1132,21 @@ export class CommandBus<Database> {
                     });
                   },
                   reject: (code, paths, details) => {
+                    const typed = rejectionFieldDetails(
+                      command.name,
+                      this.options.registry?.list() ?? [],
+                      paths,
+                      details,
+                    );
                     const error =
                       /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(code)
-                        ? new Rejection(code, paths, details?.referencedBy)
+                        ? new Rejection(
+                            code,
+                            paths,
+                            details?.referencedBy,
+                            typed.field,
+                            typed.reference,
+                          )
                         : new Error('Invalid rejection code');
                     attemptFailure ??= { error };
                     throw attemptFailure.error;
@@ -1275,16 +1356,7 @@ export class CommandBus<Database> {
             ? {
                 ok: false as const,
                 code: error.code,
-                ...(error.paths || error.referencedBy
-                  ? {
-                      details: {
-                        ...(error.paths ? { paths: error.paths } : {}),
-                        ...(error.referencedBy
-                          ? { referencedBy: error.referencedBy }
-                          : {}),
-                      },
-                    }
-                  : {}),
+                ...rejectionDetails(error),
               }
             : (successful[index] ?? {
                 ok: false as const,
@@ -1322,16 +1394,7 @@ export class CommandBus<Database> {
         return {
           status: 'rejected',
           code: error.code,
-          ...(error.paths || (error instanceof Rejection && error.referencedBy)
-            ? {
-                details: {
-                  ...(error.paths ? { paths: error.paths } : {}),
-                  ...(error instanceof Rejection && error.referencedBy
-                    ? { referencedBy: error.referencedBy }
-                    : {}),
-                },
-              }
-            : {}),
+          ...rejectionDetails(error),
         };
       return { status: 'failed', code: 'command.failed', traceId: runId };
     }

@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S09 · lỗi theo ô và bản ghi liên quan
+
+- Kết quả `rejected` thêm tương thích `details.field` và `details.reference` (ADR-019 §4); `paths`/`referencedBy` giữ nguyên. Bus chuẩn hoá mẫu cũ `[field, '<entity>/<uuid>']` và chi tiết có kiểu; reference chỉ giữ khi trỏ bảng của module phát lỗi hoặc dependency đã khai, id là UUID, field là input cấp đầu.
+- Nhật ký lệnh vẫn chỉ ghi mã từ chối; không ghi reference, paths hay giá trị.
+
 ## C06-S01 · điểm ghép module đầu tiên
 
 - `pnpm db:migrate` / `db:reset` chạy từ điểm ghép `apps/api/src/migrate.ts`; platform xuất `runMigrationCli({registry, moduleMigrations, argv})` qua `tenancy/index.ts`, không import module nào. Biến môi trường giữ nguyên.
