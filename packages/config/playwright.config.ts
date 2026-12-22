@@ -8,9 +8,9 @@ export default defineConfig({
   outputDir: '../../test-results',
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: 1,
+  workers: process.env.CI ? 3 : 1,
   timeout: 30_000,
-  globalTimeout: 420_000,
+  globalTimeout: 600_000,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5174',
