@@ -1,62 +1,84 @@
-# Roadmap · lõi nền tảng
+# Roadmap · lõi nền tảng, bản tự host
 
-> Trạng thái: **đã duyệt (24/10/2026)** · PM · 24/10/2026 · cập nhật sau mỗi epic xong.
-> Cập nhật 24/10/2026 theo quyết định ở bước kỹ thuật C01 (PR #12): C01 chia hai đợt quanh C03; bảng sự kiện chờ phát chuyển từ C04 sang C03; thêm ADR-014, 015.
-> Quyết định nền: PDR-004 (lõi trước, kit ngành chọn sau). Kiến trúc: ADR-001–006, 014–017. Không làm: `non-goals.md`.
-> Roadmap kit Bán lẻ ngày 23/10 và task chi tiết của các epic chưa tới lượt đã bỏ (dọn repo 24/10); nội dung cũ còn trong lịch sử git.
-> Người dùng duyệt 28/10/2026 (spec PR #57, ADR-016 PR #58): C02 gồm S01–S07 + S10, nghiệm thu API/test, không cần UX; thực thi seed (S08) và màn quản lý cài đặt (S09) chuyển sang C06 cùng kit thật.
-> Cập nhật 03/11/2026: C04 đã xong (S01–S06, PR #88–#93, release v0.3.0). Người dùng duyệt spec C06 (PR #96) và ADR-009 (PR #95) ngày 03/11/2026, chọn mọi câu hỏi theo đề xuất: hoãn thực thi dữ liệu mẫu (C02-S08, S10 của C06) tới kit ngành, màn Ứng dụng chỉ xem và cài kit, brainstorm kit ngành khi đợt 1 C06 merge.
-> Cập nhật 03/11/2026 (sau duyệt): issue C06 #97–#105; ADR-018 (tham chiếu giữa module, kiểu ngày, PR #106) và UX màn Ứng dụng C06-S08 (PR #107) đã duyệt.
-> Cập nhật 30/10/2026: C01 và C03 đã xong (release v0.1.0); C02 đã xong (S01–S07 + S10, PR #68–#75, release v0.2.0 ngày 30/10/2026). Người dùng chốt Q1–Q3 ngày 30/10/2026: không thêm trạng thái "chưa gửi được" cho lời mời, giữ email đăng nhập và thu hồi phiên như hiện tại, dời webhook vào sang C10. Người dùng duyệt spec C04 (PR #77) và ADR-017 bổ sung ADR-004 (PR #79) ngày 30/10/2026; issue C04 #81–#86.
+> Trạng thái: **chờ duyệt bản 22/12/2026** (đổi hướng sang tự host, PDR-005) · PM · 22/12/2026 · cập nhật sau mỗi epic xong.
+> Bản đã duyệt trước đó: 24/10/2026 (lõi trước, PDR-004), cập nhật tới 03/11/2026. Nội dung cũ còn trong lịch sử git.
+> **22/12/2026:** product owner quyết Kitbase là phần mềm khách tự cài (self-host), không làm SaaS; một bản cài vẫn chia nhiều workspace. Ưu tiên số 1: mốc **M1 Dùng cơ bản**. Thêm epic C15 (cài đặt tự host), C14 đổi thành vận hành bản tự host. Xem PDR-005.
+> Quyết định nền: PDR-004, PDR-005. Kiến trúc: ADR-001–006, 009, 014–020. Không làm: `non-goals.md`.
 
 ## 1. Quy trình mỗi epic
 
-Theo `CLAUDE.md` mục "Quy trình một epic". Mỗi epic đi qua đủ các cổng, bước sau chỉ bắt đầu khi bước trước đã duyệt:
+Theo `CLAUDE.md` mục "Quy trình một epic": spec → UI demo (nếu có thiết kế mới) → ADR (nếu thiếu) → code → bạn test trên máy → merge → release. Spec làm tới đâu viết tới đó.
 
-1. spec (`brief.md`) và task (`stories.md`);
-2. UI demo;
-3. ADR nếu còn thiếu;
-4. code;
-5. bạn test trên máy;
-6. merge;
-7. release.
+## 2. Ba mốc tiếp theo
 
-Spec làm tới đâu viết tới đó: epic chỉ có task khi tới lượt spec.
+### Đã có (tới 22/12/2026)
 
-## 2. Thứ tự
+C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên, vai trò, Lớp lệnh (nháp, duyệt, nhật ký, hoàn tác), sự kiện và việc nền. C05-S01–S08, S12: truy vấn, điều hướng, danh sách, lọc, trang chi tiết. C06-S01–S08: module Liên hệ, Công việc, kit "Khởi đầu", màn Ứng dụng.
 
-| Đợt | Epic | Xong đợt thì có gì |
-|---|---|---|
-| **A · Nền móng** | C01 đợt 1 → C03-S01, S02 → C01 đợt 2 → C02; C03 → C04 | Đăng nhập, workspace, thành viên. Một module cài được từ manifest. Mọi thay đổi đi qua Lớp lệnh: nháp, duyệt, nhật ký, hoàn tác. Sự kiện và việc nền chạy |
-| **B · Dùng được** | C05 ‖ C06 → C07 → C08 | Kit mẫu "Khởi đầu" cài vào workspace trống; admin tự sinh; agent đọc dữ liệu và soạn nháp để duyệt. **Chọn kit ngành đầu tiên trong đợt này** |
-| **C · Mở rộng** | C09 ‖ C10 ‖ C13 ‖ C14 | Tự động hoá, khung kết nối, tuân thủ dữ liệu cá nhân, vận hành (staging, sao lưu, theo dõi lỗi) |
-| **D · Theo kit ngành** | C11 ‖ C12 | Bộ dựng website và onboarding qua chat, làm theo nhu cầu của kit ngành đã chọn |
-| Sau lõi | K01… | Kit ngành đầu tiên (brainstorm riêng) |
+**Còn thiếu để dùng:** chưa tạo, sửa liên hệ và việc trên giao diện được; chưa cài được lên máy chủ nào ngoài máy dev.
 
-`→` là phải xong trước, `‖` là chạy song song được.
+### M1 · Dùng cơ bản (làm ngay)
 
-**C01 chia hai đợt** (brief C01, Q5 sửa 24/10/2026). Thay đổi workspace và thành viên phải đi qua Lớp lệnh, nên:
-- **C01 đợt 1:** S00 (nền móng code), S01 (đăng nhập bằng email), S08 (danh sách cho phép). Không cần C03, code được ngay.
-- **C03-S01, S02** (lô lệnh, nhật ký) làm tiếp, nên spec C03 trình trước C02.
-- **C01 đợt 2:** S03, S07, S09, S04, S05, S06, sau khi C03-S01, S02 merge.
-- C02 cần workspace và vai trò nên chờ C01 đợt 2. Phần còn lại của C03 chạy song song với C01 đợt 2 và C02.
+**Định nghĩa.** Một người cài Kitbase lên máy chủ theo hướng dẫn. Sau đó, trên **cả máy tính và điện thoại**:
 
-```mermaid
-flowchart LR
-  C01a["C01 đợt 1: S00, S01, S08"] --> C03a["C03-S01, S02"]
-  C03a --> C01b["C01 đợt 2: S03–S09"]
-  C03a --> C03["C03 phần còn lại"]
-  C01b --> C02
-  C03 --> C04
-  C02 & C03 --> C05 & C06
-  C05 & C06 --> C07 --> C08
-  C04 --> C09 & C10
-  C08 --> C09 & C12
-  C07 --> C13
-  C04 --> C14
-  C05 & C10 --> C11
-  C11 --> C12
-```
+1. Chủ đăng nhập bằng email (email gửi bằng máy chủ email của khách).
+2. Chủ tạo workspace, mời Nhân viên; Nhân viên nhận lời mời và vào được.
+3. Chủ cài kit "Khởi đầu" ở màn Ứng dụng.
+4. Chủ và Nhân viên tạo, sửa, xem, tìm liên hệ.
+5. Tạo, sửa, xem việc; giao việc cho một thành viên; gắn việc với một liên hệ.
+6. Chuyển trạng thái việc (Cần làm → Đang làm → Xong); nhận ra việc trễ hạn.
+7. Mọi thay đổi có nhật ký, hoàn tác được.
+8. Hai workspace trong cùng bản cài không thấy dữ liệu của nhau.
+
+**Ví dụ nghiệm thu.** Anh Tuấn (người cài) dựng Kitbase trên máy chủ của tiệm, tên miền `app.tiemlan.vn`, mất dưới 60 phút. Chị Lan (Chủ) nhận email đăng nhập, tạo workspace "Tiệm Lan", mời bạn Hoa (Nhân viên), cài kit "Khởi đầu". Trên điện thoại, Lan thêm liên hệ "Anh Minh – 0901 234 567", tạo việc "Gọi lại báo giá" hạn thứ Sáu, giao cho Hoa, gắn với anh Minh. Hoa mở điện thoại, thấy việc trong "Việc của tôi", chuyển sang "Đang làm" rồi "Xong". Lan xem Nhật ký thấy đủ các bước.
+
+**Thứ tự** (số nhỏ làm trước; cùng nhóm chữ cái chạy song song được):
+
+| # | Mã | Việc | Issue | Vì sao ở đây |
+|---|---|---|---|---|
+| 1a | C05-S09 | Form tạo và sửa bản ghi | #134 (PR #159 đang review) | Thiếu nó thì không tạo/sửa được gì trên giao diện |
+| 1b | C15-S01 | Chạy local không vướng: reset sạch, đủ biến | mới (xem §8) | Product owner đang vướng khi test; không cần ADR, làm ngay song song |
+| 2a | C05-S10 | Chọn liên hệ và người phụ trách trong form | #135 | Cần để giao việc và gắn việc với liên hệ |
+| 2b | C05-S11 | Bảng theo trạng thái, đổi trạng thái | #136 | Cần để chuyển trạng thái việc trên điện thoại |
+| 3 | C06-S09 | Liên hệ và Công việc trên admin tự sinh | #105 | Gom mọi màn thành luồng dùng thật; xong thì release C05 + C06 |
+| 4 | C15-S02 | Gói cài một lệnh, có HTTPS | mới | Chờ ADR self-host (Tech Lead) |
+| 5a | C15-S03 | Email bằng máy chủ email của khách, gửi thử | mới | Không có email thì không đăng nhập được |
+| 5b | C15-S04 | Người quản trị đầu tiên, đăng ký đóng | mới | Không có thì người lạ biết địa chỉ cũng đăng ký được |
+| 6 | C15-S05 | Hướng dẫn cài tiếng Việt, diễn tập cài | mới | Nghiệm thu cả mốc M1 trên máy chủ thật |
+
+Xen vào khi rảnh (nhỏ, đã duyệt, không chặn mốc): #156 icon "đã hoàn tác", PR #157, #158 (icon trong thiết kế). Đầu mối theo dõi C05: #126.
+
+**M1 xong khi:** C15-S05 diễn tập đạt, và product owner tự đi lại ví dụ nghiệm thu ở trên trên điện thoại và báo "đạt". Release `v0.4.0` (C05 + C06) khi xong bước 3; `v0.5.0` (M1) khi xong bước 6.
+
+### M2 · Giao khách đầu tiên (ngay sau M1, trước khi khách nhập dữ liệu thật)
+
+Epic **C14 · Vận hành bản tự host**, spec khi M1 gần xong:
+
+- Cập nhật phiên bản bằng một lệnh, tự sao lưu trước khi nâng, migration an toàn trên dữ liệu thật.
+- Sao lưu theo lịch và khôi phục, đã diễn tập khôi phục.
+- Khi lỗi, người cài biết lỗi gì để báo (không có giám sát tập trung).
+- Nhập liên hệ từ Excel (N35) chỉ xét khi khách đầu tiên có danh sách sẵn.
+
+Lý do không gộp vào M1: M1 là để dùng thử và kiểm giả định; M2 là điều kiện để giữ dữ liệu thật. Tách ra giúp có bản dùng thử sớm hơn (Q6 hỏi lại).
+
+### M3 · Trợ lý (agent)
+
+C07 (cổng LLM, **khoá do khách tự cấp**, Q5) → C08 (agent đọc dữ liệu, soạn bản nháp). Trước C08: ADR trường do workspace tự thêm (#144) và chọn kit ngành đầu tiên (C06 Q5). Thứ tự M2 trước M3 là câu hỏi Q4.
+
+### Sau ba mốc
+
+C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuân thủ, C11 website, C12 onboarding qua chat, đăng nhập Google (C01-S02), kit ngành K01. Thứ tự chốt khi M3 xong và có phản hồi từ khách đầu tiên.
+
+### Dời ra sau và lý do
+
+| Việc | Trước đây | Giờ | Lý do |
+|---|---|---|---|
+| C07, C08 agent | Đợt B, ngay sau C05/C06 | M3 | Dùng cơ bản bằng tay trước; agent cần LLM khách tự cấp (Q5) |
+| C14 vận hành | Đợt C, staging + sao lưu cho SaaS | M2, đổi nội dung | Không còn staging/giám sát tập trung; khách tự cập nhật, tự sao lưu |
+| C13 tuân thủ | Đợt C, trước khách thật | Sau M3 | Khách tự host là bên giữ dữ liệu; lõi đã không ghi dữ liệu cá nhân ra log. Xem lại khi khách hỏi |
+| C06-S10 dữ liệu mẫu | Hoãn tới kit ngành | Giữ hoãn | Không cần để dùng cơ bản; liên hệ giả lẫn khách thật là phiền |
+| C01-S02 đăng nhập Google | Cùng C14 | Sau M3 | Mỗi bản cài phải tự đăng ký ứng dụng Google; email đủ dùng |
+| #144 ADR trường tự thêm | Trước C08 | Giữ trước C08 | Không chặn M1 |
 
 ## 3. Lõi "xong" khi
 
@@ -64,35 +86,59 @@ flowchart LR
 - Từ workspace trống: cài kit, agent tạo và sửa dữ liệu qua bản nháp, người duyệt, hoàn tác được, mọi thay đổi có nhật ký.
 - Nhân viên không làm được việc ngoài quyền, kể cả qua agent.
 - Không đọc được dữ liệu của workspace khác. CI chứng minh điều này.
-- Có staging chạy thật, sao lưu đã diễn tập khôi phục.
+- **Một người không viết code Kitbase cài được bản mới theo hướng dẫn** (C15-S05), **nâng phiên bản và khôi phục từ bản sao lưu đã diễn tập** (C14). Thay cho "có staging chạy thật" của bản SaaS.
 
 ## 4. Danh sách epic
 
-Task và tiêu chí nghiệm thu của mỗi epic chỉ viết khi bắt đầu spec epic đó (`docs/product/epics/<mã>-*/stories.md`). Epic chưa tới lượt chỉ có mục tiêu một dòng.
-
-| Mã | Epic | Size | ADR | Mục tiêu | Spec |
+| Mã | Epic | ADR | Mục tiêu | Mốc | Trạng thái |
 |---|---|---|---|---|---|
-| C01 | Tài khoản, workspace, thành viên | M | 003, 006, 014, 015 | Đăng nhập không mật khẩu, workspace riêng, mời thành viên, vai trò Chủ / Nhân viên, chứng minh không rò dữ liệu. Hai đợt: S00, S01, S08 trước C03; S03–S07, S09 sau C03-S01, S02 | `epics/C01-tai-khoan-workspace/` · **đã xong** (v0.1.0) |
-| C02 | Module, kit và manifest | M | 005, 016 | Module/kit khai báo bằng manifest, cài/gỡ cho workspace mà không sửa lõi; S01–S07 + S10, kiểm bằng API/test, không cần UX; seed thực thi và màn quản lý chuyển C06 | `epics/C02-module-kit/` · **đã xong** (v0.2.0) |
-| C03 | Lớp lệnh | L | 002 | Mọi thay đổi qua một cửa: nháp, duyệt, nhật ký, hoàn tác, chống trùng. **C01 đợt 2 cần từ C03-S01, S02:** lệnh kiểm quyền theo `actor.permissions` (ADR-015 §4); endpoint lệnh chung từ chối lệnh của actor `account` (ADR-014 §1); `register_business_table` có biến thể cột phân tách `id` (cho `identity.workspace`); ghi nhật ký cả lần bị từ chối vì quyền; bảng `outbox_event` và `ctx.emit` ghi sự kiện cùng transaction | `epics/C03-lop-lenh/` · **đã xong** (v0.1.0) |
-| C04 | Sự kiện và việc nền | M | 004, 017 | Chuyển phát sự kiện từ outbox (bảng outbox làm ở C03), subscriber, việc nền có thử lại, việc theo lịch (webhook vào dời sang C10, chốt 30/10/2026) | `epics/C04-su-kien-viec-nen/` · **đã xong** (v0.3.0) |
-| C05 | Truy vấn và admin tự sinh | L | 009, 018; cần ADR bổ sung 009 (tìm kiếm, bộ lọc có tên, chuyển trạng thái, form) | Danh sách, chi tiết, form, kanban sinh từ manifest, dùng được trên điện thoại. Bộ chạy truy vấn (S01–S04) mở khoá C06-S05, S06; màn mở khoá C06-S09 | `epics/C05-admin-tu-sinh/` · **spec đã duyệt** (11 story; Q1–Q5 theo đề xuất) |
-| C06 | Liên hệ, Công việc, kit "Khởi đầu" | M | 005, 009, 015, 016, 018 | Hai module dùng chung cho mọi ngành và kit mẫu để kiểm lõi; nhận thực thi seed tuỳ chọn và màn quản lý cài đặt từ C02-S08/S09, kiểm cùng kit thật. Đợt 1 nghiệm thu bằng API, không chờ C05 | `epics/C06-lien-he-cong-viec/` · **spec, ADR-018, UX S08 đã duyệt; đang làm** (9 story, issue #97–#105; S10 hoãn theo Q2) |
-| C07 | Cổng LLM | M | cần 007 | Mọi lượt gọi LLM qua một cổng, đếm chi phí, hạn mức, che dữ liệu cá nhân | chưa |
-| C08 | Agent v0 | L | | Chat đọc dữ liệu và soạn bản nháp trong quyền của người đang chat | chưa |
-| C09 | Tự động hoá | M | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai báo, bật/tắt được | chưa |
-| C10 | Khung kết nối | M | cần 013 | Khung chung cho kết nối ra ngoài: bí mật, gọi ra, webhook vào (nhận từ C04), connector giả lập | chưa |
-| C11 | Bộ dựng website | L | cần 010 | Website dựng từ dữ liệu và section của kit, publish có phiên bản | chưa |
-| C12 | Onboarding qua chat | M | | Từ workspace trống tới kit chạy được bằng một cuộc trò chuyện | chưa |
-| C13 | Dữ liệu cá nhân và tuân thủ | M | | Đánh dấu dữ liệu cá nhân, nhật ký xem, xuất/xoá theo yêu cầu | chưa |
-| C14 | Vận hành nền tảng | M | cần 008, 012 | Log, theo dõi lỗi, staging, sao lưu và khôi phục; đăng nhập Google (C01-S02 dời sang) | chưa |
+| C01 | Tài khoản, workspace, thành viên | 003, 006, 014, 015 | Đăng nhập không mật khẩu, workspace, mời thành viên, vai trò, không rò dữ liệu. Với tự host, danh sách cho phép (S08) thành "đăng ký đóng" ở C15-S04 | — | **xong** (v0.1.0) |
+| C02 | Module, kit và manifest | 005, 016 | Module/kit khai báo bằng manifest, cài/gỡ không sửa lõi | — | **xong** (v0.2.0) |
+| C03 | Lớp lệnh | 002 | Nháp, duyệt, nhật ký, hoàn tác, chống trùng | — | **xong** (v0.1.0) |
+| C04 | Sự kiện và việc nền | 004, 017 | Outbox, subscriber, việc nền thử lại, việc theo lịch | — | **xong** (v0.3.0) |
+| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1 | **đang làm**: còn S09 (PR #159), S10, S11 |
+| C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1 | **đang làm**: còn S09 (#105); S10 hoãn |
+| C15 | **Cài đặt tự host (bản đầu)** | **cần ADR self-host** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1 | **spec chờ duyệt** (`epics/C15-cai-dat-tu-host/`) |
+| C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | cần ADR (cập nhật, sao lưu) | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | chưa |
+| C07 | Cổng LLM | cần 007 | Mọi lượt gọi LLM qua một cổng; **khoá LLM do khách cấp**; đếm lượt dùng để khách biết chi phí; che dữ liệu cá nhân | M3 | chưa |
+| C08 | Agent v0 | cần ADR trường tự thêm (#144) | Chat đọc dữ liệu và soạn bản nháp trong quyền người đang chat | M3 | chưa |
+| C09 | Tự động hoá | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai | Sau | chưa |
+| C10 | Khung kết nối | cần 013 | Bí mật, gọi ra ngoài, webhook vào; với tự host, bí mật nằm trong bản cài của khách | Sau | chưa |
+| C11 | Bộ dựng website | cần 010 | Website từ dữ liệu và section của kit | Sau | chưa |
+| C12 | Onboarding qua chat | | Từ workspace trống tới kit chạy được bằng một cuộc trò chuyện | Sau | chưa |
+| C13 | Dữ liệu cá nhân và tuân thủ | | Đánh dấu dữ liệu cá nhân, nhật ký xem, xuất/xoá theo yêu cầu | Sau | chưa |
 
-## 5. Câu hỏi cho product owner (đã trả lời)
+## 5. Câu hỏi đã trả lời
 
-| # | Câu hỏi | Đề xuất | Quyết định |
+| # | Câu hỏi | Quyết định |
+|---|---|---|
+| R1 | Kiểm lõi bằng gì khi chưa có kit ngành? | Liên hệ + Công việc + kit "Khởi đầu" (C06) · 24/10/2026 |
+| R2 | Website, onboarding làm khi nào? | Sau khi chọn kit ngành · 24/10/2026 |
+| R3 | Tuân thủ, vận hành cần khi nào? | Trước khách thật đầu tiên · 24/10/2026. **Sửa 22/12/2026** (PDR-005): vận hành (C14) ở M2, tuân thủ (C13) sau M3, chờ duyệt |
+| R4 | Brainstorm kit ngành khi nào? | Trong đợt B · 24/10/2026; giữ: trước C08 |
+| R5 | Epic nào spec đầu tiên? | C01, rồi C02, C03 · 24/10/2026 |
+| R6 | SaaS hay tự host? | **Tự host**, một bản cài vẫn chia nhiều workspace · product owner 22/12/2026 (PDR-005) |
+
+## 6. Câu hỏi cho product owner (chờ trả lời)
+
+| # | Câu hỏi | Phương án | Đề xuất |
 |---|---|---|---|
-| R1 | Kiểm lõi bằng gì khi chưa có kit ngành? | Module Liên hệ + Công việc và kit "Khởi đầu" (C06), vì kit ngành nào cũng dùng lại được | Duyệt theo đề xuất · 24/10/2026 |
-| R2 | Website (C11) và onboarding (C12) làm bây giờ hay sau khi chọn kit ngành? | Sau, ở đợt D, vì phụ thuộc nhu cầu của ngành | Duyệt theo đề xuất · 24/10/2026 |
-| R3 | Tuân thủ (C13) và vận hành (C14) cần khi nào? | Đợt C, trước khi có khách thật đầu tiên | Duyệt theo đề xuất · 24/10/2026 |
-| R4 | Brainstorm kit ngành khi nào? | Trong đợt B, để xong lõi là bắt tay vào kit ngay | Duyệt theo đề xuất · 24/10/2026 |
-| R5 | Epic nào làm spec + UI demo đầu tiên? | C01, rồi C02 và C03; trình từng epic một | Duyệt theo đề xuất · 24/10/2026 |
+| Q1 | **Ai cài** Kitbase cho khách? | (a) Mình cài hộ trên máy chủ của khách. (b) Đội IT hoặc đối tác của khách tự cài theo hướng dẫn. (c) Chủ shop tự cài | **(a) trước, viết hướng dẫn đủ cho (b).** Chủ shop không rành kỹ thuật (vision §2) nên (c) không khả thi. Hướng dẫn C15-S05 nhắm người biết dùng máy chủ Linux cơ bản |
+| Q2 | **Một bản cài phục vụ ai?** | (a) Một doanh nghiệp; nhiều workspace dùng cho chi nhánh, mảng kinh doanh. (b) Một bên hosting/đại lý cài một bản cho nhiều doanh nghiệp, mỗi doanh nghiệp một workspace | **Làm cho (a), không chặn (b).** Cách ly workspace đã có nên (b) vẫn chạy được, nhưng không làm tính năng riêng cho bên hosting (thu tiền, hạn mức từng khách) |
+| Q3 | **Ai được tạo tài khoản và workspace** trong một bản cài? | (a) Chỉ người quản trị bản cài và người được mời có tài khoản; ai có tài khoản cũng tạo được workspace như hiện tại. (b) Như (a) nhưng chỉ người quản trị bản cài tạo được workspace. (c) Mở đăng ký như bản local | **(a).** Đóng cửa với người lạ mà không đổi C01 đã làm. (b) thêm một story core; xét khi gặp bên hosting (Q2b) |
+| Q4 | **Agent (LLM) ở mốc nào?** | (a) M1 → M2 (cập nhật, sao lưu) → M3 agent. (b) M1 → M3 agent → M2. (c) Đưa agent vào M1 | **(a).** Agent là khác biệt chính, nhưng không được để khách mất dữ liệu thật. (b) hợp nếu chỉ cần demo agent, chưa giao khách |
+| Q5 | **Khoá LLM** lấy ở đâu? | (a) Khách tự đăng ký nhà cung cấp LLM và khai khoá trong cấu hình bản cài. (b) Mình cấp một cổng LLM chung, tính tiền theo lượt. (c) Chạy mô hình ngay trên máy chủ khách | **(a).** Đúng tinh thần tự host, mình không giữ dữ liệu khách. Màn nhập khoá trên web để sau. Nhà cung cấp nào do Tech Lead đề xuất ở C07 |
+| Q6 | **Sao lưu** nằm ở M1 hay M2? | (a) M2, nhưng M2 bắt buộc xong trước khi bất kỳ khách nào nhập dữ liệu thật. (b) Đưa sao lưu/khôi phục vào M1 | **(a).** M1 nhanh hơn để dùng thử; quy tắc "chưa có M2 thì chưa nhập dữ liệu thật" ghi vào hướng dẫn cài |
+| Q7 | **Thu tiền thế nào** khi không còn thuê bao SaaS? | (a) Phí cài đặt + phí hỗ trợ, cập nhật theo năm. (b) Bán bản quyền theo bản cài. (c) Mở mã nguồn, thu tiền dịch vụ | **Chưa cần chốt; không chặn M1–M3.** Chốt trước khi giao khách đầu tiên. Đến lúc đó không làm khoá bản quyền trong phần mềm (N52) |
+
+## 7. Câu hỏi cho Tech Lead (issue `role:tech-lead`)
+
+PM không chốt kiến trúc. Ba issue mở 22/12/2026 (số issue ở §8):
+
+1. **ADR self-host: đóng gói và cài đặt** (chặn C15-S02–S05): gói chạy, máy chủ tối thiểu, HTTPS và tên miền, file cấu hình và bí mật, email SMTP, cách tạo người quản trị đầu tiên, đăng ký đóng.
+2. **ADR cập nhật phiên bản và sao lưu** (chặn C14, M2): khách tự nâng cấp thì migration, snapshot module (ADR-016 §5–§6), tương thích ngược, sao lưu trước khi nâng, khôi phục.
+3. **Rà ADR hiện có theo hướng tự host:** ADR-001 (H1/H2 nơi đặt máy chủ), ADR-003 (role database ở bản cài của khách), ADR-006 (email, Google), ADR-016 (pipeline deploy, role registry), C07 (khoá LLM khách cấp), C14 cũ (staging).
+
+## 8. Issue theo mốc
+
+_(Điền số issue sau khi tạo; xem mục "Issue" trong PR.)_
