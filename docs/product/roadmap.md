@@ -1,6 +1,6 @@
 # Roadmap · lõi nền tảng, bản tự host
 
-> Trạng thái: **chờ duyệt bản 22/12/2026** (đổi hướng sang tự host, PDR-005) · PM · 22/12/2026 · cập nhật sau mỗi epic xong.
+> Trạng thái: **đã duyệt 22/12/2026** (Q1–Q6 theo đề xuất) (đổi hướng sang tự host, PDR-005) · PM · 22/12/2026 · cập nhật sau mỗi epic xong.
 > Bản đã duyệt trước đó: 24/10/2026 (lõi trước, PDR-004), cập nhật tới 03/11/2026. Nội dung cũ còn trong lịch sử git.
 > **22/12/2026:** product owner quyết Kitbase là phần mềm khách tự cài (self-host), không làm SaaS; một bản cài vẫn chia nhiều workspace. Ưu tiên số 1: mốc **M1 Dùng cơ bản**. Thêm epic C15 (cài đặt tự host), C14 đổi thành vận hành bản tự host. Xem PDR-005.
 > Quyết định nền: PDR-004, PDR-005. Kiến trúc: ADR-001–006, 009, 014–020. Không làm: `non-goals.md`.
@@ -98,7 +98,7 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 | C04 | Sự kiện và việc nền | 004, 017 | Outbox, subscriber, việc nền thử lại, việc theo lịch | — | **xong** (v0.3.0) |
 | C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1 | **đang làm**: còn S09 (PR #159), S10, S11 |
 | C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1 | **đang làm**: còn S09 (#105); S10 hoãn |
-| C15 | **Cài đặt tự host (bản đầu)** | **cần ADR self-host** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1 | **spec chờ duyệt** (`epics/C15-cai-dat-tu-host/`) |
+| C15 | **Cài đặt tự host (bản đầu)** | **cần ADR self-host** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1 | **spec đã duyệt 22/12/2026** (`epics/C15-cai-dat-tu-host/`) |
 | C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | cần ADR (cập nhật, sao lưu) | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | chưa |
 | C07 | Cổng LLM | cần 007 | Mọi lượt gọi LLM qua một cổng; **khoá LLM do khách cấp**; đếm lượt dùng để khách biết chi phí; che dữ liệu cá nhân | M3 | chưa |
 | C08 | Agent v0 | cần ADR trường tự thêm (#144) | Chat đọc dữ liệu và soạn bản nháp trong quyền người đang chat | M3 | chưa |
@@ -114,12 +114,14 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 |---|---|---|
 | R1 | Kiểm lõi bằng gì khi chưa có kit ngành? | Liên hệ + Công việc + kit "Khởi đầu" (C06) · 24/10/2026 |
 | R2 | Website, onboarding làm khi nào? | Sau khi chọn kit ngành · 24/10/2026 |
-| R3 | Tuân thủ, vận hành cần khi nào? | Trước khách thật đầu tiên · 24/10/2026. **Sửa 22/12/2026** (PDR-005): vận hành (C14) ở M2, tuân thủ (C13) sau M3, chờ duyệt |
+| R3 | Tuân thủ, vận hành cần khi nào? | Trước khách thật đầu tiên · 24/10/2026. **Sửa 22/12/2026** (PDR-005): vận hành (C14) ở M2, tuân thủ (C13) sau M3; product owner duyệt 22/12/2026 |
 | R4 | Brainstorm kit ngành khi nào? | Trong đợt B · 24/10/2026; giữ: trước C08 |
 | R5 | Epic nào spec đầu tiên? | C01, rồi C02, C03 · 24/10/2026 |
 | R6 | SaaS hay tự host? | **Tự host**, một bản cài vẫn chia nhiều workspace · product owner 22/12/2026 (PDR-005) |
 
-## 6. Câu hỏi cho product owner (chờ trả lời)
+## 6. Câu hỏi cho product owner (đã trả lời 22/12/2026)
+
+> **Quyết định 22/12/2026:** product owner chọn **theo đề xuất** cho Q1–Q6 (Q4: M1 → M2 → M3). Q7 giữ "chưa cần chốt", chốt trước khi giao khách đầu tiên.
 
 | # | Câu hỏi | Phương án | Đề xuất |
 |---|---|---|---|

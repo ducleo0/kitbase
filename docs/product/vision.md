@@ -1,6 +1,6 @@
 # Kitbase · Tầm nhìn sản phẩm
 
-> Trạng thái: **đã duyệt (23/10/2026)**; **sửa 22/12/2026 theo PDR-005 (tự host thay SaaS), chờ duyệt phần sửa** · PM · 22/12/2026
+> Trạng thái: **đã duyệt (23/10/2026)**; **sửa 22/12/2026 theo PDR-005 (tự host thay SaaS), product owner duyệt 22/12/2026** · PM · 22/12/2026
 > Nguồn: `docs/research/kien-truc-nen-tang.md` (gọi tắt **[NT]**), `docs/research/ke-hoach-xay-dung.md` (**[KH]**).
 > Chưa phỏng vấn shop thật nào. Mọi nhận định về nhu cầu không có nguồn đều đánh dấu **(giả định)** và được kiểm chứng trong pilot.
 

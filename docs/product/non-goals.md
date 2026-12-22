@@ -2,7 +2,7 @@
 
 > Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Cập nhật 24/10/2026 khi dọn repo theo PDR-004: bỏ các mục chỉ thuộc kit Bán lẻ (N01–N06, N08–N14, N16, N22) và N31 (C01 có chuyển workspace). Mục cũ còn trong lịch sử git. Xem `roadmap.md`.
-> Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **chờ duyệt**): sửa N17, N32; thêm mục 5 (N51–N54).
+> Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **product owner duyệt 22/12/2026**): sửa N17, N32; thêm mục 5 (N51–N54).
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 
 Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật (phỏng vấn hoặc pilot), trả lời được "nếu không làm, chủ shop xoay xở thế nào?", và không làm chậm mốc pilot.

@@ -1,6 +1,6 @@
 # PDR-005 · Khách tự host thay cho SaaS; làm xong mốc "Dùng cơ bản" trước
 
-> Trạng thái: **hướng đi do product owner quyết (22/12/2026)**; mốc, thứ tự và câu hỏi Q1–Q7 **chờ duyệt** · PM · 22/12/2026
+> Trạng thái: **hướng đi do product owner quyết (22/12/2026)**; mốc, thứ tự và Q1–Q6 **product owner duyệt 22/12/2026, theo đề xuất**; Q7 chưa chốt · PM · 22/12/2026
 > Thay một phần: `vision.md` (Kitbase là SaaS), `roadmap.md` §2–§4 (thứ tự đợt B–D), `non-goals.md` N17, N32. Giữ nguyên: PDR-004 (lõi trước, kit ngành chọn sau), mọi ADR đã duyệt cho tới khi Tech Lead rà lại (issue Tech Lead ghi ở §6).
 
 ## Bối cảnh
@@ -52,7 +52,7 @@ Chọn **B**.
 ## Hệ quả
 
 - `roadmap.md` viết lại theo ba mốc: **M1 Dùng cơ bản**, **M2 Giao khách đầu tiên**, **M3 Trợ lý (agent)**; phần còn lại để sau.
-- Spec C15 ở `epics/C15-cai-dat-tu-host/` (5 story, chờ duyệt). C15-S01 làm được ngay, không cần ADR; S02–S05 chờ ADR của Tech Lead.
+- Spec C15 ở `epics/C15-cai-dat-tu-host/` (5 story, đã duyệt 22/12/2026). C15-S01 làm được ngay, không cần ADR; S02–S05 chờ ADR của Tech Lead.
 - `non-goals.md`: thêm mục SaaS không làm (N51–N54); N17 đổi lý do; N32 xem lại theo Q3.
 - Các ADR nhắc tới hosting, staging, deploy (ADR-001 H1/H2, ADR-016 §5–§6, C14) cần Tech Lead rà lại. PM không quyết phần kiến trúc.
 - Rủi ro mới: **mỗi khách một bản cài là mỗi khách một máy chủ có thể hỏng**. Lỗi migration hay mất dữ liệu ở máy khách khó sửa từ xa hơn SaaS. Vì vậy M2 (cập nhật, sao lưu) phải xong trước khi bất kỳ khách nào nhập dữ liệu thật.

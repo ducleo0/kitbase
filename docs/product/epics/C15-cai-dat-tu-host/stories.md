@@ -1,6 +1,6 @@
 # C15 · Cài đặt tự host (bản đầu): stories và tiêu chí nghiệm thu
 
-> Trạng thái: **chờ duyệt** · PM · 22/12/2026 · Nguồn: [brief](brief.md), PDR-005.
+> Trạng thái: **đã duyệt 22/12/2026** · PM · 22/12/2026 · Nguồn: [brief](brief.md), PDR-005.
 > **5 story:** 3 `size:core` (S02, S03, S04), 2 `size:routine` (S01, S05). Issue (22/12/2026, `status:draft`): S01 #161, S02 #162, S03 #163, S04 #164, S05 #165. ADR self-host: #166.
 > "Người cài" là người dựng bản cài trên máy chủ (Q1 ở `roadmap.md`). "Người quản trị bản cài" là email người cài khai trong cấu hình, thường là Chủ. Tên biến, tên lệnh, cách bật HTTPS do Tech Lead chốt trong ADR self-host; tiêu chí dưới đây chỉ nói kết quả.
 

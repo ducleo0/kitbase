@@ -1,6 +1,6 @@
 # C15 · Cài đặt tự host (bản đầu)
 
-> Trạng thái: **chờ duyệt** (`status:needs-approval`) · PM · 22/12/2026 · Nguồn: PDR-005, `origin/main` tại `5d64971`.
+> Trạng thái: **đã duyệt 22/12/2026** · PM · 22/12/2026 · Nguồn: PDR-005, `origin/main` tại `5d64971`.
 > Issue: S01 #161, S02 #162, S03 #163, S04 #164, S05 #165; Tech Lead #166, #168.
 > Thuộc mốc **M1 Dùng cơ bản** (`roadmap.md` §2). Cập nhật phiên bản, sao lưu, theo dõi lỗi **không** nằm ở đây; thuộc C14 (mốc M2).
 
