@@ -1,6 +1,7 @@
 # C15 · Cài đặt tự host (bản đầu)
 
 > Trạng thái: **chờ duyệt** (`status:needs-approval`) · PM · 22/12/2026 · Nguồn: PDR-005, `origin/main` tại `5d64971`.
+> Issue: S01 #161, S02 #162, S03 #163, S04 #164, S05 #165; Tech Lead #166, #168.
 > Thuộc mốc **M1 Dùng cơ bản** (`roadmap.md` §2). Cập nhật phiên bản, sao lưu, theo dõi lỗi **không** nằm ở đây; thuộc C14 (mốc M2).
 
 ## Vấn đề
@@ -49,7 +50,7 @@ Dẫn chứng từ khách thật: **chưa có**. Người cài là ai (Q1 ở `r
 
 ## Phụ thuộc
 
-- **ADR self-host** (issue Tech Lead, xem `roadmap.md` §7): đóng gói, HTTPS, cấu hình bí mật, email, người quản trị đầu tiên. Chặn S02–S05. S01 không chờ.
+- **ADR self-host** (#166): đóng gói, HTTPS, cấu hình bí mật, email, người quản trị đầu tiên. Chặn S02–S05. S01 không chờ.
 - C01 (đăng nhập email, lời mời, danh sách cho phép S08), C04 (việc nền gửi email).
 - Diễn tập S05 cần M1 phần màn xong (C05-S09–S11, C06-S09) để kiểm luồng dùng thật.
 

@@ -37,14 +37,14 @@ C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên,
 | # | Mã | Việc | Issue | Vì sao ở đây |
 |---|---|---|---|---|
 | 1a | C05-S09 | Form tạo và sửa bản ghi | #134 (PR #159 đang review) | Thiếu nó thì không tạo/sửa được gì trên giao diện |
-| 1b | C15-S01 | Chạy local không vướng: reset sạch, đủ biến | mới (xem §8) | Product owner đang vướng khi test; không cần ADR, làm ngay song song |
+| 1b | C15-S01 | Chạy local không vướng: reset sạch, đủ biến | #161 | Product owner đang vướng khi test; không cần ADR, làm ngay song song |
 | 2a | C05-S10 | Chọn liên hệ và người phụ trách trong form | #135 | Cần để giao việc và gắn việc với liên hệ |
 | 2b | C05-S11 | Bảng theo trạng thái, đổi trạng thái | #136 | Cần để chuyển trạng thái việc trên điện thoại |
 | 3 | C06-S09 | Liên hệ và Công việc trên admin tự sinh | #105 | Gom mọi màn thành luồng dùng thật; xong thì release C05 + C06 |
-| 4 | C15-S02 | Gói cài một lệnh, có HTTPS | mới | Chờ ADR self-host (Tech Lead) |
-| 5a | C15-S03 | Email bằng máy chủ email của khách, gửi thử | mới | Không có email thì không đăng nhập được |
-| 5b | C15-S04 | Người quản trị đầu tiên, đăng ký đóng | mới | Không có thì người lạ biết địa chỉ cũng đăng ký được |
-| 6 | C15-S05 | Hướng dẫn cài tiếng Việt, diễn tập cài | mới | Nghiệm thu cả mốc M1 trên máy chủ thật |
+| 4 | C15-S02 | Gói cài một lệnh, có HTTPS | #162 | Chờ ADR self-host (Tech Lead) |
+| 5a | C15-S03 | Email bằng máy chủ email của khách, gửi thử | #163 | Không có email thì không đăng nhập được |
+| 5b | C15-S04 | Người quản trị đầu tiên, đăng ký đóng | #164 | Không có thì người lạ biết địa chỉ cũng đăng ký được |
+| 6 | C15-S05 | Hướng dẫn cài tiếng Việt, diễn tập cài | #165 | Nghiệm thu cả mốc M1 trên máy chủ thật |
 
 Xen vào khi rảnh (nhỏ, đã duyệt, không chặn mốc): #156 icon "đã hoàn tác", PR #157, #158 (icon trong thiết kế). Đầu mối theo dõi C05: #126.
 
@@ -133,12 +133,21 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 
 ## 7. Câu hỏi cho Tech Lead (issue `role:tech-lead`)
 
-PM không chốt kiến trúc. Ba issue mở 22/12/2026 (số issue ở §8):
+PM không chốt kiến trúc. Ba issue mở 22/12/2026:
 
-1. **ADR self-host: đóng gói và cài đặt** (chặn C15-S02–S05): gói chạy, máy chủ tối thiểu, HTTPS và tên miền, file cấu hình và bí mật, email SMTP, cách tạo người quản trị đầu tiên, đăng ký đóng.
-2. **ADR cập nhật phiên bản và sao lưu** (chặn C14, M2): khách tự nâng cấp thì migration, snapshot module (ADR-016 §5–§6), tương thích ngược, sao lưu trước khi nâng, khôi phục.
-3. **Rà ADR hiện có theo hướng tự host:** ADR-001 (H1/H2 nơi đặt máy chủ), ADR-003 (role database ở bản cài của khách), ADR-006 (email, Google), ADR-016 (pipeline deploy, role registry), C07 (khoá LLM khách cấp), C14 cũ (staging).
+1. **#166 ADR self-host: đóng gói và cài đặt** (chặn C15-S02–S05): gói chạy, máy chủ tối thiểu, HTTPS và tên miền, file cấu hình và bí mật, email SMTP, cách tạo người quản trị đầu tiên, đăng ký đóng.
+2. **#167 ADR cập nhật phiên bản và sao lưu** (chặn C14, M2): khách tự nâng cấp thì migration, snapshot module (ADR-016 §5–§6), tương thích ngược, sao lưu trước khi nâng, khôi phục.
+3. **#168 Rà ADR hiện có theo hướng tự host:** ADR-001 (H1/H2 nơi đặt máy chủ), ADR-003 (role database ở bản cài của khách), ADR-006 (email, Google), ADR-016 (pipeline deploy, role registry), C07 (khoá LLM khách cấp), C14 cũ (staging).
 
 ## 8. Issue theo mốc
 
-_(Điền số issue sau khi tạo; xem mục "Issue" trong PR.)_
+Mô tả mọi issue đang mở đã viết lại theo khuôn dễ đọc ngày 22/12/2026 (Làm gì, Luồng sử dụng, Kết quả, Ví dụ, Thứ tự ưu tiên, Tiêu chí chấp nhận, Chi tiết kỹ thuật). Tiêu chí đã duyệt giữ nguyên nghĩa; bản gốc nằm trong mục "Chi tiết kỹ thuật" và là bản có hiệu lực nếu hai bản lệch nhau.
+
+| Mốc | Issue |
+|---|---|
+| M1 · story | #134 C05-S09, #161 C15-S01, #135 C05-S10, #136 C05-S11, #105 C06-S09, #162 C15-S02, #163 C15-S03, #164 C15-S04, #165 C15-S05 |
+| M1 · theo dõi, nhỏ | #126 đầu mối C05, #156 icon "đã hoàn tác", #148, #150 (icon, PR #157, #158) |
+| M1 · Tech Lead | #166 ADR tự host, #168 rà ADR hiện có |
+| M2 · Tech Lead | #167 ADR cập nhật và sao lưu |
+| M3 · Tech Lead | #144 ADR trường do workspace tự thêm (trước C08) |
+| Đã đóng 22/12/2026 | #149 khoá icon trong manifest: ADR-019 §7 đã duyệt, C05-S12 merge PR #154 |
