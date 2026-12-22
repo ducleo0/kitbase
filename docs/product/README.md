@@ -3,7 +3,7 @@
 | File | Nội dung |
 |---|---|
 | `vision.md` | Ai, vấn đề gì, vì sao Kitbase thắng |
-| `roadmap.md` | Thứ tự epic lõi, mục tiêu một dòng mỗi epic |
+| `roadmap.md` | Mốc (M1 Dùng cơ bản, M2, M3), thứ tự epic, câu hỏi chờ product owner |
 | `non-goals.md` | Những gì không làm, lý do, điều kiện xem xét lại |
 | `decisions/PDR-NNN-*.md` | Quyết định sản phẩm |
 | `epics/<mã>-*/brief.md`, `stories.md` | Brief và story của từng epic |

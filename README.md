@@ -1,8 +1,8 @@
 # Kitbase
 
-SaaS cho doanh nghiệp nhỏ ở Việt Nam: chủ doanh nghiệp chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
+Phần mềm cho doanh nghiệp nhỏ ở Việt Nam, khách tự cài (self-host) trên máy chủ của mình, một bản cài chia nhiều workspace: chủ doanh nghiệp chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
 
-> Trạng thái: **đang xây lõi nền tảng** (PDR-004). C01 đã có nền móng, đăng nhập email và danh sách đăng ký dùng thử; đang tiếp tục các story lõi.
+> Trạng thái: **đang làm mốc M1 Dùng cơ bản** (PDR-005, `docs/product/roadmap.md`). Đã có C01–C04, phần lớn C05 và C06; còn form tạo/sửa, chọn liên kết, bảng trạng thái và gói cài tự host (C15).
 
 ## Đội xây dựng
 
