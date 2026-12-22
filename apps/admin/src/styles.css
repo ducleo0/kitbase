@@ -971,9 +971,85 @@ h1 {
 .collection-choice {
   color: var(--kb-primary);
 }
+.record-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: var(--kb-space-1);
+  font-size: var(--kb-text-xs);
+  padding: var(--kb-space-1) var(--kb-space-2);
+  border-radius: var(--kb-radius-full);
+  background: var(--kb-surface-2);
+}
 .collection-page dd {
   margin: 0 0 var(--kb-space-4);
   overflow-wrap: anywhere;
+}
+.record-detail h1,
+.record-detail a {
+  overflow-wrap: anywhere;
+}
+.record-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+}
+.record-header h1 {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.record-edit {
+  display: inline-flex;
+  padding: var(--kb-space-3) var(--kb-space-4);
+  background: var(--kb-primary);
+  color: var(--kb-on-primary);
+  border-radius: var(--kb-radius-sm);
+  text-decoration: none;
+}
+.record-detail dl {
+  background: var(--kb-surface);
+  padding: var(--kb-space-4);
+  border-radius: var(--kb-radius-md);
+}
+.record-detail dt {
+  color: var(--kb-text-muted);
+  margin-bottom: var(--kb-space-2);
+}
+.record-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kb-space-3);
+}
+.record-chip {
+  padding: var(--kb-space-1) var(--kb-space-2) var(--kb-space-1)
+    var(--kb-space-1);
+  border-radius: var(--kb-radius-full);
+  background: var(--kb-surface-2);
+  font-size: var(--kb-text-sm);
+  line-height: var(--kb-leading-tight);
+  display: inline-flex;
+  align-items: start;
+  gap: var(--kb-space-2);
+  max-width: 100%;
+}
+.record-chip > span:last-child {
+  min-width: 0;
+}
+.record-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 var(--kb-avatar-xs);
+  width: var(--kb-avatar-xs);
+  height: var(--kb-avatar-xs);
+  border-radius: var(--kb-radius-sm);
+  background: var(--kb-surface);
+  color: var(--kb-text-muted);
+}
+.record-mark.member {
+  border-radius: var(--kb-radius-full);
 }
 @media (min-width: 768px) {
   .collection-table-head,

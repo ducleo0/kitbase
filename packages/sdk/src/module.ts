@@ -139,6 +139,14 @@ const view = z.strictObject({
   permission: name,
   query: name.optional(),
   command: name.optional(),
+  form: z
+    .strictObject({
+      mode: z.enum(['create', 'edit']),
+      bindings: z.record(id, id),
+      idInput: id.optional(),
+      idOutput: id,
+    })
+    .optional(),
   fields: z.array(id).optional(),
   columns: z.array(id).optional(),
   filters: z.array(id).optional(),

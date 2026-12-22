@@ -44,7 +44,8 @@ export function workspaceSchema(
           module.labelKey,
         ...(view.query ? { query: view.query } : {}),
         ...(view.command ? { command: view.command } : {}),
-        ...(view.kind === 'list'
+        ...(view.form ? { formMode: view.form.mode } : {}),
+        ...(view.kind === 'list' || view.kind === 'detail'
           ? (() => {
               const table = module.tables[view.entity.split('.')[1] ?? ''];
               const collection = module.queries.find(
@@ -53,6 +54,48 @@ export function workspaceSchema(
               return {
                 ...(table?.titleField ? { titleField: table.titleField } : {}),
                 search: collection?.search === true,
+                ...(view.kind === 'detail'
+                  ? {
+                      related: (view.related ?? []).flatMap((key) => {
+                        const entity = `${module.id}.${key}`;
+                        const target = module.tables[key];
+                        const list = module.admin?.views.find(
+                          (candidate) =>
+                            candidate.kind === 'list' &&
+                            candidate.entity === entity &&
+                            allowed(candidate.permission),
+                        );
+                        const query = module.queries.find(
+                          (candidate) =>
+                            candidate.name === list?.query &&
+                            allowed(candidate.permission),
+                        );
+                        const field = Object.entries(
+                          target?.columns ?? {},
+                        ).find(
+                          ([field, column]) =>
+                            column.kind === 'ref' &&
+                            column.ref === view.entity &&
+                            query?.collection?.filters?.includes(field),
+                        )?.[0];
+                        const sort = Object.entries(list?.defaultSort ?? {})[0];
+                        return query && field && target?.titleField
+                          ? [
+                              {
+                                entity,
+                                query: query.name,
+                                field,
+                                titleField: target.titleField,
+                                labelKey: target.labelKey,
+                                ...(sort
+                                  ? { sort: { field: sort[0], dir: sort[1] } }
+                                  : {}),
+                              },
+                            ]
+                          : [];
+                      }),
+                    }
+                  : {}),
                 namedFilters: Object.fromEntries(
                   Object.entries(collection?.namedFilters ?? {}).filter(
                     ([key]) => view.namedFilters?.includes(key),
@@ -102,6 +145,22 @@ export function workspaceSchema(
                 columns: (view.columns ?? []).map((field) => ({
                   field,
                   kind: table?.columns[field]?.kind ?? 'text',
+                  ...(table?.columns[field]?.ref &&
+                  modules.some((target) =>
+                    target.admin?.views.some(
+                      (candidate) =>
+                        candidate.kind === 'detail' &&
+                        candidate.entity === table.columns[field]?.ref &&
+                        allowed(candidate.permission) &&
+                        target.queries.some(
+                          (query) =>
+                            query.name === candidate.query &&
+                            allowed(query.permission),
+                        ),
+                    ),
+                  )
+                    ? { ref: table.columns[field].ref }
+                    : {}),
                   ...(table?.columns[field]?.enumValues
                     ? {
                         enumLabels: Object.fromEntries(
