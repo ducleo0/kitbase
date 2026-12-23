@@ -1,8 +1,15 @@
 # C14 · Vận hành bản tự host: stories và tiêu chí nghiệm thu
 
-> Trạng thái: **spec chờ duyệt** · PM · 23/12/2026 · Nguồn: [brief](brief.md), PDR-005, `roadmap.md` Q6.
-> **7 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 1 `size:routine` (S07). Chưa tạo issue (chờ duyệt). ADR: #167.
-> "Người quản trị bản cài" là người chạy lệnh trên máy chủ (bản đầu: mình cài hộ, Q1). "Dữ liệu mẫu đủ loại" là bộ dữ liệu QA dựng sẵn gồm ≥ 2 workspace, thành viên hai vai trò, liên hệ, việc ở mọi trạng thái, lời mời đang chờ, nhật ký có dòng đã hoàn tác. Tên lệnh, định dạng file, cách quay về do Tech Lead chốt trong ADR #167; tiêu chí dưới đây chỉ nói kết quả. Con số có dấu (Q) chờ product owner chốt câu tương ứng trong brief.
+> Trạng thái: **spec chờ duyệt** (PR #209) · PM · 23/12/2026 · Nguồn: [brief](brief.md), PDR-005, `roadmap.md` Q6.
+> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Chưa tạo issue: tạo sau khi PR #209 merge; S01–S06, S08 giữ `status:draft` tới khi ADR #167 duyệt.
+> "Người quản trị bản cài" là người chạy lệnh trên máy chủ (bản đầu: mình cài hộ, Q1). "Dữ liệu mẫu đủ loại" là bộ dữ liệu QA dựng sẵn gồm ≥ 2 workspace, thành viên hai vai trò, liên hệ, việc ở mọi trạng thái, lời mời đang chờ, nhật ký có dòng đã hoàn tác. Tên lệnh, định dạng file, cách quay về do Tech Lead chốt trong ADR #167; tiêu chí dưới đây chỉ nói kết quả. Con số ghi (C14-Qn) đã chốt 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, brief mục "Quyết định").
+>
+> **Thay đổi khi PM soát độc lập (23/12/2026):**
+> - Tách kiểm tự động trước phát hành thành **S08** (trước là S02 ca 9 và S04 ca 10) để S02, S04 vừa 1–2 ngày công; S04 ca 11 cũ thành ca 10. Không đổi nghĩa.
+> - S03 ca 1–2, S07 ca 3: bỏ chữ "chờ chốt", ghi C14-Q2, C14-Q4 đã chốt.
+> - S04 ca 7: ghi "mã kiểm đi kèm bản phát hành (ADR-022 §1)" thay cho tên file.
+> - S06 ca 3: ngưỡng "2 ngày" đổi thành "hai khoảng sao lưu theo lịch" (mặc định 48 giờ), vì lịch cấu hình được (C14-Q2).
+> - S07: ca 1 thêm nhịp chép ra ngoài và nhịp kiểm tình trạng (C14-Q1, N62); thêm ca 8 đo mục tiêu "≤ 5 phút biết phần nào hỏng" của brief.
 
 ## Thứ tự
 
@@ -17,17 +24,19 @@ flowchart LR
   C15 --> S06["S06 · Tình trạng và dấu vết lỗi"]
   S03 --> S06
   S05 & S06 --> S07["S07 · Hướng dẫn và diễn tập"]
+  S02 & S04 --> S08["S08 · Kiểm tự động trước phát hành"]
 ```
 
 | Story | Chờ thêm | Cần UX | Cần ADR |
 |---|---|---|---|
-| S01 | C15-S02, ADR #167 | Không | **Có** (nội dung, định dạng, nơi lưu) |
+| S01 | C15-S02 (#162), ADR #167 | Không | **Có** (nội dung, định dạng, nơi lưu) |
 | S02 | S01 | Không | **Có** (khôi phục khác phiên bản) |
 | S03 | S01, C14-Q1, C14-Q2 | Không | **Có** (lịch chạy ở đâu) |
 | S04 | S01, ADR #167 | Không (lỗi kết nối dùng câu báo đã có) | **Có** (nâng qua nhiều bản, ADR-016 §5) |
 | S05 | S02, S04 | Không | **Có** (cách quay về) |
 | S06 | C15-S02, S03 | Không | **Có** (gom log không có dữ liệu cá nhân) |
-| S07 | S05, S06; C15-S05; ≥ 2 bản phát hành có gói cài | Không | Không |
+| S07 | S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài | Không | Không |
+| S08 | S02, S04; một bản phát hành trước có gói cài | Không | Không (dùng ADR #167) |
 
 S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu gần nhất).
 
@@ -66,7 +75,6 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 6. Given khôi phục xong, When thành viên workspace A dùng, Then không thấy dữ liệu workspace B (bộ test C01-S09 chạy được trên bản khôi phục).
 7. Given khôi phục xong, When việc nền khởi động lại, Then không gửi lại email đăng nhập hoặc lời mời đã gửi trước lúc sao lưu; liên kết đăng nhập cấp trước lúc khôi phục không dùng được nữa.
 8. Given mọi lần khôi phục, When xem log, Then không có dữ liệu cá nhân, không in bí mật.
-9. Given mỗi bản phát hành, When CI chạy, Then có kiểm tự động: dựng dữ liệu mẫu đủ loại → sao lưu → khôi phục vào bản cài trống → so khớp; đỏ thì không phát hành.
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** khôi phục riêng một workspace hoặc một bản ghi (N61); khôi phục từ dịch vụ lưu trữ ngoài.
@@ -80,8 +88,8 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Tiêu chí chấp nhận**
 
-1. Given bản cài mới với cấu hình mặc định, When tới giờ sao lưu (Q2: 03:00 giờ Việt Nam), Then có một bản sao lưu mới như S01, không cần ai chạy lệnh.
-2. Given đã có đủ số bản giữ lại (Q2: 14), When có bản sao lưu mới thành công, Then bản cũ nhất bị xoá; bản sao lưu tạo tay (S01) và bản tự sao lưu trước khi nâng (S04) không bị xoá theo lịch này.
+1. Given bản cài mới với cấu hình mặc định, When tới giờ sao lưu (03:00 giờ Việt Nam, C14-Q2), Then có một bản sao lưu mới như S01, không cần ai chạy lệnh.
+2. Given đã có đủ số bản giữ lại (14, C14-Q2), When có bản sao lưu mới thành công, Then bản cũ nhất bị xoá; bản sao lưu tạo tay (S01) và bản tự sao lưu trước khi nâng (S04) không bị xoá theo lịch này.
 3. Given người cài khai giờ sao lưu hoặc số bản giữ khác mặc định trong cấu hình, When khởi động, Then lịch theo cấu hình; khai sai dạng thì không khởi động, báo mục sai (như C15-S02 ca 2).
 4. Given sao lưu theo lịch thất bại (ổ đầy, database lỗi), When người cài xem tình trạng bản cài (S06), Then thấy lần sao lưu thất bại, lý do và lần sao lưu thành công gần nhất; không xoá bản cũ nào khi bản mới thất bại.
 5. Given ổ đĩa còn dưới mức an toàn ADR quy định, When tới giờ sao lưu, Then vẫn thử sao lưu; thất bại thì ghi như ca 4, không làm đầy ổ tới mức database ngừng chạy.
@@ -89,7 +97,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** tự đẩy bản sao lưu ra ngoài (C14-Q1); gửi email hay tin nhắn khi sao lưu thất bại (N54).
-**Phụ thuộc:** S01; C14-Q1, C14-Q2. **Size:** core.
+**Phụ thuộc:** S01; C14-Q1, C14-Q2 (đã chốt). **Size:** core.
 
 ---
 
@@ -105,15 +113,14 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 4. Given sao lưu trước khi nâng thất bại, When cập nhật, Then không nâng; bản cài cũ vẫn chạy như trước.
 5. Given migration lỗi hoặc một module đã cài ở workspace nào đó không tương thích với code mới (ví dụ đổi major chưa có kế hoạch chuyển đổi, ADR-016 §5), When cập nhật, Then **không mở cho người dùng** ở phiên bản mới; lệnh báo bước lỗi và cách quay về (S05); không xoá hay tự tắt module của workspace nào.
 6. Given bản cài ở phiên bản cũ hơn bản trước một bậc (ví dụ nâng qua hai bản phát hành), When cập nhật, Then hoặc nâng được như ca 3, hoặc từ chối **trước khi** sao lưu và đổi gì, nói rõ phải nâng qua phiên bản nào (theo ADR).
-7. Given gói tải về không khớp mã kiểm (`SHA256SUMS`) hoặc cũ hơn phiên bản đang chạy, When cập nhật, Then từ chối, không đổi gì.
+7. Given gói tải về không khớp mã kiểm đi kèm bản phát hành (ADR-022 §1) hoặc cũ hơn phiên bản đang chạy, When cập nhật, Then từ chối, không đổi gì.
 8. Given người dùng đang dùng lúc cập nhật dừng nhận người dùng, When họ lưu một bản ghi, Then thấy câu báo lỗi kết nối đã có (`admin.save_error`), nội dung đang nhập vẫn còn; sau khi mở lại, bấm lưu lần nữa thì lưu được đúng một lần (chống trùng C03).
 9. Given chạy lại lệnh cập nhật lên đúng phiên bản đang chạy, When chạy, Then không lỗi, không nhân đôi dữ liệu, không tạo thêm bản sao lưu ngoài ý muốn.
-10. Given mỗi bản phát hành, When CI chạy, Then có kiểm tự động: cài bản phát hành trước → dựng dữ liệu mẫu đủ loại → cập nhật lên bản mới → kiểm ca 3; đỏ thì không phát hành.
-11. Given mọi lần cập nhật, When xem log, Then không có dữ liệu cá nhân, không in bí mật; có phiên bản cũ, mới, thời điểm và kết quả từng bước.
+10. Given mọi lần cập nhật, When xem log, Then không có dữ liệu cá nhân, không in bí mật; có phiên bản cũ, mới, thời điểm và kết quả từng bước.
 
 **Agent:** không liên quan. Bản nháp do agent soạn trước khi nâng (khi có C08) tuân theo kiểm độ mới của ADR-016 §5; story này không thêm gì cho agent.
 **Ngoài phạm vi:** bản cài tự kiểm có bản mới (N56); nâng không gián đoạn (N60); chuyển đổi major module (N58); hạ phiên bản.
-**Phụ thuộc:** S01; ADR #167; C15-S02. **Size:** core.
+**Phụ thuộc:** S01; ADR #167; C15-S02 (#162). **Size:** core.
 
 ---
 
@@ -144,7 +151,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 1. Given bản cài đang chạy, When chạy lệnh tình trạng, Then thấy: phiên bản Kitbase; từng phần (giao diện và API, việc nền, database, HTTPS) đang chạy hay không; hạn chứng chỉ HTTPS; dung lượng ổ còn trống; lần sao lưu thành công gần nhất và lần thất bại gần nhất (S03); số việc nền đang thất bại theo loại.
 2. Given việc nền hoặc database đã dừng, When chạy lệnh tình trạng, Then phần đó báo hỏng, kèm một câu gợi ý bước kiểm tiếp theo (trỏ tới mục "Khi gặp lỗi" của hướng dẫn S07).
-3. Given chưa sao lưu thành công lần nào trong 2 ngày gần nhất, hoặc ổ đĩa còn dưới mức an toàn, hoặc chứng chỉ HTTPS còn dưới 14 ngày, When chạy lệnh tình trạng, Then mục đó nằm đầu kết quả như cảnh báo.
+3. Given không có bản sao lưu thành công nào trong hai khoảng sao lưu theo lịch gần nhất (mặc định 48 giờ), hoặc ổ đĩa còn dưới mức an toàn, hoặc chứng chỉ HTTPS còn dưới 14 ngày, When chạy lệnh tình trạng, Then mục đó nằm đầu kết quả như cảnh báo.
 4. Given bản cài có lỗi, When chạy lệnh gom dấu vết lỗi cho một khoảng thời gian, Then ra một file gồm tình trạng ở ca 1 và log của các phần trong khoảng đó; lệnh in đường dẫn file.
 5. Given file dấu vết lỗi, When tìm trong file theo bộ dữ liệu mẫu đủ loại (tên, số điện thoại, email, ghi chú của liên hệ, tiêu đề việc, email thành viên), Then không thấy giá trị nào; không có giá trị bí mật nào trong cấu hình.
 6. Given log quá lớn, When gom dấu vết, Then file có giới hạn dung lượng ADR quy định, cắt bớt phần cũ nhất và ghi rõ đã cắt.
@@ -152,7 +159,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan. Agent và người dùng trên web không xem được tình trạng bản cài (N53).
 **Ngoài phạm vi:** gửi dấu vết tự động về Kitbase; cảnh báo chủ động qua email, Zalo (N54); trang tình trạng trên web (N53).
-**Phụ thuộc:** C15-S02; S03 (mục sao lưu ở ca 1, 3). **Size:** core.
+**Phụ thuộc:** C15-S02 (#162); S03 (mục sao lưu ở ca 1, 3). **Size:** core.
 
 ---
 
@@ -162,14 +169,33 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Tiêu chí chấp nhận**
 
-1. Given hướng dẫn trong bản phát hành, When đọc, Then có đủ: sao lưu tay, kiểm bản sao lưu, đổi lịch và số bản giữ, **chép bản sao lưu ra khỏi máy chủ** (theo C14-Q1), khôi phục trên cùng máy, khôi phục lên máy chủ trống, cập nhật phiên bản (báo Chủ trước, chọn giờ), quay về khi nâng lỗi, xem tình trạng, gom và gửi dấu vết lỗi.
+1. Given hướng dẫn trong bản phát hành, When đọc, Then có đủ: sao lưu tay, kiểm bản sao lưu, đổi lịch và số bản giữ, **chép bản sao lưu ra khỏi máy chủ** (theo C14-Q1, nhịp tối thiểu mỗi tuần một lần, ghi trong biên bản bàn giao), **nhịp kiểm tình trạng bản cài** (tối thiểu mỗi tuần một lần, vì bản cài không tự gửi cảnh báo, N62), khôi phục trên cùng máy, khôi phục lên máy chủ trống, cập nhật phiên bản (báo Chủ trước, chọn giờ), quay về khi nâng lỗi, xem tình trạng, gom và gửi dấu vết lỗi.
 2. Given hướng dẫn cài C15-S05, When đọc, Then có câu nói rõ **chưa nhập dữ liệu thật khi bản cài chưa bật sao lưu theo lịch và chưa chép được bản sao lưu ra ngoài** (Q6, duyệt 22/12/2026).
-3. Given một người **không viết code Kitbase**, bản cài phiên bản trước có dữ liệu mẫu đủ loại, When nâng lên phiên bản mới theo hướng dẫn, Then xong trong ≤ 15 phút, Chủ không dùng được ≤ 10 phút (Q4); biên bản (thời gian từng bước, chỗ phải hỏi) ghi trong issue.
+3. Given một người **không viết code Kitbase**, bản cài phiên bản trước có dữ liệu mẫu đủ loại, When nâng lên phiên bản mới theo hướng dẫn, Then xong trong ≤ 15 phút, Chủ không dùng được ≤ 10 phút (C14-Q4); biên bản (thời gian từng bước, chỗ phải hỏi) ghi trong issue.
 4. Given cùng người đó và một máy chủ trống, When khôi phục bản sao lưu đã chép ra ngoài theo hướng dẫn, Then trong ≤ 45 phút Chủ đăng nhập được trên điện thoại qua HTTPS và thấy đúng dữ liệu lúc sao lưu; biên bản ghi trong issue.
 5. Given diễn tập có chỗ vướng, When sửa hướng dẫn hoặc lệnh, Then diễn tập lại phần đó và ghi kết quả.
 6. Given hướng dẫn mục "Khi gặp lỗi", When đọc, Then có ít nhất: sao lưu thất bại vì ổ đầy, cập nhật dừng giữa chừng, việc nền ngừng, chứng chỉ HTTPS sắp hết hạn, Chủ báo không đăng nhập được; mỗi lỗi có dấu hiệu nhận biết (từ lệnh tình trạng S06) và cách sửa.
 7. Given mọi lệnh trong hướng dẫn, When QA chạy nguyên văn trên bản phát hành, Then chạy được; lệnh nào không chạy được là lỗi của hướng dẫn.
+8. Given QA đã dừng một phần của bản cài (việc nền hoặc database) mà không báo người diễn tập, When người đó nhận tin "Chủ không vào được" và làm theo hướng dẫn, Then trong ≤ 5 phút nói đúng phần hỏng và gom xong file dấu vết lỗi; biên bản ghi trong issue.
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** video hướng dẫn; hướng dẫn cho Postgres có sẵn của khách.
-**Phụ thuộc:** S05, S06; C15-S05; ≥ 2 bản phát hành có gói cài. **Size:** routine.
+**Phụ thuộc:** S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài. **Size:** routine.
+
+---
+
+### C14-S08 · Kiểm tự động trước mỗi bản phát hành: nâng từ bản trước, sao lưu rồi khôi phục
+
+**Là** người quản trị bản cài, **tôi muốn** mỗi bản phát hành đã được thử nâng từ bản trước và thử khôi phục trên dữ liệu đủ loại **để** không phải là người đầu tiên gặp migration lỗi trên dữ liệu thật của khách.
+
+**Tiêu chí chấp nhận**
+
+1. Given một bản phát hành mới, When CI chạy, Then có kiểm tự động: cài bản phát hành trước từ gói cài → dựng dữ liệu mẫu đủ loại → cập nhật lên bản mới (S04) → kiểm như S04 ca 3.
+2. Given một bản phát hành mới, When CI chạy, Then có kiểm tự động: dựng dữ liệu mẫu đủ loại → sao lưu (S01) → khôi phục vào bản cài trống (S02) → so khớp như S02 ca 1 và S02 ca 6.
+3. Given một trong hai kiểm trên đỏ, When chuẩn bị phát hành, Then không tag được bản phát hành đó (quy trình release ghi rõ bước chặn); kết quả đỏ có log chỉ ra bước lỗi.
+4. Given migration mới làm hỏng dữ liệu cũ (QA cố ý đưa vào một migration xoá cột có dữ liệu trên nhánh thử), When CI chạy, Then kiểm ở ca 1 đỏ.
+5. Given log và kết quả của hai kiểm, When xem, Then không in giá trị nào của dữ liệu mẫu (tên, số điện thoại, email, ghi chú); khi lệch, kết quả chỉ nêu bảng và số dòng lệch.
+
+**Agent:** không liên quan.
+**Ngoài phạm vi:** kiểm nâng qua nhiều bản phát hành cùng lúc (theo ADR, S04 ca 6); kiểm hiệu năng sao lưu trên dữ liệu lớn.
+**Phụ thuộc:** S02, S04; một bản phát hành trước có gói cài (C15-S02). **Size:** routine.
