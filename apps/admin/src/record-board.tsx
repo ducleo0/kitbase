@@ -108,6 +108,9 @@ export function RecordBoard({
   const moving = useRef(false);
   const attempt = useRef<{ payload: string; key: string }>(undefined);
   const lastOver = useRef<string | undefined>(undefined);
+  const root = useRef<HTMLElement>(null);
+  /** Card whose state button gets focus back after its node is remounted. */
+  const refocus = useRef<string | undefined>(undefined);
   const cardColumns = (view.columns ?? []).filter(
     (column) => column.field !== field,
   );
@@ -136,8 +139,18 @@ export function RecordBoard({
     };
   };
 
+  /** Id of the board card holding focus, if any. */
+  const focusedCard = () => {
+    const active = document.activeElement;
+    return active && root.current?.contains(active)
+      ? (active.closest('.board-card')?.getAttribute('data-id') ?? undefined)
+      : undefined;
+  };
+
   async function load() {
     if (!board || !view.query) return;
+    // A move in flight owns the snapshot; every move ends with a reload.
+    if (moving.current) return;
     controller.current?.abort();
     const active = new AbortController();
     controller.current = active;
@@ -171,6 +184,7 @@ export function RecordBoard({
           }),
         }),
       );
+      // move() aborts this read, so a stale answer never lands.
       if (active.signal.aborted) return;
       const [counts, ...pages] = body.results;
       if (!counts?.ok) throw new Error('query.failed');
@@ -188,6 +202,7 @@ export function RecordBoard({
           capped: count?.capped ?? false,
         };
       });
+      refocus.current = focusedCard() ?? refocus.current;
       setColumns(next);
     } catch {
       if (!active.signal.aborted) setError(true);
@@ -290,6 +305,20 @@ export function RecordBoard({
     };
   }, []);
 
+  // A card that changes column is a new node: keep focus on its state button
+  // when the old node took the focus with it (design: menu returns focus).
+  useEffect(() => {
+    const id = refocus.current;
+    refocus.current = undefined;
+    if (!id) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const card = [
+      ...(root.current?.querySelectorAll<HTMLElement>('.board-card') ?? []),
+    ].find((node) => node.getAttribute('data-id') === id);
+    card?.querySelector<HTMLButtonElement>('.board-move')?.focus();
+  }, [columns, menu]);
+
   useEffect(() => {
     if (!busy || columns) {
       setSkeleton(false);
@@ -328,7 +357,7 @@ export function RecordBoard({
     };
   };
 
-  async function move(row: Row, to: string) {
+  async function move(row: Row, to: string, keepFocus = false) {
     const id = typeof row.id === 'string' ? row.id : '';
     const from = stateOf(row);
     const transition: Transition | undefined = transitionsFrom(from).find(
@@ -342,9 +371,13 @@ export function RecordBoard({
     const before = columnsRef.current;
     if (moving.current || !before || !id) return;
     moving.current = true;
+    // An older read must not overwrite the optimistic snapshot.
+    controller.current?.abort();
+    setBusy(false);
     setMoved(undefined);
     setProblem(undefined);
     // KTT7: the card moves at once; a failure puts it back.
+    if (keepFocus || focusedCard() === id) refocus.current = id;
     setColumns(relocate(before, row, from, to));
     const input = {
       [transition.idInput]: id,
@@ -400,6 +433,8 @@ export function RecordBoard({
     } catch {
       /* Network failure: keep the key so a retry cannot apply twice. */
     }
+    if (focusedCard() === id || document.activeElement === document.body)
+      refocus.current = id;
     setColumns(before);
     setProblem({ text, retry: { id, to } });
     moving.current = false;
@@ -411,7 +446,8 @@ export function RecordBoard({
       .flatMap((column) => column.rows)
       .find((item) => item.id === target.id);
     setProblem(undefined);
-    if (row) void move(row, target.to);
+    // The retry button goes away with the toast; focus goes to the card.
+    if (row) void move(row, target.to, true);
   }
 
   const clear = () => {
@@ -436,7 +472,7 @@ export function RecordBoard({
       board.columns.find((column) => column.value === value)?.labelKey,
     );
   return (
-    <section className="collection-page board-page">
+    <section ref={root} className="collection-page board-page">
       <h1>{adminLabel(view.labelKey)}</h1>
       <div className="collection-tools">
         {view.search && (
@@ -742,8 +778,10 @@ export function RecordBoard({
             value: item.to,
             label: label(item.to),
           }))}
-          onPick={(to) => void move(menu, to)}
+          onPick={(to) => void move(menu, to, true)}
           onClose={() => {
+            // The sheet does not hand focus back; return it to its opener.
+            if (typeof menu.id === 'string') refocus.current = menu.id;
             setMenu(undefined);
           }}
         />

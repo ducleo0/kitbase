@@ -20,6 +20,10 @@ interface Fake {
   commands: { name: string; input: Record<string, unknown>; key: string }[];
   records: { id: string; name: string; status: string; overdue: boolean }[];
   last?: { id: string; from: string };
+  /** Holds board reads so a move can start while one is in flight. */
+  readDelay?: number;
+  /** Board reads answered so far. */
+  answered: number;
 }
 const column = (field: string, kind: string, extra = {}) => ({
   field,
@@ -46,6 +50,7 @@ async function fake(page: Page, records?: Fake['records']): Promise<Fake> {
     scenario: 'ok',
     canEdit: true,
     reads: [],
+    answered: 0,
     commands: [],
     records: records ?? [
       ...Array.from({ length: 25 }, (_, index) => ({
@@ -168,6 +173,11 @@ async function fake(page: Page, records?: Fake['records']): Promise<Fake> {
         },
       });
     state.reads.push(queries);
+    // Answer with the data as it was when the read was asked.
+    const snapshot = state.records.map((record) => ({ ...record }));
+    if (state.readDelay)
+      await new Promise((resolve) => setTimeout(resolve, state.readDelay));
+    state.answered += 1;
     return route.fulfill({
       json: {
         results: queries.map(({ input }) => {
@@ -179,7 +189,7 @@ async function fake(page: Page, records?: Fake['records']): Promise<Fake> {
             .parse(input.filter ?? {});
           const term =
             typeof input.q === 'string' ? input.q.toLowerCase() : undefined;
-          const matching = state.records.filter(
+          const matching = snapshot.filter(
             (record) =>
               (!filter.status?.eq || record.status === filter.status.eq) &&
               (!filter.status?.in ||
@@ -291,6 +301,10 @@ const cards = (page: Page, value: string) =>
 const cardNamed = (page: Page, name: string) =>
   page.locator('.board-card').filter({
     has: page.getByRole('button', { name, exact: true }),
+  });
+const moveButton = (page: Page, value: string, name: string) =>
+  columnOf(page, value).getByRole('button', {
+    name: `${vi['admin.change_state']} · ${name}`,
   });
 const heading = (page: Page, value: keyof typeof labels, count: number) =>
   expect(columnOf(page, value).getByRole('heading')).toHaveText(
@@ -461,6 +475,8 @@ test('C05-S11 failed moves go back with a reason and retry; retry after a lost a
   ).toBeVisible();
   await heading(page, 'todo', 25);
   await heading(page, 'doing', 1);
+  // Design (Board/state menu): focus stays on the card after it goes back.
+  await expect(moveButton(page, 'todo', 'Việc 03')).toBeFocused();
   state.scenario = 'ok';
   await alert.getByRole('button', { name: vi['common.retry'] }).click();
   await expect(
@@ -469,6 +485,8 @@ test('C05-S11 failed moves go back with a reason and retry; retry after a lost a
       exact: true,
     }),
   ).toBeVisible();
+  // The retry button leaves with the toast; focus follows the card.
+  await expect(moveButton(page, 'doing', 'Việc 03')).toBeFocused();
   expect(state.commands).toHaveLength(2);
   expect(state.commands[1]?.key).toBe(state.commands[0]?.key);
   // Someone else changed it first: the module's rejection, nothing moves.
@@ -482,6 +500,7 @@ test('C05-S11 failed moves go back with a reason and retry; retry after a lost a
     }),
   ).toBeVisible();
   expect(state.records.find((r) => r.name === 'Việc 04')?.status).toBe('todo');
+  await expect(moveButton(page, 'todo', 'Việc 04')).toBeFocused();
   // Permission lost meanwhile.
   state.scenario = 'forbidden';
   await page
@@ -500,6 +519,51 @@ test('C05-S11 failed moves go back with a reason and retry; retry after a lost a
   ).toBeVisible();
 });
 
+test('C05-S11 a read already in flight does not put a moved card back', async ({
+  page,
+}) => {
+  const state = await fake(page);
+  await openBoard(page, state);
+  // Record every count the "doing" column shows from here on.
+  await columnOf(page, 'doing')
+    .getByRole('heading')
+    .evaluate((node) => {
+      const { dataset } = document.body;
+      dataset.seen = node.textContent;
+      new MutationObserver(() => {
+        dataset.seen = `${dataset.seen ?? ''}|${node.textContent}`;
+      }).observe(node, { subtree: true, childList: true, characterData: true });
+    });
+  // A refresh reads the old state and answers while the move is pending.
+  state.readDelay = 300;
+  state.scenario = 'slow';
+  const stale = state.answered + 1;
+  const reads = state.reads.length;
+  await page
+    .getByRole('button', { name: vi['admin.refresh'], exact: true })
+    .click();
+  await expect.poll(() => state.reads.length).toBe(reads + 1);
+  state.readDelay = 0;
+  await moveButton(page, 'todo', 'Việc 07').click();
+  await page
+    .getByRole('option', { name: vi['admin.demo.doing'], exact: true })
+    .click();
+  await expect.poll(() => state.answered).toBeGreaterThanOrEqual(stale);
+  await expect(
+    page.getByRole('status').filter({ hasText: vi['admin.changed'] }),
+  ).toBeVisible();
+  await heading(page, 'doing', 2);
+  await heading(page, 'todo', 24);
+  // Once moved, the card never went back to its old column.
+  const one = `${vi['admin.demo.doing']} · 1`;
+  const two = `${vi['admin.demo.doing']} · 2`;
+  const seen = (
+    (await page.evaluate(() => document.body.dataset.seen)) ?? ''
+  ).split('|');
+  expect(seen).toContain(two);
+  expect(seen.slice(seen.indexOf(two))).not.toContain(one);
+});
+
 test('C05-S11 menu offers only allowed states; a reader has no menu and no drag', async ({
   page,
 }) => {
@@ -513,6 +577,18 @@ test('C05-S11 menu offers only allowed states; a reader has no menu and no drag'
   // KO11: the first allowed state is focused.
   await expect(options.first()).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(moveButton(page, 'todo', 'Việc 06')).toBeFocused();
+  // Keyboard move: focus stays on the card's button in its new column,
+  // also after the board reloads from the server.
+  const reads = state.reads.length;
+  await page.keyboard.press('Enter');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(options).toHaveCount(0);
+  await expect(moveButton(page, 'doing', 'Việc 06')).toBeFocused();
+  await expect.poll(() => state.reads.length).toBeGreaterThan(reads);
+  await heading(page, 'doing', 2);
+  await expect(moveButton(page, 'doing', 'Việc 06')).toBeFocused();
   // AC5: reader.
   state.canEdit = false;
   await page.reload();
