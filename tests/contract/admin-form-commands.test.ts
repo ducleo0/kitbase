@@ -1,6 +1,7 @@
 // C05-S09: what the generated form sends, through the production command layer
 // on real Postgres (ADR-019 §3, §4). Uses Liên hệ/Công việc only as carriers of
 // the shared contract; no admin views are declared for them here.
+import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
 import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
@@ -160,7 +161,7 @@ async function workspace(accountId = ownerAccount) {
       commands: [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '4.1.0' },
+          input: { moduleId: 'tasks', version: tasksManifest.version },
         },
       ],
       idempotencyKey: crypto.randomUUID(),
