@@ -71,6 +71,84 @@ function metadata(value: unknown, key = '', parent = ''): Json {
   return z.json().parse(value);
 }
 
+export type JsonObject = { [key: string]: Json };
+const isObject = (value: Json | undefined): value is JsonObject =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+/** Drops absent keys, as `metadata` does for undefined manifest values. */
+const present = (value: Record<string, Json | undefined>): JsonObject =>
+  Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, Json] => entry[1] !== undefined,
+    ),
+  );
+
+/**
+ * ADR-019 §6/§6.1: the admin part of the public contract, projected from the
+ * manifest metadata. Hashed by `snapshotModule` and compared by
+ * `contractChange`, so both read the same projection. Empty when the module
+ * declares none of it, which keeps older contract hashes unchanged.
+ */
+export function adminContract(manifest: Record<string, Json>): JsonObject {
+  const admin = isObject(manifest.admin) ? manifest.admin : {};
+  const views = (Array.isArray(admin.views) ? admin.views : []).filter(
+    isObject,
+  );
+  const declared = isObject(manifest.stateMachines)
+    ? manifest.stateMachines
+    : {};
+  const forms = views.flatMap((view) =>
+    view.kind === 'form' && isObject(view.form)
+      ? [
+          present({
+            entity: view.entity,
+            command: view.command,
+            query: view.query,
+            fields: view.fields,
+            ...view.form,
+          }),
+        ]
+      : [],
+  );
+  // Only machines a board moves with are contract; inert legacy records keep
+  // existing hashes unchanged.
+  const machines = Object.fromEntries(
+    views.flatMap((view) => {
+      const name =
+        view.kind === 'kanban' &&
+        typeof view.moveWith === 'string' &&
+        view.moveWith.startsWith('stateMachine:')
+          ? view.moveWith.slice('stateMachine:'.length)
+          : undefined;
+      const machine =
+        name && Object.hasOwn(declared, name) ? declared[name] : undefined;
+      return name && machine ? [[name, machine] as const] : [];
+    }),
+  );
+  const boards = views.flatMap((view) =>
+    view.kind === 'kanban' && view.moveWith
+      ? [
+          present({
+            entity: view.entity,
+            query: view.query,
+            groupBy: view.groupBy,
+            moveWith: view.moveWith,
+          }),
+        ]
+      : [],
+  );
+  return {
+    ...(Object.keys(machines).length
+      ? { stateMachines: machines, boards }
+      : {}),
+    ...(admin.icon === undefined ? {} : { icon: admin.icon }),
+    // Bindings and reference queries are part of the contract.
+    ...(forms.length ? { forms } : {}),
+    ...(admin.referenceQueries
+      ? { referenceQueries: admin.referenceQueries }
+      : {}),
+  };
+}
+
 export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
   // Explicit public contract projection: never serialize executable handler internals.
   const operations = module.commands.map((c) => ({
@@ -92,6 +170,12 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     input: q.input,
     output: q.output,
   }));
+  const manifest = metadata({
+    ...module,
+    commands: operations,
+    queries,
+  }) as Record<string, Json>;
+  const admin = adminContract(manifest);
   const contract = metadata({
     commands: operations,
     queries,
@@ -99,65 +183,8 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     permissions: module.permissions,
     operationAdapters: module.operationAdapters,
     // Keep existing contracts unchanged when optional display metadata is absent.
-    ...(() => {
-      const forms = (module.admin?.views ?? []).flatMap((view) =>
-        view.kind === 'form' && view.form
-          ? [
-              {
-                entity: view.entity,
-                command: view.command,
-                query: view.query,
-                fields: view.fields,
-                ...view.form,
-              },
-            ]
-          : [],
-      );
-      // ADR-019 §6: only machines a board moves with are contract; inert
-      // legacy records keep existing hashes unchanged.
-      const machines = Object.fromEntries(
-        (module.admin?.views ?? []).flatMap((view) => {
-          const name =
-            view.kind === 'kanban' && view.moveWith?.startsWith('stateMachine:')
-              ? view.moveWith.slice('stateMachine:'.length)
-              : undefined;
-          const machine = name ? module.stateMachines?.[name] : undefined;
-          return name && machine ? [[name, machine]] : [];
-        }),
-      );
-      const boards = (module.admin?.views ?? []).flatMap((view) =>
-        view.kind === 'kanban' && view.moveWith
-          ? [
-              {
-                entity: view.entity,
-                query: view.query,
-                groupBy: view.groupBy,
-                moveWith: view.moveWith,
-              },
-            ]
-          : [],
-      );
-      const admin = {
-        ...(Object.keys(machines).length
-          ? { stateMachines: machines, boards }
-          : {}),
-        ...(module.admin?.icon === undefined
-          ? {}
-          : { icon: module.admin.icon }),
-        // ADR-019 §6: bindings and reference queries are part of the contract.
-        ...(forms.length ? { forms } : {}),
-        ...(module.admin?.referenceQueries
-          ? { referenceQueries: module.admin.referenceQueries }
-          : {}),
-      };
-      return Object.keys(admin).length ? { admin } : {};
-    })(),
+    ...(Object.keys(admin).length ? { admin } : {}),
   });
-  const manifest = metadata({
-    ...module,
-    commands: operations,
-    queries,
-  }) as Record<string, Json>;
   return {
     kind: 'module',
     id: module.id,
