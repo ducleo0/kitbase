@@ -218,6 +218,53 @@ Lệnh chỉ chạy khi `MIGRATION_DATABASE_URL` trỏ tới `localhost`, `127.0
 
 Dừng dịch vụ Docker bằng `docker compose -f infra/docker-compose.yml down`; không thêm `-v` nếu muốn giữ dữ liệu.
 
+### Mở bản local trên điện thoại cùng Wi-Fi
+
+Dùng khi cần thử bản local trên điện thoại thật: mở trang đăng nhập, đọc thư trong Mailpit, bấm đường dẫn đăng nhập và đường dẫn lời mời. Chỉ dùng trong **mạng Wi-Fi ở nhà**, không dùng ở Wi-Fi công cộng (quán cà phê, khách sạn, văn phòng chung). Không chạy `pnpm dev:lan` thì mọi thứ giữ nguyên như các mục trên, chỉ mở trên `127.0.0.1`.
+
+Chế độ này mở trang Admin bằng HTTPS với chứng chỉ tự ký tại `https://<IP-máy-tính>:5173`. API, Postgres và cổng gửi thư của Mailpit vẫn chỉ nghe trên máy tính. Giao diện Mailpit mở ra mạng Wi-Fi có mật khẩu, và chỉ trong lúc lệnh đang chạy.
+
+1. Dừng `pnpm dev:api`, `pnpm dev:workers`, `pnpm dev:admin` nếu đang chạy (Ctrl+C), vì chế độ này tự chạy cả ba. Docker Desktop phải đang mở.
+2. Trong terminal đã có các biến ở mục "Biến môi trường" (không đặt `AUTH_OTP_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`, `SIGNUP_ALLOWLIST_ENABLED`), thêm email của chủ vào danh sách được đăng ký. Chế độ này luôn bật danh sách này; người khác chỉ đăng ký được qua lời mời còn hạn.
+
+   ```sh
+   pnpm admin:allowlist add <email-của-chủ>
+   ```
+
+3. Chạy:
+
+   ```sh
+   pnpm dev:lan
+   ```
+
+   Lệnh tự dò IP của máy trong mạng Wi-Fi, tạo chứng chỉ, bật Mailpit chế độ mạng rồi chạy API, worker và Admin. Terminal in ra địa chỉ Admin, địa chỉ Mailpit, tên đăng nhập Mailpit (`kitbase`) và mật khẩu Mailpit. Mật khẩu đổi mỗi lần chạy, chỉ in ra terminal; không gửi cho ai.
+
+4. Trên điện thoại (cùng Wi-Fi), mở địa chỉ Admin `https://<IP>:5173`. Lần đầu trình duyệt báo chứng chỉ không tin cậy, vì chứng chỉ do máy tính tự ký:
+   - iPhone (Safari): bấm **Hiển thị chi tiết** → **truy cập trang web này** → **Truy cập trang web**.
+   - Android (Chrome): bấm **Nâng cao** → **Tiếp tục truy cập**.
+
+   Làm tương tự một lần cho địa chỉ Mailpit `https://<IP>:8025`, rồi nhập tên và mật khẩu Mailpit. Máy tính cũng mở bằng `https://<IP>:5173`; `http://127.0.0.1:5173` không chạy trong chế độ này, và phải đăng nhập lại vì phiên của chế độ thường không dùng chung được.
+
+5. Đăng nhập bằng email của chủ, mở thư trong Mailpit trên điện thoại và bấm đường dẫn đăng nhập. Đường dẫn trong thư đăng nhập và thư lời mời bắt đầu bằng `https://<IP>:5173`.
+
+Lưu ý:
+
+- **Tường lửa macOS:** lần đầu macOS hỏi có cho `node` nhận kết nối không thì bấm **Cho phép**. Điện thoại vẫn không mở được thì vào **Cài đặt hệ thống → Mạng → Tường lửa** kiểm tra `node` không bị chặn.
+- **IP đổi:** router có thể cấp IP khác sau khi máy tính ngủ hoặc kết nối lại. Mỗi lần chạy, lệnh dò lại IP và tạo chứng chỉ mới khi IP đổi hoặc chứng chỉ sắp hết hạn (hạn 30 ngày), nên phải bấm qua cảnh báo lại một lần. Đường dẫn trong thư cũ trỏ IP cũ sẽ không dùng được; gửi lại thư mới. Máy có nhiều mạng thì chọn IP bằng `env KITBASE_LAN_IP=192.168.1.20 pnpm dev:lan`; chỉ nhận IP mạng riêng (`10.x`, `172.16–31.x`, `192.168.x`).
+- **Mailpit:** bật và tắt chế độ này đều tạo lại hộp thư Mailpit, nên thư cũ bị xoá. Trong lúc chạy, `localhost:8025` trên máy tính cũng cần HTTPS và mật khẩu.
+- **Phiên đăng nhập:** không đặt `AUTH_SECRET` thì lệnh tạo khoá ngẫu nhiên cho lần chạy đó; chạy lại lệnh là phải đăng nhập lại. Muốn giữ phiên, đặt `AUTH_SECRET` (ít nhất 32 ký tự) trong shell trước khi chạy.
+- **Sửa code:** chế độ này không tự tải lại trang và không tự chạy lại API/worker khi sửa code. Tải lại trang bằng tay, hoặc Ctrl+C rồi chạy lại lệnh.
+- **Chứng chỉ** lưu ngoài repo ở `~/.kitbase-dev/lan/` (chỉ người dùng máy đọc được). Xoá thư mục này thì lần chạy sau tạo chứng chỉ mới.
+
+**Tắt:** bấm Ctrl+C trong terminal đang chạy `pnpm dev:lan`. Lệnh dừng API, worker, Admin và trả Mailpit về chỉ nghe trên máy tính. Nếu một trong ba dừng vì lỗi, lệnh cũng tự dừng phần còn lại. Nếu terminal bị đóng đột ngột hoặc máy tắt khi lệnh đang chạy, khôi phục Mailpit bằng tay:
+
+```sh
+docker compose -f infra/docker-compose.yml up -d mailpit
+docker port kitbase-mailpit-1
+```
+
+Lệnh thứ hai chỉ được in ra các dòng `127.0.0.1`.
+
 ### Mở Kitbase local khi cổng 3000 đã được ứng dụng khác dùng
 
 Nếu trang Admin hiện “Mất kết nối mạng”, kiểm tra `http://127.0.0.1:3000/healthz`. Cổng 3000 có thể đang trả lời ứng dụng khác; khi đó chạy API Kitbase ở 3001 và trỏ proxy Admin vào API này. Sau khi Docker/Postgres đã chạy như hướng dẫn trên, mở hai terminal tại gốc repo:
