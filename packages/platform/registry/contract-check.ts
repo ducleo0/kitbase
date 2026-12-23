@@ -1,8 +1,13 @@
-import { canonical, type ManifestSnapshot, type Json } from './snapshot.js';
+import {
+  adminContract,
+  canonical,
+  type Json,
+  type JsonObject,
+  type ManifestSnapshot,
+} from './snapshot.js';
 import { compareVersions } from './semver.js';
 
 type Change = 'none' | 'minor' | 'major';
-type JsonObject = { [key: string]: Json };
 const collections = [
   'commands',
   'queries',
@@ -173,6 +178,137 @@ function operationChange(before: JsonObject, after: JsonObject): Change {
   );
 }
 
+/** Entries keyed by identity; a duplicate key is a validator bypass. */
+function keyed(
+  value: Json | undefined,
+  part: string,
+  key: (entry: JsonObject) => string | undefined,
+): Map<string, JsonObject> | undefined {
+  if (value === undefined) return new Map();
+  if (!Array.isArray(value)) return undefined;
+  const result = new Map<string, JsonObject>();
+  for (const entry of value) {
+    if (!isObject(entry)) return undefined;
+    const name = key(entry);
+    if (name === undefined) throw new Error(`Unnamed contract ${part}`);
+    if (result.has(name)) throw new Error(`Duplicate contract ${part} ${name}`);
+    result.set(name, entry);
+  }
+  return result;
+}
+const text = (value: Json | undefined) =>
+  typeof value === 'string' ? value : undefined;
+const pair = (from: Json | undefined, to: Json | undefined) => {
+  const a = text(from),
+    b = text(to);
+  return a === undefined || b === undefined ? undefined : `${a}\u0000${b}`;
+};
+/** Every entry of `before` is still in `after` with the same value. */
+const keeps = (before: JsonObject, after: JsonObject) =>
+  Object.entries(before).every(
+    ([key, value]) => Object.hasOwn(after, key) && same(value, after[key]),
+  );
+
+/** A state machine a board moves with keeps its target and every edge (§6.1). */
+function machineBreaks(before: Json, after: Json | undefined): boolean {
+  if (!isObject(before) || !isObject(after)) return !same(before, after);
+  if (!same(without(before, 'transitions'), without(after, 'transitions')))
+    return true;
+  const edge = (entry: JsonObject) => pair(entry.from, entry.to);
+  const previous = keyed(before.transitions, 'transition', edge),
+    current = keyed(after.transitions, 'transition', edge);
+  if (!previous || !current)
+    return !same(before.transitions, after.transitions);
+  // Any change to an existing edge, `optional` included, breaks callers.
+  return [...previous].some(
+    ([name, transition]) => !same(transition, current.get(name)),
+  );
+}
+
+/** A form keeps its target, its fields and their bindings; new fields come bound. */
+function formBreaks(
+  before: JsonObject,
+  after: JsonObject | undefined,
+): boolean {
+  if (!after) return true;
+  const target = (form: JsonObject) => without(form, 'fields', 'bindings');
+  if (!same(target(before), target(after))) return true;
+  const fields = stringSet(before.fields),
+    nextFields = stringSet(after.fields),
+    bindings = before.bindings,
+    nextBindings = after.bindings;
+  if (!fields || !nextFields || !isObject(bindings) || !isObject(nextBindings))
+    return !same(before.fields, after.fields) || !same(bindings, nextBindings);
+  if ([...fields].some((field) => !nextFields.has(field))) return true;
+  if (!keeps(bindings, nextBindings)) return true;
+  // Only a new field together with its own binding is an addition.
+  return !equalSets(
+    new Set([...nextFields].filter((field) => !fields.has(field))),
+    new Set(
+      Object.keys(nextBindings).filter(
+        (field) => !Object.hasOwn(bindings, field),
+      ),
+    ),
+  );
+}
+
+/**
+ * ADR-019 §6.1: only the listed additions (and any icon change) are minor;
+ * every other difference in the admin part of the contract is major.
+ */
+export function adminChange(before: JsonObject, after: JsonObject): Change {
+  if (same(before, after)) return 'none';
+  const breaks = Object.entries(before).some(([key, previous]) => {
+    const current = after[key];
+    switch (key) {
+      case 'icon':
+        return false;
+      case 'stateMachines': {
+        // A machine leaving the contract (no board moves with it) breaks.
+        const machines = current ?? {};
+        if (!isObject(previous) || !isObject(machines))
+          return !same(previous, current);
+        return Object.entries(previous).some(([name, machine]) =>
+          machineBreaks(machine, machines[name]),
+        );
+      }
+      case 'boards': {
+        // Compared as a set: changing a board removes the old one.
+        const boards = current ?? [];
+        if (!Array.isArray(previous) || !Array.isArray(boards))
+          return !same(previous, current);
+        const kept = new Set(boards.map((board) => canonical(board)));
+        return previous.some((board) => !kept.has(canonical(board)));
+      }
+      case 'forms': {
+        const form = (entry: JsonObject) => {
+          const entity = text(entry.entity),
+            mode = text(entry.mode);
+          return entity === undefined || mode === undefined
+            ? undefined
+            : `${entity}:${mode}`;
+        };
+        const forms = keyed(previous, 'form', form),
+          replacements = keyed(current, 'form', form);
+        if (!forms || !replacements) return !same(previous, current);
+        return [...forms].some(([name, declaration]) =>
+          formBreaks(declaration, replacements.get(name)),
+        );
+      }
+      case 'referenceQueries': {
+        const queries = current ?? {};
+        if (!isObject(previous) || !isObject(queries))
+          return !same(previous, current);
+        return !keeps(previous, queries);
+      }
+      default:
+        // Keys added to the hashed projection later: existing ones are exact.
+        return !same(previous, current);
+    }
+  });
+  return breaks ? 'major' : 'minor';
+}
+
 /** Compare named declarations, not array positions or executable source code. */
 export function contractChange(
   previous: ManifestSnapshot,
@@ -233,18 +369,13 @@ export function contractChange(
       if (change === 'major') return change;
     }
   }
-  // The admin projection (forms, moveWith machines, reference queries, icon)
-  // is hashed but not compared yet: any change there is at least minor. The
-  // hash is derived from `admin` and `stateMachines`, so when both are
-  // unchanged the hash difference came from ignored labels only.
-  if (
-    change === 'none' &&
-    !['admin', 'stateMachines'].every((field) =>
-      same(previous.manifest[field], current.manifest[field]),
-    )
-  )
-    change = 'minor';
-  return change;
+  return highest(
+    change,
+    adminChange(
+      adminContract(previous.manifest),
+      adminContract(current.manifest),
+    ),
+  );
 }
 
 export function checkContractRelease(
