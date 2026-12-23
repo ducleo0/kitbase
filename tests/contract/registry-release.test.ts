@@ -14,7 +14,16 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineModule } from '../../packages/sdk/src/module.js';
 import { defineCommand } from '../../packages/sdk/src/command.js';
-import { snapshotModule } from '../../packages/platform/registry/snapshot.js';
+import {
+  defineCollectionQuery,
+  type CollectionDefinition,
+} from '../../packages/sdk/src/query.js';
+import type { ModuleManifest } from '../../packages/sdk/src/module.js';
+import {
+  snapshotModule,
+  type Json,
+  type ManifestSnapshot,
+} from '../../packages/platform/registry/snapshot.js';
 import {
   checkContractRelease,
   contractChange,
@@ -229,6 +238,322 @@ it('versions query and event schemas as well as command declarations', () => {
     },
   ])
     expect(contractChange(before, snapshotModule(changed))).toBe('major');
+});
+
+type NamedFilters = CollectionDefinition['namedFilters'];
+const overdue = {
+  labelKey: 'fixture',
+  filter: { stage: { eq: 'todo' } },
+  markRows: true as const,
+};
+const listing = (
+  namedFilters?: NamedFilters,
+  version = '1.0.0',
+  admin?: ModuleManifest['admin'],
+): ModuleManifest =>
+  defineModule({
+    ...fixture(),
+    version,
+    queries: [
+      defineCollectionQuery({
+        name: 'probe.list',
+        entity: 'probe.record',
+        permission: 'probe.write',
+        fields: ['title', 'stage'],
+        filters: ['stage'],
+        sorts: ['title'],
+        ...(namedFilters ? { namedFilters } : {}),
+      }),
+    ],
+    tables: {
+      record: {
+        labelKey: 'fixture',
+        columns: {
+          title: { kind: 'text' },
+          stage: { kind: 'enum', enumValues: ['todo', 'done'] },
+        },
+      },
+    },
+    ...(admin ? { admin } : {}),
+  });
+/** Edit a snapshot directly for shapes the SDK cannot produce. */
+const edited = (
+  snapshot: ManifestSnapshot,
+  edit: (manifest: Record<string, Json>) => void,
+  version = snapshot.version,
+): ManifestSnapshot => {
+  const manifest = structuredClone(snapshot.manifest);
+  edit(manifest);
+  return {
+    ...snapshot,
+    version,
+    manifest,
+    manifestHash: `${snapshot.manifestHash}-edited`,
+    contractHash: `${snapshot.contractHash}-edited`,
+  };
+};
+const node = (value: Json | undefined, ...path: string[]) => {
+  let current = value;
+  for (const key of path) {
+    if (!current || typeof current !== 'object' || Array.isArray(current))
+      throw new Error(`Missing ${path.join('.')}`);
+    current = current[key];
+  }
+  if (!current || typeof current !== 'object' || Array.isArray(current))
+    throw new Error(`Missing ${path.join('.')}`);
+  return current;
+};
+const firstQuery = (manifest: Record<string, Json>) => {
+  const queries = manifest.queries;
+  if (!Array.isArray(queries)) throw new Error('Missing queries');
+  return node(queries[0]);
+};
+/** Minor: x.0.1 must be refused, x.1.0 accepted. */
+const expectMinor = (
+  before: ManifestSnapshot,
+  next: (version: string) => ManifestSnapshot,
+) => {
+  expect(contractChange(before, next('1.0.1'))).toBe('minor');
+  expect(
+    checkContractRelease(before, next('1.0.1'), notes('1.0.1')).join(),
+  ).toContain('requires minor');
+  expect(checkContractRelease(before, next('1.1.0'), notes('1.1.0'))).toEqual(
+    [],
+  );
+};
+
+it('treats compatible additions as minor (ADR-016 §5, ADR-019 §6, #105)', () => {
+  // Command with a strict input gains an optional property.
+  const strict = {
+    ...fixture(),
+    commands: [command(z.strictObject({ value: z.string() }))],
+  };
+  expectMinor(snapshotModule(strict), (version) =>
+    snapshotModule({
+      ...strict,
+      version,
+      commands: [
+        command(
+          z.strictObject({ value: z.string(), note: z.string().optional() }),
+        ),
+      ],
+    }),
+  );
+  // Collection query without named filters gains one marking rows:
+  // `namedFilter` and `include.matches` leave `{"not":{}}`, output gains `matches`.
+  const plain = snapshotModule(listing());
+  expectMinor(plain, (version) =>
+    snapshotModule(listing({ overdue }, version)),
+  );
+  // A second named filter, with and without row marking.
+  const one = snapshotModule(listing({ overdue }));
+  for (const second of [
+    { labelKey: 'fixture', filter: { stage: { eq: 'done' } } },
+    {
+      labelKey: 'fixture',
+      filter: { stage: { eq: 'done' } },
+      markRows: true as const,
+    },
+  ])
+    expectMinor(one, (version) =>
+      snapshotModule(listing({ overdue, finished: second }, version)),
+    );
+  // Only the admin projection changes (A4): icon or form.
+  expectMinor(plain, (version) =>
+    snapshotModule(listing(undefined, version, { icon: 'package', views: [] })),
+  );
+  const withForm = {
+    ...strict,
+    tables: {
+      record: {
+        labelKey: 'fixture',
+        columns: { value: { kind: 'text' as const } },
+      },
+    },
+  };
+  expectMinor(snapshotModule(withForm), (version) =>
+    snapshotModule({
+      ...withForm,
+      version,
+      admin: {
+        views: [
+          {
+            entity: 'probe.record',
+            kind: 'form',
+            permission: 'probe.write',
+            command: 'probe.write',
+            fields: ['value'],
+            form: {
+              mode: 'create',
+              bindings: { value: 'value' },
+              idOutput: 'id',
+            },
+          },
+        ],
+      },
+    }),
+  );
+});
+
+it('treats relabelling a named filter or a permission as no contract change', () => {
+  const before = snapshotModule(listing({ overdue }));
+  const relabelled = snapshotModule(
+    listing({ overdue: { ...overdue, labelKey: 'renamed' } }, '1.0.1'),
+  );
+  expect(relabelled.contractHash).not.toBe(before.contractHash);
+  expect(contractChange(before, relabelled)).toBe('none');
+  expect(checkContractRelease(before, relabelled, notes('1.0.1'))).toEqual([]);
+  const original = fixture();
+  expect(
+    contractChange(
+      snapshotModule(original),
+      snapshotModule({
+        ...original,
+        permissions: [{ key: 'probe.write', labelKey: 'renamed' }],
+      }),
+    ),
+  ).toBe('none');
+});
+
+it('keeps every other schema, collection or declaration change major (#105)', () => {
+  const expectMajor = (before: ManifestSnapshot, after: ManifestSnapshot) => {
+    expect(contractChange(before, after)).toBe('major');
+    expect(
+      checkContractRelease(
+        before,
+        { ...after, version: '1.1.0' },
+        notes('1.1.0'),
+      ).join(),
+    ).toContain('requires major');
+  };
+  const optional = {
+    ...fixture(),
+    commands: [
+      command(
+        z.strictObject({ value: z.string(), note: z.string().optional() }),
+      ),
+    ],
+  };
+  const before = snapshotModule(optional);
+  for (const input of [
+    // New required property; optional becomes required; property removed.
+    z.strictObject({
+      value: z.string(),
+      note: z.string().optional(),
+      extra: z.string(),
+    }),
+    z.strictObject({ value: z.string(), note: z.string() }),
+    z.strictObject({ value: z.string() }),
+    // additionalProperties changes (strictObject to object).
+    z.object({ value: z.string(), note: z.string().optional() }),
+  ])
+    expectMajor(
+      before,
+      snapshotModule({ ...optional, commands: [command(input)] }),
+    );
+  // Widening an ordinary input enum.
+  const enumInput = {
+    ...fixture(),
+    commands: [command(z.strictObject({ value: z.enum(['a']) }))],
+  };
+  expectMajor(
+    snapshotModule(enumInput),
+    snapshotModule({
+      ...enumInput,
+      commands: [command(z.strictObject({ value: z.enum(['a', 'b']) }))],
+    }),
+  );
+  // Removing an output property.
+  const output = (schema: z.ZodType) => ({
+    ...fixture(),
+    commands: [{ ...command(), output: schema }],
+  });
+  expectMajor(
+    snapshotModule(
+      output(z.object({ id: z.string(), note: z.string().optional() })),
+    ),
+    snapshotModule(output(z.object({ id: z.string() }))),
+  );
+  // Named filters: removed, filter changed, markRows changed.
+  const one = snapshotModule(listing({ overdue }));
+  for (const namedFilters of [
+    undefined,
+    { overdue: { ...overdue, filter: { stage: { eq: 'done' } } } },
+    { overdue: { labelKey: 'fixture', filter: overdue.filter } },
+  ])
+    expectMajor(one, snapshotModule(listing(namedFilters)));
+  // Narrowing the `namedFilter` enum, or widening it beyond the new keys.
+  const two = snapshotModule(
+    listing({
+      overdue,
+      finished: { ...overdue, filter: { stage: { eq: 'done' } } },
+    }),
+  );
+  expectMajor(
+    two,
+    edited(two, (manifest) => {
+      node(firstQuery(manifest), 'input', 'properties', 'namedFilter').enum = [
+        'overdue',
+      ];
+    }),
+  );
+  expectMajor(
+    one,
+    edited(one, (manifest) => {
+      node(firstQuery(manifest), 'input', 'properties', 'namedFilter').enum = [
+        'overdue',
+        'extra',
+      ];
+    }),
+  );
+  // `{"not":{}}` listed in `required` is not a free slot.
+  const plain = snapshotModule(listing());
+  const pinned = edited(plain, (manifest) => {
+    node(firstQuery(manifest), 'input').required = ['namedFilter'];
+  });
+  expectMajor(
+    pinned,
+    edited(pinned, (manifest) => {
+      node(firstQuery(manifest), 'input', 'properties').namedFilter = {
+        type: 'string',
+        enum: ['x'],
+      };
+    }),
+  );
+  // A new declaration does not soften a breaking change elsewhere.
+  expectMajor(
+    before,
+    snapshotModule({
+      ...optional,
+      commands: [
+        command(z.strictObject({ value: z.string() })),
+        command(undefined, 'probe.other'),
+      ],
+    }),
+  );
+  // Unchanged behaviour: events stay exact, even for an optional payload field.
+  const event = {
+    type: 'probe.changed',
+    version: 1,
+    aggregateType: 'record',
+    payload: z.strictObject({ value: z.string() }),
+  };
+  const withEvent = { ...fixture(), events: [event] };
+  expectMajor(
+    snapshotModule(withEvent),
+    snapshotModule({
+      ...withEvent,
+      events: [
+        {
+          ...event,
+          payload: z.strictObject({
+            value: z.string(),
+            note: z.string().optional(),
+          }),
+        },
+      ],
+    }),
+  );
 });
 
 it('checks real composition against merge-base and every historical snapshot in its major', async () => {
