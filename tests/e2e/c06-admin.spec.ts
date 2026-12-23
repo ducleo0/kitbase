@@ -212,6 +212,11 @@ test('C06-S09 AC2-4,7: owner adds a contact, assigns a task to staff, moves it t
         .locator(`.board-column[data-state="${to}"] .board-card`)
         .filter({ hasText: 'Gọi lại báo giá' }),
     ).toBeVisible();
+    // The card moves at once; the command is still in flight and a second
+    // move is ignored until it is applied, so wait for the confirmation.
+    await expect(
+      page.getByText(vi['admin.changed'], { exact: true }),
+    ).toBeVisible();
   }
   await expectNoOverflow(page);
   await page.screenshot({
