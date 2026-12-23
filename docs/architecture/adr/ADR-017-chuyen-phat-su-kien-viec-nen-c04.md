@@ -4,6 +4,8 @@ Trạng thái: **đã duyệt** · người dùng · 30/10/2026 (PR #79). Chưa 
 Ngày: 2026-10-30
 Liên quan: [ADR-004](ADR-004-outbox-su-kien-hang-doi.md) §2–§11, [ADR-003](ADR-003-phan-tach-workspace.md) §3–§5, §7, [ADR-002](ADR-002-lop-lenh.md) §6, §10, [ADR-014](ADR-014-thao-tac-ngoai-workspace.md) §3, §6, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §1, §2, §7 · spec C04 ([PR #77](https://github.com/ducleo0/kitbase/pull/77), nhánh `c04/spec`): `docs/product/epics/C04-su-kien-viec-nen/brief.md` mục "Cổng kỹ thuật", `stories.md` S01–S06 · luật kiến trúc 1–6 trong `CLAUDE.md`
 
+> **Ghi chú tự host (23/12/2026, #168).** "Người của đội có quyền truy cập máy chủ" (§3) và "đội đọc bằng `pnpm ops:jobs`" (§5) đọc là người quản trị bản cài, qua `./kitbase jobs` (ADR-022, đã duyệt). "C14 nối báo động ra kênh ngoài; ADR-012 chọn dịch vụ theo dõi lỗi" (§5): không có dịch vụ theo dõi lỗi tập trung; ADR-023 §8 (đã duyệt 23/12/2026) chỉ hiện `ops_alert`, `job_failure` trong `./kitbase status` và gói `report`, **không gửi email cảnh báo ở C14** (N62, hướng làm sau ở ADR-023 §8). Quyết định giữ nguyên.
+
 **Quan hệ với ADR đã duyệt** (không sửa ADR cũ):
 
 - Bổ sung ADR-004 §3 (subscriber được nghe sự kiện của ai, kiểu subscriber nào được phép ở C04), §4 (khoá của bộ chuyển phát, lọc theo module đang active), §7 (hàng việc lỗi, gỡ kẹt), §10–§11 (lịch và thời gian giữ trong C04).
