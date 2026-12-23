@@ -12,6 +12,7 @@
     "apps/**/*.tsx",
     "packages/**/*.ts",
     "packages/**/*.tsx",
+    "infra/**/*.ts",
     "tests/e2e/**/*.ts",
     "tests/contract/**/*.ts",
     "vitest.config.ts"

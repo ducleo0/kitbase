@@ -15,6 +15,7 @@
     "dev:api": "pnpm --filter @kitbase/api dev",
     "dev:workers": "pnpm --filter @kitbase/workers dev",
     "dev:admin": "pnpm --filter @kitbase/admin dev",
+    "dev:lan": "tsx infra/lan/dev-lan.ts",
     "i18n:generate": "node apps/admin/scripts/generate-i18n.mjs",
     "db:migrate": "tsx apps/api/src/migrate.ts migrate",
     "db:reset": "tsx apps/api/src/migrate.ts reset",
