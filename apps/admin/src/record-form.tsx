@@ -693,14 +693,17 @@ export function SavedToast({
   schema,
   onUndone,
   onClose,
+  text = vi['admin.saved'],
 }: {
   workspaceId: string;
   runId: string;
   schema: Schema;
   onUndone: () => void;
   onClose: () => void;
+  // The board reuses this C03 undo toast for a moved card (C05-S11).
+  text?: string;
 }) {
-  const [message, setMessage] = useState<string>(vi['admin.saved']);
+  const [message, setMessage] = useState<string>(text);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const running = useRef(false);

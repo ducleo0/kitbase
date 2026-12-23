@@ -1,5 +1,12 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S11 · bảng theo trạng thái
+
+- `platform.get_workspace_schema`: view `kanban` có `board` (`field`, `columns` theo thứ tự enum kèm `labelKey`, `transitions` actor được chạy: có quyền lệnh và khoá `optional` đang bật trong cấu hình hiệu lực). Người chỉ xem vẫn có cột, không có transition. View kanban cũng mang `titleField`, `search`, `filters`, `namedFilters`, `columns` như danh sách (ADR-019 §2).
+- Truy vấn schema đọc cấu hình hiệu lực (mặc định của bản cài, kit, overlay workspace) qua `readModuleConfigs` trong cùng transaction đọc; `schemaHash` đổi khi transition bật/tắt.
+- `CommandContext.config()` trả cấu hình hiệu lực của module sở hữu lệnh, đọc trong transaction của lệnh, để lệnh kiểm lại transition tuỳ chọn (ADR-019 §2: "Lệnh cũng phải kiểm cấu hình hiện tại").
+- Contract hash thêm `admin.stateMachines` và `admin.boards` chỉ khi có view kanban `moveWith`; module khác giữ nguyên hash. Không migration, lệnh hay sự kiện mới của lõi.
+
 ## #174 · e2e chạy song song
 
 - `createAuth` nhận thêm `rateLimitMax` (giới hạn chung của Better Auth theo IP, theo đường dẫn, mỗi 10 giây). Giới hạn production ghi tường minh qua `authRateLimits()`: chung 100/10 giây, OTP 30/60 giây; trước đây là mặc định ngầm của Better Auth, giá trị không đổi.

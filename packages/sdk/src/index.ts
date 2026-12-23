@@ -4,5 +4,6 @@ export * from './history.js';
 export * from './query.js';
 export * from './module.js';
 export * from './admin-form.js';
+export * from './state-machine.js';
 export * from './kit.js';
 export * from './subscriber.js';

@@ -22,3 +22,9 @@
 - `RejectionDetails.fieldCodes` (input cấp đầu → khoá copy của module) cho lỗi schema; module đặt khoá copy làm message của refine là đủ, không cần đổi lệnh. `ctx.reject` không nhận `fieldCodes`.
 - `platform.get_workspace_schema`: view form có `form.fields` (input, cột, kiểu, nhãn, bắt buộc, nullable, maxLength, nhãn enum), module có `references` chỉ khi actor đọc được query. Form khai theo 1.1 (không có `form`) vẫn đăng ký được nhưng không được renderer dùng.
 - Contract hash gồm forms và referenceQueries khi có khai; module không dùng khả năng mới giữ nguyên hash. Không migration, lệnh hay sự kiện mới.
+
+### C05-S11 · bảng theo trạng thái
+
+- Minor theo ADR-019 §2/§6: `StateMachineDef` (`entity`, `field`, `transitions[]` với `from`, `to`, `command`, `idInput`, `toInput`, `expectedFromInput`, `optional?`), `defineStateMachine`, `findTransition`/`transitionEnabled` để lệnh dùng chung một nguồn cạnh với manifest.
+- Validator view `kanban`: bắt buộc `groupBy` là cột enum có trong `filters` và `countsBy` của query, tối đa 19 giá trị; cột thẻ theo allowlist kiểu admin. Máy được `moveWith` của kanban tham chiếu phải đúng kiểu: entity/field khớp view, cạnh duy nhất và khác nhau thuộc enum, lệnh public của chính module nhận nguồn admin, `risk: 'write'`, inverse dạng command, ba input cấp đầu khác nhau, lệnh nhận đúng `{id, đích, nguồn}` và từ chối id không phải UUID; `configDefaults.stateMachines.<máy>.optional.<khoá>` nếu khai phải là boolean. Bản ghi máy cũ không được kanban tham chiếu vẫn là metadata trơ.
+- `CommandContext.config()`; workspace schema có `board` cho view kanban.

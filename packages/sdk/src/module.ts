@@ -13,6 +13,7 @@ import {
   sortableKinds,
 } from './collection-schema.js';
 import { adminFormProblems } from './admin-form.js';
+import { boardColumnLimit, stateMachineProblems } from './state-machine.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -174,8 +175,8 @@ export const moduleManifestSchema = z.strictObject({
   configDefaults: z.record(text, z.json()).optional(),
   permissions: z.array(permissionDeclarationSchema),
   tables: z.record(id, table),
-  // The state machine runtime and its detailed contract belong to C04.
-  // Here definitions are inert metadata records, including an empty declaration set.
+  // Records stay inert metadata unless a kanban view's moveWith references
+  // them; then they must be a StateMachineDef (ADR-019 §2, §6).
   stateMachines: z.record(id, z.record(text, z.unknown())).optional(),
   commands: z.array(command),
   queries: z.array(query),
@@ -558,7 +559,9 @@ export function validateModuleManifest(
     permissionRef('admin.views.permission', v.permission);
     const displayedTable =
       manifest.tables[v.entity.slice(manifest.id.length + 1)];
-    for (const field of v.kind === 'list' ? (v.columns ?? []) : []) {
+    for (const field of v.kind === 'list' || v.kind === 'kanban'
+      ? (v.columns ?? [])
+      : []) {
       const kind = displayedTable?.columns[field]?.kind;
       if (
         kind &&
@@ -680,6 +683,39 @@ export function validateModuleManifest(
         v.moveWith.slice(prefix.length),
         new Set(Object.keys(manifest.stateMachines ?? {})),
       );
+    }
+    if (v.kind === 'kanban') {
+      // ADR-009 §4, ADR-019 §2: one count query plus one page query per
+      // column, filtered by the grouped enum, all in one 20-query batch.
+      const path = `admin.views.kanban.${v.entity}`;
+      const group =
+        displayedTable?.columns[v.groupBy ?? ''] ??
+        fail(`${path}.groupBy`, 'board requires groupBy');
+      if (group.kind !== 'enum' || !group.enumValues?.length)
+        fail(`${path}.groupBy`, 'requires enum column');
+      if ((group.enumValues?.length ?? 0) > boardColumnLimit)
+        fail(
+          `${path}.groupBy`,
+          `at most ${String(boardColumnLimit)} columns per board`,
+        );
+      const collection = queries.get(v.query ?? '')?.collection;
+      if (!collection?.filters?.includes(v.groupBy ?? ''))
+        fail(`${path}.groupBy`, 'must be a filter of the board query');
+      if (v.moveWith) {
+        const machine = v.moveWith.slice('stateMachine:'.length);
+        for (const [at, detail] of stateMachineProblems(
+          machine,
+          manifest.stateMachines?.[machine],
+          {
+            moduleId: manifest.id,
+            view: v,
+            columns: displayedTable?.columns ?? {},
+            commands,
+            configDefaults: manifest.configDefaults,
+          },
+        ))
+          fail(at, detail);
+      }
     }
   }
   for (const [entity, queryName] of Object.entries(

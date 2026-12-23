@@ -7,16 +7,76 @@ import {
 } from '../../sdk/src/query.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import { adminFormFields } from '../../sdk/src/admin-form.js';
+import {
+  stateMachineSchema,
+  transitionEnabled,
+} from '../../sdk/src/state-machine.js';
+import type { Transaction } from 'kysely';
+import { readModuleConfigs } from './configuration.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
 } from '../../sdk/src/workspace-schema.js';
 
+type View = NonNullable<ModuleManifest['admin']>['views'][number];
+/**
+ * Board columns in enum order and the transitions this actor may run now:
+ * command permitted and optional switch on (ADR-019 §2). A reader keeps the
+ * columns and gets no transitions; the command still re-checks every move.
+ */
+function boardMetadata(
+  module: ModuleManifest,
+  view: View,
+  allowed: (permission: string) => boolean,
+  config: Readonly<Record<string, unknown>> | undefined,
+) {
+  const field = view.groupBy;
+  const column =
+    module.tables[view.entity.split('.')[1] ?? '']?.columns[field ?? ''];
+  if (!field || column?.kind !== 'enum') return undefined;
+  const machineName = view.moveWith?.startsWith('stateMachine:')
+    ? view.moveWith.slice('stateMachine:'.length)
+    : undefined;
+  const machine = stateMachineSchema.safeParse(
+    machineName ? module.stateMachines?.[machineName] : undefined,
+  );
+  return {
+    field,
+    columns: (column.enumValues ?? []).map((value) => ({
+      value,
+      labelKey: `${view.entity}.${field}.${value}`,
+    })),
+    transitions:
+      machine.success && machineName
+        ? machine.data.transitions
+            .filter(
+              (transition) =>
+                transitionEnabled(transition, machineName, config) &&
+                module.commands.some(
+                  (command) =>
+                    command.name === transition.command &&
+                    allowed(command.permission),
+                ),
+            )
+            .map((transition) => ({
+              from: transition.from,
+              to: transition.to,
+              command: transition.command,
+              idInput: transition.idInput,
+              toInput: transition.toInput,
+              expectedFromInput: transition.expectedFromInput,
+            }))
+        : [],
+  };
+}
+
 /** Only active manifests supplied by the workspace gate may reach this projector. */
 export function workspaceSchema(
   modules: readonly ModuleManifest[],
   actor: CommandActor,
+  // Effective configuration per module id (ADR-019 §2 optional transitions).
+  configs: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map(),
 ): WorkspaceSchema {
   const allowed = (permission: string) =>
     actor.kind === 'user' && actor.permissions.has(permission);
@@ -76,7 +136,20 @@ export function workspaceSchema(
               };
             })()
           : {}),
-        ...(view.kind === 'list' || view.kind === 'detail'
+        ...(view.kind === 'kanban'
+          ? (() => {
+              const board = boardMetadata(
+                module,
+                view,
+                allowed,
+                configs.get(module.id),
+              );
+              return board ? { board } : {};
+            })()
+          : {}),
+        ...(view.kind === 'list' ||
+        view.kind === 'detail' ||
+        view.kind === 'kanban'
           ? (() => {
               const table = module.tables[view.entity.split('.')[1] ?? ''];
               const collection = module.queries.find(
@@ -245,7 +318,22 @@ export const workspaceSchemaQuery = defineQuery({
   permission: 'identity.view_workspace',
   input: z.strictObject({}),
   output: workspaceSchemaOutput,
-  handler(context: CollectionContext & { modules: readonly ModuleManifest[] }) {
-    return Promise.resolve(workspaceSchema(context.modules, context.actor));
+  async handler(
+    context: CollectionContext & {
+      modules: readonly ModuleManifest[];
+      db?: Transaction<unknown>;
+      workspaceId?: string;
+    },
+  ) {
+    // Optional transitions need the workspace's effective configuration.
+    const configs =
+      context.db && context.workspaceId
+        ? await readModuleConfigs(
+            context.db,
+            context.workspaceId,
+            context.modules.filter((module) => module.core),
+          )
+        : new Map<string, Record<string, unknown>>();
+    return workspaceSchema(context.modules, context.actor, configs);
   },
 });
