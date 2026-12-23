@@ -106,6 +106,13 @@ export function RecordBoard({
   criteria.current = { search, filter, namedFilter };
   const controller = useRef<AbortController | null>(null);
   const moving = useRef(false);
+  // C05 8a: one move in flight. `pending` is the card being saved; the lock
+  // look (`lockShown`) appears after 300ms and stays at least 500ms.
+  const [pending, setPending] = useState<string>();
+  const [lockShown, setLockShown] = useState(false);
+  const shownAt = useRef(0);
+  const showTimer = useRef<number | undefined>(undefined);
+  const releaseTimer = useRef<number | undefined>(undefined);
   const attempt = useRef<{ payload: string; key: string }>(undefined);
   const lastOver = useRef<string | undefined>(undefined);
   const root = useRef<HTMLElement>(null);
@@ -299,6 +306,8 @@ export function RecordBoard({
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('workspace-metadata-invalidated', refresh);
     return () => {
+      window.clearTimeout(showTimer.current);
+      window.clearTimeout(releaseTimer.current);
       controller.current?.abort();
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('workspace-metadata-invalidated', refresh);
@@ -332,6 +341,30 @@ export function RecordBoard({
     };
   }, [busy, columns]);
 
+  const revealLock = () => {
+    window.clearTimeout(showTimer.current);
+    if (shownAt.current) return;
+    shownAt.current = Date.now();
+    setLockShown(true);
+  };
+
+  /** Ends the lock once the look has been visible long enough. */
+  const release = (after: () => void) => {
+    window.clearTimeout(showTimer.current);
+    const wait = shownAt.current
+      ? Math.max(0, 500 - (Date.now() - shownAt.current))
+      : 0;
+    const done = () => {
+      shownAt.current = 0;
+      moving.current = false;
+      setPending(undefined);
+      setLockShown(false);
+      after();
+    };
+    if (wait) releaseTimer.current = window.setTimeout(done, wait);
+    else done();
+  };
+
   /** Moves a card between two columns of a snapshot (counts follow). */
   const relocate = (
     current: Columns,
@@ -363,7 +396,6 @@ export function RecordBoard({
     const transition: Transition | undefined = transitionsFrom(from).find(
       (item) => item.to === to,
     );
-    setMenu(undefined);
     if (!transition) {
       setProblem({ text: vi['admin.transition_denied'] });
       return;
@@ -371,6 +403,10 @@ export function RecordBoard({
     const before = columnsRef.current;
     if (moving.current || !before || !id) return;
     moving.current = true;
+    shownAt.current = 0;
+    setPending(id);
+    setLockShown(false);
+    showTimer.current = window.setTimeout(revealLock, 300);
     // An older read must not overwrite the optimistic snapshot.
     controller.current?.abort();
     setBusy(false);
@@ -405,12 +441,13 @@ export function RecordBoard({
       if (result.success && result.data.status === 'applied') {
         attempt.current = undefined;
         setMoved({ runId: result.data.runId });
-        moving.current = false;
-        window.dispatchEvent(
-          new CustomEvent('workspace-metadata-invalidated', {
-            detail: { workspaceId },
-          }),
-        );
+        release(() => {
+          window.dispatchEvent(
+            new CustomEvent('workspace-metadata-invalidated', {
+              detail: { workspaceId },
+            }),
+          );
+        });
         return;
       }
       if (result.success && result.data.status === 'rejected') {
@@ -437,8 +474,7 @@ export function RecordBoard({
       refocus.current = id;
     setColumns(before);
     setProblem({ text, retry: { id, to } });
-    moving.current = false;
-    void load();
+    release(() => void load());
   }
 
   function retry(target: { id: string; to: string }) {
@@ -583,6 +619,9 @@ export function RecordBoard({
         )}
         {columns && (
           <>
+            <p className="board-live" aria-live="polite">
+              {pending ? vi['admin.saving'] : ''}
+            </p>
             <p aria-live="polite">
               {vi['admin.count'].replace('{count}', String(total))}
             </p>
@@ -657,7 +696,8 @@ export function RecordBoard({
                               key={id}
                               className={`board-card${dragging?.id === row.id ? ' board-dragging' : ''}`}
                               data-id={id}
-                              draggable={targets.length > 0}
+                              draggable={targets.length > 0 && !pending}
+                              aria-busy={pending === id || undefined}
                               onDragStart={(event) => {
                                 event.dataTransfer.setData('text/plain', id);
                                 event.dataTransfer.effectAllowed = 'move';
@@ -740,12 +780,31 @@ export function RecordBoard({
                               {targets.length > 0 && (
                                 <Button
                                   className="board-move"
-                                  aria-label={`${vi['admin.change_state']} · ${name}`}
+                                  id={
+                                    lockShown && pending === id
+                                      ? 'board-saving'
+                                      : undefined
+                                  }
+                                  aria-label={`${lockShown && pending === id ? vi['admin.saving'] : vi['admin.change_state']} · ${name}`}
+                                  aria-disabled={
+                                    pending && lockShown ? 'true' : undefined
+                                  }
+                                  aria-describedby={
+                                    lockShown && pending && pending !== id
+                                      ? 'board-saving'
+                                      : undefined
+                                  }
                                   onClick={() => {
+                                    if (moving.current) {
+                                      revealLock();
+                                      return;
+                                    }
                                     setMenu(row);
                                   }}
                                 >
-                                  {vi['admin.change_state']}
+                                  {lockShown && pending === id
+                                    ? vi['admin.saving']
+                                    : vi['admin.change_state']}
                                 </Button>
                               )}
                             </article>
@@ -778,7 +837,12 @@ export function RecordBoard({
             value: item.to,
             label: label(item.to),
           }))}
-          onPick={(to) => void move(menu, to, true)}
+          saving={pending ? lockShown : undefined}
+          onBlocked={revealLock}
+          onPick={(to) => {
+            setMenu(undefined);
+            void move(menu, to, true);
+          }}
           onClose={() => {
             // The sheet does not hand focus back; return it to its opener.
             if (typeof menu.id === 'string') refocus.current = menu.id;
@@ -830,10 +894,15 @@ export function RecordBoard({
 /** KO11 without search: the first allowed state is focused; arrows move. */
 function StateMenu({
   targets,
+  saving,
+  onBlocked,
   onPick,
   onClose,
 }: {
   targets: { value: string; label: string }[];
+  /** Set while a move is in flight; true once the lock look shows. */
+  saving?: boolean | undefined;
+  onBlocked: () => void;
   onPick: (value: string) => void;
   onClose: () => void;
 }) {
@@ -872,14 +941,20 @@ function StateMenu({
         aria-label={vi['admin.change_state']}
         onKeyDown={step}
       >
+        {saving && <p className="board-saving">{vi['admin.saving']}</p>}
         {targets.map((target) => (
           <button
             key={target.value}
             type="button"
             role="option"
             aria-selected="false"
+            aria-disabled={saving === undefined ? undefined : 'true'}
             className="board-option"
             onClick={() => {
+              if (saving !== undefined) {
+                onBlocked();
+                return;
+              }
               onPick(target.value);
             }}
           >
