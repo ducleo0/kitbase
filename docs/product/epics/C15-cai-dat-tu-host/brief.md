@@ -1,6 +1,6 @@
 # C15 · Cài đặt tự host (bản đầu)
 
-> Trạng thái: **đã duyệt 22/12/2026** · PM · 22/12/2026 · Nguồn: PDR-005, `origin/main` tại `5d64971`.
+> Trạng thái: **đã duyệt 22/12/2026** · PM · 22/12/2026 · cập nhật 23/12/2026 (S02–S05 tạm dừng rồi mở lại cùng ngày, `roadmap.md` M1b) · Nguồn: PDR-005, `origin/main` tại `5d64971`.
 > Issue: S01 #161, S02 #162, S03 #163, S04 #164, S05 #165; Tech Lead #166, #168.
 > Thuộc mốc **M1 Dùng cơ bản** (`roadmap.md` §2). Cập nhật phiên bản, sao lưu, theo dõi lỗi **không** nằm ở đây; thuộc C14 (mốc M2).
 
@@ -46,18 +46,19 @@ Dẫn chứng từ khách thật: **chưa có**. Người cài là ai (Q1 ở `r
 | Đăng nhập Google | Mỗi bản cài phải tự đăng ký ứng dụng Google; email là đủ | C01-S02, sau M3 |
 | Dữ liệu mẫu khi cài | Đã hoãn tới kit ngành (C06 Q2, 03/11/2026); không cần để dùng cơ bản | C06-S10 |
 | Kiểm bản quyền, khoá kích hoạt | Mô hình thu tiền chưa chốt (Q7) | N52 |
-| Chạy trên Windows, máy chủ không có Docker | Thu hẹp việc kiểm thử; quyết định cụ thể thuộc Tech Lead | ADR self-host |
+| Chạy trên Windows, máy chủ không có Docker | Thu hẹp việc kiểm thử; quyết định cụ thể thuộc Tech Lead | ADR-022 §1 |
 
 ## Phụ thuộc
 
-- **ADR self-host** (#166): đóng gói, HTTPS, cấu hình bí mật, email, người quản trị đầu tiên. Chặn S02–S05. S01 không chờ.
+- **ADR-022 tự host** (#166, PR #172, đề xuất, chưa duyệt; trước mang số ADR-021): đóng gói, HTTPS, cấu hình bí mật, email, người quản trị đầu tiên. Chặn S02–S05. S01 không chờ (đã xong, PR #173).
 - C01 (đăng nhập email, lời mời, danh sách cho phép S08), C04 (việc nền gửi email).
-- Diễn tập S05 cần M1 phần màn xong (C05-S09–S11, C06-S09) để kiểm luồng dùng thật.
+- Diễn tập S05 cần M1 phần màn xong (C05-S09–S11, C06-S09): **đã xong**, release `v0.4.0` (23/12/2026).
 
 ## Câu hỏi còn mở
 
-- Q1 (ai cài), Q2 (một bản cài cho ai), Q3 (ai được tạo workspace) ở `roadmap.md` §6 ảnh hưởng S04, S05.
-- Máy chủ tối thiểu (RAM, ổ đĩa) và hệ điều hành hỗ trợ: Tech Lead đề xuất trong ADR, PM ghi vào S05.
+- ~~Q1 (ai cài), Q2 (một bản cài cho ai), Q3 (ai được tạo workspace)~~: product owner chốt theo đề xuất 22/12/2026 (`roadmap.md` §6). S04 tiêu chí 4 ghi theo Q3 (a).
+- ~~Máy chủ tối thiểu và hệ điều hành hỗ trợ~~: Tech Lead đề xuất ở ADR-022 §1, PM đã ghi vào S05 tiêu chí 7 (23/12/2026). Con số RAM là ước lượng, đo lại khi diễn tập.
+- Người diễn tập S05 (người không viết code Kitbase): product owner chỉ định trước khi bắt đầu S05.
 
 ## Sau khi làm
 
