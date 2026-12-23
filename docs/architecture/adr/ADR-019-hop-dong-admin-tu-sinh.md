@@ -135,7 +135,7 @@ Các story giữ cổng UX và dependency đã duyệt; bảng này không tự 
 
 Đoạn trên nói nguyên tắc ("thêm là minor, bỏ/đổi làm caller cũ sai là major") nhưng chưa liệt kê từng trường hợp, nên công cụ CI kiểm phiên bản chưa so được phần admin ([#189](https://github.com/ducleo0/kitbase/issues/189)). Mục này chỉ làm rõ luật đã duyệt, không thêm trường, không đổi `contract_hash`, không migration.
 
-**Cách tính.** Giống quy tắc đã chốt cho lệnh/truy vấn ở [#105](https://github.com/ducleo0/kitbase/issues/105#issuecomment-7989932767): chỉ những trường hợp liệt kê dưới đây là minor; mọi khác biệt khác trong phần admin của hợp đồng là major. Kết quả của cả module là mức cao nhất giữa phần admin và phần lệnh/truy vấn/sự kiện. Lý do bảo thủ: với bản tự host, minor chạy thẳng trên máy khách khi nâng cấp, nên nới nhầm một thay đổi phá vỡ thành minor tệ hơn chặn nhầm.
+**Cách tính.** Giống quy tắc đã chốt cho lệnh/truy vấn ở [#105](https://github.com/ducleo0/kitbase/issues/105#issuecomment-7989932767): cột Major của bảng dưới đây liệt kê các thay đổi làm caller cũ sai, và mọi thay đổi như vậy là major dù bảng có nêu đích danh hay không; khác biệt còn lại trong phần admin của hợp đồng là minor (xem đoạn "Khác biệt không liệt kê" sau bảng). Kết quả của cả module là mức cao nhất giữa phần admin và phần lệnh/truy vấn/sự kiện. Lý do bảo thủ: với bản tự host, minor chạy thẳng trên máy khách khi nâng cấp, nên nới nhầm một thay đổi phá vỡ thành minor tệ hơn chặn nhầm.
 
 **Phần admin của hợp đồng** là đúng phần đang được băm vào `contract_hash` (§6, §7):
 
@@ -156,6 +156,13 @@ Ngoài danh sách trên **không thuộc hợp đồng**: view list/detail, kanb
 | `referenceQueries` | Thêm entity mới | Bỏ entity; đổi truy vấn của entity đã có |
 | `icon` | Thêm, đổi hoặc bỏ | Không có |
 | Khoá khác trong phần admin của hợp đồng (nếu sau này thêm vào hash) | Khoá mới xuất hiện | Khoá đã có bị bỏ hoặc đổi |
+
+**Khác biệt không liệt kê.** Khi `contract_hash` đổi mà không rơi vào ô Major nào thì là minor, không phải major. Công cụ so từng phần theo khoá nhận diện chứ không theo vị trí trong mảng: cạnh theo `from → to`, form theo `entity` + `mode`, kanban so như một tập, `referenceQueries` theo entity. Vì vậy các ca sau là minor:
+
+- Đổi thứ tự cạnh trong `transitions`, thứ tự view (kanban, form) hay thứ tự `fields` của form, mà không thêm, bỏ hay đổi giá trị nào.
+- Thêm `referenceQueries: {}` rỗng, hoặc một khoá mới xuất hiện lần đầu trong phần admin của hợp đồng.
+
+Ngược lại, thay đổi phá vỡ caller vẫn là major kể cả khi bảng không nêu đích danh. Ví dụ: thêm ô vào `fields` mà không có binding đi kèm (hoặc thêm binding cho ô không có trong `fields`); đổi bất kỳ khoá nào khác `transitions` trong máy trạng thái của hợp đồng; đổi hay bỏ một khoá đã có mà công cụ chưa biết cách so riêng. Đoạn này chỉ ghi đúng hành vi của `adminChange` trong `packages/platform/registry/contract-check.ts` (PR [#198](https://github.com/ducleo0/kitbase/pull/198)), không đổi hướng luật.
 
 Vì sao một số dòng được xếp như vậy:
 
