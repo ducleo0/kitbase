@@ -8,12 +8,12 @@ export default defineConfig({
   outputDir: '../../test-results',
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: 1,
+  // Workers share one API, database and 127.0.0.1; the e2e server raises
+  // Better Auth's per-IP ceilings for that (packages/config/e2e-server.ts).
+  // E2E_WORKERS=1 reproduces the old serial run when debugging.
+  workers: Number(process.env.E2E_WORKERS ?? 3),
   timeout: 30_000,
-  // Serial on purpose: all clients share one IP and Better Auth's global
-  // per-IP limiter (packages/platform) returns 429 with parallel workers.
-  // Suite is ~8 min incl. two real 60s OTP cooldown waits (email-login AC8).
-  globalTimeout: 900_000,
+  globalTimeout: 600_000,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5174',
