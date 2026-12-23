@@ -65,12 +65,12 @@
 
 ## Chỗ đã chỉnh theo quyết định đã duyệt
 
-Người dùng duyệt ngày 22/12/2026 (issue #148). Prototype đã sửa; mã sản phẩm sửa ở bước Dev.
+Người dùng duyệt ngày 22/12/2026 (issue #148). Prototype đã sửa; bước Dev đã xong (#156, #171).
 
 | Chỗ | Trước | Nay | Trạng thái |
 |---|---|---|---|
 | Dòng ứng dụng Liên hệ, C06 (`screens/src/C06-demo.tpl.html`, `KIT.modules[0].icon`) | `users` | `contact-round` | Prototype đã sửa |
-| Dòng "đã hoàn tác" trong nhật ký C03 (prototype C03 `↶`) | `arrow-left-right` | `undo-2` | Prototype đã sửa; `HistoryIcon` trong `packages/ui/src/index.tsx` chờ Dev |
+| Dòng "đã hoàn tác" trong nhật ký C03 (prototype C03 `↶`) | `arrow-left-right` | `undo-2` | Prototype và `HistoryIcon` trong `packages/ui/src/index.tsx` đã sửa (#171) |
 
 ## Còn mở
 
