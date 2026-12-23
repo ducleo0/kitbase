@@ -11,6 +11,10 @@
 - Validator giữ toán tử ADR-009/018; metadata, JSON Schema và contract hash chứa khai báo mới. Điều kiện thường và có tên luôn AND; dấu dòng giữ PII khi điều kiện dùng cột PII.
 - Không migration, lệnh hay sự kiện mới. Module dùng khả năng mới phải tăng minor; bỏ/đổi nghĩa bộ lọc cần major theo ADR-019 §6.
 
+### C05-S10 · ô chọn bản ghi liên kết
+
+- `platform.get_workspace_schema`: ô form kiểu `ref` có thêm `ref` (entity đích); admin dùng `references` của module đích để tìm và chọn. Không đổi hợp đồng module, lệnh hay sự kiện.
+
 ### C05-S09 · form tạo/sửa bản ghi
 
 - Minor theo ADR-019 §3–§6: `AdminViewDef.form` (mode, bindings, idInput, idOutput) được kiểm đầy đủ khi khai; tên input dùng camelCase được. Validator từ chối binding thiếu/thừa/trùng cột, cột readOnly hoặc kiểu chưa hỗ trợ (`int`, `money`, `bool`, `address`, `json`, `id`), kiểu input không hợp với kiểu cột, ô sửa bắt buộc, input bắt buộc của lệnh tạo chưa có ô, `query.fields` thiếu cột đích, `idInput`/`idOutput` không phải UUID cấp đầu, hơn một form mỗi mode/entity.

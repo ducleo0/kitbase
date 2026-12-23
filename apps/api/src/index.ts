@@ -68,6 +68,7 @@ const auth = createAuth({
   canSignUp,
   mailer,
   otpRateLimitMax: env.AUTH_OTP_RATE_LIMIT_MAX,
+  rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
 });
 const registry = createProductRegistry();
 const tenancy = await createTenancy<unknown>({

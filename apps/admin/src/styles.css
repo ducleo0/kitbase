@@ -1037,6 +1037,7 @@ h1 {
 }
 .record-chip > span:last-child {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .record-mark {
   display: inline-grid;
@@ -1122,6 +1123,56 @@ select.record-input {
 }
 .record-error p {
   margin: 0;
+}
+/* C05-S10 · Ô chọn bản ghi liên kết (KO1, KO11, KP12) */
+.record-picker {
+  display: grid;
+  gap: var(--kb-space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.record-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+}
+.record-hint {
+  margin: 0;
+  color: var(--kb-text-muted);
+  font-size: var(--kb-text-sm);
+  overflow-wrap: anywhere;
+}
+.record-pick {
+  display: grid;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.record-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(50dvh, calc(var(--kb-touch) * 5.5));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.record-options[hidden] {
+  display: none;
+}
+.record-option {
+  display: flex;
+  align-items: center;
+  min-height: var(--kb-touch);
+  padding: 0 var(--kb-space-2);
+  border-radius: var(--kb-radius-md);
+  cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record-option.active {
+  background: var(--kb-hover);
+}
+.record-option[aria-selected='true'] {
+  font-weight: 600;
 }
 .record-banner {
   display: grid;

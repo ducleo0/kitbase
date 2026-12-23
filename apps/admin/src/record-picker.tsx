@@ -1,0 +1,399 @@
+// C05-S10: picker for `ref` and `member` form fields (ADR-018 §2, §6; KO1, KO11).
+// Reads only; the chosen id goes into the form payload and the command checks it.
+import { useEffect, useId, useRef, useState } from 'react';
+import { z } from 'zod';
+import { Button, Dialog } from '../../../packages/ui/src/index.js';
+import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
+import { request, RequestError } from './request.js';
+import { vi } from './i18n/vi.js';
+
+type Schema = WorkspaceSchema;
+export interface Choice {
+  id: string;
+  label: string;
+  /** A member who left: shown on the current value, never offered to pick. */
+  left?: boolean;
+}
+export interface PickerField {
+  kind: 'ref' | 'member';
+  ref?: string | undefined;
+  label: string;
+}
+
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+const members = z.object({
+  active: z.array(
+    z.object({
+      memberId: z.string(),
+      email: z.string(),
+      isMe: z.boolean().optional(),
+    }),
+  ),
+});
+const lookup = z.object({
+  results: z.array(
+    z.discriminatedUnion('ok', [
+      z.object({
+        ok: z.literal(true),
+        data: z.object({
+          items: z.array(z.record(z.string(), z.unknown())),
+        }),
+      }),
+      z.object({ ok: z.literal(false), code: z.string() }),
+    ]),
+  ),
+});
+const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .toLocaleLowerCase();
+export const choiceLabel = (choice: Choice) =>
+  choice.left ? fill(vi['admin.left'], { name: choice.label }) : choice.label;
+
+/** Where a `ref` field gets its choices; undefined when the actor cannot read the target. */
+export function referenceSource(schema: Schema, entity: string | undefined) {
+  if (!entity) return undefined;
+  return schema.modules.find((module) => module.id === entity.split('.')[0])
+    ?.references?.[entity];
+}
+
+type Load =
+  | { state: 'loading' }
+  | { state: 'error' }
+  | { state: 'denied' }
+  | { state: 'ready'; choices: Choice[] };
+
+export function RecordPicker({
+  workspaceId,
+  schema,
+  field,
+  value,
+  choice,
+  htmlId,
+  describedBy,
+  invalid,
+  required,
+  onPick,
+  buttonRef,
+}: {
+  workspaceId: string;
+  schema: Schema;
+  field: PickerField;
+  value: string;
+  choice: Choice | undefined;
+  htmlId: string;
+  describedBy: string;
+  invalid: boolean;
+  required: boolean;
+  onPick: (next: Choice | undefined) => void;
+  buttonRef: (element: HTMLButtonElement | null) => void;
+}) {
+  const source =
+    field.kind === 'ref' ? referenceSource(schema, field.ref) : undefined;
+  const denied = field.kind === 'ref' && !source;
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const wasOpen = useRef(false);
+  // The dialog unmounts before it can restore focus, so return it here.
+  useEffect(() => {
+    if (wasOpen.current && !open) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  const deniedId = `${htmlId}-denied`;
+  const name = value ? (choice ? choiceLabel(choice) : '—') : '';
+  return (
+    <div className="record-picker">
+      {value && (
+        <span className="record-chip" data-testid={`${htmlId}-value`}>
+          <span
+            className={`record-mark${field.kind === 'member' ? ' member' : ''}`}
+            aria-hidden="true"
+          >
+            {Array.from(name)[0] ?? ''}
+          </span>
+          <span>{name}</span>
+        </span>
+      )}
+      <div className="record-picker-actions">
+        <button
+          type="button"
+          className="btn"
+          id={htmlId}
+          ref={(element) => {
+            trigger.current = element;
+            buttonRef(element);
+          }}
+          disabled={denied}
+          aria-haspopup="dialog"
+          aria-describedby={denied ? `${deniedId} ${describedBy}` : describedBy}
+          aria-invalid={invalid ? true : undefined}
+          aria-required={required ? true : undefined}
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          {fill(vi['admin.pick'], { field: field.label })}
+        </button>
+        {value && !denied && (
+          <Button
+            onClick={() => {
+              onPick(undefined);
+            }}
+          >
+            {vi['admin.remove_choice']}
+          </Button>
+        )}
+      </div>
+      {denied && (
+        <p id={deniedId} className="record-hint">
+          {vi['admin.pick_denied']}
+        </p>
+      )}
+      {open && !denied && (
+        <PickerDialog
+          workspaceId={workspaceId}
+          title={field.label}
+          field={field}
+          source={source}
+          current={value}
+          onClose={() => {
+            setOpen(false);
+          }}
+          onPick={(next) => {
+            setOpen(false);
+            onPick(next);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function PickerDialog({
+  workspaceId,
+  title,
+  field,
+  source,
+  current,
+  onClose,
+  onPick,
+}: {
+  workspaceId: string;
+  title: string;
+  field: PickerField;
+  source: { query: string; titleField: string } | undefined;
+  current: string;
+  onClose: () => void;
+  onPick: (choice: Choice) => void;
+}) {
+  const [term, setTerm] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [active, setActive] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const roster = useRef<Choice[]>(undefined);
+  const listId = useId();
+  const optionId = (index: number) => `${listId}-${String(index)}`;
+
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const wait = window.setTimeout(
+      () => {
+        void (async () => {
+          setLoad((previous) =>
+            previous.state === 'ready' ? previous : { state: 'loading' },
+          );
+          if (field.kind === 'member') {
+            if (!roster.current) {
+              const result = members.parse(
+                await request(`/api/w/${workspaceId}/members`, {
+                  signal: controller.signal,
+                }),
+              );
+              roster.current = result.active
+                .map((member) => ({
+                  id: member.memberId,
+                  label: member.isMe
+                    ? vi['admin.me']
+                    : (member.email.split('@')[0] ?? member.email),
+                  me: member.isMe === true,
+                }))
+                .sort((a, b) => Number(b.me) - Number(a.me))
+                .map(({ id, label }) => ({ id, label }));
+            }
+            const needle = fold(term.trim());
+            setLoad({
+              state: 'ready',
+              choices: roster.current.filter(
+                (item) => !needle || fold(item.label).includes(needle),
+              ),
+            });
+            return;
+          }
+          if (!source) return;
+          const query = async (q: string | undefined) =>
+            lookup.parse(
+              await request(`/api/w/${workspaceId}/queries`, {
+                method: 'POST',
+                signal: controller.signal,
+                body: JSON.stringify({
+                  queries: [
+                    {
+                      name: source.query,
+                      input: {
+                        limit: q ? 25 : 100,
+                        select: [source.titleField],
+                        ...(q ? { q } : {}),
+                      },
+                    },
+                  ],
+                }),
+              }),
+            ).results[0];
+          const text = term.trim();
+          let result = await query(text.length >= 2 ? text : undefined);
+          let filter = '';
+          if (!result?.ok && text.length >= 2) {
+            // Target list without search (S03): read the list, filter here.
+            result = await query(undefined);
+            filter = fold(text);
+          }
+          if (controller.signal.aborted) return;
+          if (!result?.ok) throw new Error('picker.load_failed');
+          setLoad({
+            state: 'ready',
+            choices: result.data.items.flatMap((row) => {
+              const label = row[source.titleField];
+              return typeof row.id === 'string' &&
+                typeof label === 'string' &&
+                (!filter || fold(label).includes(filter))
+                ? [{ id: row.id, label }]
+                : [];
+            }),
+          });
+        })().catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setLoad(
+            error instanceof RequestError && error.status === 403
+              ? { state: 'denied' }
+              : { state: 'error' },
+          );
+        });
+      },
+      term ? 250 : 0,
+    );
+    return () => {
+      window.clearTimeout(wait);
+      controller.abort();
+    };
+  }, [term, attempt]);
+
+  const choices = load.state === 'ready' ? load.choices : [];
+  // KO11: typing again points at the first result.
+  useEffect(() => {
+    setActive(0);
+  }, [term, load.state]);
+  useEffect(() => {
+    document.getElementById(optionId(active))?.scrollIntoView({
+      block: 'nearest',
+    });
+  }, [active]);
+
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <div className="record-pick">
+        <input
+          ref={input}
+          className="input"
+          role="combobox"
+          aria-label={vi['admin.search']}
+          aria-expanded={choices.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={choices.length ? optionId(active) : undefined}
+          autoComplete="off"
+          value={term}
+          onChange={(event) => {
+            setTerm(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && choices.length) {
+              event.preventDefault();
+              setActive((index) => Math.min(index + 1, choices.length - 1));
+            } else if (event.key === 'ArrowUp' && choices.length) {
+              event.preventDefault();
+              setActive((index) => Math.max(index - 1, 0));
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              const picked = choices[active];
+              if (picked) onPick(picked);
+            }
+          }}
+        />
+        {load.state === 'loading' && (
+          <p role="status">{vi['common.loading']}</p>
+        )}
+        {load.state === 'error' && (
+          <div role="alert">
+            <p>{vi['admin.load_error']}</p>
+            <Button
+              onClick={() => {
+                setAttempt((value) => value + 1);
+              }}
+            >
+              {vi['common.retry']}
+            </Button>
+          </div>
+        )}
+        {load.state === 'denied' && (
+          <p role="alert">{vi['admin.pick_denied']}</p>
+        )}
+        {load.state === 'ready' && choices.length === 0 && (
+          <p role="status">{vi['admin.pick_empty']}</p>
+        )}
+        <ul
+          id={listId}
+          className="record-options"
+          role="listbox"
+          aria-label={title}
+          hidden={choices.length === 0}
+        >
+          {choices.map((item, index) => (
+            <li
+              key={item.id}
+              id={optionId(index)}
+              role="option"
+              aria-selected={item.id === current}
+              className={
+                index === active ? 'record-option active' : 'record-option'
+              }
+              onClick={() => {
+                onPick(item);
+              }}
+            >
+              <span className="record-chip">
+                <span
+                  className={`record-mark${field.kind === 'member' ? ' member' : ''}`}
+                  aria-hidden="true"
+                >
+                  {Array.from(item.label)[0] ?? ''}
+                </span>
+                <span>{item.label}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <Button onClick={onClose}>{vi['common.close']}</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

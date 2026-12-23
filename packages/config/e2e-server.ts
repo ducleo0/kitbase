@@ -59,9 +59,13 @@ try {
       SMTP_PORT: String(smtp.getMappedPort(1025)),
       AUTH_SECRET: 'e2e-isolated-test-server-secret-at-least-32-characters',
       INVITATION_TOKEN_SECRET: 'e2e-invitation-secret-at-least-32-characters',
-      // All e2e clients share 127.0.0.1; the per-email cooldown and hourly
-      // budget stay real and are still asserted in email-login.spec.ts.
+      // All e2e clients (several Playwright workers) share 127.0.0.1, so the
+      // per-IP Better Auth ceilings are raised, never disabled. Accepted only
+      // with this loopback APP_ORIGIN (apps/api/src/env.ts). The per-email
+      // cooldown and hourly budget stay real and are asserted in
+      // email-login.spec.ts.
       AUTH_OTP_RATE_LIMIT_MAX: '1000',
+      AUTH_RATE_LIMIT_MAX: '2000',
     },
   });
   workers = spawn('pnpm', ['exec', 'tsx', 'apps/workers/src/index.ts'], {

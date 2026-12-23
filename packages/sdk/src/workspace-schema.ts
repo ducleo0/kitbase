@@ -30,6 +30,7 @@ export const workspaceSchemaOutput = z.object({
                   nullable: z.boolean(),
                   maxLength: z.number().int().positive().optional(),
                   enumLabels: z.record(z.string(), z.string()).optional(),
+                  ref: z.string().optional(),
                 }),
               ),
             })
