@@ -297,3 +297,9 @@
   background: var(--kb-warning-soft);
   color: var(--kb-warning);
 }
+
+.nav-icon {
+  width: var(--kb-icon-md);
+  height: var(--kb-icon-md);
+  flex: none;
+}
