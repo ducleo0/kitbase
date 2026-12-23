@@ -299,7 +299,7 @@ flowchart LR
 **Tiêu chí chấp nhận**
 
 1. Given mở admin, When xem điều hướng, Then bốn mục lõi có icon: Trang chính `house`, Ứng dụng `layout-grid`, Thành viên `users`, Cài đặt `settings`.
-2. Given module khai `admin.icon` trong manifest, When xem điều hướng, Then mục của module có đúng icon đó; Given module không khai, Then mục không có icon. Dữ liệu kiểm: Liên hệ khai `contact-round`, Công việc không khai.
+2. Given module khai `admin.icon` trong manifest, When xem điều hướng, Then mục của module có đúng icon đó; Given module không khai, Then mục không có icon. Dữ liệu kiểm: manifest thật của module Liên hệ khai `admin.icon: contact-round` (không chỉ fixture test; product owner chốt 23/12/2026), Công việc không khai.
 3. Given mục Nhật ký, When xem điều hướng, Then không có icon.
 4. Given mục không có icon, When xem điều hướng, Then **không** có ô giữ chỗ: chữ bắt đầu ở mép trái, chấp nhận hàng chữ lệch so với mục có icon (product owner quyết 23/12/2026 trong #150).
 5. Given trình đọc màn hình, When đọc mục điều hướng, Then icon có `aria-hidden="true"` và tên truy cập của nút giữ nguyên chữ hiện tại.
