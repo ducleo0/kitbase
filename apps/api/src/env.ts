@@ -17,6 +17,7 @@ const apiEnvironment = z.object({
   AUTH_SECRET: z.string().min(32).optional(),
   INVITATION_TOKEN_SECRET: z.string().min(32),
   AUTH_OTP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).optional(),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).optional(),
   NODE_ENV: z.string().optional(),
   SIGNUP_ALLOWLIST_ENABLED: z.enum(['true', 'false']).optional(),
   SMTP_HOST: z.string().default('127.0.0.1'),
@@ -38,15 +39,26 @@ export function loadApiEnvironment(
     throw new EnvironmentError([
       { variable: 'AUTH_SECRET', reason: 'required outside localhost' },
     ]);
-  if (
-    env.AUTH_OTP_RATE_LIMIT_MAX !== undefined &&
-    env.NODE_ENV === 'production'
-  )
-    throw new EnvironmentError([
-      {
-        variable: 'AUTH_OTP_RATE_LIMIT_MAX',
-        reason: 'for the e2e server only; unset it in production',
-      },
-    ]);
+  // Rate-limit ceilings are raised only by the e2e server. A real install
+  // serves auth on an HTTPS public origin (createAuth enforces it), so
+  // requiring a loopback APP_ORIGIN as well as a non-production NODE_ENV means
+  // a stray variable on a server fails startup instead of loosening limits.
+  const loopbackOnly =
+    env.NODE_ENV !== 'production' && isLoopbackOrigin(env.APP_ORIGIN);
+  const e2eOnly = (
+    ['AUTH_OTP_RATE_LIMIT_MAX', 'AUTH_RATE_LIMIT_MAX'] as const
+  ).filter((variable) => env[variable] !== undefined && !loopbackOnly);
+  if (e2eOnly.length)
+    throw new EnvironmentError(
+      e2eOnly.map((variable) => ({
+        variable,
+        reason:
+          'for the e2e server only (loopback APP_ORIGIN, NODE_ENV not production); unset it',
+      })),
+    );
   return env;
+}
+
+function isLoopbackOrigin(origin: string): boolean {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
 }
