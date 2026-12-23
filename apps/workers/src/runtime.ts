@@ -1,4 +1,5 @@
 export {
+  exitOnEnvironmentError,
   installWorkerShutdownHandlers,
   startWorkersFromEnvironment,
   startWorkerRuntime,

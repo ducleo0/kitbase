@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## C15-S01 · chạy local không vướng
+
+- `resetLocalDatabase` xoá thêm schema `pgboss`: trước đây reset dừng ở migration 0012 (`type "job_state" already exists`) và để lại việc nền cũ cho worker. Từ chối thêm URL có tham số `host`/`hostaddr` (pg cho phép chúng thay host trong URL); thêm `isLocalDatabaseUrl`.
+- Biến môi trường thiếu/sai ở migrate, API, worker ném `EnvironmentError` (`packages/platform/env.ts`): chỉ tên biến và lý do, không in giá trị, không gắn lỗi zod. Điểm vào gọi `exitOnEnvironmentError` để in một thông báo ngắn và thoát mã 1. `runMigrationCli` và `startWorkersFromEnvironment` nhận nguồn biến tuỳ chọn (mặc định `process.env`). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C06-S01 · điểm ghép module đầu tiên
 
 - `pnpm db:migrate` / `db:reset` chạy từ điểm ghép `apps/api/src/migrate.ts`; platform xuất `runMigrationCli({registry, moduleMigrations, argv})` qua `tenancy/index.ts`, không import module nào. Biến môi trường giữ nguyên.
