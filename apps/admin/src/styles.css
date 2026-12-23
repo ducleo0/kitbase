@@ -1037,6 +1037,7 @@ h1 {
 }
 .record-chip > span:last-child {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .record-mark {
   display: inline-grid;

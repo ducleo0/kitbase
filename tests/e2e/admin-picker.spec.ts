@@ -443,3 +443,45 @@ test('C05-S10 at 360px the picker is a bottom sheet, focused, no sideways scroll
   await expect(page.getByRole('option')).toHaveCount(1);
   await expectNoOverflow(page);
 });
+
+test('C05-S10 closing the picker returns focus to its button', async ({
+  page,
+}) => {
+  await fake(page);
+  await create(page);
+  const trigger = page.getByRole('button', {
+    name: fill(vi['admin.pick'], { field: vi['admin.demo.link'] }),
+  });
+  // Esc, Close button and choosing a row all hand focus back.
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await dialog(page)
+    .getByRole('button', { name: vi['common.close'], exact: true })
+    .click();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.getByRole('option', { name: 'Minh' }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test('C05-S10 a long unbroken value stays inside the form at 360px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const long = 'x'.repeat(120);
+  contacts.push({ id: '00000000-0000-4000-8000-0000000000a9', name: long });
+  try {
+    await fake(page);
+    await create(page);
+    await openPicker(page, vi['admin.demo.link']);
+    await page.getByRole('option', { name: long }).click();
+    const chip = page.locator('[data-testid="record-field-contactId-value"]');
+    await expect(chip).toContainText(long);
+    await expectNoOverflow(page);
+  } finally {
+    contacts.pop();
+  }
+});

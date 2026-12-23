@@ -95,6 +95,13 @@ export function RecordPicker({
     field.kind === 'ref' ? referenceSource(schema, field.ref) : undefined;
   const denied = field.kind === 'ref' && !source;
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const wasOpen = useRef(false);
+  // The dialog unmounts before it can restore focus, so return it here.
+  useEffect(() => {
+    if (wasOpen.current && !open) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   const deniedId = `${htmlId}-denied`;
   const name = value ? (choice ? choiceLabel(choice) : '—') : '';
   return (
@@ -115,7 +122,10 @@ export function RecordPicker({
           type="button"
           className="btn"
           id={htmlId}
-          ref={buttonRef}
+          ref={(element) => {
+            trigger.current = element;
+            buttonRef(element);
+          }}
           disabled={denied}
           aria-haspopup="dialog"
           aria-describedby={denied ? `${deniedId} ${describedBy}` : describedBy}
