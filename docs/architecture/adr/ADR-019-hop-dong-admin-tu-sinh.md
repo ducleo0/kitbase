@@ -1,6 +1,6 @@
 # ADR-019 · Bộ lọc có tên, form và chuyển trạng thái trên admin tự sinh
 
-Trạng thái: **đã duyệt 21/11/2026**; các trường mới chỉ được dùng sau story hiện thực và QA.
+Trạng thái: **§1–§7 đã duyệt 21/11/2026**; các trường mới chỉ được dùng sau story hiện thực và QA. **§8 đề xuất 23/12/2026, chờ người dùng duyệt.**
 Ngày: 15/11/2026
 Nguồn: [issue #128](https://github.com/ducleo0/kitbase/issues/128), [C05 brief](../../product/epics/C05-admin-tu-sinh/brief.md) cổng 2–6, [stories](../../product/epics/C05-admin-tu-sinh/stories.md) S06/S07/S09/S11; nền `68ed234cd2307633d287fcd0fb37178ee1e12f27`.
 Liên quan: ADR-005 §1/§4, ADR-009 §3/§4/§6/§7/§9, ADR-018 §4/§6/§7, ADR-002 §8/§10/§11 · issue #149, UX KI8 ở [`icons.md`](../../design/components/icons.md).
@@ -141,6 +141,59 @@ Các story giữ cổng UX và dependency đã duyệt; bảng này không tự 
 
 | 7 · Icon | §7 mới, KI8 của UX | Story Dev: thêm union `ModuleIconName` và `admin.icon?` vào SDK; validator chỉ nhận union; snapshot/hash giữ trường; test thiếu icon và icon hợp lệ/không hợp lệ; renderer dùng icon theo tên ở bước giao diện riêng |
 
+### 8. Ba bổ sung phát sinh khi hiện thực C05 (đề xuất 23/12/2026)
+
+Ba điểm dưới đây xuất hiện trong PR C05-S09 (#159, đã merge `1b73f3e`) và C05-S11 (#180, SHA `ec6d222`) nhưng chưa nằm trong §1–§7. Tech Lead đã đọc code và ghi lại thành hợp đồng để module sau làm theo, không đoán từ code. Cả ba chỉ thêm, không đổi nghĩa trường cũ, không migration, không hạ tầng mới.
+
+#### 8.1 `details.fieldCodes` cho lỗi schema (bổ sung §4, ADR-002 §11)
+
+```ts
+// RejectionDetails, chỉ có khi code === 'command.invalid_input'
+fieldCodes?: Record<string, string>;   // input cấp đầu → khoá copy của module sở hữu lệnh
+```
+
+- **Vì sao cần:** lỗi schema chỉ có `paths`, nên admin chỉ nói được câu chung ("bắt buộc", "email sai"). Câu riêng như "Tên quá dài" nằm ở kiểm tra schema do module viết (`refine`/`addIssue`), không qua `ctx.reject`. `fieldCodes` cho admin và agent dùng đúng câu đó mà lõi không cần biết module nào.
+- **Nguồn:** chỉ lấy `message` của issue zod mà module tự đặt. Lõi giữ khi message có dạng khoá copy (`a.b[.c]`, chữ thường/số/gạch dưới) **và** có tiền tố đúng module sở hữu lệnh. Message mặc định của zod, khoá của module khác hay chuỗi bất kỳ bị bỏ, nên giá trị người nhập không thể lọt ra qua trường này.
+- **Hình dạng:** khoá là tên input cấp đầu (định danh, như `field`); mỗi input một khoá copy, lấy issue đầu tiên theo thứ tự zod. Mọi khoá của `fieldCodes` đều nằm trong `paths`. Vẫn HTTP 400, vẫn mã `command.invalid_input`, `paths` giữ nguyên cho caller cũ. Không input nào có khoá thì bỏ cả trường.
+- **Không dùng cho** lỗi nghiệp vụ: `ctx.reject` không nhận `fieldCodes`; lỗi nghiệp vụ theo ô vẫn dùng `code` + `field` (+ `reference`) của §4.
+- **Thứ tự chọn câu ở admin:** mã nghiệp vụ có copy → `fieldCodes[input]` → câu chung của form. Khoá không có trong copy thì dùng câu chung, không hiện khoá thô. Focus và banner giữ quy tắc §4.
+- **Module:** khoá đặt làm message phải có trong `docs/design/copy/vi.md`. Test hợp đồng của lệnh kiểm `fieldCodes` cho mỗi kiểm tra có câu riêng.
+- **Log và lưu:** không ghi vào log hay nhật ký lệnh, giống `paths` ở §4. Giá trị chỉ là khoá copy, không có dữ liệu khách.
+- **Phiên bản:** trường optional thêm vào kết quả, là minor SDK/platform. Không vào `contract_hash` vì không phải khai báo manifest.
+
+#### 8.2 `CommandContext.config()` để lệnh tự kiểm cấu hình (bổ sung §2, ADR-002 §12, ADR-016)
+
+```ts
+interface CommandContext {
+  // …giữ nguyên ADR-002 §12
+  config(): Promise<Readonly<Record<string, unknown>>>;
+}
+```
+
+- **Vì sao cần:** §2 yêu cầu lệnh chuyển trạng thái kiểm lại khoá `optional` theo cấu hình hiện tại nhưng chưa nói cách đọc. Lệnh không được đọc bảng `platform.*` hay import code registry (luật 4), nên lõi cấp một cổng đọc qua context.
+- **Trả gì:** cấu hình hiệu lực của **module sở hữu lệnh đang chạy** (theo tiền tố tên lệnh), ghép theo ADR-016 §3: mặc định trong snapshot đã cài → cấu hình kit → overlay workspace. Module lõi chưa có bản cài dùng `configDefaults` trong code. Không đọc được cấu hình của module khác; cần thì đi qua truy vấn công khai của module đó.
+- **Đọc ở đâu:** trong transaction của lệnh, vai workspace, RLS bật, không dùng vai sys. Lệnh chuyển gọi sau `ctx.lock`, rồi kiểm cạnh, cấu hình, nguồn và ghi trong cùng transaction.
+- **Chỉ đọc:** trả bản sao; sửa object trả về không có tác dụng. Đổi overlay vẫn đi qua lệnh C03 của registry.
+- **Kiểu:** JSON chưa kiểm theo module. Module tự parse bằng schema hoặc helper của mình (ví dụ `transitionEnabled`). Thiếu khoá hoặc sai kiểu thì theo mặc định an toàn của khoá đó; khoá `optional` mặc định là tắt.
+- **Một nguồn ghép:** metadata `platform.get_workspace_schema` và `ctx.config()` dùng chung một hàm đọc cấu hình hiệu lực. Truy vấn registry hiện có (`registry/workspace.ts`) nên chuyển sang dùng hàm này để ba nơi không ghép lệch nhau. Việc này là dọn dẹp, không chặn S11.
+- **Chi phí:** mỗi lần gọi tốn tối đa 2 câu SQL. Lệnh gọi tối đa một lần, không gọi trong vòng lặp.
+- **Bản nháp:** cấu hình không vào dấu vân tay. Lúc áp dụng, lệnh chạy lại với cấu hình mới. Nếu kết quả khác hoặc bị từ chối thì đi theo luồng duyệt lại/từ chối của ADR-002 §4.
+- **Log:** không log nội dung cấu hình. Cấu hình không chứa secret (ADR-016 §5).
+- **Phiên bản:** thêm method vào context là minor SDK. Test double của `CommandContext` phải thêm method này. Truy vấn (`QueryContext`) chưa có cổng tương tự; khi cần thì bổ sung riêng.
+
+#### 8.3 `groupBy` của kanban phải nằm trong `filters` của query (làm rõ ADR-009 §4/§6, §2)
+
+- **Luật:** với view `kanban`, ngoài các luật đã có (`groupBy` là cột enum, thuộc `countsBy`, tối đa 19 giá trị), `groupBy` còn phải thuộc `collection.filters` của `query`. Validator báo lỗi tại `admin.views…groupBy`.
+- **Vì sao:** ADR-009 §4 dựng mỗi cột bằng một truy vấn lọc theo cột nhóm, mà ADR-009 §3 chỉ nhận bộ lọc trong allowlist `filters`. Thiếu cột này thì bảng hỏng lúc chạy (`query.invalid_input`). Bắt ở lúc đăng ký sẽ rõ lỗi hơn và không phải mở rộng allowlist ngầm.
+- **Thu hẹp cột:** admin thêm điều kiện giá trị của cột lên trường `groupBy` và **AND** với điều kiện người dùng trên cùng trường, không ghi đè. Ví dụ người dùng đã chọn `in [a, b]` thì cột `c` phải ra rỗng, không hiện thẻ `c`. Đếm nhóm dùng cùng điều kiện người dùng. Bộ lọc có tên vẫn AND theo §1.
+- **Tương thích:** đây là làm rõ luật đã có. Một kanban 1.1 thiếu bộ lọc này vốn không chạy được. Hiện chưa có module sản phẩm nào khai kanban (Công việc khai ở C06-S09), nên không có caller nào bị phá, không phải major.
+
+| Cổng | Bổ sung | Bằng chứng Dev/QA |
+|---|---|---|
+| 8.1 | `fieldCodes` | Đã có ở #159: test lọc khoá khác module/message mặc định/chuỗi không phải khoá; contacts AC4; admin chọn câu theo thứ tự trên |
+| 8.2 | `ctx.config()` | #180: optional tắt thì metadata bỏ cạnh và gọi thẳng lệnh bị từ chối; bật bằng overlay thì chạy được; đọc trong transaction lệnh, RLS A/B |
+| 8.3 | `groupBy ∈ filters` | #180: validator từ chối kanban thiếu bộ lọc, chỉ đúng đường dẫn; cột AND với điều kiện cùng trường |
+
 ## Hệ quả
 
 Module mới đủ metadata thì dựng được màn và agent dùng cùng hợp đồng; không cần logic ngành trong admin. Máy chủ thêm tính dấu trên trang và validate metadata, nhưng không cần hạ tầng mới. C06 phải thêm khai báo máy/form và mapping đọc tên; lệnh chuyển cần kiểm trạng thái nguồn khi admin gửi. Dữ liệu riêng tư chỉ hiện sau lần đọc được phép, nên lỗi trùng có thể chỉ hiện câu chung nếu actor không có quyền xem liên hệ.
@@ -152,6 +205,7 @@ Module mới đủ metadata thì dựng được màn và agent dùng cùng hợ
 3. Form sửa dùng patch, typed lỗi và đọc tên qua query có gate; fallback không lộ bản ghi (§3–§4).
 4. Allowlist kiểu, hoãn G9 và kế hoạch phiên bản 1.2 (§5–§6).
 5. Khoá `admin.icon` optional và union tên icon duy trì trong SDK theo KI8 (§7).
+6. **(Chờ duyệt, 23/12/2026)** §8: lỗi schema có `fieldCodes` chỉ mang khoá copy của chính module; lệnh đọc cấu hình hiệu lực của chính module qua `ctx.config()`; kanban bắt buộc `groupBy` nằm trong `filters`.
 
 Quyết định được người dùng duyệt ngày 21/11/2026 theo chỉ thị tại chat chính; Tech Lead ghi nhận phạm vi và giao story hiện thực tương ứng. Phê duyệt này chỉ áp dụng các hợp đồng §1–§7, không duyệt các thay đổi giao diện/renderer ngoài phạm vi đã nêu.
 
