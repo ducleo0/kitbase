@@ -204,9 +204,16 @@ it('starts two restricted runtimes with UTC skip schedules and internal retries'
     expect(runtimes.every((r) => r.isReady())).toBe(true);
     // Accelerate only the cron expression; both production schedulers contend
     // for the same occurrence and pg-boss singleton slot on a real database.
+    // pg-boss files at most one job per wall-clock 60s slot, so an expression
+    // that fires every second yields two jobs whenever the run crosses a minute
+    // boundary. Use exactly one occurrence per hour, a few seconds ahead: the
+    // passes of both runtimes keep seeing it inside the due window and only the
+    // singleton slot can stop a duplicate.
+    const due = new Date(Date.now() + 3000);
+    const cron = `${String(due.getUTCSeconds())} ${String(due.getUTCMinutes())} * * * *`;
     await first.boss.schedule(
       'platform.cleanup',
-      '* * * * * *',
+      cron,
       {},
       { tz: 'UTC', missed: 'skip' },
     );
@@ -223,6 +230,9 @@ it('starts two restricted runtimes with UTC skip schedules and internal retries'
         { timeout: 15000 },
       )
       .toBe('1');
+    // Let several more cron passes of both runtimes run against the same
+    // occurrence before asserting that no second job was filed for it.
+    await new Promise((resolve) => setTimeout(resolve, 3500));
     expect(
       (
         await sql`select id from pgboss.job where name='platform.cleanup'`.execute(
