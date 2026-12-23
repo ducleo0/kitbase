@@ -113,7 +113,34 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
             ]
           : [],
       );
+      // ADR-019 §6: only machines a board moves with are contract; inert
+      // legacy records keep existing hashes unchanged.
+      const machines = Object.fromEntries(
+        (module.admin?.views ?? []).flatMap((view) => {
+          const name =
+            view.kind === 'kanban' && view.moveWith?.startsWith('stateMachine:')
+              ? view.moveWith.slice('stateMachine:'.length)
+              : undefined;
+          const machine = name ? module.stateMachines?.[name] : undefined;
+          return name && machine ? [[name, machine]] : [];
+        }),
+      );
+      const boards = (module.admin?.views ?? []).flatMap((view) =>
+        view.kind === 'kanban' && view.moveWith
+          ? [
+              {
+                entity: view.entity,
+                query: view.query,
+                groupBy: view.groupBy,
+                moveWith: view.moveWith,
+              },
+            ]
+          : [],
+      );
       const admin = {
+        ...(Object.keys(machines).length
+          ? { stateMachines: machines, boards }
+          : {}),
         ...(module.admin?.icon === undefined
           ? {}
           : { icon: module.admin.icon }),

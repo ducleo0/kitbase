@@ -10,6 +10,7 @@ import {
 import { previewFingerprint } from './preview.js';
 import { checkUndo, loadUndo, UndoRejection } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
+import { readModuleConfigs } from '../registry/configuration.js';
 import { createHash, randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sql, type Transaction } from 'kysely';
@@ -1101,6 +1102,21 @@ export class CommandBus<Database> {
                     }
                   },
                   newId,
+                  config: async () => {
+                    assertHealthy();
+                    // ADR-019 §2: the owning module re-checks optional
+                    // transitions against the configuration in force now.
+                    const owner = command.name.split('.')[0] ?? '';
+                    const manifest = this.options.registry
+                      ?.list()
+                      .find((module) => module.id === owner);
+                    const configs = await readModuleConfigs(
+                      tx,
+                      batch.workspaceId,
+                      manifest?.core ? [manifest] : [],
+                    );
+                    return configs.get(owner) ?? {};
+                  },
                   recordAuditInput: (values) => {
                     Object.assign(auditInput, values);
                   },

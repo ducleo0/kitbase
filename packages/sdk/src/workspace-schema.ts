@@ -35,6 +35,26 @@ export const workspaceSchemaOutput = z.object({
             })
             .optional(),
           titleField: z.string().optional(),
+          // ADR-019 §2: kanban only. Columns follow enum order; transitions
+          // are those this actor may run under the effective configuration.
+          board: z
+            .object({
+              field: z.string(),
+              columns: z.array(
+                z.object({ value: z.string(), labelKey: z.string() }),
+              ),
+              transitions: z.array(
+                z.object({
+                  from: z.string(),
+                  to: z.string(),
+                  command: z.string(),
+                  idInput: z.string(),
+                  toInput: z.string(),
+                  expectedFromInput: z.string(),
+                }),
+              ),
+            })
+            .optional(),
           related: z
             .array(
               z.object({

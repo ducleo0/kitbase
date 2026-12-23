@@ -1,5 +1,12 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S11 · bảng theo trạng thái
+
+- `platform.get_workspace_schema`: view `kanban` có `board` (`field`, `columns` theo thứ tự enum kèm `labelKey`, `transitions` actor được chạy: có quyền lệnh và khoá `optional` đang bật trong cấu hình hiệu lực). Người chỉ xem vẫn có cột, không có transition. View kanban cũng mang `titleField`, `search`, `filters`, `namedFilters`, `columns` như danh sách (ADR-019 §2).
+- Truy vấn schema đọc cấu hình hiệu lực (mặc định của bản cài, kit, overlay workspace) qua `readModuleConfigs` trong cùng transaction đọc; `schemaHash` đổi khi transition bật/tắt.
+- `CommandContext.config()` trả cấu hình hiệu lực của module sở hữu lệnh, đọc trong transaction của lệnh, để lệnh kiểm lại transition tuỳ chọn (ADR-019 §2: "Lệnh cũng phải kiểm cấu hình hiện tại").
+- Contract hash thêm `admin.stateMachines` và `admin.boards` chỉ khi có view kanban `moveWith`; module khác giữ nguyên hash. Không migration, lệnh hay sự kiện mới của lõi.
+
 ## C05-S09 · lỗi theo ô và bản ghi liên quan
 
 - Kết quả `rejected` thêm tương thích `details.field` và `details.reference` (ADR-019 §4); `paths`/`referencedBy` giữ nguyên. Bus chuẩn hoá mẫu cũ `[field, '<entity>/<uuid>']` và chi tiết có kiểu; reference chỉ giữ khi trỏ bảng của module phát lỗi hoặc dependency đã khai, id là UUID, field là input cấp đầu.
