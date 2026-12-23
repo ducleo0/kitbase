@@ -2,6 +2,41 @@
 
 Ghi các bản phát hành của Kitbase. Thay đổi hợp đồng nền tảng (lệnh, sự kiện, migration) ghi chi tiết ở `packages/platform/CHANGELOG.md`.
 
+## v0.4.0 · 23/12/2026
+
+**Dùng cơ bản (M1a): admin tự sinh, Liên hệ và Công việc.** Bản đầu tiên dùng được trên giao diện: cài bộ "Khởi đầu" từ màn Ứng dụng, rồi lưu liên hệ, tạo và giao việc, đổi trạng thái việc, trên máy tính và điện thoại. Màn quản trị sinh từ manifest của module (C05), không viết riêng cho từng module. Vẫn chạy local theo `README.md`; cài lên máy chủ thật (M1b) đang tạm dừng. Spec C06 ở PR #96, C05 ở PR #110; hợp đồng theo ADR-009, ADR-018, ADR-019, ADR-020.
+
+### Người dùng thấy được
+
+- **Màn Ứng dụng**: xem ứng dụng đã cài, cài bộ "Khởi đầu" (Liên hệ, Công việc) vào doanh nghiệp trống bằng một lần duyệt (C06-S07, S08; #124, #125).
+- **Điều hướng** chỉ hiện ứng dụng đang dùng và mục người dùng có quyền; có icon cho mục lõi và từng module; menu mở/đóng trên điện thoại (C05-S05, S12, S13; #141, #154, #184, nét icon #191). Nhật ký dùng icon riêng cho dòng đã hoàn tác (#171).
+- **Danh sách**: tìm không dấu theo tên, nhiều từ hoặc một phần số điện thoại; xem thêm; lọc theo trạng thái, người, ngày; bộ lọc có tên như "Của tôi", "Trễ hạn" kèm dấu trên từng dòng (C05-S03, S06, S07; #121, #142, #143). Dấu bộ lọc không còn bị ẩn khi danh sách có nhiều cột (#187, PR #195).
+- **Trang chi tiết** kèm bản ghi liên quan, ví dụ việc của một liên hệ (C05-S08, #155).
+- **Form tạo và sửa**: lưu ngay, báo lỗi theo từng ô, có hoàn tác; chọn liên hệ và người phụ trách ngay trong form (C05-S09, S10; #159, #179).
+- **Bảng theo trạng thái**: kéo thẻ (máy tính) hoặc chọn trạng thái từ menu trên thẻ (điện thoại), chỉ đưa các bước được phép, có hoàn tác (C05-S11, #180).
+- **Liên hệ**: lưu, sửa, tìm; số điện thoại chuẩn hoá và không trùng trong doanh nghiệp, trùng thì mở được liên hệ đang dùng số đó (C06-S01, S05, S09; #111, #122, #188).
+- **Công việc**: tạo, sửa, chuyển trạng thái, giao cho thành viên, gắn với liên hệ, ngày hạn và việc trễ hạn theo giờ Việt Nam (C06-S02 đến S06, S09; #112, #113, #114, #123, #188).
+
+### Chạy local
+
+- `pnpm db:reset --confirm-local-reset` xoá sạch cả việc nền cũ; thiếu hoặc sai biến môi trường thì migrate, API, worker báo tên biến và dừng, không in giá trị (C15-S01, #173).
+- `pnpm dev:lan` mở bản local từ điện thoại cùng Wi-Fi: HTTPS tự ký trên IP mạng nhà, Mailpit có mật khẩu; chế độ mặc định vẫn chỉ nghe `127.0.0.1` (#192, PR #200). Hướng dẫn ở `README.md`.
+
+### Kỹ thuật
+
+- **Truy vấn danh sách** (ADR-009, C05-S01 đến S04): module khai collection (lọc, sắp, tìm, đếm, đánh dấu `pii`) và được kiểm ngay khi khai; một cửa đọc có phân trang keyset, tìm không dấu, tên bản ghi được trỏ tới, trường mở rộng; vẫn đọc được khi module phụ thuộc đang tắt (ADR-020) (#116, #118, #121, #140).
+- **Hợp đồng admin** (ADR-019): `platform.get_workspace_schema` trả điều hướng, danh sách, chi tiết, form, bảng theo quyền và cấu hình hiệu lực; manifest thêm `admin.icon`, form, máy trạng thái, `referenceQueries`; lệnh bị từ chối có `details.field`, `reference`, `fieldCodes` để báo lỗi theo ô. Chi tiết ở `packages/sdk/CHANGELOG.md` và `packages/platform/CHANGELOG.md`.
+- **Module và kit**: `contacts` 1.3.0, `tasks` 4.1.0, `identity` 1.2.0 (`identity.resolve_members`), kit `starter` 1.0.0. Migration lõi 0020, 0021; module `contacts` 1001–1002, `tasks` 1001–1004.
+- **Kiểm phiên bản hợp đồng**: chỉ thêm lệnh/truy vấn thì đòi minor (#190); thay đổi phá vỡ ở phần admin đòi major (ADR-019 §6.1; #189, PR #198).
+- **Test và CI**: e2e chạy song song, nới giới hạn tốc độ đăng nhập chỉ cho máy chủ e2e (#178); e2e được tối đa 15 phút (#170); test việc theo lịch không còn chập chờn (#181); e2e bảng chờ xác nhận chuyển thẻ, thêm ca QA của C06-S09 (#199).
+
+### Chưa có trong bản này
+
+- **Chưa thử trên điện thoại thật.** `pnpm dev:lan` đã QA trên máy tính (tiêu chí 1–10); product owner chưa xác nhận trên điện thoại thật (#192 tiêu chí 11). Giao diện điện thoại mới được kiểm bằng e2e ở 360px.
+- Cài lên máy chủ thật, gửi email qua máy chủ email của khách, người quản trị đầu tiên (C15-S02 đến S05, M1b, tạm dừng).
+- Dữ liệu mẫu khi cài kit (C06-S10, hoãn tới kit ngành đầu tiên); trường do doanh nghiệp tự thêm (ADR-021, epic C16).
+- Lỗi đã biết: chuyển thẻ lần thứ hai trong lúc lần trước còn đang gửi thì bảng bỏ qua lần thứ hai (#197).
+
 ## v0.3.0 · 03/11/2026
 
 **C04 · Sự kiện và việc nền**: sự kiện trong outbox (C03) được chuyển phát tới subscriber của module đang dùng, chạy trong đúng workspace, không trùng và ghi qua Lớp lệnh; việc nền có thử lại, hàng việc lỗi và việc theo lịch. Email mời thành viên gửi nền và tự thử lại. Chạy thêm tiến trình nền bằng `pnpm dev:workers` cạnh API (xem `README.md`). Spec ở PR #77, ADR-017 ở PR #79.

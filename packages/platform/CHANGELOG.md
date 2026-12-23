@@ -1,5 +1,21 @@
 # Thay đổi hợp đồng nền tảng
 
+## v0.4.0
+
+Bản phát hành gồm các mục từ "C06-S01 · điểm ghép module đầu tiên" trở lên.
+
+## #189 · kiểm major ở phần admin
+
+- Công cụ kiểm phiên bản hợp đồng (`registry/contract-check.ts`) so phần admin theo ADR-019 §6.1: thay đổi phá vỡ ở phần admin đòi tăng major, trước đây chỉ đòi minor. Export mới `adminContract`, `adminChange`, kiểu `JsonObject`. `contract_hash` không đổi; không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
+## #190 · thêm lệnh/truy vấn ra minor
+
+- `contractChange` so JSON Schema input/output đệ quy: thuộc tính mới không bắt buộc, `namedFilters` mới và giá trị enum tương ứng là minor; bỏ hoặc đổi nghĩa vẫn là major. `events`, `permissions`, `operationAdapters` giữ so khớp tuyệt đối. Chỉ đổi công cụ kiểm (ADR-016 §5, ADR-019 §6).
+
+## C05-S13 · icon điều hướng
+
+- Đầu ra `platform.get_workspace_schema` thêm `modules[].icon` (tuỳ chọn). Không migration, lệnh hay sự kiện.
+
 ## C05-S11 · bảng theo trạng thái
 
 - `platform.get_workspace_schema`: view `kanban` có `board` (`field`, `columns` theo thứ tự enum kèm `labelKey`, `transitions` actor được chạy: có quyền lệnh và khoá `optional` đang bật trong cấu hình hiệu lực). Người chỉ xem vẫn có cột, không có transition. View kanban cũng mang `titleField`, `search`, `filters`, `namedFilters`, `columns` như danh sách (ADR-019 §2).
@@ -22,6 +38,48 @@
 
 - `resetLocalDatabase` xoá thêm schema `pgboss`: trước đây reset dừng ở migration 0012 (`type "job_state" already exists`) và để lại việc nền cũ cho worker. Từ chối thêm URL có tham số `host`/`hostaddr` (pg cho phép chúng thay host trong URL); thêm `isLocalDatabaseUrl`.
 - Biến môi trường thiếu/sai ở migrate, API, worker ném `EnvironmentError` (`packages/platform/env.ts`): chỉ tên biến và lý do, không in giá trị, không gắn lỗi zod. Điểm vào gọi `exitOnEnvironmentError` để in một thông báo ngắn và thoát mã 1. `runMigrationCli` và `startWorkersFromEnvironment` nhận nguồn biến tuỳ chọn (mặc định `process.env`). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
+## C05-S08 · chi tiết và bản ghi liên quan
+
+- `platform.get_workspace_schema`: view detail có `columns`, `titleField`; `related` có entity, query, bộ lọc ref, `titleField`, nhãn, thứ tự; cột ref chỉ có đường đích khi actor được xem detail đích. Không thêm lệnh, sự kiện, migration hay đường đọc mới (dùng collection query với `ids`).
+
+## C05-S12 · icon module
+
+- Manifest nhận `admin.icon` (tuỳ chọn, trong danh sách icon đã duyệt, ADR-019 §7); snapshot và contract hash gồm icon. Không thêm lệnh, sự kiện, truy vấn hay migration.
+
+## C05-S06 · danh sách tự sinh
+
+- Metadata workspace thêm tuỳ chọn `titleField`, `search`, `columns` và `enumLabels` (khoá `<table>.<column>.<value>`). Validator manifest từ chối kiểu cột admin chưa hỗ trợ. Không thêm lệnh, sự kiện hay migration.
+
+## C05-S04 · trường mở rộng và đọc khi phụ thuộc tắt
+
+- Collection hỗ trợ `include.ext`: metadata `extends.key/permission`, đọc bảng phụ theo id của trang trong transaction RLS; thiếu quyền hoặc module tắt thì bỏ namespace, vẫn trả bản ghi chính.
+- ADR-020: module nguồn đang bật vẫn đọc được collection của dependency đã cài nhưng đang tắt, chỉ qua core runner, không chạy handler; ref tới đích không đủ điều kiện trả `{id, title: null, hidden: true}`. Lệnh, subscriber và quyền giữ điều kiện đầy đủ.
+
+## C05-S05 · metadata điều hướng
+
+- Truy vấn mới `platform.get_workspace_schema`: chỉ module đang bật và view/màn actor đủ quyền (kể cả quyền query/command được tham chiếu), kèm nhãn và thứ tự manifest. Đăng ký nội bộ trong gateway để dùng quyền `identity.view_workspace` (ADR-009). Không migration, lệnh hay sự kiện.
+
+## C06-S08 · màn Ứng dụng
+
+- API `GET /api/w/:workspaceId/applications` trả danh mục bản cài và trạng thái hiện tại qua RLS; không trả cấu hình, preset hay hash. Không đổi lệnh, sự kiện hay migration.
+
+## C06-S07 · kit Khởi đầu
+
+- Kit `starter@1.0.0` phụ thuộc `contacts@^1.0.0`, `tasks@^4.0.0`, cài qua `platform.install_kit`. Validator migration module nhận metadata bảng tuỳ chọn; cột sinh kiểu số nguyên bắt buộc có metadata đầy đủ (ADR-018 §7–8). Không thêm lệnh, sự kiện, truy vấn hay migration lõi.
+
+## C05-S03 · tìm không dấu
+
+- Migration 0021: extension `unaccent`, `pg_trgm` và hàm `platform.vn_fold`, `platform.vn_phone`, `platform.vn_search` cho cột sinh tìm kiếm của module khai `search`. Bộ chạy collection thực thi `search: true` và `q`. Không đổi lệnh, sự kiện.
+
+## C05-S02 · bộ chạy danh sách
+
+- Bộ chạy collection thực thi hợp đồng danh sách đã khai ở C05-S01 (lọc, sắp, keyset, `total`, `counts`); lỗi input trả đường dẫn trường, không trả giá trị. Không đổi manifest module, lệnh, sự kiện hay migration.
+
+## C06-S04 · tham chiếu giữa module
+
+- Migration 0020: `platform.referencing_entities` chạy với quyền người gọi và RLS, tìm bản ghi đang tham chiếu theo catalog FK (ADR-018). Lệnh bị từ chối có `referencedBy`; lỗi FK 23503 còn lại đổi thành `command.reference_conflict`, không trả thông báo DB.
+- SDK `ctx.references`; collection lookup theo `ids`, `select`, `include.refs`; ref bị che trả `title: null, hidden: true`.
 
 ## C06-S01 · điểm ghép module đầu tiên
 

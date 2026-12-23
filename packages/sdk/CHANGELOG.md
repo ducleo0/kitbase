@@ -1,9 +1,35 @@
 # SDK
 
-## Unreleased
+## v0.4.0
+
+### C05-S01 · khai báo collection
 
 - Thêm khai báo collection danh sách: filters, sorts, defaultSort, search, countsBy và JSON Schema theo kiểu cột, có đánh dấu pii. Khai báo chỉ có fields giữ hợp đồng tra cứu ID; bộ chạy danh sách được bàn giao ở C05-S02.
 - Kiểm liên kết query/command của admin view, kiểu lọc/sắp/đếm và đánh dấu pii của truy vấn tự viết.
+
+### C06-S02 đến S04 · kiểu cột và tham chiếu
+
+- Kiểu cột `date` (ngày lịch, ADR-018) và `member`; `ctx.query` gọi truy vấn công khai trong cùng workspace và transaction, theo quyền của actor; `ctx.references` và chi tiết từ chối `referencedBy`.
+
+### C05-S02 · bộ chạy danh sách
+
+- Output danh sách có kiểu `total`/`counts`. Không đổi khai báo.
+
+### C05-S05 · metadata điều hướng
+
+- `workspaceSchemaOutput` / `WorkspaceSchema`: kết quả của `platform.get_workspace_schema` (`schemaHash`, module, view, màn).
+
+### C05-S06 · danh sách tự sinh
+
+- Workspace schema có thêm tuỳ chọn `titleField`, `search`, `columns` (trường, kiểu) và `enumLabels` cho view. Validator từ chối cột danh sách có kiểu admin chưa hỗ trợ.
+
+### C05-S12, S13 · icon module
+
+- Manifest nhận `admin.icon?: ModuleIconName` (danh sách `moduleIconNames`, ADR-019 §7); workspace schema có `modules[].icon` khi manifest khai.
+
+### C05-S08 · chi tiết bản ghi
+
+- Workspace schema: view có `related` (entity, query, trường ref, `titleField`, nhãn, thứ tự), `formMode`, cột có `ref`. `AdminViewDef.form` nhận hình dạng ADR-019 §3 để phân biệt tạo/sửa (thực thi form ở C05-S09).
 
 ### C05-S07 · bộ lọc có tên
 
