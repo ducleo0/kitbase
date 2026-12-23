@@ -1,6 +1,6 @@
 # ADR-009 · Truy vấn công khai và API đọc dữ liệu
 
-Trạng thái: **đã duyệt** · người dùng · 03/11/2026 (PR #95), Q1–Q5 chọn phương án (a) theo đề xuất. Chưa áp dụng vào sản phẩm; giả định G1–G9 xem lại khi có spec C05.
+Trạng thái: **đã duyệt** · người dùng · 03/11/2026 (PR #95), Q1–Q5 chọn phương án (a) theo đề xuất. Chưa áp dụng vào sản phẩm; giả định G1–G9 xem lại khi có spec C05. §3, §6, §8, §10 bổ sung bởi ADR-021 (trường do workspace tự thêm).
 Ngày: 2026-11-03
 Liên quan: [ADR-001](ADR-001-stack-va-monorepo.md) (REST/JSON, Kysely, ngưỡng thêm cache), [ADR-002](ADR-002-lop-lenh.md) §1, §4, §6, [ADR-003](ADR-003-phan-tach-workspace.md) §1–§7, [ADR-004](ADR-004-outbox-su-kien-hang-doi.md) §1 (payload không dữ liệu cá nhân), [ADR-005](ADR-005-manifest-module-kit.md) §1, §3, §4, §6 (C3: bảng phụ), [ADR-015](ADR-015-khoa-quyen-loi.md) §1, §4, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §5, §7 · [`module-manifest.md`](../module-manifest.md) §3 · roadmap C05 ("cần 009"), C06, C08 · luật kiến trúc 2, 4, 6, 7 trong `CLAUDE.md`
 
@@ -318,7 +318,7 @@ Ghi chú thay đổi vào `module-manifest.md` §9 khi story C05 đầu tiên l�
 
 - Cập nhật theo thời gian thực (SSE) (G7); admin làm mới theo mục 6 và sau mỗi lệnh của chính mình (`invalidate` theo entity của module lệnh).
 - Read model, bảng tổng hợp cho dashboard: là bảng của module, cập nhật bằng subscriber (ADR-003 §5.6, ADR-004), đọc bằng truy vấn danh sách hoặc tự viết. Không cần cơ chế mới.
-- Trường do workspace tự thêm (`ext` JSONB, ADR-005): ngoài MVP.
+- Trường do workspace tự thêm: chốt ở [ADR-021](ADR-021-truong-workspace-tu-them.md) (23/12/2026), cột `custom jsonb`, không dùng `ext` (`ext.<namespace>` ở mục 6 vẫn là trường mở rộng do module khai). ADR-021 §5 bổ sung mục 3, 6, 8 cho `include.custom`, lọc `custom.<key>` và metadata `customFields`; chưa hiện thực.
 - Xem trước bản nháp trên dữ liệu (ADR-002 §4): bộ chạy nhận transaction từ ngoài, nên ChangeSet replay gọi được truy vấn trong transaction rồi ROLLBACK. Màn xem trước cụ thể thuộc C08/C11.
 
 ## Hệ quả

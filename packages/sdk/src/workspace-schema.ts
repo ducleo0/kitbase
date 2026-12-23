@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { adminFieldKinds } from './admin-form.js';
+import { moduleIconNames } from './module.js';
 
 export const workspaceSchemaOutput = z.object({
   schemaHash: z.string(),
@@ -7,6 +8,8 @@ export const workspaceSchemaOutput = z.object({
     z.object({
       id: z.string(),
       labelKey: z.string(),
+      // ADR-019 §7: present only when the manifest declares `admin.icon`.
+      icon: z.enum(moduleIconNames).optional(),
       views: z.array(
         z.object({
           entity: z.string(),

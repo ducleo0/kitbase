@@ -11,6 +11,7 @@ import {
   Button,
   Input,
   Menu,
+  NavIcon,
   WorkspaceIcon,
 } from '../../../packages/ui/src/index.js';
 import {
@@ -565,6 +566,7 @@ export function WorkspaceApp({
               if (context) void openWorkspace(context.workspace.id);
             }}
           >
+            <NavIcon name="house" />
             {t('nav.home')}
           </Button>
           <Button
@@ -574,6 +576,7 @@ export function WorkspaceApp({
               if (context) void openWorkspace(context.workspace.id, 'apps');
             }}
           >
+            <NavIcon name="layout-grid" />
             {t('nav.apps')}
           </Button>
           {can('commands.view_history') && (
@@ -595,6 +598,7 @@ export function WorkspaceApp({
               if (context) void openWorkspace(context.workspace.id, 'settings');
             }}
           >
+            <NavIcon name="settings" />
             {t('nav.settings')}
           </Button>
           <Button
@@ -604,6 +608,7 @@ export function WorkspaceApp({
               if (context) void openWorkspace(context.workspace.id, 'members');
             }}
           >
+            <NavIcon name="users" />
             {t('members.title')}
           </Button>
           {schema?.modules.flatMap((module) =>
@@ -636,6 +641,7 @@ export function WorkspaceApp({
                       );
                   }}
                 >
+                  {module.icon && <NavIcon name={module.icon} />}
                   {metadataLabel(view.labelKey)}
                 </Button>
               )),

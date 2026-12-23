@@ -60,6 +60,9 @@ test('C05-S05 metadata navigation, direct denied/unavailable routes and live inv
                       {
                         id: 'fixture',
                         labelKey: 'admin.list',
+                        ...(state === 'denied'
+                          ? {}
+                          : { icon: 'contact-round' }),
                         views,
                         screens: [],
                       },
@@ -81,6 +84,24 @@ test('C05-S05 metadata navigation, direct denied/unavailable routes and live inv
       exact: true,
     }),
   ).toHaveAttribute('aria-current', 'page');
+  // C05-S13: core entries and a module that declares admin.icon have an icon;
+  // history has none.
+  const iconOf = (name: string) =>
+    navigation.getByRole('button', { name, exact: true }).locator('svg');
+  for (const [key, icon] of [
+    ['nav.home', 'house'],
+    ['nav.apps', 'layout-grid'],
+    ['members.title', 'users'],
+    ['nav.settings', 'settings'],
+  ] as const) {
+    await expect(iconOf(vi[key])).toHaveAttribute('data-icon', icon);
+    await expect(iconOf(vi[key])).toHaveAttribute('aria-hidden', 'true');
+  }
+  await expect(iconOf(vi['admin.demo.records'])).toHaveAttribute(
+    'data-icon',
+    'contact-round',
+  );
+  await expect(iconOf(vi['commands.nav.history'])).toHaveCount(0);
   await expectNoOverflow(page);
   await page.screenshot({
     path: info.outputPath('navigation.png'),
@@ -94,6 +115,8 @@ test('C05-S05 metadata navigation, direct denied/unavailable routes and live inv
     page.getByText(vi['admin.denied'], { exact: true }),
   ).toBeVisible();
   await expect(navigation.getByRole('button')).toHaveCount(6);
+  // Module without admin.icon: no icon and no placeholder.
+  await expect(iconOf(vi['admin.demo.records'])).toHaveCount(0);
   state = 'disabled';
   await page.evaluate(
     (workspaceId) =>

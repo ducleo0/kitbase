@@ -14,9 +14,9 @@ Theo `CLAUDE.md` mục "Quy trình một epic": spec → UI demo (nếu có thi�
 
 ### Đã có (tới 23/12/2026)
 
-C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên, vai trò, Lớp lệnh (nháp, duyệt, nhật ký, hoàn tác), sự kiện và việc nền. C05-S01–S09, S12: truy vấn, điều hướng, danh sách, lọc, trang chi tiết, form tạo và sửa bản ghi. C06-S01–S08: module Liên hệ, Công việc, kit "Khởi đầu", màn Ứng dụng. C15-S01: chạy local không vướng.
+C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên, vai trò, Lớp lệnh (nháp, duyệt, nhật ký, hoàn tác), sự kiện và việc nền. C05-S01–S12: truy vấn, điều hướng, danh sách, lọc, trang chi tiết, form tạo và sửa bản ghi, chọn liên hệ và người phụ trách trong form, bảng theo trạng thái và đổi trạng thái. C06-S01–S08: module Liên hệ, Công việc, kit "Khởi đầu", màn Ứng dụng. C15-S01: chạy local không vướng.
 
-**Còn thiếu để dùng:** chưa chọn liên hệ, người phụ trách trong form; chưa đổi trạng thái việc theo bảng; Liên hệ và Công việc chưa gom thành luồng dùng thật (M1a). Chưa cài được lên máy chủ nào ngoài máy dev (M1b, tạm dừng).
+**Còn thiếu để dùng:** Liên hệ và Công việc chưa gom thành luồng dùng thật trên admin (C06-S09, M1a); điều hướng admin chưa có icon (C05-S13). Chưa cài được lên máy chủ nào ngoài máy dev (M1b, tạm dừng).
 
 ### M1 · Dùng cơ bản
 
@@ -45,13 +45,14 @@ C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên,
 |---|---|---|---|---|---|
 | — | C05-S09 | Form tạo và sửa bản ghi | #134 | **xong** (PR #159) | Thiếu nó thì không tạo/sửa được gì trên giao diện |
 | — | C15-S01 | Chạy local không vướng: reset sạch, đủ biến | #161 | **xong** (PR #173) | Product owner đang vướng khi test; giữ trong M1a vì phục vụ dùng local |
-| 1a | C05-S10 | Chọn liên hệ và người phụ trách trong form | #135 | đang làm | Cần để giao việc và gắn việc với liên hệ |
-| 1b | C05-S11 | Bảng theo trạng thái, đổi trạng thái | #136 | đang làm | Cần để chuyển trạng thái việc trên điện thoại |
-| 2 | C06-S09 | Liên hệ và Công việc trên admin tự sinh | #105 | spec đã duyệt, sẵn sàng code sau 1a, 1b | Gom mọi màn thành luồng dùng thật; xong thì release C05 + C06 |
+| 1a | C05-S10 | Chọn liên hệ và người phụ trách trong form | #135 | **xong** (PR #179) | Cần để giao việc và gắn việc với liên hệ |
+| 1b | C05-S11 | Bảng theo trạng thái, đổi trạng thái | #136 | **xong** (PR #180) | Cần để chuyển trạng thái việc trên điện thoại |
+| 2a | C06-S09 | Liên hệ và Công việc trên admin tự sinh | #105 | đang code (nhánh `c06/s09-admin-lien-he-cong-viec`) | Gom mọi màn thành luồng dùng thật; xong thì release C05 + C06 |
+| 2b | C05-S13 | Vẽ icon điều hướng admin | #183 | đang code, song song với 2a | Product owner yêu cầu 23/12/2026 (#150); nhỏ, theo mẫu đã duyệt |
 
-Xen vào khi rảnh (nhỏ, đã duyệt, không chặn mốc): PR #157 (#148), PR #158 (#150) icon trong thiết kế. Đầu mối theo dõi C05: #126. Đã xong: #156 icon "đã hoàn tác" (PR #171), #169 CI e2e quá giờ (PR #170).
+Xen vào khi rảnh: đã xong hết. PR #157 (#148), PR #158 (#150) icon trong thiết kế; ADR-019 §8 (PR #182); khoá chữ C06-S09 (PR #176); #156 icon "đã hoàn tác" (PR #171); #169 CI e2e quá giờ (PR #170). Đầu mối theo dõi C05: #126.
 
-**M1a xong khi:** C06-S09 merge, release `v0.4.0` (C05 + C06), và product owner tự đi lại ví dụ nghiệm thu (bước 2–8) trên bản local, trên điện thoại, và báo "đạt".
+**M1a xong khi:** C06-S09 và C05-S13 merge, release `v0.4.0` (C05 + C06), và product owner tự đi lại ví dụ nghiệm thu (bước 2–8) trên bản local, trên điện thoại, và báo "đạt".
 
 #### M1b · Cài lên máy chủ thật (tạm dừng 23/12/2026, làm sau M1a)
 
@@ -112,8 +113,8 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 | C02 | Module, kit và manifest | 005, 016 | Module/kit khai báo bằng manifest, cài/gỡ không sửa lõi | — | **xong** (v0.2.0) |
 | C03 | Lớp lệnh | 002 | Nháp, duyệt, nhật ký, hoàn tác, chống trùng | — | **xong** (v0.1.0) |
 | C04 | Sự kiện và việc nền | 004, 017 | Outbox, subscriber, việc nền thử lại, việc theo lịch | — | **xong** (v0.3.0) |
-| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **đang làm**: S09 xong (PR #159); còn S10, S11 |
-| C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1a | **đang làm**: còn S09 (#105, spec đã duyệt); S10 hoãn |
+| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **đang làm**: S01–S12 xong (S10 PR #179, S11 PR #180); còn S13 (#183, đang code) |
+| C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1a | **đang làm**: còn S09 (#105, đang code); S10 hoãn |
 | C15 | **Cài đặt tự host (bản đầu)** | **ADR-021 đề xuất (PR #172, chưa duyệt)** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1a (S01), M1b (S02–S05) | spec đã duyệt 22/12/2026 (`epics/C15-cai-dat-tu-host/`); S01 **xong** (PR #173); S02–S05 **tạm dừng 23/12/2026** (#166) |
 | C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | cần ADR (cập nhật, sao lưu) | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | chưa |
 | C07 | Cổng LLM | cần 007 | Mọi lượt gọi LLM qua một cổng; **khoá LLM do khách cấp**; đếm lượt dùng để khách biết chi phí; che dữ liệu cá nhân | M3 | chưa |
