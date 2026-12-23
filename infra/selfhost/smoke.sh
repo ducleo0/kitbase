@@ -286,6 +286,13 @@ diff "$work/counts.1" "$work/counts.3" || die "row counts changed after the rest
 session_ok || die "session lost after the restart"
 pass "api and workers recovered after Postgres came back; data and session kept"
 
+step "./kitbase jobs lists background job failures"
+kb jobs >"$work/jobs.json" 2>"$work/jobs.err" || die "jobs: $(cat "$work/jobs.err")"
+# The list is the last line; earlier lines are the CLI's own JSON logs.
+tail -n 1 "$work/jobs.json" | json 'Array.isArray(v) || process.exit(1)' >/dev/null ||
+  die "jobs did not print a JSON list"
+pass "jobs list ran in a one-off container"
+
 step "ADR-022 §3: a forged X-Forwarded-For does not escape the per-IP limit"
 statuses=""
 for i in $(seq 1 31); do

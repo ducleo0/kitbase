@@ -7,6 +7,8 @@
 #   ./kitbase down      stop Kitbase (data is kept)
 #   ./kitbase status    show the services
 #   ./kitbase logs [service] [--tail N]
+#   ./kitbase jobs [list [--unresolved] | retry|discard <id> --reason <text>]
+#   ./kitbase mail-test <email address>
 #
 # Run it from the install directory (for example /opt/kitbase) as a user that
 # may use Docker. It never prints kitbase.env or the container environment.
@@ -181,8 +183,20 @@ cmd_logs() {
   compose logs "${args[@]}" "${services[@]}"
 }
 
+# One-off containers on the install network with the same configuration as
+# the long-running service (ADR-022 §5): never a second copy of a secret.
+cmd_jobs() {
+  (($#)) || set -- list --unresolved
+  compose run --rm --no-deps -T -e OPS_ACTOR=self-host workers jobs "$@"
+}
+
+cmd_mail_test() {
+  [[ $# -eq 1 ]] || fail "usage: ./kitbase mail-test <email address>"
+  compose run --rm --no-deps -T api mail-test "$1"
+}
+
 usage() {
-  sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 main() {
@@ -195,6 +209,8 @@ main() {
     down) require_docker && cmd_down ;;
     status) require_docker && cmd_status ;;
     logs) require_docker && cmd_logs "$@" ;;
+    jobs) require_docker && cmd_jobs "$@" ;;
+    mail-test) require_docker && cmd_mail_test "$@" ;;
     -h | --help | help | '') usage ;;
     *)
       usage >&2

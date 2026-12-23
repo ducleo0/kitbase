@@ -2,16 +2,16 @@
 
 File trong thư mục này là nguồn của gói cài giao cho khách. Hướng dẫn cài cho người cài là `HUONG-DAN-CAI.md` (C15-S05).
 
-| File                                                                                  | Vào gói cài         | Vai trò                                                                                   |
-| ------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------- |
-| `Dockerfile`, `Dockerfile.dockerignore`, `image-entrypoint.sh`, `tsconfig.image.json` | Không (thành image) | Image `kitbase:<phiên bản>`, lệnh `migrate`, `api`, `workers`, `check-config`             |
-| `compose.yaml`                                                                        | Có                  | Năm dịch vụ: `postgres`, `migrate`, `api`, `workers`, `caddy`; chỉ `caddy` mở cổng 80/443 |
-| `Caddyfile`                                                                           | Có                  | HTTPS Let's Encrypt theo `KITBASE_DOMAIN`                                                 |
-| `kitbase.env.example`                                                                 | Có                  | Mẫu cấu hình; `./kitbase init` sinh bí mật                                                |
-| `kitbase`                                                                             | Có                  | `init`, `check`, `up`, `down`, `status`, `logs`                                           |
-| `release.json`                                                                        | Có (sinh lúc build) | Phiên bản, build, ngày, `minUpgradeFrom`, digest image (ADR-023 §1)                       |
-| `compose.ci.yaml`, `smoke.sh`                                                         | Không               | Chạy thử trong CI và trên máy: Caddy `tls internal`, Mailpit, cổng loopback riêng         |
-| `build-release.sh`                                                                    | Không               | Tạo `kitbase-<v>-image-amd64.tar.gz`, `kitbase-<v>-install.tar.gz`, `SHA256SUMS`          |
+| File                                                                                  | Vào gói cài         | Vai trò                                                                                            |
+| ------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------- |
+| `Dockerfile`, `Dockerfile.dockerignore`, `image-entrypoint.sh`, `tsconfig.image.json` | Không (thành image) | Image `kitbase:<phiên bản>`, lệnh `migrate`, `api`, `workers`, `check-config`, `jobs`, `mail-test` |
+| `compose.yaml`                                                                        | Có                  | Năm dịch vụ: `postgres`, `migrate`, `api`, `workers`, `caddy`; chỉ `caddy` mở cổng 80/443          |
+| `Caddyfile`                                                                           | Có                  | HTTPS Let's Encrypt theo `KITBASE_DOMAIN`                                                          |
+| `kitbase.env.example`                                                                 | Có                  | Mẫu cấu hình; `./kitbase init` sinh bí mật                                                         |
+| `kitbase`                                                                             | Có                  | `init`, `check`, `up`, `down`, `status`, `logs`, `jobs`, `mail-test`                               |
+| `release.json`                                                                        | Có (sinh lúc build) | Phiên bản, build, ngày, `minUpgradeFrom`, digest image (ADR-023 §1)                                |
+| `compose.ci.yaml`, `smoke.sh`                                                         | Không               | Chạy thử trong CI và trên máy: Caddy `tls internal`, Mailpit, cổng loopback riêng                  |
+| `build-release.sh`                                                                    | Không               | Tạo `kitbase-<v>-image-amd64.tar.gz`, `kitbase-<v>-install.tar.gz`, `SHA256SUMS`                   |
 
 ## Chạy thử trên máy dev
 
