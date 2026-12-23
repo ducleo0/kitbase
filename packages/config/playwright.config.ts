@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 // 3 is the measured ceiling on the CI runner: 4 pushed slow tests past the
 // 30 s test timeout through CPU contention (issue #174).
 // E2E_WORKERS=1 reproduces the old serial run when debugging.
-const workers = Number(process.env.E2E_WORKERS) || 2;
+const workers = Number(process.env.E2E_WORKERS) || 3;
 
 export default defineConfig({
   testDir: '../../tests/e2e',
