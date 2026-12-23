@@ -1,4 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { adminServerOptions } from '../../apps/admin/vite.config.js';
 import {
@@ -294,4 +305,68 @@ describe('admin dev server', () => {
     expect(lan).toContain('MP_UI_TLS_CERT:');
     expect(lan).not.toMatch(/:1025|:5432/);
   });
+});
+
+describe('signal while the stack is starting (#206)', () => {
+  const repo = fileURLToPath(new URL('../../', import.meta.url));
+  const tsx = join(repo, 'node_modules/.bin/tsx');
+
+  // A fake `docker` that records each call and hangs on the LAN `up`.
+  const run = async (sig: NodeJS.Signals) => {
+    const dir = mkdtempSync(join(tmpdir(), 'dev-lan-'));
+    const log = join(dir, 'docker.log');
+    const bin = join(dir, 'docker');
+    writeFileSync(
+      bin,
+      [
+        '#!/bin/sh',
+        `echo "$*" >> '${log}'`,
+        `case "$*" in *docker-compose.lan.yml*) trap 'exit 143' TERM INT; sleep 30 & wait;; esac`,
+        'exit 0',
+        '',
+      ].join('\n'),
+    );
+    chmodSync(bin, 0o755);
+    const child = spawn(tsx, ['infra/lan/dev-lan.ts'], {
+      cwd: repo,
+      env: {
+        PATH: `${dir}:${process.env.PATH ?? ''}`,
+        HOME: dir,
+        KITBASE_LAN_IP: '192.168.1.186',
+        INVITATION_TOKEN_SECRET: 'local-invitation-secret-0123456789abcdef',
+        DATABASE_APP_URL: 'postgres://app@127.0.0.1:5432/kitbase',
+        DATABASE_SYS_URL: 'postgres://sys@127.0.0.1:5432/kitbase',
+      },
+      stdio: 'ignore',
+    });
+    const exited = new Promise<number | null>((resolve) => {
+      child.on('exit', (code) => {
+        resolve(code);
+      });
+    });
+    const started = Date.now();
+    while (
+      !(existsSync(log) && readFileSync(log, 'utf8').includes('lan.yml')) &&
+      Date.now() - started < 20000
+    )
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    child.kill(sig);
+    const code = await exited;
+    const calls = readFileSync(log, 'utf8').trim().split('\n');
+    rmSync(dir, { recursive: true, force: true });
+    return { code, calls };
+  };
+
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'puts Mailpit back on localhost after %s during docker compose up',
+    async (sig) => {
+      const { code, calls } = await run(sig);
+      expect(code).toBe(0);
+      const last = calls[calls.length - 1] ?? '';
+      expect(last).toContain('docker-compose.yml');
+      expect(last).not.toContain('docker-compose.lan.yml');
+      expect(last).toMatch(/up -d mailpit$/);
+    },
+    40000,
+  );
 });
