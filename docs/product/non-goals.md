@@ -3,6 +3,7 @@
 > Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Cập nhật 24/10/2026 khi dọn repo theo PDR-004: bỏ các mục chỉ thuộc kit Bán lẻ (N01–N06, N08–N14, N16, N22) và N31 (C01 có chuyển workspace). Mục cũ còn trong lịch sử git. Xem `roadmap.md`.
 > Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **product owner duyệt 22/12/2026**): sửa N17, N32; thêm mục 5 (N51–N54).
+> Cập nhật 23/12/2026: thêm mục 6 (N56–N62) cùng spec C14 (PR #209). C14-Q1–Q5 chốt theo đề xuất (chat chính duyệt theo uỷ quyền 23/12/2026 của product owner); mục 6 có hiệu lực khi spec C14 merge.
 > Cập nhật 23/12/2026: thêm N55 (lịch hiện thực ADR-021); product owner duyệt cùng ngày (`roadmap.md` Q9, comment ở #144).
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 
@@ -76,3 +77,15 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N52 | **Khoá bản quyền, kích hoạt, giới hạn theo gói trong phần mềm** | Mô hình thu tiền chưa chốt (`roadmap.md` Q7); khoá bản quyền làm cài đặt khó hơn | Q7 chốt theo hướng bán bản quyền và cần chặn bằng phần mềm |
 | N53 | **Trang quản trị bản cài trên web** (đổi cấu hình, xem tình trạng máy chủ), **trình cài có giao diện**, cài một cú bấm trên chợ ứng dụng của nhà cung cấp máy chủ | Người cài làm bằng file cấu hình và lệnh theo hướng dẫn (C15) | Diễn tập cài (C15-S05) vượt 60 phút vì cấu hình, hoặc Q1 chọn để chủ shop tự cài |
 | N54 | **Quản trị nhiều khách hàng tập trung**: giám sát mọi bản cài, cập nhật từ xa, hạn mức theo khách, trang quản trị cho bên hosting | Mỗi khách tự vận hành bản cài; không còn hệ thống chung | Có ≥ 3 bản cài do mình cài hộ và việc theo dõi bằng tay quá tải, hoặc Q2 chọn (b) |
+
+## 6. Vận hành bản tự host (thêm 23/12/2026 cùng spec C14)
+
+| # | Không làm | Lý do | Xem xét lại khi |
+|---|---|---|---|
+| N56 | **Bản cài tự kiểm có phiên bản mới**, tự tải bản mới | Cần dịch vụ của Kitbase hoặc gọi ra Internet từ máy khách; bản đầu mình cài hộ (Q1) nên mình báo khách | Có ≥ 3 bản cài, hoặc khách tự vận hành mà không biết có bản sửa lỗi |
+| N57 | **Tự đẩy bản sao lưu lên dịch vụ lưu trữ ngoài** (kiểu S3) | Thêm bí mật và bề mặt lỗi; bản đầu lưu trên máy, hướng dẫn chép ra ngoài (C14-Q1) | Có ≥ 3 bản cài, khách tự vận hành, hoặc diễn tập cho thấy việc chép tay hay bị quên |
+| N58 | **Chuyển đổi major module** (đổi hợp đồng không tương thích trên dữ liệu đã cài), **thu hồi lịch sử snapshot**, tách role chỉ thêm snapshot cho pipeline deploy (ADR-016 §5, "Khi nào xem lại") | Chưa module nào cần lên major; C14-S04 chỉ cần từ chối an toàn; bản tự host không có pipeline deploy, staging riêng | Module đầu tiên cần đổi hợp đồng không tương thích (thường là khi có kit ngành) |
+| N59 | **Quy trình đổi bí mật sau khi chạy** (mật khẩu database, khoá phiên, khoá lời mời) | Chưa có dẫn chứng cần; hệ quả từng bí mật ghi ở ADR-022 §4 (C14-Q3) | Một bản cài lộ bí mật, hoặc khách yêu cầu đổi định kỳ |
+| N60 | **Nâng cấp không gián đoạn**, màn "đang bảo trì" | Đội 1–10 người, nâng buổi đêm, gián đoạn ≤ 10 phút (C14-Q4); lỗi kết nối dùng câu báo đã có | Khách làm việc ca đêm, hoặc gián đoạn khi diễn tập vượt 10 phút |
+| N61 | **Khôi phục riêng một workspace hoặc một bản ghi** từ bản sao lưu | Hoàn tác C03 xử lý thao tác nhầm; khôi phục cả bản cài đủ khi máy hỏng | Khách cần lấy lại dữ liệu đã xoá mà hoàn tác không làm được, hoặc Q2 (b) một bản cài nhiều doanh nghiệp |
+| N62 | **Bản cài tự gửi cảnh báo ra ngoài** (email cho người cài khi sao lưu thất bại, việc nền lỗi, chứng chỉ sắp hết hạn), nối báo động của ADR-017 §5 | Bản đầu một khách, mình cài hộ chạy lệnh tình trạng (C14-S06) theo nhịp tối thiểu mỗi tuần trong hướng dẫn C14-S07; thêm luồng email, chữ mới và chống gửi lặp làm chậm M2 | Một lần sao lưu thất bại quá 2 ngày mà không ai biết, có ≥ 3 bản cài, hoặc khách tự vận hành |
