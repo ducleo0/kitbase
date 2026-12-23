@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CommandBus,
   rejectionFieldDetails,
+  schemaFieldCodes,
 } from '../../packages/platform/command/index.js';
 import type { ModuleManifest } from '../../packages/sdk/src/module.js';
 import type { UserActor } from '../../packages/sdk/src/command.js';
@@ -294,9 +295,63 @@ describe('field errors and references (AC4, AC5)', () => {
     expect(result.body).toEqual({
       status: 'rejected',
       code: 'command.invalid_input',
-      details: { paths: ['name', 'email'] },
+      details: {
+        paths: ['name', 'email'],
+        fieldCodes: {
+          name: 'contacts.name_required',
+          email: 'contacts.invalid_email',
+        },
+      },
     });
     expect(await count(ws, 'contacts.contact')).toBe(0);
+  });
+
+  it('names the copy key of each too-long or malformed input, for create and edit (AC4)', async () => {
+    const ws = await workspace();
+    const cases: [Record<string, unknown>, Record<string, string>][] = [
+      [{ name: 'a'.repeat(201) }, { name: 'contacts.name_too_long' }],
+      [{ name: 'Lan', phone: 'abc' }, { phone: 'contacts.invalid_phone' }],
+      [
+        { name: 'Lan', note: 'x'.repeat(5001) },
+        { note: 'contacts.note_too_long' },
+      ],
+      [
+        { name: 'a'.repeat(201), phone: 'abc', note: 'x'.repeat(5001) },
+        {
+          name: 'contacts.name_too_long',
+          phone: 'contacts.invalid_phone',
+          note: 'contacts.note_too_long',
+        },
+      ],
+    ];
+    for (const [input, fieldCodes] of cases) {
+      const result = await post(ws, 'contacts.create_contact', input);
+      expect(result.status).toBe(400);
+      expect(result.body).toEqual({
+        status: 'rejected',
+        code: 'command.invalid_input',
+        details: { paths: Object.keys(fieldCodes), fieldCodes },
+      });
+    }
+    const created = await post(ws, 'contacts.create_contact', { name: PII[0] });
+    const contactId = created.body.outputs?.[0]?.contactId;
+    expect(
+      (
+        await post(ws, 'contacts.update_contact', {
+          contactId,
+          phone: 'abc',
+        })
+      ).body,
+    ).toEqual({
+      status: 'rejected',
+      code: 'command.invalid_input',
+      details: {
+        paths: ['phone'],
+        fieldCodes: { phone: 'contacts.invalid_phone' },
+      },
+    });
+    expect(await count(ws, 'contacts.contact')).toBe(1);
+    expect(JSON.stringify(logged)).not.toContain('a'.repeat(201));
   });
 
   it('normalizes the legacy duplicate rejection into field + reference and resolves the title only in the same workspace', async () => {
@@ -499,5 +554,39 @@ describe('reference allowlist (ADR-019 §4)', () => {
         `sample.record/${target}`,
       ]),
     ).toEqual({});
+  });
+});
+
+describe('schema field codes (ADR-019 §4)', () => {
+  const issue = (path: (string | number)[], message: string) =>
+    ({ code: 'custom', path, message, input: undefined }) as const;
+
+  it('keeps the first copy key of the command module per top-level input', () => {
+    expect(
+      schemaFieldCodes('sample.save', [
+        issue(['code'], 'Too big: expected string to have <=64 characters'),
+        issue(['code'], 'sample.code_invalid'),
+        issue(['code'], 'sample.code_too_long'),
+        issue(['dueDate'], 'sample.due_date_invalid'),
+      ]),
+    ).toEqual({
+      code: 'sample.code_invalid',
+      dueDate: 'sample.due_date_invalid',
+    });
+  });
+
+  it('drops zod defaults, other namespaces, values and nested or root paths', () => {
+    expect(
+      schemaFieldCodes('sample.save', [
+        issue(['a'], 'Invalid input'),
+        issue(['b'], 'other.code_invalid'),
+        issue(['c'], 'sample.Nguyễn Thị Lân'),
+        issue(['d'], 'sample.0912345678'),
+        issue([], 'sample.root_invalid'),
+        issue([0], 'sample.index_invalid'),
+        issue(['lines.0'], 'sample.dotted_invalid'),
+        issue(['sample'], 'sample'),
+      ]),
+    ).toBeUndefined();
   });
 });

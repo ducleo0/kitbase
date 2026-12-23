@@ -15,5 +15,6 @@
 
 - Minor theo ADR-019 §3–§6: `AdminViewDef.form` (mode, bindings, idInput, idOutput) được kiểm đầy đủ khi khai; tên input dùng camelCase được. Validator từ chối binding thiếu/thừa/trùng cột, cột readOnly hoặc kiểu chưa hỗ trợ (`int`, `money`, `bool`, `address`, `json`, `id`), kiểu input không hợp với kiểu cột, ô sửa bắt buộc, input bắt buộc của lệnh tạo chưa có ô, `query.fields` thiếu cột đích, `idInput`/`idOutput` không phải UUID cấp đầu, hơn một form mỗi mode/entity.
 - `admin.referenceQueries` (entity của module → collection query có `titleField`) và `RejectionDetails.field`/`reference`; `ctx.reject` nhận chi tiết có kiểu.
+- `RejectionDetails.fieldCodes` (input cấp đầu → khoá copy của module) cho lỗi schema; module đặt khoá copy làm message của refine là đủ, không cần đổi lệnh. `ctx.reject` không nhận `fieldCodes`.
 - `platform.get_workspace_schema`: view form có `form.fields` (input, cột, kiểu, nhãn, bắt buộc, nullable, maxLength, nhãn enum), module có `references` chỉ khi actor đọc được query. Form khai theo 1.1 (không có `form`) vẫn đăng ký được nhưng không được renderer dùng.
 - Contract hash gồm forms và referenceQueries khi có khai; module không dùng khả năng mới giữ nguyên hash. Không migration, lệnh hay sự kiện mới.

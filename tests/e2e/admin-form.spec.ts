@@ -15,7 +15,14 @@ const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (_m, key: string) => values[key] ?? '');
 
 type Scenario =
-  'ok' | 'offline' | 'session' | 'paths' | 'typed' | 'duplicate' | 'slow';
+  | 'ok'
+  | 'offline'
+  | 'session'
+  | 'paths'
+  | 'schema'
+  | 'bare'
+  | 'duplicate'
+  | 'slow';
 interface Fake {
   scenario: Scenario;
   canEdit: boolean;
@@ -255,11 +262,27 @@ async function fake(page: Page): Promise<Fake> {
           code: 'command.invalid_input',
           details: { paths: ['email'] },
         });
-      case 'typed':
-        return reply(403, {
+      case 'schema':
+        // The command layer's shape for refine failures on non-empty values
+        // (packages/platform/command schemaFieldCodes). The fixture borrows the
+        // contacts copy keys because only they exist in copy/vi.md.
+        return reply(400, {
           status: 'rejected',
-          code: 'contacts.name_too_long',
-          details: { field: 'name', paths: ['name'] },
+          code: 'command.invalid_input',
+          details: {
+            paths: ['phone', 'name'],
+            fieldCodes: {
+              phone: 'contacts.invalid_phone',
+              name: 'contacts.name_too_long',
+            },
+          },
+        });
+      case 'bare':
+        // A rejected input with a value but no copy key (e.g. a zod default).
+        return reply(400, {
+          status: 'rejected',
+          code: 'command.invalid_input',
+          details: { paths: ['phone'] },
         });
       case 'duplicate':
         return reply(403, {
@@ -391,7 +414,7 @@ test('C05-S09 create form: field kinds, errors by field, retry without duplicate
     await page.locator('#record-field-note').evaluate((node) => node.tagName),
   ).toBe('TEXTAREA');
   await expect(page.locator('#record-field-status option')).toHaveText([
-    '—',
+    fill(vi['admin.pick'], { field: vi['admin.demo.status'] }),
     vi['admin.demo.todo'],
     vi['admin.demo.done'],
   ]);
@@ -418,18 +441,40 @@ test('C05-S09 create form: field kinds, errors by field, retry without duplicate
   await page.locator('#record-field-status').selectOption('done');
   await page.locator('#record-field-dueDate').fill('2026-12-24');
 
-  // AC4: rejection by schema path and by typed field use copy under the field.
+  // AC4: schema rejections with and without a module copy key put copy under
+  // every rejected field and focus the first one in form order.
   state.scenario = 'paths';
   await save(page).click();
   await expect(errorOf(page, 'email')).toHaveText(vi['admin.invalid_email']);
   await expect(page.locator('#record-field-email')).toBeFocused();
-  state.scenario = 'typed';
+  state.scenario = 'schema';
   await save(page).click();
   await expect(errorOf(page, 'name')).toHaveText(
     vi['contacts.error.name_too_long'],
   );
+  await expect(errorOf(page, 'phone')).toHaveText(
+    vi['contacts.error.invalid_phone'],
+  );
   await expect(page.locator('#record-field-name')).toBeFocused();
+  await expect(page.locator('#record-field-phone')).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
   await expect(errorOf(page, 'email')).toHaveText('');
+  await expect(page.locator('#record-field-email')).not.toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  // No sentence for the field: no silent red field, the banner explains.
+  state.scenario = 'bare';
+  await save(page).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: vi['admin.save_error'] }),
+  ).toBeVisible();
+  await expect(page.locator('#record-field-phone')).not.toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
 
   // AC5: duplicate shows under the field and opens the record using the value.
   state.scenario = 'duplicate';
@@ -475,6 +520,8 @@ test('C05-S09 create form: field kinds, errors by field, retry without duplicate
   const unknownKeys = state.commands.slice(-2).map((entry) => entry.key);
   expect(new Set(unknownKeys).size).toBe(1);
 
+  // A blank optional field is trimmed away like validation does (not sent).
+  await page.locator('#record-field-note').fill('   ');
   // AC9: a double tap while sending runs once; the retry reuses the key.
   state.scenario = 'slow';
   await save(page).dblclick();
@@ -514,6 +561,17 @@ test('C05-S09 create form: field kinds, errors by field, retry without duplicate
   await expect(page).toHaveURL(/\/collections\/sample\.record$/);
   await expect(page.getByText(longName)).toHaveCount(0);
   await expectNoOverflow(page);
+  // The toast stays with its collection: leaving it drops the old run.
+  await page
+    .getByRole('button', { name: vi['admin.demo.items'], exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/collections\/sample\.item$/);
+  await expect(toast).toHaveCount(0);
+  await page
+    .getByRole('button', { name: vi['admin.demo.records'], exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/collections\/sample\.record$/);
+  await expect(toast).toHaveCount(0);
 });
 
 test('C05-S09 edit form: prefilled snapshot, only changed fields, fresh list/detail, undo blocked, denied route', async ({

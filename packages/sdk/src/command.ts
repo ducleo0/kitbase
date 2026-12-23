@@ -59,12 +59,15 @@ export interface CommandBatch {
 /**
  * Rejection details (ADR-002 §11, ADR-018 §4, ADR-019 §4). `field` is a
  * top-level input name; `reference` only accompanies `field` and carries no value.
+ * `fieldCodes` maps a top-level input of a schema rejection to the copy key
+ * its owning module put on the failing schema check (one per input, no value).
  */
 export interface RejectionDetails {
   paths?: string[];
   referencedBy?: string[];
   field?: string;
   reference?: { entity: string; id: string };
+  fieldCodes?: Record<string, string>;
 }
 export type ApplyResult =
   | { status: 'applied'; runId: string; outputs: unknown[]; replayed?: boolean }
@@ -141,7 +144,7 @@ export interface CommandContext<Database> {
   reject(
     code: string,
     paths?: string[],
-    details?: Omit<RejectionDetails, 'paths'>,
+    details?: Omit<RejectionDetails, 'paths' | 'fieldCodes'>,
   ): never;
 }
 export interface CommandDef<Input, Output, Database> {

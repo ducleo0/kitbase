@@ -58,6 +58,7 @@ const commandResult = z.union([
         paths: z.array(z.string()).optional(),
         field: z.string().optional(),
         reference: z.object({ entity: z.string(), id: z.string() }).optional(),
+        fieldCodes: z.record(z.string(), z.string()).optional(),
       })
       .optional(),
   }),
@@ -204,9 +205,11 @@ export function RecordForm({
   function payload(): Record<string, unknown> | undefined {
     const input: Record<string, unknown> = {};
     for (const field of fields) {
-      const value = values[field.input] ?? '';
+      const raw = values[field.input] ?? '';
+      // Same trimming as validate(): a blank optional input is not a value.
+      const value = raw.trim();
       if (editing) {
-        if (value === (initial?.[field.input] ?? '')) continue;
+        if (raw === (initial?.[field.input] ?? '')) continue;
         input[field.input] =
           value === '' ? (field.nullable ? null : '') : toWire(field, value);
       } else if (value !== '') input[field.input] = toWire(field, value);
@@ -383,15 +386,20 @@ export function RecordForm({
         const field = fields.find((candidate) => candidate.input === target);
         if (!field) continue;
         const value = (values[target] ?? '').trim();
-        next[target] =
+        // ADR-019 §4: the module's copy key for this input wins, then the
+        // generic sentences the form owns. An input with no sentence is not
+        // marked; when no input has one, the banner shows instead.
+        const text =
           known ??
+          rejectionCopy(result.details?.fieldCodes?.[target]) ??
           (target === typed && result.details?.reference
             ? vi['admin.duplicate']
             : !value
               ? fill(vi['admin.required_error'], { field: label(field) })
               : field.kind === 'email'
                 ? vi['admin.invalid_email']
-                : '');
+                : undefined);
+        if (text) next[target] = text;
       }
       setErrors(next);
       if (!Object.keys(next).length) {
@@ -509,7 +517,9 @@ export function RecordForm({
                     change(event.target.value);
                   }}
                 >
-                  <option value="">—</option>
+                  <option value="">
+                    {fill(vi['admin.pick'], { field: label(field) })}
+                  </option>
                   {Object.entries(field.enumLabels ?? {}).map(
                     ([value, key]) => (
                       <option key={value} value={value}>

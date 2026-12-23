@@ -136,11 +136,40 @@ class Rejection extends Error {
     readonly referencedBy?: string[],
     readonly field?: string,
     readonly reference?: { entity: string; id: string },
+    readonly fieldCodes?: Record<string, string>,
   ) {
     super(code);
   }
 }
 const inputField = /^[A-Za-z][A-Za-z0-9_]*$/;
+const rejectionCode = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
+/**
+ * ADR-002 §11, ADR-019 §4: a schema rejection keeps `command.invalid_input`
+ * and its paths; a top-level input whose failing checks carry a copy
+ * key of the command's own module (e.g. a refine message) is mapped to the
+ * first such key so admin and agent say the same sentence. Other messages (zod
+ * defaults, other namespaces, anything not shaped like a key) are dropped, so
+ * no input value can leak through.
+ */
+export function schemaFieldCodes(
+  commandName: string,
+  issues: z.ZodError['issues'],
+): Record<string, string> | undefined {
+  const prefix = `${commandName.split('.')[0] ?? ''}.`;
+  const codes: Record<string, string> = {};
+  for (const issue of issues) {
+    const field = issue.path[0];
+    if (
+      typeof field !== 'string' ||
+      !inputField.test(field) ||
+      Object.hasOwn(codes, field)
+    )
+      continue;
+    if (rejectionCode.test(issue.message) && issue.message.startsWith(prefix))
+      codes[field] = issue.message;
+  }
+  return Object.keys(codes).length ? codes : undefined;
+}
 const legacyReference =
   /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\/([0-9a-fA-F-]{36})$/;
 /**
@@ -202,6 +231,9 @@ const rejectionDetails = (
       : {}),
     ...(error instanceof Rejection && error.reference
       ? { reference: error.reference }
+      : {}),
+    ...(error instanceof Rejection && error.fieldCodes
+      ? { fieldCodes: error.fieldCodes }
       : {}),
   };
   return Object.keys(details).length ? { details } : {};
@@ -1138,16 +1170,15 @@ export class CommandBus<Database> {
                       paths,
                       details,
                     );
-                    const error =
-                      /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(code)
-                        ? new Rejection(
-                            code,
-                            paths,
-                            details?.referencedBy,
-                            typed.field,
-                            typed.reference,
-                          )
-                        : new Error('Invalid rejection code');
+                    const error = rejectionCode.test(code)
+                      ? new Rejection(
+                          code,
+                          paths,
+                          details?.referencedBy,
+                          typed.field,
+                          typed.reference,
+                        )
+                      : new Error('Invalid rejection code');
                     attemptFailure ??= { error };
                     throw attemptFailure.error;
                   },
@@ -1164,6 +1195,10 @@ export class CommandBus<Database> {
                     throw new Rejection(
                       'command.invalid_input',
                       error.issues.map((issue) => issue.path.join('.')),
+                      undefined,
+                      undefined,
+                      undefined,
+                      schemaFieldCodes(command.name, error.issues),
                     );
                   throw error;
                 }

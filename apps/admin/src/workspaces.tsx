@@ -67,6 +67,7 @@ export function WorkspaceApp({
   const [schema, setSchema] = useState<WorkspaceSchema>();
   const listMemories = useRef(new Map<string, ListMemory>());
   const [saved, setSaved] = useState<{
+    workspaceId: string;
     runId: string;
     entity: string;
     id: string;
@@ -273,6 +274,19 @@ export function WorkspaceApp({
       activeRequest.current?.abort();
     };
   }, []);
+  const currentWorkspace = context?.workspace.id;
+  useEffect(() => {
+    // The saved toast belongs to one workspace and collection; leaving either
+    // drops it so undo never targets a run from another context.
+    setSaved((current) =>
+      current &&
+      current.workspaceId === currentWorkspace &&
+      (page === `collections/${current.entity}` ||
+        page.startsWith(`collections/${current.entity}/`))
+        ? current
+        : undefined,
+    );
+  }, [currentWorkspace, page]);
   useEffect(() => {
     const restore = () => {
       const route =
@@ -705,22 +719,23 @@ export function WorkspaceApp({
                     );
                     if (memory) memory.stale = true;
                   };
-                  const toast = saved && (
-                    <SavedToast
-                      key={saved.runId}
-                      workspaceId={context.workspace.id}
-                      runId={saved.runId}
-                      schema={schema}
-                      onClose={() => {
-                        setSaved(undefined);
-                      }}
-                      onUndone={() => {
-                        stale();
-                        if (saved.created) navigate(saved.entity);
-                        else setDetailRevision((value) => value + 1);
-                      }}
-                    />
-                  );
+                  const toast = saved?.workspaceId === context.workspace.id &&
+                    saved.entity === entity && (
+                      <SavedToast
+                        key={saved.runId}
+                        workspaceId={context.workspace.id}
+                        runId={saved.runId}
+                        schema={schema}
+                        onClose={() => {
+                          setSaved(undefined);
+                        }}
+                        onUndone={() => {
+                          stale();
+                          if (saved.created) navigate(saved.entity);
+                          else setDetailRevision((value) => value + 1);
+                        }}
+                      />
+                    );
                   if (creating || action === 'edit') {
                     const formView = creating ? createForm : editForm;
                     if (!formView)
@@ -755,6 +770,7 @@ export function WorkspaceApp({
                         onSaved={({ id, runId }) => {
                           stale();
                           setSaved({
+                            workspaceId: context.workspace.id,
                             runId,
                             entity,
                             id,

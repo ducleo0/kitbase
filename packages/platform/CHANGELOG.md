@@ -4,6 +4,7 @@
 
 - Kết quả `rejected` thêm tương thích `details.field` và `details.reference` (ADR-019 §4); `paths`/`referencedBy` giữ nguyên. Bus chuẩn hoá mẫu cũ `[field, '<entity>/<uuid>']` và chi tiết có kiểu; reference chỉ giữ khi trỏ bảng của module phát lỗi hoặc dependency đã khai, id là UUID, field là input cấp đầu.
 - Nhật ký lệnh vẫn chỉ ghi mã từ chối; không ghi reference, paths hay giá trị.
+- Lỗi schema đầu vào giữ `command.invalid_input` + `paths` (HTTP 400 như cũ) và thêm tương thích `details.fieldCodes`: input cấp đầu → khoá copy mà chính module của lệnh đặt ở kiểm tra bị trượt (message của refine/addIssue, ví dụ `contacts.name_too_long`). Chỉ nhận chuỗi đúng dạng khoá và cùng tiền tố module; message mặc định của zod, khoá module khác và mọi chuỗi khác bị bỏ nên không lộ giá trị. Lõi không biết module nào; admin và agent nói cùng một câu (ADR-002 §11, ADR-019 §4).
 
 ## C06-S01 · điểm ghép module đầu tiên
 
