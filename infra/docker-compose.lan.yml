@@ -1,0 +1,16 @@
+# LAN mode for Mailpit, only through `pnpm dev:lan` (see README "Mở bản local
+# trên điện thoại cùng Wi-Fi"). Use together with infra/docker-compose.yml:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.lan.yml up -d mailpit
+# Adds the web UI on the LAN address only, over HTTPS, behind a password made
+# fresh for each run. SMTP (1025) and Postgres stay on 127.0.0.1. The `:?`
+# guards stop compose instead of binding every interface when a value is empty.
+services:
+  mailpit:
+    ports:
+      - '${KITBASE_LAN_IP:?set by pnpm dev:lan}:8025:8025'
+    environment:
+      MP_UI_AUTH: '${KITBASE_LAN_MAILPIT_AUTH:?set by pnpm dev:lan}'
+      MP_UI_TLS_CERT: /certs/cert.pem
+      MP_UI_TLS_KEY: /certs/key.pem
+    volumes:
+      - '${KITBASE_LAN_CERT_DIR:?set by pnpm dev:lan}:/certs:ro'

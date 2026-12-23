@@ -1,10 +1,15 @@
 # Roadmap · lõi nền tảng, bản tự host
 
-> Trạng thái: **đã duyệt 22/12/2026** (Q1–Q6 theo đề xuất) (đổi hướng sang tự host, PDR-005) · PM · cập nhật 23/12/2026 (tách M1, chờ product owner duyệt) · cập nhật sau mỗi epic xong.
+> Trạng thái: **đã duyệt 22/12/2026** (Q1–Q6 theo đề xuất) (đổi hướng sang tự host, PDR-005) · PM · cập nhật 23/12/2026 (tách M1; Q8, Q9 đã chốt; #187, #189 xong, xếp #197) · cập nhật sau mỗi epic xong.
 > Bản đã duyệt trước đó: 24/10/2026 (lõi trước, PDR-004), cập nhật tới 03/11/2026. Nội dung cũ còn trong lịch sử git.
 > **22/12/2026:** product owner quyết Kitbase là phần mềm khách tự cài (self-host), không làm SaaS; một bản cài vẫn chia nhiều workspace. Ưu tiên số 1: mốc **M1 Dùng cơ bản**. Thêm epic C15 (cài đặt tự host), C14 đổi thành vận hành bản tự host. Xem PDR-005.
 > **23/12/2026:** product owner quyết tạm dừng phần tự host (ADR-021 ở PR #172, C15-S02–S05) để làm xong phần dùng cơ bản trước và tự dùng (comment ở #166). M1 tách thành **M1a** dùng cơ bản (đích `v0.4.0`) và **M1b** cài lên máy chủ thật (làm sau).
-> Quyết định nền: PDR-004, PDR-005. Kiến trúc: ADR-001–006, 009, 014–020. Không làm: `non-goals.md`.
+> **23/12/2026 (tối):** đồng bộ trạng thái: C05-S10, S11, S13 xong; ghi việc xen vào #187, #189; thêm mục chuẩn bị release `v0.4.0` (§2, M1a); ADR-021 trường do workspace tự thêm đã duyệt (PR #186), PM đề xuất lịch hiện thực thành epic **C16** cùng C12 (**chờ product owner duyệt**, N55).
+> **23/12/2026 (khuya):** product owner chốt **Q8** (#192 không chặn tag `v0.4.0`, comment ở #192) và **Q9** (đồng ý C16 cùng C12, comment ở #144). C06-S09 xong (PR #188, QA PASS); ADR-019 §6.1 merge (PR #193). Product owner gộp #187 và #189 vào `v0.4.0`. Còn trước tag: #187 (PR #195 đang QA), #189 (Dev).
+> **23/12/2026 (đêm):** #187 xong (PR #195, QA PASS), #189 xong (PR #198), ADR-019 §6.1 làm rõ (PR #201), changelog `v0.4.0` merge (PR #202), `pnpm dev:lan` merge (PR #200, #192 còn chờ product owner thử trên điện thoại thật). Lỗi mới #197 (bảng trạng thái bỏ lượt chuyển thứ hai khi lệnh trước còn gửi): PM xếp **không chặn** tag `v0.4.0`. Còn lại trước khi M1a xong: tag `v0.4.0` và buổi đi lại.
+> Quyết định nền: PDR-004, PDR-005. Kiến trúc: ADR-001–006, 009, 014–021. Không làm: `non-goals.md`.
+>
+> **Lưu ý số ADR:** số ADR-021 đã dùng cho "trường do workspace tự thêm" (PR #186, đã merge). ADR tự host ở PR #172 (đang mở, tạm dừng) cũng mang số 021, Tech Lead đổi số khi mở lại M1b. Trong file này, "ADR tự host" là PR #172.
 
 ## 1. Quy trình mỗi epic
 
@@ -14,9 +19,9 @@ Theo `CLAUDE.md` mục "Quy trình một epic": spec → UI demo (nếu có thi�
 
 ### Đã có (tới 23/12/2026)
 
-C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên, vai trò, Lớp lệnh (nháp, duyệt, nhật ký, hoàn tác), sự kiện và việc nền. C05-S01–S12: truy vấn, điều hướng, danh sách, lọc, trang chi tiết, form tạo và sửa bản ghi, chọn liên hệ và người phụ trách trong form, bảng theo trạng thái và đổi trạng thái. C06-S01–S08: module Liên hệ, Công việc, kit "Khởi đầu", màn Ứng dụng. C15-S01: chạy local không vướng.
+C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên, vai trò, Lớp lệnh (nháp, duyệt, nhật ký, hoàn tác), sự kiện và việc nền. **C05 đủ 13 story** (S01–S13): truy vấn, điều hướng có icon, danh sách, lọc, trang chi tiết, form tạo và sửa bản ghi, chọn liên hệ và người phụ trách trong form, bảng theo trạng thái và đổi trạng thái. C06-S01–S09: module Liên hệ, Công việc, kit "Khởi đầu", màn Ứng dụng, Liên hệ và Công việc trên admin tự sinh (S09, PR #188). C15-S01: chạy local không vướng. Gộp vào `v0.4.0`: #187 dấu bộ lọc có tên (PR #195), #189 kiểm thay đổi phá vỡ phần admin (PR #198). `pnpm dev:lan` mở bản local từ điện thoại cùng Wi-Fi (PR #200).
 
-**Còn thiếu để dùng:** Liên hệ và Công việc chưa gom thành luồng dùng thật trên admin (C06-S09, M1a); điều hướng admin chưa có icon (C05-S13). Chưa cài được lên máy chủ nào ngoài máy dev (M1b, tạm dừng).
+**Còn thiếu để dùng:** chưa tag `v0.4.0` (changelog đã merge ở PR #202, tag đang làm) và product owner chưa đi lại ví dụ nghiệm thu (M1a). Chưa cài được lên máy chủ nào ngoài máy dev (M1b, tạm dừng).
 
 ### M1 · Dùng cơ bản
 
@@ -47,23 +52,66 @@ C01–C04 (v0.1.0–v0.3.0): đăng nhập email, workspace, mời thành viên,
 | — | C15-S01 | Chạy local không vướng: reset sạch, đủ biến | #161 | **xong** (PR #173) | Product owner đang vướng khi test; giữ trong M1a vì phục vụ dùng local |
 | 1a | C05-S10 | Chọn liên hệ và người phụ trách trong form | #135 | **xong** (PR #179) | Cần để giao việc và gắn việc với liên hệ |
 | 1b | C05-S11 | Bảng theo trạng thái, đổi trạng thái | #136 | **xong** (PR #180) | Cần để chuyển trạng thái việc trên điện thoại |
-| 2a | C06-S09 | Liên hệ và Công việc trên admin tự sinh | #105 | đang code (nhánh `c06/s09-admin-lien-he-cong-viec`) | Gom mọi màn thành luồng dùng thật; xong thì release C05 + C06 |
-| 2b | C05-S13 | Vẽ icon điều hướng admin | #183 | đang code, song song với 2a | Product owner yêu cầu 23/12/2026 (#150); nhỏ, theo mẫu đã duyệt |
+| 2a | C06-S09 | Liên hệ và Công việc trên admin tự sinh | #105 | **xong** (PR #188, QA PASS) | Gom mọi màn thành luồng dùng thật; việc cuối của M1a, xong thì release C05 + C06 |
+| 2b | C05-S13 | Vẽ icon điều hướng admin | #183 | **xong** (PR #184; nét icon sửa theo ở PR #191) | Product owner yêu cầu 23/12/2026 (#150); nhỏ, theo mẫu đã duyệt |
 
-Xen vào khi rảnh: đã xong hết. PR #157 (#148), PR #158 (#150) icon trong thiết kế; ADR-019 §8 (PR #182); khoá chữ C06-S09 (PR #176); #156 icon "đã hoàn tác" (PR #171); #169 CI e2e quá giờ (PR #170). Đầu mối theo dõi C05: #126.
+Xen vào đã xong: PR #157 (#148), PR #158 (#150) icon trong thiết kế; ADR-019 §8 (PR #182); khoá chữ C06-S09 (PR #176); #156 icon "đã hoàn tác" (PR #171); #169 CI e2e quá giờ (PR #170); e2e chạy song song (PR #178); test lịch chạy không chập chờn (PR #181); kiểm phiên bản hợp đồng: thêm lệnh/truy vấn ra minor (PR #190); e2e bảng trạng thái chờ xác nhận lượt chuyển và ca biên C06-S09 (PR #199); ADR-019 §6.1 làm rõ khác biệt không liệt kê, không phá vỡ là minor (PR #201). Đầu mối theo dõi C05: #126 **đã đóng** 23/12/2026 (S09–S11, S13 đã merge; bước product owner test trên máy gộp vào buổi đi lại `v0.4.0` dưới đây).
 
-**M1a xong khi:** C06-S09 và C05-S13 merge, release `v0.4.0` (C05 + C06), và product owner tự đi lại ví dụ nghiệm thu (bước 2–8) trên bản local, trên điện thoại, và báo "đạt".
+**Xen vào, product owner gộp vào `v0.4.0` (23/12/2026):**
+
+| Issue | Việc | Ảnh hưởng nếu thiếu (lý do ban đầu không chặn) | Trạng thái |
+|---|---|---|---|
+| #187 | Dấu bộ lọc có tên (ví dụ "trễ hạn") bị ẩn trên danh sách khi view có từ 3 cột (điện thoại) hoặc 6 cột (máy tính) | Bước 6 "nhận ra việc trễ hạn" vẫn đạt: C06-S09 tránh lỗi bằng cách cho danh sách Công việc chỉ hai cột (tên, hạn), tiêu chí 7 của C06-S09 kiểm dấu trễ hạn hiện ở 360px. Cái mất: trên dòng danh sách chưa thấy trạng thái, người phụ trách; xem được ở bảng theo trạng thái, bộ lọc "Việc của tôi" và trang chi tiết | **xong** (PR #195, QA PASS, đã merge) |
+| #189 | Kiểm phiên bản hợp đồng: phát hiện thay đổi phá vỡ ở phần admin (ADR-019 §6) | Chỉ ảnh hưởng khi nâng phiên bản module trên bản cài đã có dữ liệu; M1a chạy local, `db:reset` được. Tech Lead ghi không chặn C06-S09 (#105) | **xong** (PR #198, đã merge). ADR-019 §6.1 (PR #193, làm rõ ở PR #201) |
+
+**Lỗi mới sau C06-S09, PM xếp (23/12/2026):**
+
+| Issue | Lỗi | Xếp | Lý do | Trạng thái |
+|---|---|---|---|---|
+| #197 | Bảng theo trạng thái bỏ lặng lẽ lượt chuyển thẻ thứ hai khi lệnh chuyển trước còn đang gửi: menu đóng, thẻ đứng yên, không báo gì | **Không chặn** tag `v0.4.0` và không chặn M1a "đạt". **Phải sửa trước khi M1b xong** (máy chủ thật, mạng chậm hơn, nhiều người dùng cùng lúc) | (1) Chỉ xảy ra khi chuyển thẻ thứ hai trong lúc lệnh trước chưa trả về; trên bản local và mạng nhà lệnh trả về gần như ngay, phải giả lập mạng chậm mới thấy. (2) Không sai dữ liệu: lượt thứ hai không ghi gì, thẻ đứng ở cột cũ nên người dùng thấy và chuyển lại được; nhật ký và quyền không bị ảnh hưởng. (3) Bước 6a đi một việc, chuyển lần lượt; e2e đã chờ xác nhận giữa hai lượt (PR #199). (4) Sửa cần product owner chọn cách xử lý và UX bổ sung đặc tả trạng thái mới; giữ tag lại để chờ sẽ làm chậm M1a mà không đổi kết quả buổi đi lại | Chờ product owner chọn phương án A (khoá lúc đang gửi) hay B (xếp hàng gửi tuần tự) theo comment UX trên #197. Góc nhìn phạm vi của PM: A đủ cho chủ shop (hiếm khi chuyển hai thẻ trong một giây), B thêm luồng lỗi mới |
+
+**M1a xong khi:** C06-S09 merge (xong, PR #188), #187 và #189 merge (xong, PR #195, PR #198), release `v0.4.0` (C05 + C06), và product owner tự đi lại ví dụ nghiệm thu (bước 2–8) theo danh sách dưới đây, trên máy tính và điện thoại, và báo "đạt".
+
+#### Chuẩn bị release `v0.4.0`
+
+**Trước buổi đi lại:**
+
+1. C06-S09 (PR #188): **xong**, đã merge sau QA PASS.
+   - #187 (PR #195, QA PASS) và #189 (PR #198): **xong**, đã merge.
+2. Tag `v0.4.0` + changelog C05 + C06 trên `main`: changelog **đã merge** (PR #202); tag đang làm.
+3. **Mở bản local trên điện thoại thật:** `pnpm dev:lan` **đã merge** (PR #200, QA PASS tiêu chí 1–10): admin mở bằng HTTPS tự ký trên IP mạng nhà, điện thoại cùng Wi-Fi vào được. #192 còn mở chờ tiêu chí 11: product owner thử trên điện thoại thật, làm luôn trong buổi đi lại (danh sách kiểm trong comment QA trên PR #200). **Không chặn tag** (Q8). Nếu trên điện thoại thật không vào được, đi phần điện thoại bằng chế độ 360px của trình duyệt máy tính, ghi **chưa thử trên điện thoại thật** và báo lỗi trên #192.
+4. Reset sạch dữ liệu local (`pnpm db:reset --confirm-local-reset`), chạy API, worker, admin theo README; Mailpit mở ở `http://localhost:8025`.
+
+**Danh sách đi lại** (mỗi dòng đánh dấu riêng cho máy tính và điện thoại; tên người, số điện thoại lấy theo ví dụ nghiệm thu ở trên, dữ liệu giả):
+
+| Bước | Làm gì | Đạt khi | Máy tính | Điện thoại |
+|---|---|---|---|---|
+| 2a | Chủ (Lan) đăng nhập bằng email, mã xem ở Mailpit; tạo workspace "Tiệm Lan" | Vào được workspace mới, thấy tên workspace | ☐ | ☐ |
+| 2b | Lan mời Hoa (email khác) vai Nhân viên; Hoa mở thư lời mời ở Mailpit, đăng nhập, nhận lời mời | Hoa vào "Tiệm Lan" với vai Nhân viên; danh sách thành viên của Lan thấy Hoa | ☐ | ☐ |
+| 3 | Lan vào màn Ứng dụng, cài kit "Khởi đầu" | Điều hướng có Liên hệ và Công việc, có icon | ☐ | ☐ |
+| 4a | Lan thêm liên hệ "Anh Minh – 0901 234 567"; sửa thêm email | Liên hệ hiện trong danh sách, trang chi tiết đúng thông tin đã sửa | ☐ | ☐ |
+| 4b | Thêm liên hệ thứ hai dùng lại số 0901 234 567 | Được báo số đã có, mở được liên hệ đang dùng số đó | ☐ | ☐ |
+| 4c | Hoa tìm "Minh" và tìm "0901" | Cả hai lần đều ra anh Minh | ☐ | ☐ |
+| 5a | Lan tạo việc "Gọi lại báo giá", hạn thứ Sáu, giao cho Hoa, gắn với anh Minh | Trang chi tiết việc thấy hạn, người phụ trách Hoa, liên hệ anh Minh; trang anh Minh thấy việc này | ☐ | ☐ |
+| 5b | Lan sửa tên hoặc hạn của việc | Thay đổi lưu và hiện đúng | ☐ | ☐ |
+| 6a | Hoa mở "Việc của tôi", chuyển việc Cần làm → Đang làm → Xong (điện thoại: bằng menu; máy tính: bảng theo trạng thái). Chờ thông báo đã đổi rồi mới chuyển lượt tiếp (lỗi đã biết #197: chuyển quá nhanh thì lượt sau bị bỏ, thẻ đứng yên; gặp thì chuyển lại, không cần báo lỗi mới) | Trạng thái đổi đúng thứ tự, Lan thấy trạng thái mới | ☐ | ☐ |
+| 6b | Lan tạo một việc hạn hôm qua (chưa Xong) | Trên danh sách việc nhận ra việc này trễ hạn mà không mở từng việc; bộ lọc "trễ hạn" ra đúng việc này | ☐ | ☐ |
+| 7a | Lan mở Nhật ký | Thấy đủ các bước 3–6 ở trên, ghi đúng người làm (Lan hay Hoa) | ☐ | ☐ |
+| 7b | Lan hoàn tác lần sửa ở 5b | Việc quay lại như trước khi sửa; Nhật ký có dòng hoàn tác | ☐ | ☐ |
+| 8 | Một email khác tạo workspace "Tiệm B", thêm một liên hệ; quay lại "Tiệm Lan" | "Tiệm B" không thấy anh Minh; "Tiệm Lan" không thấy liên hệ của "Tiệm B" | ☐ | ☐ |
+
+Không cần đi lại bước 1 (email bằng máy chủ của khách, thuộc M1b). Gặp lỗi thì ghi bước, thiết bị, ảnh màn hình vào issue mới nhãn `bug`, `epic:C05` hoặc `epic:C06`; PM xếp lỗi đó chặn hay không chặn release.
 
 #### M1b · Cài lên máy chủ thật (tạm dừng 23/12/2026, làm sau M1a)
 
 | # | Mã | Việc | Issue | Trạng thái | Vì sao ở đây |
 |---|---|---|---|---|---|
-| 3 | C15-S02 | Gói cài một lệnh, có HTTPS | #162 | tạm dừng | Chờ ADR-021 (PR #172, chưa duyệt, để nguyên) |
+| 3 | C15-S02 | Gói cài một lệnh, có HTTPS | #162 | tạm dừng | Chờ ADR tự host (PR #172, chưa duyệt, để nguyên) |
 | 4a | C15-S03 | Email bằng máy chủ email của khách, gửi thử | #163 | tạm dừng | Không có email thì không đăng nhập được |
 | 4b | C15-S04 | Người quản trị đầu tiên, đăng ký đóng | #164 | tạm dừng | Không có thì người lạ biết địa chỉ cũng đăng ký được |
 | 5 | C15-S05 | Hướng dẫn cài tiếng Việt, diễn tập cài | #165 | tạm dừng | Nghiệm thu cả mốc M1 trên máy chủ thật |
 
-**Khi mở lại:** product owner duyệt ADR-021 (PR #172); PM sửa C15-S03 tiêu chí 5 và ghi máy chủ tối thiểu vào C15-S05 theo yêu cầu trong #166.
+**Khi mở lại:** Tech Lead đổi số ADR tự host (PR #172) vì ADR-021 đã dùng; product owner duyệt ADR đó; PM sửa C15-S03 tiêu chí 5 và ghi máy chủ tối thiểu vào C15-S05 theo yêu cầu trong #166.
 
 **M1 xong khi:** C15-S05 diễn tập đạt, và product owner tự đi lại ví dụ nghiệm thu ở trên trên máy chủ thật, trên điện thoại, và báo "đạt". Release `v0.5.0` (M1).
 
@@ -80,11 +128,21 @@ Lý do không gộp vào M1: M1 là để dùng thử và kiểm giả định; 
 
 ### M3 · Trợ lý (agent)
 
-C07 (cổng LLM, **khoá do khách tự cấp**, Q5) → C08 (agent đọc dữ liệu, soạn bản nháp). Trước C08: ADR trường do workspace tự thêm (#144) và chọn kit ngành đầu tiên (C06 Q5). Thứ tự M2 trước M3 là câu hỏi Q4.
+C07 (cổng LLM, **khoá do khách tự cấp**, Q5) → C08 (agent đọc dữ liệu, soạn bản nháp). Trước C08: chọn kit ngành đầu tiên (C06 Q5). ADR trường do workspace tự thêm đã có (ADR-021, PR #186, duyệt 23/12/2026); C08 chỉ áp dụng ADR-021 §9: công cụ đọc của agent sinh từ metadata, không liệt kê cột cố định (PM ghi thành tiêu chí khi spec C08). Thứ tự M2 trước M3 là câu hỏi Q4.
 
 ### Sau ba mốc
 
-C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuân thủ, C11 website, C12 onboarding qua chat, đăng nhập Google (C01-S02), kit ngành K01. Thứ tự chốt khi M3 xong và có phản hồi từ khách đầu tiên.
+C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuân thủ, C11 website, C12 onboarding qua chat **cùng C16 trường do workspace tự thêm**, đăng nhập Google (C01-S02), kit ngành K01. Thứ tự chốt khi M3 xong và có phản hồi từ khách đầu tiên.
+
+#### C16 · Trường do workspace tự thêm (product owner duyệt 23/12/2026, Q9)
+
+Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-021 "Quyết định người dùng đã chốt" mục 5.
+
+- **Đặt ở đâu:** cùng C12, không có mốc riêng. Spec C16 cùng lúc spec C12. Bước 1–5 của ADR-021 §10 (bảng định nghĩa trường và lệnh lõi, SDK, bộ chạy truy vấn, module đầu tiên bật trường tự thêm, màn quản lý trường trên admin) là story của C16; bước 6 (agent đề xuất thêm trường trong lúc trò chuyện) là story của C12. Bước 1–4 xong trước story C12 cần chúng; bước 5 cần spec và UX trước khi code.
+- **Trước đó chỉ áp dụng ADR-021 §9** ở C08 (M3). Không có code trường tự thêm trong M1–M3.
+- **Vì sao không sớm hơn:** chưa có dẫn chứng từ khách thật (câu "thêm cột X được không" ở #144 chưa có ghi chép phỏng vấn trong `docs/research/`). Chủ doanh nghiệp xoay xở được: ghi vào ô ghi chú của liên hệ và việc; thông tin theo ngành do kit ngành thêm bằng bảng phụ của module (ADR-005 C3). Làm sớm thì sửa lõi nhiều bước (`size:core`) và kéo chậm M1–M3.
+- **Vì sao không muộn hơn C12:** onboarding qua chat là lúc agent gặp câu "thêm cột X" nhiều nhất; không có C16 thì agent chỉ trả lời được "chưa làm được".
+- **Kéo sớm lên ngay sau mốc đang làm khi:** ≥ 2 khách (hoặc product owner khi tự dùng M1a và một khách) cần **lọc** theo một thông tin không có trong kit mà ô ghi chú không đáp ứng; hoặc kit ngành đầu tiên (K01) cần thông tin do từng khách tự đặt mà bảng phụ của module không làm được. Chi tiết ở `non-goals.md` N55.
 
 ### Dời ra sau và lý do
 
@@ -95,7 +153,7 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 | C13 tuân thủ | Đợt C, trước khách thật | Sau M3 | Khách tự host là bên giữ dữ liệu; lõi đã không ghi dữ liệu cá nhân ra log. Xem lại khi khách hỏi |
 | C06-S10 dữ liệu mẫu | Hoãn tới kit ngành | Giữ hoãn | Không cần để dùng cơ bản; liên hệ giả lẫn khách thật là phiền |
 | C01-S02 đăng nhập Google | Cùng C14 | Sau M3 | Mỗi bản cài phải tự đăng ký ứng dụng Google; email đủ dùng |
-| #144 ADR trường tự thêm | Trước C08 | Giữ trước C08 | Không chặn M1 |
+| #144 ADR trường tự thêm | Trước C08 | ADR đã duyệt 23/12/2026 (ADR-021, PR #186); hiện thực là C16, cùng C12 (duyệt 23/12/2026, Q9) | Không chặn M1–M3; chưa có dẫn chứng từ khách, ô ghi chú đủ xoay xở (N55) |
 
 ## 3. Lõi "xong" khi
 
@@ -113,17 +171,18 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 | C02 | Module, kit và manifest | 005, 016 | Module/kit khai báo bằng manifest, cài/gỡ không sửa lõi | — | **xong** (v0.2.0) |
 | C03 | Lớp lệnh | 002 | Nháp, duyệt, nhật ký, hoàn tác, chống trùng | — | **xong** (v0.1.0) |
 | C04 | Sự kiện và việc nền | 004, 017 | Outbox, subscriber, việc nền thử lại, việc theo lịch | — | **xong** (v0.3.0) |
-| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **đang làm**: S01–S12 xong (S10 PR #179, S11 PR #180); còn S13 (#183, đang code) |
-| C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1a | **đang làm**: còn S09 (#105, đang code); S10 hoãn |
-| C15 | **Cài đặt tự host (bản đầu)** | **ADR-021 đề xuất (PR #172, chưa duyệt)** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1a (S01), M1b (S02–S05) | spec đã duyệt 22/12/2026 (`epics/C15-cai-dat-tu-host/`); S01 **xong** (PR #173); S02–S05 **tạm dừng 23/12/2026** (#166) |
+| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **code xong**: S01–S13 merge (S10 PR #179, S11 PR #180, S13 PR #184); release cùng C06 ở `v0.4.0`; #187 xong (PR #195). Lỗi còn mở: #197 bảng trạng thái (không chặn `v0.4.0`, sửa trước khi M1b xong) |
+| C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1a | **code xong**: S01–S09 merge (S09 PR #188); S10 hoãn; release cùng C05 ở `v0.4.0` |
+| C15 | **Cài đặt tự host (bản đầu)** | **ADR tự host đề xuất (PR #172, chưa duyệt, phải đổi số vì ADR-021 đã dùng)** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1a (S01), M1b (S02–S05) | spec đã duyệt 22/12/2026 (`epics/C15-cai-dat-tu-host/`); S01 **xong** (PR #173); S02–S05 **tạm dừng 23/12/2026** (#166) |
 | C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | cần ADR (cập nhật, sao lưu) | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | chưa |
 | C07 | Cổng LLM | cần 007 | Mọi lượt gọi LLM qua một cổng; **khoá LLM do khách cấp**; đếm lượt dùng để khách biết chi phí; che dữ liệu cá nhân | M3 | chưa |
-| C08 | Agent v0 | cần ADR trường tự thêm (#144) | Chat đọc dữ liệu và soạn bản nháp trong quyền người đang chat | M3 | chưa |
+| C08 | Agent v0 | 021 §9 (công cụ đọc từ metadata) | Chat đọc dữ liệu và soạn bản nháp trong quyền người đang chat | M3 | chưa |
 | C09 | Tự động hoá | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai | Sau | chưa |
 | C10 | Khung kết nối | cần 013 | Bí mật, gọi ra ngoài, webhook vào; với tự host, bí mật nằm trong bản cài của khách | Sau | chưa |
 | C11 | Bộ dựng website | cần 010 | Website từ dữ liệu và section của kit | Sau | chưa |
 | C12 | Onboarding qua chat | | Từ workspace trống tới kit chạy được bằng một cuộc trò chuyện | Sau | chưa |
 | C13 | Dữ liệu cá nhân và tuân thủ | | Đánh dấu dữ liệu cá nhân, nhật ký xem, xuất/xoá theo yêu cầu | Sau | chưa |
+| C16 | Trường do workspace tự thêm | 021 (đã duyệt) | Chủ thêm, sửa, ẩn trường riêng cho liên hệ, việc; lọc được; agent đọc được và soạn bản nháp thêm trường (cùng C12) | Sau, cùng C12 | **lịch đã duyệt** (Q9, 23/12/2026), chưa spec; spec cùng C12 (§2 "C16", N55) |
 
 ## 5. Câu hỏi đã trả lời
 
@@ -150,11 +209,18 @@ C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuâ
 | Q6 | **Sao lưu** nằm ở M1 hay M2? | (a) M2, nhưng M2 bắt buộc xong trước khi bất kỳ khách nào nhập dữ liệu thật. (b) Đưa sao lưu/khôi phục vào M1 | **(a).** M1 nhanh hơn để dùng thử; quy tắc "chưa có M2 thì chưa nhập dữ liệu thật" ghi vào hướng dẫn cài |
 | Q7 | **Thu tiền thế nào** khi không còn thuê bao SaaS? | (a) Phí cài đặt + phí hỗ trợ, cập nhật theo năm. (b) Bán bản quyền theo bản cài. (c) Mở mã nguồn, thu tiền dịch vụ | **Chưa cần chốt; không chặn M1–M3.** Chốt trước khi giao khách đầu tiên. Đến lúc đó không làm khoá bản quyền trong phần mềm (N52) |
 
+**Câu hỏi 23/12/2026 (product owner đã trả lời cùng ngày):**
+
+| # | Câu hỏi | Phương án | Đề xuất và quyết định |
+|---|---|---|---|
+| Q8 | **Đi lại `v0.4.0` trên điện thoại thế nào** khi bản local chỉ mở được trên chính máy tính? | (a) Dùng chế độ điện thoại 360px của trình duyệt máy tính, không cần làm gì thêm. (b) Thêm cách mở bản local từ điện thoại cùng Wi-Fi (kèm đường dẫn trong thư lời mời mở được trên điện thoại); Tech Lead chốt cách làm an toàn. (c) Chờ M1b, thử điện thoại trên máy chủ thật | **(b), không chặn tag `v0.4.0`.** M1a hứa "trên điện thoại"; chạm, bàn phím ảo, menu đổi trạng thái chỉ kiểm thật được trên máy thật. Nếu (b) chưa xong thì tag bằng (a) và ghi "chưa thử trên điện thoại thật". **Product owner chốt (comment #192):** #192 không chặn tag; chưa xong thì đi bằng 360px và ghi "chưa thử trên điện thoại thật". Tech Lead chọn (b) bằng `pnpm dev:lan` |
+| Q9 | **Lịch hiện thực trường do workspace tự thêm** (ADR-021) | (a) Epic C16 cùng C12, kéo sớm khi đủ điều kiện N55. (b) Ngay sau M3, trước C12. (c) Trong M3, cùng C08 | **(a).** Chưa có dẫn chứng từ khách; ô ghi chú đủ xoay xở; C12 là nơi agent gặp câu hỏi này nhiều nhất. Chi tiết ở §2 "C16". **Product owner đồng ý (a)** (comment #144): M1–M3 không code phần này, C08 chỉ áp dụng ADR-021 §9 |
+
 ## 7. Câu hỏi cho Tech Lead (issue `role:tech-lead`)
 
 PM không chốt kiến trúc. Ba issue mở 22/12/2026:
 
-1. **#166 ADR self-host: đóng gói và cài đặt** (chặn C15-S02–S05; ADR-021 ở PR #172 chờ duyệt, **tạm dừng 23/12/2026** cùng M1b): gói chạy, máy chủ tối thiểu, HTTPS và tên miền, file cấu hình và bí mật, email SMTP, cách tạo người quản trị đầu tiên, đăng ký đóng.
+1. **#166 ADR self-host: đóng gói và cài đặt** (chặn C15-S02–S05; ADR tự host ở PR #172 chờ duyệt, phải đổi số vì ADR-021 đã dùng, **tạm dừng 23/12/2026** cùng M1b): gói chạy, máy chủ tối thiểu, HTTPS và tên miền, file cấu hình và bí mật, email SMTP, cách tạo người quản trị đầu tiên, đăng ký đóng.
 2. **#167 ADR cập nhật phiên bản và sao lưu** (chặn C14, M2): khách tự nâng cấp thì migration, snapshot module (ADR-016 §5–§6), tương thích ngược, sao lưu trước khi nâng, khôi phục.
 3. **#168 Rà ADR hiện có theo hướng tự host:** ADR-001 (H1/H2 nơi đặt máy chủ), ADR-003 (role database ở bản cài của khách), ADR-006 (email, Google), ADR-016 (pipeline deploy, role registry), C07 (khoá LLM khách cấp), C14 cũ (staging).
 
@@ -164,11 +230,10 @@ Mô tả mọi issue đang mở đã viết lại theo khuôn dễ đọc ngày 
 
 | Mốc | Issue |
 |---|---|
-| M1a · story | #135 C05-S10, #136 C05-S11, #105 C06-S09 |
-| M1a · theo dõi, nhỏ | #126 đầu mối C05, #148, #150 (icon, PR #157, #158) |
+| M1a · chuẩn bị `v0.4.0`, không chặn tag | #192 mở bản local trên điện thoại thật (PR #200 đã merge; còn tiêu chí 11: product owner thử trên điện thoại thật trong buổi đi lại) |
+| Lỗi, không chặn `v0.4.0` | #197 bảng trạng thái bỏ lượt chuyển thứ hai (chờ product owner chọn A/B; sửa trước khi M1b xong) |
 | M1b · story (tạm dừng) | #162 C15-S02, #163 C15-S03, #164 C15-S04, #165 C15-S05 |
-| M1b · Tech Lead (tạm dừng) | #166 ADR tự host (ADR-021, PR #172), #168 rà ADR hiện có |
+| M1b · Tech Lead (tạm dừng) | #166 ADR tự host (PR #172, cần đổi số), #168 rà ADR hiện có |
 | M2 · Tech Lead | #167 ADR cập nhật và sao lưu |
-| M3 · Tech Lead | #144 ADR trường do workspace tự thêm (trước C08) |
 | Đã đóng 22/12/2026 | #149 khoá icon trong manifest: ADR-019 §7 đã duyệt, C05-S12 merge PR #154 |
-| Đã đóng 23/12/2026 | #134 C05-S09 (PR #159), #161 C15-S01 (PR #173), #156 icon "đã hoàn tác" (PR #171), #169 CI e2e quá giờ (PR #170) |
+| Đã đóng 23/12/2026 | #134 C05-S09 (PR #159), #161 C15-S01 (PR #173), #156 icon "đã hoàn tác" (PR #171), #169 CI e2e quá giờ (PR #170), #135 C05-S10 (PR #179), #136 C05-S11 (PR #180), #183 C05-S13 (PR #184), #105 C06-S09 (PR #188), #187 (PR #195), #189 (PR #198), #126 đầu mối C05, #144 lịch trường tự thêm (Q9) |

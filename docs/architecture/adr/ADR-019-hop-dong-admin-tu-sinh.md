@@ -1,6 +1,6 @@
 # ADR-019 · Bộ lọc có tên, form và chuyển trạng thái trên admin tự sinh
 
-Trạng thái: **§1–§7 đã duyệt 21/11/2026**; các trường mới chỉ được dùng sau story hiện thực và QA. **§8 đề xuất 23/12/2026, chờ người dùng duyệt.**
+Trạng thái: **§1–§7 đã duyệt 21/11/2026**; các trường mới chỉ được dùng sau story hiện thực và QA. **§6.1 và §8 đề xuất 23/12/2026, chờ người dùng duyệt.**
 Ngày: 15/11/2026
 Nguồn: [issue #128](https://github.com/ducleo0/kitbase/issues/128), [C05 brief](../../product/epics/C05-admin-tu-sinh/brief.md) cổng 2–6, [stories](../../product/epics/C05-admin-tu-sinh/stories.md) S06/S07/S09/S11; nền `68ed234cd2307633d287fcd0fb37178ee1e12f27`.
 Liên quan: ADR-005 §1/§4, ADR-009 §3/§4/§6/§7/§9, ADR-018 §4/§6/§7, ADR-002 §8/§10/§11 · issue #149, UX KI8 ở [`icons.md`](../../design/components/icons.md).
@@ -131,6 +131,47 @@ Thêm khả năng/input optional/output optional là minor SDK/module theo ADR-0
 
 Các story giữ cổng UX và dependency đã duyệt; bảng này không tự chuyển issue sang ready. C06-S09 áp hợp đồng chung, không có nhánh đặc biệt cho contacts/tasks trong lõi. Dev đặt test tính năng trong `tests/`; QA độc lập kiểm request count, PII, RLS và cạnh gọi trực tiếp. Chưa có bằng chứng test sản phẩm cho hợp đồng đề xuất này.
 
+#### 6.1 Mức thay đổi của phần admin trong hợp đồng (làm rõ §6, đề xuất 23/12/2026)
+
+Đoạn trên nói nguyên tắc ("thêm là minor, bỏ/đổi làm caller cũ sai là major") nhưng chưa liệt kê từng trường hợp, nên công cụ CI kiểm phiên bản chưa so được phần admin ([#189](https://github.com/ducleo0/kitbase/issues/189)). Mục này chỉ làm rõ luật đã duyệt, không thêm trường, không đổi `contract_hash`, không migration.
+
+**Cách tính.** Giống quy tắc đã chốt cho lệnh/truy vấn ở [#105](https://github.com/ducleo0/kitbase/issues/105#issuecomment-7989932767): cột Major của bảng dưới đây liệt kê các thay đổi làm caller cũ sai, và mọi thay đổi như vậy là major dù bảng có nêu đích danh hay không; khác biệt còn lại trong phần admin của hợp đồng là minor (xem đoạn "Khác biệt không liệt kê" sau bảng). Kết quả của cả module là mức cao nhất giữa phần admin và phần lệnh/truy vấn/sự kiện. Lý do bảo thủ: với bản tự host, minor chạy thẳng trên máy khách khi nâng cấp, nên nới nhầm một thay đổi phá vỡ thành minor tệ hơn chặn nhầm.
+
+**Phần admin của hợp đồng** là đúng phần đang được băm vào `contract_hash` (§6, §7):
+
+- Máy trạng thái **được một kanban `moveWith` tham chiếu**, nhận diện theo tên máy; cạnh chuyển nhận diện theo cặp `from → to` (duy nhất theo §2).
+- Kanban có `moveWith`: `entity`, `query`, `groupBy`, `moveWith`.
+- Form có khối `form`, nhận diện theo `entity` + `mode` (tối đa một form mỗi cặp theo §3): `command`, `query`, `fields`, `bindings`, `idInput`, `idOutput`.
+- `admin.referenceQueries`, nhận diện theo entity.
+- `admin.icon`.
+
+Ngoài danh sách trên **không thuộc hợp đồng**: view list/detail, kanban không có `moveWith`, `columns`, `filters`, `defaultSort`, `related`, `screens`, danh sách `namedFilters` mà view chọn hiện, máy trạng thái không được tham chiếu (metadata trơ), form 1.1 chưa có khối `form`. Đổi những phần này chỉ đổi `manifest_hash`; vẫn phải tăng phiên bản, patch là đủ (ADR-016 §5). Định nghĩa bộ lọc có tên trong `collection.namedFilters` của truy vấn đã theo quy tắc A2 của #105, không so lại ở đây.
+
+| Phần | Minor | Major |
+|---|---|---|
+| Máy trạng thái | Máy mới vào hợp đồng: kanban mới có `moveWith`, hoặc máy trơ được tham chiếu lần đầu | Máy rời hợp đồng (bỏ `moveWith`, đổi tên máy); đổi `entity` hoặc `field` của máy |
+| Cạnh chuyển | Thêm cạnh mới | Bỏ cạnh; đổi bất kỳ giá trị nào của cạnh cũ: `command`, `idInput`, `toInput`, `expectedFromInput`, `optional` (thêm, bỏ hay đổi tên khoá) |
+| Kanban có `moveWith` | Thêm kanban | Bỏ kanban; đổi `query`, `groupBy`, `moveWith` hoặc `entity` của kanban cũ (tính như bỏ cái cũ) |
+| Form | Thêm form mới; thêm ô mới vào `fields` cùng binding của ô đó; đổi thứ tự `fields` | Bỏ form; đổi `command`, `query`, `idInput`, `idOutput`; bỏ ô khỏi `fields`; bỏ binding hoặc đổi cột đích của binding cũ |
+| `referenceQueries` | Thêm entity mới | Bỏ entity; đổi truy vấn của entity đã có |
+| `icon` | Thêm, đổi hoặc bỏ | Không có |
+| Khoá khác trong phần admin của hợp đồng (nếu sau này thêm vào hash) | Khoá mới xuất hiện | Khoá đã có bị bỏ hoặc đổi |
+
+**Khác biệt không liệt kê.** Khi `contract_hash` đổi mà không rơi vào ô Major nào thì là minor, không phải major. Công cụ so từng phần theo khoá nhận diện chứ không theo vị trí trong mảng: cạnh theo `from → to`, form theo `entity` + `mode`, kanban so như một tập, `referenceQueries` theo entity. Vì vậy các ca sau là minor:
+
+- Đổi thứ tự cạnh trong `transitions`, thứ tự view (kanban, form) hay thứ tự `fields` của form, mà không thêm, bỏ hay đổi giá trị nào.
+- Thêm `referenceQueries: {}` rỗng, hoặc một khoá mới xuất hiện lần đầu trong phần admin của hợp đồng.
+
+Ngược lại, thay đổi phá vỡ caller vẫn là major kể cả khi bảng không nêu đích danh. Ví dụ: thêm ô vào `fields` mà không có binding đi kèm (hoặc thêm binding cho ô không có trong `fields`); đổi bất kỳ khoá nào khác `transitions` trong máy trạng thái của hợp đồng; đổi hay bỏ một khoá đã có mà công cụ chưa biết cách so riêng. Đoạn này chỉ ghi đúng hành vi của `adminChange` trong `packages/platform/registry/contract-check.ts` (PR [#198](https://github.com/ducleo0/kitbase/pull/198)), không đổi hướng luật.
+
+Vì sao một số dòng được xếp như vậy:
+
+- **Đổi `optional` của cạnh là major** theo cả ba hướng. Thêm khoá thì cạnh đang dùng bị tắt mặc định trên máy khách. Bỏ khoá thì cạnh mà workspace đang tắt tự bật lại. Đổi tên khoá thì cấu hình của kit/workspace (`stateMachines.<máy>.optional.<khoá>`) mất tác dụng.
+- **Đổi truy vấn mà form/kanban trỏ tới là major**, dù truy vấn cũ vẫn còn. Đây là lựa chọn bảo thủ, giống cách xử lý `enum` ở A3 của #105. Hiện chưa có ca thật cần đổi; khi có thì xem lại.
+- **Thêm ô vào form là minor** vì chỉ là thêm. Nếu ô mới đi kèm input bắt buộc mới của lệnh thì lệnh đã ra major theo A3, nên không lọt.
+- **Icon luôn là minor**: §7 nói icon chỉ dùng để vẽ, không ảnh hưởng quyền, route hay vòng đời, nên không caller nào hỏng khi đổi. Vẫn cần ít nhất minor vì icon nằm trong `contract_hash`.
+- **Đổi riêng `labelKey`** vẫn ra "không đổi" như quy tắc đã có. Sau khi phần admin được so đủ, công cụ không cần đoán "có gì đổi" từ `manifest.admin`/`manifest.stateMachines` nữa (quy tắc A4 của #105 được thay bằng bảng này).
+
 ### 7. Khoá icon module (bổ sung ADR-005 §1 và `module-manifest.md` §3.5)
 
 `admin.icon?: ModuleIconName` là metadata hiển thị tuỳ chọn của module; nó chỉ dùng để dựng biểu tượng cạnh mục module trong điều hướng admin và không ảnh hưởng quyền, route hay vòng đời module. Khi thiếu khoá, renderer không vẽ icon cho mục module. Không dùng khoá này để khai icon cho từng view/screen, không nhận SVG/component do module cung cấp.
@@ -205,7 +246,8 @@ Module mới đủ metadata thì dựng được màn và agent dùng cùng hợ
 3. Form sửa dùng patch, typed lỗi và đọc tên qua query có gate; fallback không lộ bản ghi (§3–§4).
 4. Allowlist kiểu, hoãn G9 và kế hoạch phiên bản 1.2 (§5–§6).
 5. Khoá `admin.icon` optional và union tên icon duy trì trong SDK theo KI8 (§7).
-6. **(Chờ duyệt, 23/12/2026)** §8: lỗi schema có `fieldCodes` chỉ mang khoá copy của chính module; lệnh đọc cấu hình hiệu lực của chính module qua `ctx.config()`; kanban bắt buộc `groupBy` nằm trong `filters`.
+6. **(Chờ duyệt, 23/12/2026)** §6.1: bảng minor/major cho phần admin của hợp đồng (máy trạng thái, cạnh chuyển, kanban, form, `referenceQueries`, icon). Chỉ làm rõ §6, không đổi hash hay dữ liệu.
+7. **(Chờ duyệt, 23/12/2026)** §8: lỗi schema có `fieldCodes` chỉ mang khoá copy của chính module; lệnh đọc cấu hình hiệu lực của chính module qua `ctx.config()`; kanban bắt buộc `groupBy` nằm trong `filters`.
 
 Quyết định được người dùng duyệt ngày 21/11/2026 theo chỉ thị tại chat chính; Tech Lead ghi nhận phạm vi và giao story hiện thực tương ứng. Phê duyệt này chỉ áp dụng các hợp đồng §1–§7, không duyệt các thay đổi giao diện/renderer ngoài phạm vi đã nêu.
 

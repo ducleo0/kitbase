@@ -651,6 +651,113 @@ test('C05-S11 at 360px each column is nearly full width with snap scroll inside;
   });
 });
 
+test('C05-S11 #197 one move in flight: the board locks, a second try is not lost, the first answer unlocks it', async ({
+  page,
+}, info) => {
+  const state = await fake(page);
+  await openBoard(page, state);
+  const hold = await holdCommands(page);
+  const first = moveButton(page, 'todo', 'Việc 01');
+  await first.click();
+  await page
+    .getByRole('option', { name: vi['admin.demo.doing'], exact: true })
+    .click();
+  // The card moved at once; after 300ms the lock look shows.
+  await heading(page, 'doing', 2);
+  const saving = columnOf(page, 'doing')
+    .getByRole('button', { name: new RegExp(vi['admin.saving']) })
+    .first();
+  await expect(saving).toHaveText(vi['admin.saving']);
+  await expect(saving).toHaveAttribute('aria-disabled', 'true');
+  await expect(saving).toBeFocused();
+  await expect(cardNamed(page, 'Việc 01')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('.board-live')).toHaveText(vi['admin.saving']);
+  const other = moveButton(page, 'todo', 'Việc 02');
+  await expect(other).toHaveAttribute('aria-disabled', 'true');
+  await expect(other).toHaveAttribute('aria-describedby', 'board-saving');
+  await expectNoOverflow(page);
+  // A second try opens nothing and sends nothing.
+  await other.click({ force: true });
+  await other.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(other).toBeFocused();
+  expect(hold.sent()).toBe(1);
+  if (info.project.name !== 'mobile') {
+    expect(
+      await page
+        .locator('.board-card')
+        .evaluateAll((nodes) =>
+          nodes.every((node) => node.getAttribute('draggable') !== 'true'),
+        ),
+    ).toBe(true);
+    await cardNamed(page, 'Việc 02').dragTo(columnOf(page, 'doing'));
+    expect(hold.sent()).toBe(1);
+    await heading(page, 'todo', 24);
+  }
+  await hold.release();
+  await expect(
+    page.getByRole('status').filter({ hasText: vi['admin.changed'] }),
+  ).toBeVisible();
+  await expect(other).not.toHaveAttribute('aria-disabled', 'true');
+  // The second move now works.
+  await other.click();
+  await page
+    .getByRole('option', { name: vi['admin.demo.doing'], exact: true })
+    .click();
+  await expect.poll(() => state.commands.length).toBe(2);
+  await heading(page, 'doing', 3);
+});
+
+test('C05-S11 #197 a failed move unlocks and keeps the old error path', async ({
+  page,
+}) => {
+  const state = await fake(page);
+  await openBoard(page, state);
+  state.scenario = 'stale';
+  const hold = await holdCommands(page);
+  await moveButton(page, 'todo', 'Việc 03').click();
+  await page
+    .getByRole('option', { name: vi['admin.demo.doing'], exact: true })
+    .click();
+  await expect(moveButton(page, 'todo', 'Việc 04')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await hold.release();
+  await expect(page.getByRole('alert')).toContainText(vi['admin.change_error']);
+  await expect(
+    page.getByRole('alert').getByRole('button', { name: vi['common.retry'] }),
+  ).toBeVisible();
+  await heading(page, 'todo', 25);
+  await expect(moveButton(page, 'todo', 'Việc 04')).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+});
+
+/** Holds the next command answers until the returned function is called. */
+async function holdCommands(page: Page) {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let sent = 0;
+  await page.route(`**/api/w/${workspaceId}/commands`, async (route) => {
+    sent += 1;
+    await gate;
+    await route.fallback();
+  });
+  return {
+    sent: () => sent,
+    release: () => {
+      open();
+      return Promise.resolve();
+    },
+  };
+}
+
 async function expectInside(inner: Locator, outer: Locator) {
   const [a, b] = await Promise.all([inner.boundingBox(), outer.boundingBox()]);
   expect(a && b).toBeTruthy();

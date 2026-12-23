@@ -3,6 +3,7 @@
 > Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Cập nhật 24/10/2026 khi dọn repo theo PDR-004: bỏ các mục chỉ thuộc kit Bán lẻ (N01–N06, N08–N14, N16, N22) và N31 (C01 có chuyển workspace). Mục cũ còn trong lịch sử git. Xem `roadmap.md`.
 > Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **product owner duyệt 22/12/2026**): sửa N17, N32; thêm mục 5 (N51–N54).
+> Cập nhật 23/12/2026: thêm N55 (lịch hiện thực ADR-021); product owner duyệt cùng ngày (`roadmap.md` Q9, comment ở #144).
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 
 Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật (phỏng vấn hoặc pilot), trả lời được "nếu không làm, chủ shop xoay xở thế nào?", và không làm chậm mốc pilot.
@@ -17,6 +18,7 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N35 | **Nhập/xuất liên hệ từ Excel, danh bạ; gộp liên hệ trùng** (C06, duyệt 03/11/2026) | Định dạng phụ thuộc kit ngành và dữ liệu shop thật | Trước pilot, khi shop pilot cần chuyển danh sách khách sẵn có |
 | N36 | **Lưu trữ/xoá liên hệ, xoá việc** ngoài hoàn tác (C06, duyệt 03/11/2026) | Tạo nhầm thì hoàn tác; việc không làm thì "Đã huỷ"; xoá theo yêu cầu của khách thuộc C13 | Danh sách liên hệ cũ gây khó tìm trong pilot |
 | N38 | **Địa chỉ, nhãn/nhóm, loại liên hệ; việc lặp lại, việc con, bình luận, tệp đính kèm** (C06, duyệt 03/11/2026) | Chưa có dẫn chứng; kit ngành thêm trường bằng bảng phụ (ADR-005 C3) | Kit ngành cần, hoặc ≥ 3 shop pilot xin cùng một thứ |
+| N55 | **Hiện thực trường do workspace tự thêm** (ADR-021, thêm 23/12/2026, product owner duyệt cùng ngày) | Hợp đồng đã chốt ở ADR-021 nhưng chưa có dẫn chứng từ khách thật; xoay xở bằng ô ghi chú của liên hệ, việc; thông tin theo ngành do kit thêm bằng bảng phụ (ADR-005 C3). Sửa lõi nhiều bước, làm chậm M1–M3. Lịch: epic C16 cùng C12 (`roadmap.md` §2) | ≥ 2 khách cần lọc theo một thông tin không có trong kit mà ô ghi chú không đáp ứng; hoặc kit ngành đầu tiên cần thông tin do từng khách tự đặt |
 
 ## 1b. Admin tự sinh (C05, duyệt 03/11/2026)
 

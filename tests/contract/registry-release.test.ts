@@ -10,14 +10,21 @@ import {
 } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { defineModule } from '../../packages/sdk/src/module.js';
+import {
+  defineModule,
+  validateModuleManifest,
+} from '../../packages/sdk/src/module.js';
 import { defineCommand } from '../../packages/sdk/src/command.js';
 import {
   defineCollectionQuery,
   type CollectionDefinition,
 } from '../../packages/sdk/src/query.js';
+import type {
+  StateMachineDef,
+  StateTransitionDef,
+} from '../../packages/sdk/src/state-machine.js';
 import type { ModuleManifest } from '../../packages/sdk/src/module.js';
 import {
   snapshotModule,
@@ -25,6 +32,7 @@ import {
   type ManifestSnapshot,
 } from '../../packages/platform/registry/snapshot.js';
 import {
+  adminChange,
   checkContractRelease,
   contractChange,
 } from '../../packages/platform/registry/contract-check.js';
@@ -32,6 +40,11 @@ import {
   registryArtifact,
   type RegistryArtifact,
 } from '../../packages/platform/registry/artifact.js';
+import {
+  boardCommands,
+  boardModule,
+  stageMachine,
+} from './fixtures/board-module.js';
 
 const command = (
   input: z.ZodType = z.object({ value: z.string() }),
@@ -358,7 +371,7 @@ it('treats compatible additions as minor (ADR-016 §5, ADR-019 §6, #105)', () =
     expectMinor(one, (version) =>
       snapshotModule(listing({ overdue, finished: second }, version)),
     );
-  // Only the admin projection changes (A4): icon or form.
+  // Only the admin projection changes (ADR-019 §6.1): icon or form.
   expectMinor(plain, (version) =>
     snapshotModule(listing(undefined, version, { icon: 'package', views: [] })),
   );
@@ -685,3 +698,480 @@ it('checks real composition against merge-base and every historical snapshot in 
   }
   expect([...new Set(errors)]).toEqual([]);
 }, 120_000);
+
+// #189, ADR-019 §6.1: level of a change in the admin part of the contract.
+type AdminDeclaration = NonNullable<ModuleManifest['admin']>;
+type AdminView = AdminDeclaration['views'][number];
+const updateCard = (note = false) =>
+  defineCommand({
+    name: 'stage_sample.update_card',
+    permission: 'stage_sample.edit',
+    input: z.strictObject({
+      cardId: z.uuid(),
+      title: z.string().min(1).max(200).optional(),
+      ...(note ? { note: z.string().max(2000).optional() } : {}),
+    }),
+    output: z.object({ cardId: z.uuid() }),
+    sources: ['admin'],
+    visibility: 'public',
+    risk: 'write',
+    agent: 'propose',
+    emits: [],
+    inverse: { kind: 'none', reason: 'fixture' },
+    handler: (_ctx, input) => Promise.resolve({ cardId: input.cardId }),
+  });
+const cards = defineCollectionQuery({
+  name: 'stage_sample.cards',
+  entity: 'stage_sample.card',
+  permission: 'stage_sample.view',
+  fields: ['title', 'stage', 'created_at', 'note'],
+  filters: ['stage'],
+  sorts: ['title'],
+  defaultSort: { field: 'title', dir: 'asc' },
+  countsBy: ['stage'],
+  namedFilters: {
+    open: { labelKey: 'fixture', filter: { stage: { eq: 'todo' } } },
+  },
+});
+const [listView, boardView] = boardModule.admin.views as unknown as [
+  AdminView,
+  AdminView,
+];
+type FormBlock = NonNullable<AdminView['form']>;
+const createBlock: FormBlock = {
+  mode: 'create',
+  bindings: { title: 'title', stage: 'stage' },
+  idOutput: 'cardId',
+};
+const editBlock: FormBlock = {
+  mode: 'edit',
+  bindings: { title: 'title' },
+  idInput: 'cardId',
+  idOutput: 'cardId',
+};
+const createForm: AdminView = {
+  entity: 'stage_sample.card',
+  kind: 'form',
+  permission: 'stage_sample.edit',
+  command: 'stage_sample.create_card',
+  fields: ['title', 'stage'],
+  form: createBlock,
+};
+const editForm: AdminView = {
+  entity: 'stage_sample.card',
+  kind: 'form',
+  permission: 'stage_sample.edit',
+  query: 'stage_sample.cards',
+  command: 'stage_sample.update_card',
+  fields: ['title'],
+  form: editBlock,
+};
+const richAdmin: AdminDeclaration = {
+  icon: 'package',
+  views: [listView, boardView, createForm, editForm],
+  referenceQueries: { 'stage_sample.card': 'stage_sample.cards' },
+};
+/** Board, state machine, create/edit forms, reference query and icon. */
+const rich: ModuleManifest = defineModule({
+  ...boardModule,
+  tables: {
+    card: {
+      ...boardModule.tables.card,
+      columns: {
+        ...boardModule.tables.card.columns,
+        note: { kind: 'longtext', labelKey: 'admin.demo.name' },
+      },
+    },
+  },
+  commands: [...boardCommands, updateCard()],
+  queries: [cards],
+  admin: richAdmin,
+});
+const richSnapshot = snapshotModule(rich);
+const variant =
+  (patch: Partial<ModuleManifest>) =>
+  (version: string): ManifestSnapshot =>
+    snapshotModule({ ...rich, ...patch, version });
+const admin = (patch: Partial<AdminDeclaration>) => ({
+  admin: { ...richAdmin, ...patch },
+});
+const views = (...replacement: AdminView[]) => admin({ views: replacement });
+/** The rich views with one replaced (`undefined` drops it). */
+const viewAt = (index: number, view: AdminView | undefined) =>
+  views(
+    ...richAdmin.views.flatMap((item, at) =>
+      at === index ? (view ? [view] : []) : [item],
+    ),
+  );
+const machine = (patch: Partial<StateMachineDef>) => ({
+  stateMachines: { stage: { ...stageMachine, ...patch } },
+});
+const edges = (
+  edit: (transitions: StateTransitionDef[]) => StateTransitionDef[],
+) => machine({ transitions: edit([...stageMachine.transitions]) });
+const editedEdge = (index: number, patch: Partial<StateTransitionDef>) =>
+  edges((transitions) =>
+    transitions.map((transition, at) =>
+      at === index ? { ...transition, ...patch } : transition,
+    ),
+  );
+const formWith = (form: AdminView, patch: Partial<AdminView>) => ({
+  ...form,
+  ...patch,
+});
+const expectAdminMinor = (
+  before: ManifestSnapshot,
+  next: (version: string) => ManifestSnapshot,
+) => {
+  expect(before.version).toBe('1.0.0');
+  expectMinor(before, next);
+};
+const expectAdminMajor = (next: (version: string) => ManifestSnapshot) => {
+  expect(contractChange(richSnapshot, next('1.1.0'))).toBe('major');
+  expect(
+    checkContractRelease(richSnapshot, next('1.1.0'), notes('1.1.0')).join(),
+  ).toContain('requires major');
+  expect(
+    checkContractRelease(richSnapshot, next('2.0.0'), notes('2.0.0')),
+  ).toEqual([]);
+};
+
+describe('admin part of the contract (ADR-019 §6.1, #189)', () => {
+  it('uses fixtures the SDK validator accepts', () => {
+    for (const manifest of [
+      rich,
+      { ...rich, ...edges((t) => t.slice(1)) },
+      {
+        ...rich,
+        commands: [...boardCommands, updateCard(true)],
+        ...viewAt(
+          3,
+          formWith(editForm, {
+            fields: ['title', 'note'],
+            form: {
+              mode: 'edit',
+              bindings: { title: 'title', note: 'note' },
+              idInput: 'cardId',
+              idOutput: 'cardId',
+            },
+          }),
+        ),
+      },
+    ])
+      expect(() => validateModuleManifest(manifest)).not.toThrow();
+  });
+
+  it('keeps contract hashes byte-identical to the pre-refactor projection', async () => {
+    // Values computed with the inline projection of 1a175c4 (before #189).
+    expect(richSnapshot.contractHash).toBe(
+      'c8f936b087e0c7dc5f072233c0153459b11926a086c6763e8beddd2002f6ee19',
+    );
+    expect(snapshotModule(boardModule).contractHash).toBe(
+      '25cb702caa3f007426d5a6a79c6b0104172a750b03ce47ff78bb87e768cda73c',
+    );
+    expect(snapshotModule(fixture()).contractHash).toBe(
+      '249a82371ecf8b5fdafe46faed04e8d988b76cc05528167fd5b37b0b7c3194e0',
+    );
+    // Released snapshots: a version's contract hash never changes.
+    const pinned: Record<string, string> = {
+      'module/identity@1.2.0':
+        '3a0b23c367e36b74ff6a768428bcaa1691f13fc8eefa9745ad8ac7f53cb3aaf6',
+      'module/commands@1.0.0':
+        '3158e9cb41bbdda9acf0cef39c846fe8739f5bc220d8b7136bf66fe2f07fb8b2',
+      'module/platform@1.3.0':
+        '7d24472d675ca1b42b521f4af6355822ec1e67bcd22d04dd55c230d77e03ef90',
+      'module/contacts@1.2.0':
+        'c93fefc85ec77b36d0b34f2fb0de16c9579012eeb663d587fb0dd27ab987ba22',
+      'module/tasks@4.0.0':
+        '2445585701c92fefc2404976763311c797deac935622f409775c18a7236dc40c',
+      'kit/starter@1.0.0':
+        '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+    };
+    const { snapshots } = await registryArtifact(process.cwd());
+    const checked = snapshots.filter((snapshot) => {
+      const expected =
+        pinned[`${snapshot.kind}/${snapshot.id}@${snapshot.version}`];
+      if (expected) expect(snapshot.contractHash).toBe(expected);
+      return expected !== undefined;
+    });
+    expect(checked.length).toBeGreaterThan(0);
+  });
+
+  it('treats the listed additions as minor', () => {
+    const withoutBoard = (...extra: Partial<ModuleManifest>[]) =>
+      snapshotModule(
+        Object.assign(
+          { ...rich, ...views(listView, createForm, editForm) },
+          ...extra,
+        ) as ModuleManifest,
+      );
+    // New board with its machine; an inert machine referenced the first time.
+    expectAdminMinor(withoutBoard({ stateMachines: undefined }), variant({}));
+    expectAdminMinor(withoutBoard(), variant({}));
+    // New edge.
+    expectAdminMinor(
+      snapshotModule({ ...rich, ...edges((t) => t.slice(0, -1)) }),
+      variant({}),
+    );
+    // New form.
+    expectAdminMinor(
+      snapshotModule({ ...rich, ...viewAt(3, undefined) }),
+      variant({}),
+    );
+    // New field with its binding on the edit form (command gains an optional input).
+    expectAdminMinor(
+      richSnapshot,
+      variant({
+        commands: [...boardCommands, updateCard(true)],
+        ...viewAt(
+          3,
+          formWith(editForm, {
+            fields: ['title', 'note'],
+            form: {
+              mode: 'edit',
+              bindings: { title: 'title', note: 'note' },
+              idInput: 'cardId',
+              idOutput: 'cardId',
+            },
+          }),
+        ),
+      }),
+    );
+    // Field order.
+    expectAdminMinor(
+      richSnapshot,
+      variant(viewAt(2, formWith(createForm, { fields: ['stage', 'title'] }))),
+    );
+    // New reference query entity.
+    expectAdminMinor(
+      snapshotModule({ ...rich, ...admin({ referenceQueries: undefined }) }),
+      variant({}),
+    );
+    // Icon added, changed or removed.
+    const noIcon = { ...rich, ...admin({ icon: undefined }) };
+    expectAdminMinor(snapshotModule(noIcon), variant({}));
+    expectAdminMinor(richSnapshot, variant(admin({ icon: 'list-checks' })));
+    expectAdminMinor(richSnapshot, (version) =>
+      snapshotModule({ ...noIcon, version }),
+    );
+  });
+
+  it.each<[string, Partial<ModuleManifest>]>([
+    ['edge removed', edges((t) => t.slice(1))],
+    ['edge command', editedEdge(0, { command: 'stage_sample.restore_stage' })],
+    ['edge idInput', editedEdge(0, { idInput: 'id' })],
+    ['edge toInput', editedEdge(0, { toInput: 'target' })],
+    ['edge expectedFromInput', editedEdge(0, { expectedFromInput: 'from' })],
+    ['edge optional added', editedEdge(0, { optional: 'early' })],
+    [
+      'edge optional removed',
+      edges((t) =>
+        t.map((edge) => ({
+          from: edge.from,
+          to: edge.to,
+          command: edge.command,
+          idInput: edge.idInput,
+          toInput: edge.toInput,
+          expectedFromInput: edge.expectedFromInput,
+        })),
+      ),
+    ],
+    ['edge optional renamed', editedEdge(5, { optional: 'reopen_card' })],
+    ['moveWith removed', viewAt(1, { ...boardView, moveWith: undefined })],
+    [
+      'machine renamed',
+      {
+        ...viewAt(1, { ...boardView, moveWith: 'stateMachine:lane' }),
+        stateMachines: { lane: stageMachine },
+      },
+    ],
+    ['board query', viewAt(1, { ...boardView, query: 'stage_sample.other' })],
+    ['board groupBy', viewAt(1, { ...boardView, groupBy: 'title' })],
+    ['machine field', machine({ field: 'title' })],
+    ['machine entity', machine({ entity: 'stage_sample.other' })],
+    ['form removed', viewAt(2, undefined)],
+    [
+      'form command',
+      viewAt(2, formWith(createForm, { command: 'stage_sample.other' })),
+    ],
+    [
+      'form query',
+      viewAt(3, formWith(editForm, { query: 'stage_sample.other' })),
+    ],
+    [
+      'form idInput',
+      viewAt(
+        3,
+        formWith(editForm, {
+          form: { ...editBlock, idInput: 'id' },
+        }),
+      ),
+    ],
+    [
+      'form idOutput',
+      viewAt(
+        2,
+        formWith(createForm, {
+          form: { ...createBlock, idOutput: 'id' },
+        }),
+      ),
+    ],
+    [
+      'field removed',
+      viewAt(
+        2,
+        formWith(createForm, {
+          fields: ['title'],
+          form: { ...createBlock, bindings: { title: 'title' } },
+        }),
+      ),
+    ],
+    // Snapshot-only shape (the validator refuses a binding without a field).
+    [
+      'field removed, binding kept',
+      viewAt(2, formWith(createForm, { fields: ['title'] })),
+    ],
+    [
+      'binding removed',
+      viewAt(
+        2,
+        formWith(createForm, {
+          form: { ...createBlock, bindings: { title: 'title' } },
+        }),
+      ),
+    ],
+    [
+      'binding target',
+      viewAt(
+        2,
+        formWith(createForm, {
+          form: {
+            ...createBlock,
+            bindings: { title: 'note', stage: 'stage' },
+          },
+        }),
+      ),
+    ],
+    [
+      'field added without its binding',
+      viewAt(3, formWith(editForm, { fields: ['title', 'note'] })),
+    ],
+    ['reference queries removed', admin({ referenceQueries: undefined })],
+    [
+      'reference query changed',
+      admin({ referenceQueries: { 'stage_sample.card': 'stage_sample.all' } }),
+    ],
+  ])('treats %s as major', (_name, patch) => {
+    expectAdminMajor(variant(patch));
+  });
+
+  it('keeps a form addition major when an edge goes at the same time', () => {
+    const before = snapshotModule({ ...rich, ...viewAt(3, undefined) });
+    expect(contractChange(before, variant({})('1.1.0'))).toBe('minor');
+    const after = variant(edges((t) => t.slice(1)))('1.1.0');
+    expect(contractChange(before, after)).toBe('major');
+    expect(
+      checkContractRelease(before, after, notes('1.1.0')).join(),
+    ).toContain('requires major');
+  });
+
+  it('treats changing the mode of a form as major', () => {
+    // A form is identified by entity + mode: the old form is gone.
+    const before = snapshotModule({ ...rich, ...viewAt(2, undefined) });
+    const after = snapshotModule({
+      ...rich,
+      ...views(
+        listView,
+        boardView,
+        formWith(editForm, { form: { ...editBlock, mode: 'create' } }),
+      ),
+      version: '1.1.0',
+    });
+    expect(contractChange(before, after)).toBe('major');
+    expect(
+      checkContractRelease(before, after, notes('1.1.0')).join(),
+    ).toContain('requires major');
+  });
+
+  it('compares keys added to the hashed admin projection later exactly', () => {
+    expect(adminChange({}, { future: 1 })).toBe('minor');
+    expect(adminChange({ future: 1 }, { future: 2 })).toBe('major');
+    expect(adminChange({ future: 1 }, {})).toBe('major');
+    expect(adminChange({ future: 1 }, { future: 1 })).toBe('none');
+  });
+
+  it('refuses duplicate forms or edges in a snapshot', () => {
+    const duplicate = (path: 'form' | 'edge') =>
+      edited(richSnapshot, (manifest) => {
+        if (path === 'edge') {
+          const stage = node(manifest.stateMachines, 'stage');
+          const edges = stage.transitions;
+          if (!Array.isArray(edges) || edges[0] === undefined)
+            throw new Error('edges');
+          edges.push(structuredClone(edges[0]));
+        } else {
+          const views = node(manifest.admin).views;
+          if (!Array.isArray(views) || views[2] === undefined)
+            throw new Error('views');
+          views.push(structuredClone(views[2]));
+        }
+      });
+    expect(() => contractChange(richSnapshot, duplicate('edge'))).toThrow(
+      /Duplicate contract transition/,
+    );
+    expect(() => contractChange(richSnapshot, duplicate('form'))).toThrow(
+      /Duplicate contract form/,
+    );
+  });
+
+  it.each<[string, Partial<ModuleManifest>]>([
+    ['list view columns', viewAt(0, { ...listView, columns: ['title'] })],
+    ['view named filters', viewAt(0, { ...listView, namedFilters: ['open'] })],
+    [
+      'board columns and filters',
+      viewAt(1, { ...boardView, columns: ['title'], filters: [] }),
+    ],
+    [
+      'inert state machine',
+      {
+        stateMachines: {
+          stage: stageMachine,
+          legacy: { entity: 'stage_sample.card', note: 'inert' },
+        },
+      },
+    ],
+    [
+      'form without a form block',
+      views(listView, boardView, createForm, editForm, {
+        entity: 'stage_sample.card',
+        kind: 'form',
+        permission: 'stage_sample.edit',
+        command: 'stage_sample.create_card',
+        fields: ['title', 'stage'],
+      }),
+    ],
+  ])('treats %s as outside the contract', (_name, patch) => {
+    const next = variant(patch)('1.0.1');
+    expect(next.manifestHash).not.toBe(richSnapshot.manifestHash);
+    expect(contractChange(richSnapshot, next)).toBe('none');
+    expect(checkContractRelease(richSnapshot, next, notes('1.0.1'))).toEqual(
+      [],
+    );
+  });
+
+  it('treats a kanban without moveWith and its inert machine as outside the contract', () => {
+    const still = {
+      ...rich,
+      ...viewAt(1, { ...boardView, moveWith: undefined }),
+    };
+    const before = snapshotModule(still);
+    for (const patch of [
+      viewAt(1, { ...boardView, moveWith: undefined, columns: ['title'] }),
+      edges((t) => t.slice(1)),
+    ]) {
+      const next = snapshotModule({ ...still, ...patch, version: '1.0.1' });
+      expect(contractChange(before, next)).toBe('none');
+      expect(checkContractRelease(before, next, notes('1.0.1'))).toEqual([]);
+    }
+  });
+});

@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.3.0 · C06-S09
+
+- Khai màn admin tự sinh theo hợp đồng C05 (ADR-019): danh sách, chi tiết, form tạo/sửa trên `contacts.search_contacts`; `admin.referenceQueries` cho `contacts.contact` để form báo SĐT trùng mở được liên hệ đang dùng số và để picker chọn liên hệ; icon `contact-round`.
+- Nhãn manifest dùng khoá đã khoá trong `copy/vi.md`: module và bảng `contacts.module.label`, quyền `permissions.contacts.view|edit`. Snapshot đã cài trước đó vẫn đọc qua bảng alias ở composition root. Không đổi lệnh, truy vấn, sự kiện, không migration.
+
 ## 1.2.0 · C06-S05
 
 - Thêm `contacts.search_contacts` dùng collection chung cho danh sách và chi tiết (`ids`), trả tên/SĐT/email/ghi chú/thời gian, tìm không dấu và SĐT, keyset theo `updated_at desc`. Công cụ agent đọc dùng đúng truy vấn này; metadata cá nhân tiếp tục có `pii`. Giữ nguyên lookup `contacts.list_contacts` để tương thích hợp đồng C06-S04.
