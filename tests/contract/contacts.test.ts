@@ -551,7 +551,12 @@ describe('create and edit', () => {
       ).toEqual({
         status: 'rejected',
         code: 'contacts.phone_taken',
-        details: { paths: ['phone', `contacts.contact/${first.contactId}`] },
+        details: {
+          // ADR-019 §4: the legacy paths stay; field/reference are added.
+          paths: ['phone', `contacts.contact/${first.contactId}`],
+          field: 'phone',
+          reference: { entity: 'contacts.contact', id: first.contactId },
+        },
       });
       // Re-spelling the contact's own number is not a conflict.
       expect(
@@ -581,7 +586,12 @@ describe('create and edit', () => {
     ).toEqual({
       status: 'rejected',
       code: 'contacts.phone_taken',
-      details: { paths: ['phone', `contacts.contact/${holder.contactId}`] },
+      details: {
+        // ADR-019 §4: the legacy paths stay; field/reference are added.
+        paths: ['phone', `contacts.contact/${holder.contactId}`],
+        field: 'phone',
+        reference: { entity: 'contacts.contact', id: holder.contactId },
+      },
     });
     expect(
       await run(a, 'contacts.update_contact', {
@@ -591,7 +601,12 @@ describe('create and edit', () => {
     ).toEqual({
       status: 'rejected',
       code: 'contacts.phone_taken',
-      details: { paths: ['phone', `contacts.contact/${holder.contactId}`] },
+      details: {
+        // ADR-019 §4: the legacy paths stay; field/reference are added.
+        paths: ['phone', `contacts.contact/${holder.contactId}`],
+        field: 'phone',
+        reference: { entity: 'contacts.contact', id: holder.contactId },
+      },
     });
     expect(await footprint(a)).toEqual(before);
 
@@ -629,40 +644,50 @@ describe('create and edit', () => {
     const id = await workspace();
     const existing = await create(id);
     const before = await footprint(id);
-    const invalid = async (name: string, input: unknown, paths: string[]) => {
+    // Each input also carries the module copy key of its failed check
+    // (ADR-019 §4, C05-S09 AC4) so admin and agent say the same sentence.
+    const invalid = async (
+      name: string,
+      input: unknown,
+      fieldCodes: Record<string, string>,
+    ) => {
       expect(await run(id, name, input)).toEqual({
         status: 'rejected',
         code: 'command.invalid_input',
-        details: { paths },
+        details: { paths: Object.keys(fieldCodes), fieldCodes },
       });
     };
-    await invalid('contacts.create_contact', { name: '' }, ['name']);
-    await invalid('contacts.create_contact', { name: '   ' }, ['name']);
-    await invalid('contacts.create_contact', { name: 'a'.repeat(201) }, [
-      'name',
-    ]);
+    const required = 'contacts.name_required';
+    const tooLong = 'contacts.name_too_long';
+    const phone = 'contacts.invalid_phone';
+    const email = 'contacts.invalid_email';
+    const note = 'contacts.note_too_long';
+    await invalid('contacts.create_contact', { name: '' }, { name: required });
     await invalid(
       'contacts.create_contact',
-      { name: 'Bình', phone: '0312 345 6789' },
-      ['phone'],
+      { name: '   ' },
+      { name: required },
     );
     await invalid(
       'contacts.create_contact',
-      { name: 'Bình', phone: '091234567' },
-      ['phone'],
+      { name: 'a'.repeat(201) },
+      { name: tooLong },
     );
+    for (const value of ['0312 345 6789', '091234567', '+1 415 555 0100'])
+      await invalid(
+        'contacts.create_contact',
+        { name: 'Bình', phone: value },
+        { phone },
+      );
     await invalid(
       'contacts.create_contact',
-      { name: 'Bình', phone: '+1 415 555 0100' },
-      ['phone'],
+      { name: 'Bình', email: 'binh@' },
+      { email },
     );
-    await invalid('contacts.create_contact', { name: 'Bình', email: 'binh@' }, [
-      'email',
-    ]);
     await invalid(
       'contacts.create_contact',
       { name: 'Bình', note: 'x'.repeat(5001) },
-      ['note'],
+      { note },
     );
     await invalid(
       'contacts.create_contact',
@@ -672,17 +697,17 @@ describe('create and edit', () => {
         email: 'not-an-email',
         note: 'x'.repeat(5001),
       },
-      ['name', 'phone', 'email', 'note'],
+      { name: required, phone, email, note },
     );
     await invalid(
       'contacts.update_contact',
       { contactId: existing.contactId, name: '', phone: '0999', email: 'x' },
-      ['name', 'phone', 'email'],
+      { name: required, phone, email },
     );
     await invalid(
       'contacts.update_contact',
       { contactId: existing.contactId, note: 'x'.repeat(5001) },
-      ['note'],
+      { note },
     );
     expect(await footprint(id)).toEqual(before);
 

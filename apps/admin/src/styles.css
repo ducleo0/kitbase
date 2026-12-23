@@ -1090,3 +1090,83 @@ h1 {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+/* C05 · Form bản ghi (KF3, KF11, KP6, KR6): một cột 560px, Lưu dính đáy */
+.record-form {
+  display: grid;
+  gap: var(--kb-space-5);
+  width: 100%;
+  max-width: var(--kb-w-form);
+  min-width: 0;
+}
+.record-field {
+  min-width: 0;
+}
+.record-input {
+  font-size: var(--kb-text-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+textarea.record-input {
+  min-height: var(--kb-space-16);
+  padding: var(--kb-space-3);
+  resize: vertical;
+  font-family: inherit;
+}
+select.record-input {
+  font-family: inherit;
+}
+.record-error {
+  color: var(--kb-danger);
+  font-size: var(--kb-text-sm);
+  overflow-wrap: anywhere;
+}
+.record-error p {
+  margin: 0;
+}
+.record-banner {
+  display: grid;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-4);
+  border-radius: var(--kb-radius-md);
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
+  overflow-wrap: anywhere;
+}
+.record-banner[hidden] {
+  display: none;
+}
+.record-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--kb-z-sticky);
+  display: grid;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-3) 0
+    calc(var(--kb-space-3) + env(safe-area-inset-bottom));
+  background: var(--kb-surface);
+}
+.record-toast {
+  z-index: var(--kb-z-popover);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+  top: var(--kb-space-4);
+  bottom: auto;
+  overflow-wrap: anywhere;
+}
+.record-toast > div {
+  display: flex;
+  gap: var(--kb-space-2);
+}
+@media (min-width: 768px) {
+  .record-savebar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .record-toast {
+    top: auto;
+    bottom: var(--kb-space-4);
+    max-width: var(--kb-w-form);
+  }
+}
