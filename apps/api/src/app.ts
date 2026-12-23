@@ -5,6 +5,7 @@ import {
 } from './commands.js';
 import { Hono } from 'hono';
 import { invitationRoutes, type InvitationOptions } from './invitations.js';
+import { adminStaticHandlers } from './admin-static.js';
 import { z } from 'zod';
 import {
   authLogger,
@@ -24,6 +25,8 @@ export function createApp<Database = Record<string, never>>(options?: {
   commands?: WorkspaceCommandOptions<Database>;
   workspaces?: WorkspaceOptions;
   invitations?: InvitationOptions;
+  /** Built admin directory; set only in production (ADR-022 §1). */
+  adminRoot?: string;
 }) {
   const app = new Hono().get('/healthz', (context) =>
     context.json({ status: 'ok' }),
@@ -121,6 +124,11 @@ export function createApp<Database = Record<string, never>>(options?: {
     });
     return response;
   });
+  // Registered last: every API route above answers first.
+  if (options.adminRoot) {
+    const [file, fallback] = adminStaticHandlers(options.adminRoot);
+    app.get('*', file, fallback);
+  }
   return app;
 }
 export const app = createApp();

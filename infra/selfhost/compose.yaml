@@ -1,0 +1,127 @@
+# Kitbase self-host install (ADR-022 §1, §2). Run it through ./kitbase, which
+# checks kitbase.env first; values below come from kitbase.env.
+# Only caddy publishes ports; postgres and api are reachable inside this
+# compose network only.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+x-database: &database
+  DATABASE_APP_URL: postgres://kitbase_app:${KITBASE_APP_DB_PASSWORD:?}@postgres:5432/kitbase
+  DATABASE_SYS_URL: postgres://kitbase_sys:${KITBASE_SYS_DB_PASSWORD:?}@postgres:5432/kitbase
+
+services:
+  postgres:
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kitbase
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      # Name kept stable across releases so upgrades reuse it (ADR-023).
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d kitbase']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+
+  migrate:
+    image: kitbase:${KITBASE_VERSION:?}
+    command: ['migrate']
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *database
+      NODE_ENV: production
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/kitbase
+      DEPLOY_ACTOR: self-host
+    logging: *logging
+
+  api:
+    image: kitbase:${KITBASE_VERSION:?}
+    command: ['api']
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *database
+      NODE_ENV: production
+      APP_ORIGIN: https://${KITBASE_DOMAIN:?}
+      API_HOST: 0.0.0.0
+      API_PORT: '3000'
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      INVITATION_TOKEN_SECRET: ${INVITATION_TOKEN_SECRET:?}
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_PORT: ${SMTP_PORT:?}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    logging: *logging
+
+  workers:
+    image: kitbase:${KITBASE_VERSION:?}
+    command: ['workers']
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *database
+      NODE_ENV: production
+      APP_ORIGIN: https://${KITBASE_DOMAIN:?}
+      WORKERS_HEALTH_PORT: '3001'
+      INVITATION_TOKEN_SECRET: ${INVITATION_TOKEN_SECRET:?}
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_PORT: ${SMTP_PORT:?}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    logging: *logging
+
+  caddy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      KITBASE_DOMAIN: ${KITBASE_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates: do not delete (Let's Encrypt limits re-issuing).
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

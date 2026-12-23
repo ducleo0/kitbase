@@ -21,6 +21,7 @@ import {
 } from '../../../packages/platform/identity/workspaces.js';
 import { serve } from '@hono/node-server';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { loadApiEnvironment, type ApiEnvironment } from './env.js';
 import { exitOnEnvironmentError } from '../../../packages/platform/env.js';
@@ -134,6 +135,13 @@ const app = createApp({
     bus,
     access: createWorkspaceAccess(tenancy),
   },
+  // Self-host image: the built admin is served from the same origin
+  // (ADR-022 §1). Dev keeps Vite and its /api proxy.
+  ...(env.NODE_ENV === 'production'
+    ? {
+        adminRoot: fileURLToPath(new URL('../../admin/dist', import.meta.url)),
+      }
+    : {}),
 });
 const server = serve({
   fetch: app.fetch,

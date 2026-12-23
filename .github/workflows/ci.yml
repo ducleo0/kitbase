@@ -46,3 +46,26 @@ jobs:
           path: .workflow-results/
           include-hidden-files: true
           retention-days: 7
+  # C15-S02 (ADR-022 §8): build the self-host image and drive the shipped
+  # install end to end (compose + Caddy tls internal + C01-S09 suite).
+  selfhost-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Chạy thử gói cài tự host
+        run: infra/selfhost/smoke.sh 2>&1 | tee selfhost-smoke.log
+        shell: bash
+      - name: Lưu log chạy thử gói cài
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selfhost-smoke-attempt-${{ github.run_attempt }}
+          path: selfhost-smoke.log
+          retention-days: 7

@@ -1,19 +1,10 @@
-import { z } from 'zod';
 import {
   migrateDatabase,
   resetLocalDatabase,
   type MigrationOptions,
 } from './runner.js';
 import type { Deployment } from '../../registry/deployment.js';
-import { parseEnvironment } from '../../env.js';
-
-const migrationEnvironment = z.object({
-  MIGRATION_DATABASE_URL: z.url(),
-  DATABASE_APP_URL: z.url(),
-  DATABASE_SYS_URL: z.url(),
-  BUILD_SHA: z.string().min(1),
-  DEPLOY_ACTOR: z.string().min(1),
-});
+import { loadMigrationConfig } from '../../config.js';
 
 /**
  * Deploy-time entry point. The composition root (apps) supplies the registry and
@@ -26,10 +17,7 @@ export async function runMigrationCli(composition: {
   /** Defaults to `process.env`; throws `EnvironmentError` naming bad variables. */
   env?: Readonly<Record<string, string | undefined>>;
 }): Promise<void> {
-  const env = parseEnvironment(
-    migrationEnvironment,
-    composition.env ?? process.env,
-  );
+  const env = loadMigrationConfig(composition.env ?? process.env);
   const options: MigrationOptions = {
     adminUrl: env.MIGRATION_DATABASE_URL,
     appUrl: env.DATABASE_APP_URL,

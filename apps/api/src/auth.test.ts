@@ -216,6 +216,13 @@ describe('Better Auth per-IP limiter', () => {
     expect(statuses.slice(0, 100)).toEqual(Array(100).fill(200));
     expect(statuses[100]).toBe(429);
   });
+  it('C15-S02 / ADR-022 §3: two client addresses forwarded by Caddy have separate limits', async () => {
+    const first = await sessionStatuses(app, '203.0.113.40', 101);
+    expect(first[100]).toBe(429);
+    // The proxy writes one X-Forwarded-For per request: another client is
+    // not throttled by the first one's burst.
+    expect(await sessionStatuses(app, '203.0.113.41', 1)).toEqual([200]);
+  });
   it('an e2e override only raises the ceiling: the limiter still answers 429', async () => {
     const raised = buildApp({ rateLimitMax: 150 });
     const statuses = await sessionStatuses(raised, '203.0.113.20', 151);

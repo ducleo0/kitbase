@@ -1,0 +1,20 @@
+# Build context is the repository root; keep it small and free of local state.
+**/node_modules
+**/dist
+.git
+.github
+.claude
+.codex
+.workflow-results
+.env
+.env.*
+**/*.log
+docs
+tests
+test-results
+playwright-report
+coverage
+scripts
+infra
+!infra/selfhost/tsconfig.image.json
+!infra/selfhost/image-entrypoint.sh

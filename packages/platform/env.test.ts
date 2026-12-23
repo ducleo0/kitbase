@@ -70,11 +70,9 @@ describe('parseEnvironment', () => {
       'INVITATION_TOKEN_SECRET',
       'API_PORT',
     ]);
-    expect(error.message).toContain('DATABASE_SYS_URL: must be a URL');
-    expect(error.message).toContain(
-      'INVITATION_TOKEN_SECRET: must be at least 32 characters',
-    );
-    expect(error.message).toContain('API_PORT: invalid value');
+    expect(error.message).toContain('DATABASE_SYS_URL: invalid_format');
+    expect(error.message).toContain('INVITATION_TOKEN_SECRET: too_short');
+    expect(error.message).toContain('API_PORT: out_of_range');
     expect(error.message).not.toContain(dbPassword);
     expect(error.message).not.toContain('short-secret-leak');
     expect(error.message).not.toContain('99999');

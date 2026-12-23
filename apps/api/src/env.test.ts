@@ -3,6 +3,16 @@ import { EnvironmentError } from '../../../packages/platform/env.js';
 import { loadApiEnvironment } from './env.js';
 
 const invitation = 'local-invitation-secret-at-least-32-chars';
+// ADR-022 §4: production has no local default, so production cases carry the
+// values compose derives from kitbase.env.
+const server = {
+  NODE_ENV: 'production',
+  APP_ORIGIN: 'https://shop.example.vn',
+  DATABASE_APP_URL: 'postgres://kitbase_app:app-pass@postgres:5432/kitbase',
+  DATABASE_SYS_URL: 'postgres://kitbase_sys:sys-pass@postgres:5432/kitbase',
+  SMTP_HOST: 'smtp.example.vn',
+  SMTP_PORT: '587',
+};
 
 describe('loadApiEnvironment', () => {
   it('starts locally with only INVITATION_TOKEN_SECRET set', () => {
@@ -12,10 +22,7 @@ describe('loadApiEnvironment', () => {
   });
 
   it('requires AUTH_SECRET outside localhost and names only the variable', () => {
-    for (const source of [
-      { APP_ORIGIN: 'https://shop.example.vn' },
-      { NODE_ENV: 'production' },
-    ]) {
+    for (const source of [{ APP_ORIGIN: 'https://shop.example.vn' }, server]) {
       let caught: unknown;
       try {
         loadApiEnvironment({ INVITATION_TOKEN_SECRET: invitation, ...source });
@@ -34,8 +41,8 @@ describe('loadApiEnvironment', () => {
       AUTH_SECRET: 'production-auth-secret-at-least-32-chars',
     };
     for (const source of [
-      { NODE_ENV: 'production' },
-      { NODE_ENV: 'production', APP_ORIGIN: 'http://127.0.0.1:5174' },
+      server,
+      { ...server, APP_ORIGIN: 'http://127.0.0.1:5174' },
       { APP_ORIGIN: 'https://shop.example.vn' },
       { APP_ORIGIN: 'http://192.168.1.20:5173' },
     ])
@@ -50,9 +57,15 @@ describe('loadApiEnvironment', () => {
           caught = error;
         }
         expect(caught).toBeInstanceOf(EnvironmentError);
-        expect((caught as EnvironmentError).variables).toEqual([variable]);
+        // A loopback origin in production is itself refused; the override is
+        // named either way.
+        expect(
+          (caught as EnvironmentError).variables.filter(
+            (name) => name !== 'APP_ORIGIN',
+          ),
+        ).toEqual([variable]);
         expect((caught as EnvironmentError).message).toContain(
-          'for the e2e server only',
+          `${variable}: e2e_only`,
         );
       }
   });
