@@ -2,6 +2,7 @@
 
 > Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
 > Cập nhật 24/10/2026 khi dọn repo theo PDR-004: bỏ các mục chỉ thuộc kit Bán lẻ (N01–N06, N08–N14, N16, N22) và N31 (C01 có chuyển workspace). Mục cũ còn trong lịch sử git. Xem `roadmap.md`.
+> Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **product owner duyệt 22/12/2026**): sửa N17, N32; thêm mục 5 (N51–N54).
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 
 Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật (phỏng vấn hoặc pilot), trả lời được "nếu không làm, chủ shop xoay xở thế nào?", và không làm chậm mốc pilot.
@@ -38,7 +39,7 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | # | Không làm | Lý do | Xem xét lại khi |
 |---|---|---|---|
 | N15 | **Báo cáo nâng cao, xuất Excel tuỳ chỉnh** | Agent trả lời câu hỏi số liệu thay cho báo cáo dựng sẵn; MVP có tổng quan đơn và doanh thu cơ bản | Câu hỏi số liệu agent không trả lời được lặp lại ≥ 10 lần trong pilot |
-| N17 | **Thu tiền thuê bao, gói cước, hoá đơn cho shop** | Pilot miễn phí (đề xuất, chờ duyệt). MVP chỉ đo lượng dùng và có hạn mức cứng | Trước khi mở bán sau pilot |
+| N17 | **Thu tiền thuê bao, gói cước, hoá đơn cho shop** | Sửa 22/12/2026: Kitbase là phần mềm tự host (PDR-005), không có thuê bao trong phần mềm. Cách thu tiền là câu hỏi `roadmap.md` Q7 | Product owner chốt Q7 theo hướng cần tính năng trong phần mềm |
 
 ## 3. Agent
 
@@ -61,6 +62,15 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N28 | **Tuỳ biến website ngoài khung** (sửa vùng khoá: giỏ hàng, checkout, khối giá + nút mua) | Đẹp nhờ giới hạn; vùng khoá do đội thiết kế [NT §5.3] | Không xem xét lại trong năm 1 |
 | N29 | **Giao diện tiếng Anh**, đa ngôn ngữ cho website | Người dùng là shop Việt bán cho khách Việt | Có shop bán cho khách nước ngoài, hoặc mở thị trường khác |
 | N30 | **App di động gốc** (iOS/Android) | Admin và agent phải dùng tốt trên **trình duyệt điện thoại**; app gốc tốn gấp đôi công | Thông báo đẩy/ dùng offline thành lý do bỏ cuộc trong pilot |
-| N32 | **Chặn người vào nhờ lời mời tự tạo workspace** khi danh sách cho phép đang bật (thêm 24/10/2026, C01 quyết định 8) | Ở pilot người được mời do Chủ chọn, rủi ro tài khoản rác nhỏ; chặn thì cần thêm trạng thái màn tạo và chọn workspace | Mở đăng ký rộng, hoặc chi phí LLM theo workspace vượt mức |
+| N32 | **Chặn người vào nhờ lời mời tự tạo workspace** khi danh sách cho phép đang bật (thêm 24/10/2026, C01 quyết định 8) | Ở pilot người được mời do Chủ chọn, rủi ro tài khoản rác nhỏ; chặn thì cần thêm trạng thái màn tạo và chọn workspace. Với tự host (22/12/2026): bản cài thuộc một doanh nghiệp, người được mời là người của họ | `roadmap.md` Q3 chọn (b), hoặc một bên hosting phục vụ nhiều doanh nghiệp trên một bản cài (Q2b) |
 | N37 | **Tắt/bật module trên giao diện** (phần của C02-S09) (C06, duyệt 03/11/2026) | Hiếm dùng; API C02-S06 đã có; màn Ứng dụng C06-S08 chỉ xem và cài kit | Kit có module tuỳ chọn, hoặc shop pilot cần tắt một phần |
 | N39 | **Quyền theo từng bản ghi** (Nhân viên chỉ thấy việc/khách của mình) (C06, duyệt 03/11/2026) | ADR-015 chỉ có khoá quyền theo module; thêm quyền theo dòng là thay đổi lớn | Shop pilot không muốn nhân viên thấy toàn bộ danh bạ |
+
+## 5. Vận hành kiểu SaaS (thêm 22/12/2026, PDR-005)
+
+| # | Không làm | Lý do | Xem xét lại khi |
+|---|---|---|---|
+| N51 | **Đăng ký công khai, trang giới thiệu, dùng thử tự phục vụ** | Kitbase là phần mềm khách tự cài; bản cài mặc định đóng (C15-S04) | Product owner mở lại hướng SaaS (PDR-005 "Khi nào xem lại") |
+| N52 | **Khoá bản quyền, kích hoạt, giới hạn theo gói trong phần mềm** | Mô hình thu tiền chưa chốt (`roadmap.md` Q7); khoá bản quyền làm cài đặt khó hơn | Q7 chốt theo hướng bán bản quyền và cần chặn bằng phần mềm |
+| N53 | **Trang quản trị bản cài trên web** (đổi cấu hình, xem tình trạng máy chủ), **trình cài có giao diện**, cài một cú bấm trên chợ ứng dụng của nhà cung cấp máy chủ | Người cài làm bằng file cấu hình và lệnh theo hướng dẫn (C15) | Diễn tập cài (C15-S05) vượt 60 phút vì cấu hình, hoặc Q1 chọn để chủ shop tự cài |
+| N54 | **Quản trị nhiều khách hàng tập trung**: giám sát mọi bản cài, cập nhật từ xa, hạn mức theo khách, trang quản trị cho bên hosting | Mỗi khách tự vận hành bản cài; không còn hệ thống chung | Có ≥ 3 bản cài do mình cài hộ và việc theo dõi bằng tay quá tải, hoặc Q2 chọn (b) |

@@ -167,15 +167,32 @@ export async function migrateDatabase(
   }
 }
 
+const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * True only when the URL can reach nothing but this machine. pg/libpq let
+ * `host`/`hostaddr` query parameters override the URL host, so those are
+ * rejected rather than interpreted.
+ */
+export function isLocalDatabaseUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    localHosts.has(url.hostname) &&
+    !url.searchParams.has('host') &&
+    !url.searchParams.has('hostaddr')
+  );
+}
+
 export async function resetLocalDatabase(
   options: MigrationOptions,
   confirmed: boolean,
 ): Promise<void> {
-  const url = new URL(options.adminUrl);
-  if (
-    !confirmed ||
-    !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  ) {
+  if (!confirmed || !isLocalDatabaseUrl(options.adminUrl)) {
     throw new Error(
       'Reset requires --confirm-local-reset and a localhost database',
     );
@@ -184,10 +201,14 @@ export async function resetLocalDatabase(
   try {
     // Never reset the shared public schema. Module schemas come from the
     // composition root; their IDs are validated manifest IDs ([a-z][a-z0-9_]*).
+    // `pgboss` holds queued background jobs: dropping `platform` (migration
+    // history) without it would replay 0012 onto existing queue objects and
+    // leave stale jobs for the next worker.
     const schemas = [
       'auth',
       'identity',
       'platform',
+      'pgboss',
       ...(options.moduleMigrations ?? []).map(({ manifest }) => manifest.id),
     ];
     await sql`drop schema if exists ${sql.join(schemas.map((schema) => sql.id(schema)))} cascade`.execute(

@@ -10,7 +10,10 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   timeout: 30_000,
-  globalTimeout: 420_000,
+  // Serial on purpose: all clients share one IP and Better Auth's global
+  // per-IP limiter (packages/platform) returns 429 with parallel workers.
+  // Suite is ~8 min incl. two real 60s OTP cooldown waits (email-login AC8).
+  globalTimeout: 900_000,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5174',

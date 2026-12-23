@@ -12,6 +12,7 @@ import {
   isListCollection,
   sortableKinds,
 } from './collection-schema.js';
+import { adminFormProblems } from './admin-form.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -19,6 +20,8 @@ import {
 } from './permission.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/);
+// Command input/output property names may be camelCase (ADR-019 §3); top level only.
+const inputName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const text = z.string().min(1);
 const name = permissionKeySchema;
 /** KI8: docs/design/components/icons.md, “Khung và ứng dụng”. */
@@ -142,12 +145,12 @@ const view = z.strictObject({
   form: z
     .strictObject({
       mode: z.enum(['create', 'edit']),
-      bindings: z.record(id, id),
-      idInput: id.optional(),
-      idOutput: id,
+      bindings: z.record(inputName, id),
+      idInput: inputName.optional(),
+      idOutput: inputName,
     })
     .optional(),
-  fields: z.array(id).optional(),
+  fields: z.array(inputName).optional(),
   columns: z.array(id).optional(),
   filters: z.array(id).optional(),
   namedFilters: z.array(id).optional(),
@@ -208,6 +211,8 @@ export const moduleManifestSchema = z.strictObject({
     .strictObject({
       icon: z.enum(moduleIconNames).optional(),
       views: z.array(view),
+      // ADR-019 §4: entity of this module → collection query resolving titles.
+      referenceQueries: z.record(name, name).optional(),
       screens: z
         .array(z.strictObject({ id: name, labelKey: text, permission: name }))
         .optional(),
@@ -547,6 +552,7 @@ export function validateModuleManifest(
   const permissionRef = (field: string, key: string) => {
     reference(field, key, new Set(manifest.permissions.map((p) => p.key)));
   };
+  const formModes = new Set<string>();
   for (const v of manifest.admin?.views ?? []) {
     tableRef('admin.views.entity', v.entity);
     permissionRef('admin.views.permission', v.permission);
@@ -577,10 +583,32 @@ export function validateModuleManifest(
       const command =
         commands.get(v.command ?? '') ??
         fail('admin.views.command', 'form requires command');
-      const input = z.toJSONSchema(command.input);
+      const input = z.toJSONSchema(command.input, {
+        io: 'input',
+        unrepresentable: 'any',
+      });
       const fields = new Set(Object.keys(input.properties ?? {}));
       for (const field of v.fields ?? [])
         reference('admin.views.fields', field, fields);
+      if (v.form) {
+        const mode = `${v.entity}:${v.form.mode}`;
+        if (formModes.has(mode))
+          fail(`admin.views.form.${v.entity}.${v.form.mode}`, 'duplicate form');
+        formModes.add(mode);
+        const collection = queries.get(v.query ?? '')?.collection;
+        for (const [path, detail] of adminFormProblems(
+          v,
+          displayedTable?.columns ?? {},
+          command,
+          v.query
+            ? {
+                entity: collection?.entity ?? '',
+                fields: collection?.fields ?? [],
+              }
+            : undefined,
+        ))
+          fail(path, detail);
+      }
     } else {
       const query = queries.get(v.query ?? '');
       const collection =
@@ -653,6 +681,21 @@ export function validateModuleManifest(
         new Set(Object.keys(manifest.stateMachines ?? {})),
       );
     }
+  }
+  for (const [entity, queryName] of Object.entries(
+    manifest.admin?.referenceQueries ?? {},
+  )) {
+    const path = `admin.referenceQueries.${entity}`;
+    tableRef(path, entity);
+    const table = manifest.tables[entity.slice(manifest.id.length + 1)];
+    const collection = queries.get(queryName)?.collection;
+    if (
+      !collection ||
+      collection.entity !== entity ||
+      !table?.titleField ||
+      !collection.fields.includes(table.titleField)
+    )
+      fail(path, 'requires collection on entity with titleField');
   }
   unique(
     'admin.screens',

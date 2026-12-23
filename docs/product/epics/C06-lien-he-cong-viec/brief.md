@@ -4,6 +4,7 @@
 > **Q1–Q5 đã chốt 03/11/2026** theo đề xuất: S10 (dữ liệu mẫu) hoãn tới kit ngành. ADR-009 đã duyệt cùng ngày (PR #95), Q4 "không có quyền theo dòng, việc của tôi là bộ lọc" áp dụng cho C06. C05 (admin tự sinh) làm song song; phần phụ thuộc ghi ở mục "Tách đợt để không bị C05 chặn".
 > **Issue đã tạo 03/11/2026:** S01 #97, S02 #98, S03 #99, S04 #100, S05 #101, S06 #102, S07 #103, S08 #104, S09 #105. S10 hoãn (Q2), không có issue.
 > **Cổng đã duyệt 03/11/2026:** cổng kỹ thuật điểm 1–2 chốt bằng [ADR-018](../../../architecture/adr/ADR-018-tham-chieu-module-kieu-ngay.md) (PR #106); điểm 3 không cần vì S10 hoãn. UX màn Ứng dụng (S08) duyệt ở PR #107 (`docs/design/flows/C06.md`), thêm tiêu chí 8 cho S08 (Trang chính dẫn tới màn Ứng dụng, UX Q2).
+> **Ưu tiên 22/12/2026 (PDR-005):** S09 (#105) thuộc mốc M1 Dùng cơ bản, làm ngay sau C05-S09–S11; S10 giữ hoãn. Phạm vi và tiêu chí không đổi.
 
 ## Vấn đề
 

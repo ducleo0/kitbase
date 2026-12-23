@@ -270,10 +270,8 @@ export function HistoryIcon({
         </>
       ) : kind === 'undo' ? (
         <>
-          <path d="M8 3 4 7l4 4" />
-          <path d="M4 7h16" />
-          <path d="m16 21 4-4-4-4" />
-          <path d="M20 17H4" />
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
         </>
       ) : (
         <path d="m9 18 6-6-6-6" />

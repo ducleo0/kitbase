@@ -29,6 +29,7 @@ import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
 import { CollectionList, type ListMemory } from './collection-list.js';
 import { RecordDetail } from './record-detail.js';
+import { RecordForm, SavedToast } from './record-form.js';
 import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
@@ -65,6 +66,14 @@ export function WorkspaceApp({
   >('home');
   const [schema, setSchema] = useState<WorkspaceSchema>();
   const listMemories = useRef(new Map<string, ListMemory>());
+  const [saved, setSaved] = useState<{
+    workspaceId: string;
+    runId: string;
+    entity: string;
+    id: string;
+    created: boolean;
+  }>();
+  const [detailRevision, setDetailRevision] = useState(0);
   const [navigationOpen, setNavigationOpen] = useState(true);
   const metadataRequest = useRef(0);
   async function loadSchema(id: string, controller: AbortController | null) {
@@ -229,7 +238,7 @@ export function WorkspaceApp({
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
       const route =
-        /^\/w\/([^/]+)(\/(?:collections\/[^/]+(?:\/[^/]+)?|apps|settings|members|history))?(?:\/.*)?$/.exec(
+        /^\/w\/([^/]+)(\/(?:collections\/[^/]+(?:\/[^/]+(?:\/edit)?)?|apps|settings|members|history))?(?:\/.*)?$/.exec(
           window.location.pathname,
         );
       const id = route?.[1] ?? result.lastWorkspaceId;
@@ -265,11 +274,25 @@ export function WorkspaceApp({
       activeRequest.current?.abort();
     };
   }, []);
+  const currentWorkspace = context?.workspace.id;
+  useEffect(() => {
+    // The saved toast belongs to one workspace and collection; leaving either
+    // drops it so undo never targets a run from another context.
+    setSaved((current) =>
+      current &&
+      current.workspaceId === currentWorkspace &&
+      (page === `collections/${current.entity}` ||
+        page.startsWith(`collections/${current.entity}/`))
+        ? current
+        : undefined,
+    );
+  }, [currentWorkspace, page]);
   useEffect(() => {
     const restore = () => {
-      const route = /^\/w\/([^/]+)\/(collections\/[^/]+(?:\/[^/]+)?)$/.exec(
-        window.location.pathname,
-      );
+      const route =
+        /^\/w\/([^/]+)\/(collections\/[^/]+(?:\/[^/]+(?:\/edit)?)?)$/.exec(
+          window.location.pathname,
+        );
       if (route?.[1] === selected.current && route[2])
         setPage(route[2] as `collections/${string}`);
     };
@@ -648,9 +671,11 @@ export function WorkspaceApp({
                 <p role="status">{t('common.loading')}</p>
               ) : (
                 (() => {
-                  const [entity = '', recordId] = page
+                  const [entity = '', segment, action] = page
                     .slice('collections/'.length)
                     .split('/');
+                  const creating = segment === 'new' && !action;
+                  const recordId = creating ? undefined : segment;
                   const module = schema.modules.find(
                     (entry) => entry.id === entity.split('.')[0],
                   );
@@ -661,9 +686,25 @@ export function WorkspaceApp({
                     (entry) =>
                       entry.entity === entity && entry.kind === 'detail',
                   );
-                  const navigate = (target: string, id?: string) => {
+                  const forms = module?.views.filter(
+                    (entry) =>
+                      entry.entity === entity &&
+                      entry.kind === 'form' &&
+                      entry.form !== undefined,
+                  );
+                  const createForm = forms?.find(
+                    (entry) => entry.formMode === 'create',
+                  );
+                  const editForm = forms?.find(
+                    (entry) => entry.formMode === 'edit',
+                  );
+                  const navigate = (
+                    target: string,
+                    id?: string,
+                    suffix = '',
+                  ) => {
                     const path =
-                      `collections/${target}${id ? `/${encodeURIComponent(id)}` : ''}` as const;
+                      `collections/${target}${id ? `/${encodeURIComponent(id)}` : ''}${suffix}` as const;
                     setPage(path);
                     window.history.pushState(
                       {},
@@ -672,24 +713,94 @@ export function WorkspaceApp({
                     );
                     window.scrollTo(0, 0);
                   };
-                  if (recordId)
-                    return detail ? (
-                      <RecordDetail
-                        key={`${context.workspace.id}/${entity}/${recordId}`}
+                  const stale = () => {
+                    const memory = listMemories.current.get(
+                      `${context.workspace.id}/${entity}`,
+                    );
+                    if (memory) memory.stale = true;
+                  };
+                  const toast = saved?.workspaceId === context.workspace.id &&
+                    saved.entity === entity && (
+                      <SavedToast
+                        key={saved.runId}
                         workspaceId={context.workspace.id}
+                        runId={saved.runId}
+                        schema={schema}
+                        onClose={() => {
+                          setSaved(undefined);
+                        }}
+                        onUndone={() => {
+                          stale();
+                          if (saved.created) navigate(saved.entity);
+                          else setDetailRevision((value) => value + 1);
+                        }}
+                      />
+                    );
+                  if (creating || action === 'edit') {
+                    const formView = creating ? createForm : editForm;
+                    if (!formView)
+                      return (
+                        <>
+                          <h1>{t('workspace.forbidden.title')}</h1>
+                          <p>{t('admin.denied')}</p>
+                          <Button
+                            onClick={() => {
+                              navigate(entity);
+                            }}
+                          >
+                            {t('admin.back')}
+                          </Button>
+                        </>
+                      );
+                    return (
+                      <RecordForm
+                        key={`${context.workspace.id}/${page}`}
+                        workspaceId={context.workspace.id}
+                        view={formView}
+                        schema={schema}
                         id={recordId}
-                        view={detail}
-                        editView={module?.views.find(
-                          (entry) =>
-                            entry.entity === entity &&
-                            entry.kind === 'form' &&
-                            entry.formMode === 'edit',
-                        )}
-                        onBack={() => {
-                          navigate(entity);
+                        onCancel={() => {
+                          if (recordId) navigate(entity, recordId);
+                          else navigate(entity);
+                        }}
+                        onDenied={() => {
+                          setPage(page);
                         }}
                         onOpen={navigate}
+                        onSaved={({ id, runId }) => {
+                          stale();
+                          setSaved({
+                            workspaceId: context.workspace.id,
+                            runId,
+                            entity,
+                            id,
+                            created: creating,
+                          });
+                          if (detail) navigate(entity, id);
+                          else navigate(entity);
+                        }}
                       />
+                    );
+                  }
+                  if (recordId)
+                    return detail ? (
+                      <>
+                        <RecordDetail
+                          key={`${context.workspace.id}/${entity}/${recordId}/${String(detailRevision)}`}
+                          workspaceId={context.workspace.id}
+                          id={recordId}
+                          view={detail}
+                          editView={editForm}
+                          onEdit={() => {
+                            navigate(entity, recordId, '/edit');
+                          }}
+                          onBack={() => {
+                            navigate(entity);
+                          }}
+                          onOpen={navigate}
+                        />
+                        {toast}
+                      </>
                     ) : (
                       <>
                         <h1>{t('admin.missing')}</h1>
@@ -703,23 +814,29 @@ export function WorkspaceApp({
                       </>
                     );
                   return view ? (
-                    <CollectionList
-                      key={`${context.workspace.id}/${entity}`}
-                      workspaceId={context.workspace.id}
-                      view={view}
-                      memories={listMemories.current}
-                      onOpen={
-                        detail
-                          ? (id) => {
-                              navigate(entity, id);
-                            }
-                          : undefined
-                      }
-                      createView={module?.views.find(
-                        (entry) =>
-                          entry.entity === entity && entry.kind === 'form',
-                      )}
-                    />
+                    <>
+                      <CollectionList
+                        key={`${context.workspace.id}/${entity}`}
+                        workspaceId={context.workspace.id}
+                        view={view}
+                        memories={listMemories.current}
+                        onOpen={
+                          detail
+                            ? (id) => {
+                                navigate(entity, id);
+                              }
+                            : undefined
+                        }
+                        onCreate={
+                          createForm
+                            ? () => {
+                                navigate(entity, 'new');
+                              }
+                            : undefined
+                        }
+                      />
+                      {toast}
+                    </>
                   ) : (
                     <>
                       <h1>

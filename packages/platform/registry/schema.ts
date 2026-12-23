@@ -6,6 +6,7 @@ import {
   type CollectionContext,
 } from '../../sdk/src/query.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
+import { adminFormFields } from '../../sdk/src/admin-form.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import {
   workspaceSchemaOutput,
@@ -45,6 +46,36 @@ export function workspaceSchema(
         ...(view.query ? { query: view.query } : {}),
         ...(view.command ? { command: view.command } : {}),
         ...(view.form ? { formMode: view.form.mode } : {}),
+        ...(view.kind === 'form' && view.form
+          ? (() => {
+              const command = module.commands.find(
+                (candidate) => candidate.name === view.command,
+              );
+              const table = module.tables[view.entity.split('.')[1] ?? ''];
+              if (!command || !table) return {};
+              return {
+                form: {
+                  ...(view.form.idInput ? { idInput: view.form.idInput } : {}),
+                  idOutput: view.form.idOutput,
+                  fields: adminFormFields(view, table.columns, command).map(
+                    ({ enumValues, ...field }) => ({
+                      ...field,
+                      ...(enumValues
+                        ? {
+                            enumLabels: Object.fromEntries(
+                              enumValues.map((value) => [
+                                value,
+                                `${view.entity}.${field.field}.${value}`,
+                              ]),
+                            ),
+                          }
+                        : {}),
+                    }),
+                  ),
+                },
+              };
+            })()
+          : {}),
         ...(view.kind === 'list' || view.kind === 'detail'
           ? (() => {
               const table = module.tables[view.entity.split('.')[1] ?? ''];
@@ -182,6 +213,24 @@ export function workspaceSchema(
     screens: (module.admin?.screens ?? [])
       .filter((screen) => allowed(screen.permission))
       .map(({ id, labelKey }) => ({ id, labelKey })),
+    ...(() => {
+      const references = Object.entries(
+        module.admin?.referenceQueries ?? {},
+      ).flatMap(([entity, name]) => {
+        const query = module.queries.find(
+          (candidate) =>
+            candidate.name === name && allowed(candidate.permission),
+        );
+        const titleField =
+          module.tables[entity.split('.')[1] ?? '']?.titleField;
+        return query && titleField
+          ? [[entity, { query: query.name, titleField }] as const]
+          : [];
+      });
+      return references.length
+        ? { references: Object.fromEntries(references) }
+        : {};
+    })(),
   }));
   return {
     modules: visible,
