@@ -203,3 +203,29 @@ it('projects declared enum keys and the title/search metadata without row data',
     ],
   });
 });
+
+it('C05-S13 projects admin.icon only when the manifest declares it', () => {
+  const actor = {
+    kind: 'user' as const,
+    accountId: crypto.randomUUID(),
+    role: 'staff' as const,
+    permissions: new Set(['sample.screen', 'sample.first', 'sample.second']),
+  };
+  const plain = fixture('sample');
+  const withIcon = {
+    ...fixture('contacts'),
+    admin: { ...plain.admin, icon: 'contact-round' as const },
+  };
+  const [first] = workspaceSchema([withIcon], {
+    ...actor,
+    permissions: new Set([
+      'contacts.screen',
+      'contacts.first',
+      'contacts.second',
+    ]),
+  }).modules;
+  const [second] = workspaceSchema([plain], actor).modules;
+  expect(first?.icon).toBe('contact-round');
+  expect(second).toBeDefined();
+  expect(second && 'icon' in second).toBe(false);
+});

@@ -83,6 +83,7 @@ export function workspaceSchema(
   const visible = modules.map((module) => ({
     id: module.id,
     labelKey: module.labelKey,
+    ...(module.admin?.icon === undefined ? {} : { icon: module.admin.icon }),
     views: (module.admin?.views ?? [])
       .filter(
         (view) =>
