@@ -424,6 +424,7 @@ export const vi = {
   'tasks.status.doing': 'Đang làm',
   'tasks.status.done': 'Xong',
   'tasks.status.cancelled': 'Đã huỷ',
+  'tasks.due.overdue': 'Trễ hạn',
   'tasks.error.title_required': 'Nhập tên công việc.',
   'tasks.error.title_too_long': 'Tên công việc không được quá 200 ký tự.',
   'tasks.error.nothing_to_update': 'Chọn ít nhất một thông tin cần cập nhật.',
