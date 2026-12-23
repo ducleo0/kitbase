@@ -339,7 +339,7 @@ Cấu hình đổi → design linter (đồng bộ) → tạo bản dựng nháp
 **Postgres là nguồn sự thật**, nhiều workspace chung một database:
 - Mọi bảng có cột `workspace_id`, bật **Row Level Security** để dữ liệu workspace này không lộ sang workspace khác.
 - **Bảng của module là bảng thật**, sinh ra từ migration trong manifest. Mọi workspace dùng chung cấu trúc, vì kit đã được chuẩn hoá.
-- **Trường tự thêm của workspace** lưu trong cột JSONB `ext`, có index khi cần.
+- **Trường tự thêm của workspace** (ADR-021): định nghĩa là dữ liệu trong `platform.custom_field`, giá trị trong cột `custom jsonb` + index GIN trên bảng module khai `TableMeta.custom`, ghi qua lệnh tạo/sửa của chính module. Không đổi cấu trúc DB lúc chạy, nên mọi bản cài cùng schema. Khác `ext.<namespace>` là trường mở rộng do module khai (ADR-005 C3, ADR-009 §6).
 - Workspace lớn về sau có thể tách sang database riêng.
 
 | Nhóm | Bảng chính |

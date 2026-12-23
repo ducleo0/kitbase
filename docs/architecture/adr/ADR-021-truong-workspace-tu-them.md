@@ -1,6 +1,6 @@
 # ADR-021 · Trường do workspace tự thêm: hợp đồng trước C08
 
-Trạng thái: **đề xuất** · Tech Lead · chờ người dùng duyệt
+Trạng thái: **đã duyệt** · người dùng · 23/12/2026 (PR #186), đồng ý cả 5 đề xuất ở mục "Quyết định người dùng đã chốt". Chưa áp dụng vào sản phẩm; hiện thực khi có story được PM và người dùng duyệt (§10). Việc áp dụng ngay chỉ có §9.
 Ngày: 2026-12-23
 Nguồn: [issue #144](https://github.com/ducleo0/kitbase/issues/144) (PM xác nhận 22/12/2026: không đổi N07, đặt trước C08 ở M3), [`roadmap.md`](../../product/roadmap.md) M3, [PDR-005](../../product/decisions/PDR-005-tu-host-thay-saas.md).
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §4/§7/§11, [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-005](ADR-005-manifest-module-kit.md) C2/C3 và "Khi nào xem lại", [ADR-009](ADR-009-truy-van-api-doc.md) §3/§6/§7/§8/§10, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §1/§5, [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md) §1, [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §3/§5/§8.2.
@@ -46,7 +46,7 @@ Liên quan: [ADR-002](ADR-002-lop-lenh.md) §4/§7/§11, [ADR-003](ADR-003-phan-
 | C1. Lệnh lõi `platform.set_custom_values` ghi thẳng vào bảng module | Một lệnh cho mọi thực thể | Lõi ghi bảng của module, bỏ qua `revision`, snapshot, khoá và bất biến của module; trái "module sở hữu bảng" |
 | **C2. Lệnh tạo/sửa của chính module nhận thêm input `custom`, kiểm bằng helper SDK** | Đi qua Lớp lệnh, đúng sở hữu, hoàn tác theo cơ chế sẵn có của module, một lần lưu form là một lệnh | Mỗi module bật trường tự thêm phải nối helper vào lệnh tạo/sửa |
 
-## Quyết định đề xuất
+## Quyết định
 
 **Nói gọn:**
 
@@ -102,7 +102,7 @@ Kiểu dùng đúng tên và nghĩa `ColumnMeta.kind` (ADR-018 §1, `module-mani
 - `ref`, `member` **không** dùng cho trường tự thêm: JSONB không có khoá ngoại, chặn xoá đích của ADR-018 §4 không thấy được. Cần thì viết lại khi có nhu cầu thật (khi đó A4 có khoá ngoại).
 - Giá trị trống là **không có khoá** trong JSON; không lưu `null`, không lưu chuỗi rỗng.
 
-### 3. Khai báo trong manifest (chuẩn 1.3, đề xuất)
+### 3. Khai báo trong manifest (chuẩn 1.3, chờ hiện thực)
 
 ```ts
 interface TableMeta {
@@ -114,7 +114,7 @@ interface TableMeta {
 - Module chọn bật cho từng bảng. Lõi không biết tên ngành; bảng nào mở là quyết định của module và PM. Chỉ bảng chính có truy vấn danh sách (ADR-009 §6) mới được khai; validator kiểm.
 - Bảng khai `custom` phải có cột `custom jsonb NOT NULL DEFAULT '{}'` với ràng buộc `jsonb_typeof(custom) = 'object'` và kích thước tối đa 16 KB, cộng index `GIN (custom)` (toán tử mặc định `jsonb_ops`). Test manifest kiểm hai chiều như các cột khác (ADR-005 §6.6) và kiểm có index (ADR-009 §8).
 - Cột `custom` **không** khai trong `columns`, không vào `search_text`, không phải cột nhật ký. Nếu module hoàn tác bằng snapshot thì bảng snapshot cũng có cột `custom`; test hoàn tác bắt buộc phủ trường tự thêm.
-- Tên cột là `custom`, không dùng `ext` như `overview.md` §5 và ADR-005 viết, để không lẫn với `ext.<namespace>` của trường mở rộng do module khai (ADR-009 §6). Khi duyệt ADR này, Tech Lead cập nhật hai chỗ đó.
+- Tên cột là `custom`, không dùng `ext` như `overview.md` §5 và ADR-005 viết, để không lẫn với `ext.<namespace>` của trường mở rộng do module khai (ADR-009 §6). Hai chỗ đó đã được cập nhật trỏ về ADR này khi duyệt (23/12/2026); ADR-009 §10 cũng vậy.
 - `contract_hash` gồm cờ `custom` của bảng. Định nghĩa trường là dữ liệu, không vào hash; `schemaHash` của `platform.get_workspace_schema` gồm định nghĩa active (mục 5) để admin và agent tải lại khi đổi.
 
 ### 4. Ghi giá trị qua lệnh của module (Lớp lệnh)
@@ -160,7 +160,7 @@ interface CustomFieldsHelper {
 | `platform.archive_custom_field` | Ẩn trường, giữ dữ liệu | `platform.restore_custom_field` |
 | `platform.restore_custom_field` | Hiện lại (kiểm giới hạn 30) | `platform.archive_custom_field` |
 
-- Quyền mới `platform.manage_custom_fields`, đề xuất `grant: 'owner_only'` (ADR-015): đổi cấu trúc dữ liệu chung của cả workspace. Xem câu hỏi mở 1.
+- Quyền mới `platform.manage_custom_fields`, `grant: 'owner_only'` (ADR-015): đổi cấu trúc dữ liệu chung của cả workspace. Kit không cấp được cho Nhân viên (quyết định 1).
 - Cả bốn lệnh `agent: 'propose'`: agent (C12, C08 sau này) chỉ tạo bản nháp, Chủ duyệt. Kit có thể khai trường mẫu bằng `seed` là danh sách lệnh `define_custom_field` (ADR-005 §2), không cần cơ chế riêng.
 - Lệnh kiểm `entity` thuộc module **đang active** và bảng có `custom`. Module bị tắt: định nghĩa giữ nguyên, ẩn theo module (ADR-005 §5); bật lại là thấy lại.
 - Nhãn trường là dữ liệu người dùng: agent và cổng LLM coi nhãn là dữ liệu, không phải chỉ dẫn (chống chèn lệnh qua nhãn).
@@ -219,15 +219,17 @@ Bước 1–3 song song được với bước 5 phần thiết kế. Mỗi bư�
 
 - Dễ: không DDL lúc chạy, không quyền mới cho DB; RLS, xoá, hoàn tác đi theo dòng của module; hợp đồng tách khỏi cách lưu.
 - Khó hơn: lõi tự kiểm kiểu giá trị JSON (Postgres không kiểm); mỗi module bật `custom` phải nối helper vào lệnh tạo/sửa và snapshot; bộ chạy truy vấn có thêm một nhánh lọc.
-- Việc phải làm thêm: cập nhật `overview.md` §5, ADR-005 (dòng "Cột JSONB `ext`"), ADR-009 §10 trỏ về ADR này sau khi duyệt; copy cho lỗi chung `platform.custom_field.*` và màn quản lý (UX/PM khi có story).
+- Việc phải làm thêm: copy cho lỗi chung `platform.custom_field.*` và màn quản lý (UX/PM khi có story); PM xếp lịch hiện thực (quyết định 5). Đã xong khi duyệt: `overview.md` §5, ADR-005 (dòng "Cột JSONB `ext`"), ADR-009 §10 trỏ về ADR này.
 
-## Câu hỏi mở cho người dùng
+## Quyết định người dùng đã chốt (23/12/2026)
 
-1. **Ai được thêm/sửa/ẩn trường?** (a) Chỉ Chủ (`owner_only`). (b) Kit cấp được cho Nhân viên. *Đề xuất: (a)*, vì đổi cấu trúc dữ liệu chung; mở sau khi có khách cần.
-2. **Kiểu trường bản đầu** chỉ gồm chữ, đoạn văn, SĐT, email, lựa chọn, ngày (đúng các kiểu admin đã hỗ trợ); số, tiền, có/không thêm khi admin hỗ trợ. *Đề xuất: đồng ý.*
-3. **Lọc bản đầu** chỉ "bằng / thuộc danh sách / trống", chưa sắp, chưa tìm, chưa lọc khoảng ngày. *Đề xuất: đồng ý*; xem lại theo điều kiện dưới.
-4. **Giới hạn 30 trường mỗi loại dữ liệu.** *Đề xuất: đồng ý*; PM đổi được mà không cần ADR.
-5. **Khi nào hiện thực:** ADR này không xếp lịch. PM đưa vào roadmap khi có khách xin (gợi ý cùng hoặc sau C12, vì C12 là nơi agent gặp câu hỏi này nhiều nhất).
+Người dùng duyệt ADR và đồng ý cả 5 đề xuất (PR #186, issue #144):
+
+1. **Ai được thêm/sửa/ẩn trường:** chỉ Chủ (`owner_only`, §6). Kit không cấp được cho Nhân viên; mở rộng sau khi có khách cần thì cần ADR bổ sung (đổi `grant` theo ADR-015).
+2. **Kiểu trường bản đầu:** chữ, đoạn văn, SĐT, email, lựa chọn, ngày (§2, đúng allowlist admin C05). Số, tiền, có/không thêm khi renderer admin hỗ trợ (thay đổi cộng thêm). Không `ref`, `member`, `datetime`.
+3. **Lọc bản đầu:** chỉ "bằng / thuộc danh sách / trống" (`eq`, `in`, `isNull`, §5). Chưa sắp, chưa tìm `q`, chưa lọc khoảng; xem lại theo mục dưới.
+4. **Giới hạn:** 30 trường active mỗi loại dữ liệu mỗi workspace (§1). PM đổi được mà không cần ADR.
+5. **Lịch hiện thực:** ADR không xếp lịch; PM đưa vào roadmap (gợi ý cùng hoặc sau C12, nơi agent gặp câu hỏi này nhiều nhất). Trước đó chỉ áp dụng §9.
 
 ## Khi nào xem lại
 
