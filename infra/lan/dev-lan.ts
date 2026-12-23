@@ -104,6 +104,29 @@ function compose(
   return result.status === 0;
 }
 
+/** Async so a signal can arrive (and be handled) while compose is working. */
+function composeAsync(
+  files: readonly string[],
+  args: readonly string[],
+  env: Environment,
+  onStart: (child: ChildProcess) => void,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn(
+      'docker',
+      ['compose', ...files.flatMap((file) => ['-f', file]), ...args],
+      { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] },
+    );
+    onStart(child);
+    child.on('error', () => {
+      resolve(false);
+    });
+    child.on('close', (code) => {
+      resolve(code === 0);
+    });
+  });
+}
+
 function restoreMailpit(): void {
   say('Returning Mailpit to localhost only...');
   const env: Environment = { ...process.env };
@@ -114,7 +137,7 @@ function restoreMailpit(): void {
     );
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const problems = environmentProblems(process.env);
   if (problems.length)
     fail(
@@ -124,6 +147,34 @@ function main(): void {
         'See README "Chạy Kitbase trên máy" for the list of variables.',
       ].join('\n'),
     );
+
+  // Cleanup is armed before anything can put Mailpit on the LAN: a signal at
+  // any point from here on ends with Mailpit back on 127.0.0.1 only.
+  const children: ChildProcess[] = [];
+  let stopping = false;
+  const isStopping = () => stopping;
+  let startingUp: ChildProcess | undefined;
+  let handler: (code: number) => void = (code) => {
+    if (stopping) return;
+    stopping = true;
+    const finish = () => {
+      restoreMailpit();
+      process.exit(code);
+    };
+    const pending = startingUp;
+    if (pending && pending.exitCode === null && pending.signalCode === null) {
+      pending.once('close', finish);
+      pending.kill('SIGTERM');
+    } else finish();
+  };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(sig, () => {
+      handler(0);
+    });
+  process.on('uncaughtException', (error) => {
+    process.stderr.write(`dev:lan: ${error.message}\n`);
+    handler(1);
+  });
 
   let ip: string;
   try {
@@ -146,19 +197,20 @@ function main(): void {
     mailpitPassword,
   });
 
-  if (
-    !compose(
-      [baseCompose, lanCompose],
-      ['up', '-d', '--wait', 'postgres', 'mailpit'],
-      envs.mailpit,
-    )
-  ) {
+  const up = await composeAsync(
+    [baseCompose, lanCompose],
+    ['up', '-d', '--wait', 'postgres', 'mailpit'],
+    envs.mailpit,
+    (child) => {
+      startingUp = child;
+    },
+  );
+  // A signal during startup already restored Mailpit and is exiting.
+  if (isStopping()) return;
+  if (!up) {
     restoreMailpit();
     fail('docker compose failed. Is Docker Desktop running?');
   }
-
-  const children: ChildProcess[] = [];
-  let stopping = false;
 
   const stop = (code: number) => {
     if (stopping) return;
@@ -204,15 +256,7 @@ function main(): void {
     children.push(child);
   };
 
-  process.on('SIGINT', () => {
-    stop(0);
-  });
-  process.on('SIGTERM', () => {
-    stop(0);
-  });
-  process.on('SIGHUP', () => {
-    stop(0);
-  });
+  handler = stop;
 
   // No `tsx watch`: a crash (for example a refused variable) must end the
   // process so this command stops everything instead of serving half a stack.
@@ -261,4 +305,4 @@ function signal(child: ChildProcess, sig: NodeJS.Signals): void {
   }
 }
 
-main();
+void main();
