@@ -1,19 +1,21 @@
 # ADR-022 · Đóng gói và cài đặt bản tự host (C15)
 
 Trạng thái: **đề xuất**, chờ product owner duyệt
-Ngày: 22/12/2026
-Issue: #166 · Nguồn: PDR-005, `docs/product/epics/C15-cai-dat-tu-host/` (`origin/main` tại `ccd98b3`)
+Ngày: 22/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` (sau C15-S01, `pnpm dev:lan`, ADR-019 §6.1)
+Issue: #166 · Nguồn: PDR-005, `docs/product/epics/C15-cai-dat-tu-host/`
 Bổ sung: ADR-001 (khối chạy, phục vụ file admin), ADR-003 §3 (role trong bản cài của khách), ADR-006 / ADR-014 §4 (đăng ký đóng, người quản trị đầu tiên), ADR-016 §6 (bước đăng ký snapshot chạy ở đâu). Thay phần "email, nơi đặt máy chủ" của ADR-008 (giữ chỗ, chưa viết) cho bản tự host. Cập nhật phiên bản, sao lưu, khôi phục **không** ở đây: #167 (C14, M2). Rà toàn bộ ADR cũ: #168.
 
 ## Bối cảnh
 
 Từ 22/12/2026 Kitbase là phần mềm khách tự cài (PDR-005). Một bản cài vẫn chia nhiều workspace; luật kiến trúc 1–7 giữ nguyên. Mục tiêu C15: người biết dùng máy chủ Linux cơ bản đi từ máy trống tới lúc Chủ đăng nhập trên điện thoại qua HTTPS trong ≤ 60 phút; bản cài mặc định đóng; thiếu cấu hình thì nói rõ thiếu gì.
 
-Hiện trạng mã (`ccd98b3`):
+Hiện trạng mã (`f29b1b8`):
 
 - Ba tiến trình chạy bằng `tsx` từ mã nguồn: `apps/api`, `apps/workers`, và `pnpm db:migrate` (`apps/api/src/migrate.ts`). Admin là Vite SPA, khi dev được Vite proxy `/api` sang API. Chưa có Dockerfile, chưa có cấu hình production. `infra/docker-compose.yml` chỉ có Postgres 18 và Mailpit cho máy dev.
 - `db:migrate` cần `MIGRATION_DATABASE_URL` (role có `CREATEROLE` và được `SET ROLE kitbase_owner`), tự tạo `kitbase_owner` (NOLOGIN), `kitbase_app`, `kitbase_sys` với mật khẩu lấy từ `DATABASE_APP_URL` / `DATABASE_SYS_URL`, chạy migration, kiểm hợp đồng module, đăng ký snapshot (ADR-016 §6) và tạo hàng đợi pg-boss (ADR-017 §6). Role đã có thì **không** đổi mật khẩu.
-- Mỗi tiến trình tự kiểm biến bằng zod, nhưng biến lẻ tẻ: SMTP mặc định `127.0.0.1:1025` (Mailpit), SMTP chưa có đăng nhập/TLS, địa chỉ người gửi cố định `no-reply@kitbase.local`. `INVITATION_TOKEN_SECRET` khai riêng cho API và worker, lệch thì lời mời hỏng.
+- C15-S01 (PR #173) đã có `packages/platform/env.ts`: `parseEnvironment` + `EnvironmentError` báo `TÊN_BIẾN: lý do` (lý do là câu tiếng Anh như `missing`, `must be at least 32 characters`), không in giá trị, không gắn `ZodError`. Nhưng mỗi tiến trình vẫn có schema zod riêng (`apps/api/src/env.ts`, `packages/platform/worker-runtime.ts`, `packages/platform/tenancy/migrations/cli.ts`), biến lẻ tẻ: SMTP mặc định `127.0.0.1:1025` (Mailpit), SMTP chưa có đăng nhập/TLS, địa chỉ người gửi cố định `no-reply@kitbase.local`. `INVITATION_TOKEN_SECRET` khai riêng cho API và worker, lệch thì lời mời hỏng.
+- `pnpm dev:lan` (PR #200) chạy bản dev qua HTTPS tự ký trên IP mạng nhà: một origin HTTPS chung cho API và worker (cookie `Secure`, đường dẫn trong email mở được trên điện thoại), API chỉ nghe `127.0.0.1`, không tin IP chuyển tiếp, danh sách cho phép vẫn bật, chỉ đưa cấu hình hợp lệ vào các chốt kiểm có sẵn chứ không nới chốt nào. Đây là công cụ dev, không phải đường cài cho khách.
+- Better Auth 1.7 (giới hạn số lần xin mã theo IP) đọc IP từ `X-Forwarded-For` khi header chỉ có một địa chỉ; không có header thì ở production mọi người dùng chung một hạn mức.
 - Danh sách cho phép đăng ký (C01-S08) đã có: bảng `identity.signup_allowlist`, CLI `pnpm admin:allowlist`, chính sách cho qua khi đã có tài khoản / có trong danh sách / có lời mời còn hạn. Cờ `SIGNUP_ALLOWLIST_ENABLED=false` vẫn mở được đăng ký ở production.
 - Module/kit fixture chỉ nằm trong `tests/` và file test; composition sản phẩm chỉ có `contacts`, `tasks`, kit `starter`.
 
@@ -88,19 +90,20 @@ Chọn A1, B1, C1, D1, E1, F1.
 | `kitbase-<phiên bản>-install.tar.gz` | `compose.yaml`, `Caddyfile`, `kitbase.env.example`, script `kitbase`, `HUONG-DAN-CAI.md` (S05) |
 | `SHA256SUMS` | Mã kiểm hai file trên; hướng dẫn có lệnh kiểm |
 
-- **Image Kitbase** (một image, ba lệnh chạy): `migrate`, `api`, `workers`, cộng các lệnh vận hành `check-config`, `mail-test`, `jobs`. Chứa mã `apps/`, `packages/` và `node_modules` chỉ gồm phụ thuộc chạy; admin đã build thành file tĩnh. Bản đầu **chạy mã TS bằng `tsx` đã ghim**, không bundle: đường dẫn migration SQL của từng module dựa vào `import.meta.url`, bundle sẽ làm vỡ. Chạy bằng user không phải root. `BUILD_SHA` gắn vào image lúc build, người cài không khai.
-- **API phục vụ file admin** cùng origin (đúng ADR-001): mọi đường không bắt đầu bằng `/api` trả file tĩnh, không có thì trả `index.html`. File có hash trong tên được cache lâu; `index.html` không cache. Chỉ bật khi `NODE_ENV=production`; khi dev vẫn dùng Vite.
+- **Image Kitbase** (một image, ba lệnh chạy): `migrate`, `api`, `workers`, cộng các lệnh vận hành `check-config`, `mail-test`, `jobs`. Chứa mã `apps/`, `packages/` và `node_modules` chỉ gồm phụ thuộc chạy; admin đã build thành file tĩnh. Bản đầu **chạy mã TS bằng `tsx` đã ghim**, không bundle: đường dẫn migration SQL của từng module dựa vào `import.meta.url`, bundle sẽ làm vỡ. `tsx` hiện chỉ là phụ thuộc dev ở gốc repo, nên S02 phải đưa nó vào phụ thuộc chạy của image (ghim đúng phiên bản trong lockfile); đây là ngoại lệ duy nhất của quy tắc "chỉ phụ thuộc chạy". Chạy bằng user không phải root. `BUILD_SHA` gắn vào image lúc build, người cài không khai.
+- **API phục vụ file admin** cùng origin (đúng ADR-001): mọi đường không thuộc `/api/*` và khác `/healthz` trả file tĩnh, không có thì trả `index.html`. File có hash trong tên được cache lâu; `index.html` không cache. Chỉ bật khi `NODE_ENV=production`; khi dev vẫn dùng Vite.
 - **Dịch vụ trong `compose.yaml`:**
 
   | Dịch vụ | Image | Ghi chú |
   |---|---|---|
-  | `postgres` | `postgres:18` chính thức, ghim digest | Volume `postgres-data`. **Không** khai `ports`: chỉ các container khác thấy |
+  | `postgres` | `postgres:18` chính thức, ghim digest | Volume `postgres-data` gắn vào `/var/lib/postgresql` như `infra/docker-compose.yml` (image 18 đặt dữ liệu ở thư mục con theo bản chính, để sau này nâng bản không phải đổi điểm gắn). **Không** khai `ports`: chỉ các container khác thấy |
   | `migrate` | `kitbase` | Chạy một lần mỗi lần `up` (§2) |
   | `api` | `kitbase` | Chờ `migrate` xong thành công. Không khai `ports` |
   | `workers` | `kitbase` | Chờ `migrate` xong thành công. `/healthz` như ADR-017 §6 |
   | `caddy` | `caddy:2` chính thức, ghim digest | Chỉ dịch vụ này mở cổng 80 và 443. Volume `caddy-data` giữ chứng chỉ |
 
-  Dịch vụ chạy lâu dùng `restart: unless-stopped`. Log Docker giới hạn (`max-size` 10 MB × 5 file mỗi dịch vụ) để không đầy ổ.
+  Dịch vụ chạy lâu dùng `restart: unless-stopped`; `migrate` dùng `restart: "no"`. Kiểm khoẻ chạy **bên trong** container bằng `node` (image không có `curl`), nên `/healthz` của worker vẫn chỉ nghe `127.0.0.1` như hiện tại. Log Docker giới hạn (`max-size` 10 MB × 5 file mỗi dịch vụ) để không đầy ổ.
+- **Chỉ build gói phát hành từ tag** `v0.<n>.0` đã qua CI đủ, gồm kiểm phiên bản hợp đồng (ADR-016 §5, ADR-019 §6.1): ở bản tự host, bản minor chạy thẳng trên máy khách khi nâng cấp, nên không build gói từ nhánh chưa kiểm.
 - **Không có registry ở bản đầu.** Script `./kitbase up` tự `docker load` file image nằm cùng thư mục nếu máy chưa có đúng tag. Postgres và Caddy kéo từ Docker Hub theo digest.
 - **Máy chủ:**
 
@@ -124,7 +127,7 @@ Chọn A1, B1, C1, D1, E1, F1.
 1. **Kiểm cấu hình** bằng lệnh `check-config` của image (§4). Lỗi → in danh sách mục sai, thoát, không khởi động gì.
 2. Nạp image nếu thiếu; `docker compose up -d`.
 3. Dịch vụ `migrate` chạy `db:migrate` hiện có, không đổi thứ tự bên trong: tạo role → migration → kiểm hợp đồng module → **đăng ký snapshot** (ADR-016 §6) → tạo hàng đợi pg-boss (ADR-017 §6) → **thêm email quản trị vào danh sách cho phép** (§6). Chạy lại nhiều lần không đổi gì (migration đã chạy bỏ qua, snapshot cùng nội dung là no-op, thêm email đã có là no-op).
-4. `api` và `workers` chỉ khởi động khi `migrate` thoát mã 0 (`depends_on: condition: service_completed_successfully`). Khi khởi động, cả hai kiểm snapshot khớp như hiện tại; lệch thì không sẵn sàng.
+4. `api` và `workers` chỉ khởi động khi `migrate` thoát mã 0 (`depends_on: condition: service_completed_successfully`). Khi khởi động, cả hai giữ kiểm snapshot hiện có (ADR-016 §5): snapshot của tập module trong image phải có và khớp hash, code của module đã đăng ký phải cùng major; thiếu hoặc lệch major thì không sẵn sàng. Vì `migrate` của cùng image vừa đăng ký snapshot nên lần `up` bình thường luôn khớp.
 5. `caddy` chỉ khởi động khi `api` báo khoẻ (`/healthz`). Vì vậy **chưa migrate xong thì không có gì nghe cổng 443**: người dùng không vào được bản cài nửa vời.
 6. Script chờ `api`, `workers` khoẻ rồi in địa chỉ `https://<tên miền>`. Bước nào lỗi thì in log của đúng dịch vụ đó (không in biến môi trường).
 
@@ -139,15 +142,15 @@ Chọn A1, B1, C1, D1, E1, F1.
 - Dùng siêu người dùng cho `migrate` là **đúng đường đã chạy trong dev, CI và e2e**; không thêm role đăng nhập riêng cho migration ở bản đầu. `api`, `workers` **không** nhận `POSTGRES_PASSWORD` hay `MIGRATION_DATABASE_URL`.
 - `DEPLOY_ACTOR` cố định `self-host` trong compose (không chứa tên người); `BUILD_SHA` lấy từ image.
 - Máy chủ khởi động lại: Docker tự bật (systemd) và tự chạy lại các dịch vụ `restart: unless-stopped`; `migrate` không chạy lại (dữ liệu đã đúng phiên bản). `api`/`workers` lên trước Postgres thì thoát lỗi và được Docker chạy lại tới khi Postgres sẵn sàng; S02 kiểm điều này bằng một lần khởi động lại máy thật.
-- **Không đổi mật khẩu database trong `kitbase.env` sau lần chạy đầu:** `migrate` không cập nhật mật khẩu role đã có. `check-config` chưa phát hiện được việc này; hướng dẫn S05 ghi rõ. Đổi bí mật thuộc C14 (#167).
+- **Không đổi mật khẩu database trong `kitbase.env` sau lần chạy đầu** (`POSTGRES_PASSWORD`, `KITBASE_APP_DB_PASSWORD`, `KITBASE_SYS_DB_PASSWORD`): image Postgres chỉ đọc `POSTGRES_PASSWORD` khi khởi tạo volume trống, và `migrate` không cập nhật mật khẩu role đã có. `check-config` chưa phát hiện được việc này; hướng dẫn S05 ghi rõ. Đổi bí mật thuộc C14 (#167).
 
 ### 3. HTTPS và tên miền (câu 3)
 
 - **Bắt buộc một tên miền công khai** (ví dụ `kitbase.tiemlan.vn`) có bản ghi A trỏ về IP công khai của máy chủ, cổng 80 và 443 mở từ Internet. Caddy tự xin chứng chỉ Let's Encrypt, tự gia hạn, tự chuyển `http://` sang `https://`. Chứng chỉ lưu ở volume `caddy-data`; mất volume thì xin lại (Let's Encrypt giới hạn số lần xin mỗi tuần, hướng dẫn S05 cảnh báo không xoá volume).
 - `Caddyfile` trong gói: một khối theo `{$KITBASE_DOMAIN}`, `reverse_proxy api:3000`, header `Strict-Transport-Security: max-age=31536000` (không `includeSubDomains`, vì tên miền thường là tên miền con của doanh nghiệp). Không bật HTTP/3 riêng; dùng mặc định của Caddy.
-- **API tin địa chỉ IP do Caddy gửi** (`X-Forwarded-For`) để giới hạn số lần xin mã đăng nhập đúng theo người dùng thật. An toàn vì API không mở cổng ra ngoài, chỉ Caddy gọi được. S02 có test: hai IP khác nhau không dùng chung hạn mức.
+- **API dùng địa chỉ IP do Caddy gửi** (`X-Forwarded-For`) để giới hạn số lần xin mã đăng nhập đúng theo người dùng thật. Better Auth đã đọc header này mặc định (một địa chỉ); không thêm `trustedProxies`. An toàn vì hai điều kiện, cả hai phải giữ: (1) API không mở cổng ra ngoài, chỉ Caddy gọi được qua mạng nội bộ của compose; (2) `Caddyfile` **không** khai `trusted_proxies`, nên Caddy bỏ `X-Forwarded-For` do trình duyệt tự gửi và thay bằng IP thật của kết nối. `pnpm dev:lan` không cần điều này vì là bản dev cho một người trên mạng nhà; trên máy chủ thật, nếu Caddy không ghi đè header thì kẻ lạ tự đặt IP giả để né hạn mức. S02 có test: hai IP khác nhau không dùng chung hạn mức; một `X-Forwarded-For` giả gửi từ ngoài không đổi được hạn mức.
 - `APP_ORIGIN` = `https://<KITBASE_DOMAIN>`, dựng trong compose. Cookie phiên tự có cờ `Secure`.
-- **Chỉ có IP nội bộ / máy không nhận kết nối từ Internet: không hỗ trợ ở bản đầu.** Không có chứng chỉ được trình duyệt tin cho IP nội bộ, mà điện thoại cần HTTPS không cảnh báo (S02-3). Ba hướng để sau, chọn khi có khách thật cần: (a) Caddy `tls internal` và cài chứng chỉ gốc lên từng máy; (b) xác thực tên miền qua DNS (cần bản Caddy có plugin nhà cung cấp DNS); (c) đường hầm như Cloudflare Tunnel. Doanh nghiệp chưa có tên miền thì mua một tên miền (khoảng vài trăm nghìn đồng/năm) hoặc dùng tên miền con có sẵn.
+- **Chỉ có IP nội bộ / máy không nhận kết nối từ Internet: không hỗ trợ ở bản đầu.** Không có chứng chỉ được trình duyệt tin cho IP nội bộ, mà điện thoại cần HTTPS không cảnh báo (S02-3). Ba hướng để sau, chọn khi có khách thật cần: (a) Caddy `tls internal` và cài chứng chỉ gốc lên từng máy (gần với cách `pnpm dev:lan` làm cho dev, ở đó mỗi thiết bị chấp nhận cảnh báo một lần, không đạt S02-3); (b) xác thực tên miền qua DNS (cần bản Caddy có plugin nhà cung cấp DNS); (c) đường hầm như Cloudflare Tunnel. Doanh nghiệp chưa có tên miền thì mua một tên miền (khoảng vài trăm nghìn đồng/năm) hoặc dùng tên miền con có sẵn.
 - CI không xin được chứng chỉ thật: test khói (§8) dùng một file compose phụ chỉ có trong repo, bật `tls internal`. File này **không** nằm trong gói cài.
 
 ### 4. Cấu hình và bí mật (câu 4)
@@ -173,8 +176,8 @@ Chọn A1, B1, C1, D1, E1, F1.
 
 - **Compose dựng các biến nội bộ**, người cài không khai: `NODE_ENV=production`, `APP_ORIGIN`, `DATABASE_APP_URL`, `DATABASE_SYS_URL`, `MIGRATION_DATABASE_URL`, `API_HOST=0.0.0.0`, `API_PORT`, `WORKERS_HEALTH_PORT`, `DEPLOY_ACTOR`. Mỗi dịch vụ chỉ nhận biến trong cột cuối; không dùng `env_file` chung cho mọi dịch vụ.
 - **Bí mật dùng chung API và worker** (`INVITATION_TOKEN_SECRET`, SMTP, URL database) đọc từ **cùng một dòng** trong `kitbase.env`, nên không thể lệch.
-- **Một schema cấu hình dùng chung** trong `packages/platform` (zod) định nghĩa mọi biến trên, hai chế độ: *dev* (`NODE_ENV` khác `production`: giữ mặc định localhost, Mailpit, đăng ký mở như C01-S08 ca 4) và *production* (mọi mục bảng trên bắt buộc, không mặc định Mailpit, không mặc định database local). `api`, `workers`, `migrate`, `check-config` cùng dùng schema này thay cho các khối `z.object(...).parse(process.env)` rời rạc hiện có.
-- **Báo lỗi cấu hình:** gom **mọi** lỗi một lần, mỗi dòng `TÊN_BIẾN: mã_lỗi` (`missing`, `invalid_format`, `too_short`, `not_allowed_in_production`, `must_differ`…). **Không bao giờ in giá trị**, kể cả biến không bí mật (tránh lộ email). Không in nguyên `ZodError`. Mã lỗi giải nghĩa bằng tiếng Việt trong hướng dẫn S05 mục "Khi gặp lỗi"; thông báo CLI không cần khoá copy mới. Lỗi ở `api`/`workers` lúc chạy (phòng khi ai đó chạy compose không qua script) dùng cùng định dạng rồi thoát mã khác 0.
+- **Một schema cấu hình dùng chung** trong `packages/platform` (zod, mở rộng `packages/platform/env.ts` của C15-S01) định nghĩa mọi biến trên, hai chế độ: *dev* (`NODE_ENV` khác `production`: giữ mặc định localhost, Mailpit, đăng ký mở như C01-S08 ca 4) và *production* (mọi mục bảng trên bắt buộc, không mặc định Mailpit, không mặc định database local). `api`, `workers`, `migrate`, `check-config` cùng dùng schema này thay cho các khối `z.object(...).parse(process.env)` rời rạc hiện có.
+- **Báo lỗi cấu hình:** vẫn qua `EnvironmentError` hiện có (một chỗ in duy nhất); gom **mọi** lỗi một lần, mỗi dòng `TÊN_BIẾN: mã_lỗi`, đổi lý do dạng câu hiện nay sang mã cố định (`missing`, `invalid_format`, `too_short`, `not_allowed_in_production`, `must_differ`…) để hướng dẫn S05 tra được. Dòng cuối trỏ README khi dev, trỏ `HUONG-DAN-CAI.md` khi production. **Không bao giờ in giá trị**, kể cả biến không bí mật (tránh lộ email). Không in nguyên `ZodError`. Mã lỗi giải nghĩa bằng tiếng Việt trong hướng dẫn S05 mục "Khi gặp lỗi"; thông báo CLI không cần khoá copy mới. Lỗi ở `api`/`workers` lúc chạy (phòng khi ai đó chạy compose không qua script) dùng cùng định dạng rồi thoát mã khác 0.
 - **Không in bí mật ra log:** không log biến môi trường hay đối tượng cấu hình; lỗi kết nối database/SMTP chỉ log mã lỗi, không log URL có mật khẩu. Hướng dẫn S05 không dùng `docker compose config` (lệnh này in giá trị).
 - Đổi bí mật sau khi chạy: `AUTH_SECRET` đổi → mọi người phải đăng nhập lại; `INVITATION_TOKEN_SECRET` đổi → liên kết mời đang chờ hết dùng được (Chủ bấm "Gửi lại"); mật khẩu database: xem §2. Quy trình xoay bí mật thuộc C14.
 
@@ -192,7 +195,7 @@ Chọn A1, B1, C1, D1, E1, F1.
 
   In mã kèm mã phản hồi SMTP nếu có; không in mật khẩu, không in lại địa chỉ người nhận. Thoát mã 0 chỉ khi `sent`.
 - **Địa chỉ công khai trong email** là `APP_ORIGIN` = `https://<KITBASE_DOMAIN>`, chung cho email đăng nhập (API) và email mời (worker). Ở production schema cấu hình từ chối `APP_ORIGIN` không phải `https` hoặc trỏ `localhost`/IP.
-- **Email đăng nhập vẫn gửi thẳng trong yêu cầu** như ADR-017 §7 (Q2 của C04), **không** qua việc nền: mã đăng nhập hết hạn sau vài phút, thử lại trong 2–3 giờ không có ích. SMTP lỗi → API báo người dùng chưa gửi được (như hiện tại), log mã lỗi `auth.email_failed` không có địa chỉ, người dùng bấm gửi lại. **Email mời** giữ subscriber `identity.send_invitation_email` với thử lại `external` và `job_failure` (ADR-017 §7). Dấu vết cho người cài: `./kitbase jobs` (bọc `pnpm ops:jobs`) và `./kitbase logs`.
+- **Email đăng nhập vẫn gửi thẳng trong yêu cầu** như ADR-017 §7 (Q2 của C04), **không** qua việc nền: mã đăng nhập hết hạn sau 15 phút, thử lại trong 2–3 giờ không có ích. SMTP lỗi → API trả `EMAIL_SEND_FAILED` (503) để màn đăng nhập báo chưa gửi được (như hiện tại), log `login_email_failed` chỉ kèm dấu băm `subject`, không có địa chỉ; người dùng bấm gửi lại. **Email mời** giữ subscriber `identity.send_invitation_email` với thử lại `external` và `job_failure` (ADR-017 §7). Dấu vết cho người cài: `./kitbase jobs` (bọc `pnpm ops:jobs`) và `./kitbase logs`.
   - **Lệch với S03-5:** tiêu chí đó viết "gửi email đăng nhập … việc nền thử lại theo C04". Đề xuất PM sửa S03-5 thành: email **mời** thử lại theo C04; email đăng nhập lỗi thì người dùng thấy báo và gửi lại được, log có mã lỗi.
 - Log gửi thư (cả hai đường): không có địa chỉ người nhận, nội dung, mã hay đường dẫn đăng nhập (S03-6, luật 6).
 
@@ -221,8 +224,8 @@ Chọn A1, B1, C1, D1, E1, F1.
 
 | Story | Mục | Ghi chú |
 |---|---|---|
-| C15-S01 (#161) | §4 (không bắt buộc) | S01 không chờ ADR. Nếu S01 làm phần "thiếu biến thì báo", nên đặt ngay vào schema cấu hình chung ở §4 để S02 dùng lại |
-| C15-S02 (#162) | §1, §2, §3, §4, §7, §8 | Image, compose, Caddy, script `kitbase` (`init`, `check`, `up`, `down`, `status`, `logs`), schema cấu hình, API phục vụ admin, tin IP từ Caddy |
+| C15-S01 (#161) | — | Đã xong (PR #173). `packages/platform/env.ts` của S01 là điểm xuất phát cho schema cấu hình chung ở §4 |
+| C15-S02 (#162) | §1, §2, §3, §4, §7, §8 | Image, compose, Caddy, script `kitbase` (`init`, `check`, `up`, `down`, `status`, `logs`), schema cấu hình, API phục vụ admin, IP từ Caddy |
 | C15-S03 (#163) | §4 (biến SMTP, `MAIL_FROM_*`), §5 | `smtpMailer` có đăng nhập/TLS, `mail-test`, `./kitbase jobs`; PM sửa S03-5 theo §5 |
 | C15-S04 (#164) | §2 bước 3, §4 (`KITBASE_ADMIN_EMAIL`), §6 | Cần khoá copy từ UX-lite |
 | C15-S05 (#165) | §1 (máy chủ), §3 (tên miền, cổng), §4 (giải nghĩa mã lỗi, cảnh báo đổi mật khẩu), §5 (`mail-test`) | Ghi đỉnh RAM đo được khi diễn tập |
@@ -249,7 +252,7 @@ Thứ tự: S02 trước (S03, S04 cần compose và schema cấu hình). Sau kh
 
 **Việc phải làm thêm**
 
-- `packages/platform`: schema cấu hình chung (§4), `smtpMailer` có đăng nhập/TLS và địa chỉ người gửi (§5), API phục vụ admin tĩnh và tin IP từ Caddy (§1, §3), bước thêm email quản trị trong `db:migrate` (§6), lệnh `check-config`, `mail-test`.
+- `packages/platform`: schema cấu hình chung mở rộng từ `env.ts` (§4), `smtpMailer` có đăng nhập/TLS và địa chỉ người gửi (§5), API phục vụ admin tĩnh và dùng IP từ Caddy (§1, §3), bước thêm email quản trị trong `db:migrate` (§6), lệnh `check-config`, `mail-test`.
 - `infra/selfhost/`: `Dockerfile` (build context là gốc repo), `compose.yaml`, `compose.ci.yaml` (chỉ repo), `Caddyfile`, `kitbase.env.example`, script `kitbase`. Giữ `infra/docker-compose.yml` cho dev như cũ.
 - PM: sửa S03-5 (§5), ghi máy chủ tối thiểu vào S05 (§1).
 - UX-lite: khoá copy câu báo từ chối đăng ký (S04).
