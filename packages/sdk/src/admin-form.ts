@@ -124,6 +124,7 @@ export function compatibleWithKind(
 
 export interface AdminFormColumn {
   kind: string;
+  ref?: string | undefined;
   readOnly?: boolean | undefined;
   enumValues?: readonly string[] | undefined;
 }
@@ -263,6 +264,8 @@ export interface AdminFormField {
   nullable: boolean;
   maxLength?: number;
   enumValues?: string[];
+  /** Target entity of a `ref` field (the picker's source). */
+  ref?: string;
 }
 /** Field metadata the renderer needs: label from the column, limits from the input. */
 export function adminFormFields(
@@ -291,6 +294,7 @@ export function adminFormFields(
         ...(property.maxLength !== undefined
           ? { maxLength: property.maxLength }
           : {}),
+        ...(column.kind === 'ref' && column.ref ? { ref: column.ref } : {}),
         ...(column.kind === 'enum'
           ? {
               enumValues: [...(property.enumValues ?? column.enumValues ?? [])],

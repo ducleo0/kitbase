@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Button } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
+import { RecordPicker, type Choice } from './record-picker.js';
 import { request, RequestError } from './request.js';
 import { vi } from './i18n/vi.js';
 
@@ -41,8 +42,8 @@ const toWire = (field: Field, value: string): string =>
     ? new Date(`${value}:00+07:00`).toISOString()
     : value;
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const rendered = (field: Field) =>
-  field.kind !== 'ref' && field.kind !== 'member';
+const picked = (field: Field) =>
+  field.kind === 'ref' || field.kind === 'member';
 
 const commandResult = z.union([
   z.object({
@@ -64,6 +65,15 @@ const commandResult = z.union([
   }),
   z.object({ status: z.literal('failed') }),
 ]);
+const refTitles = z.record(
+  z.string(),
+  z.object({
+    id: z.string(),
+    title: z.string().nullable(),
+    hidden: z.boolean(),
+    inactive: z.boolean().optional(),
+  }),
+);
 const rows = z.object({
   results: z.array(
     z.discriminatedUnion('ok', [
@@ -108,10 +118,11 @@ export function RecordForm({
   onDenied: () => void;
 }) {
   const form = view.form;
-  const fields = (form?.fields ?? []).filter(rendered);
+  const fields = form?.fields ?? [];
   const editing = view.formMode === 'edit';
   const [values, setValues] = useState<Values>({});
   const [initial, setInitial] = useState<Values>();
+  const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [loading, setLoading] = useState(editing);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -147,6 +158,7 @@ export function RecordForm({
                 input: {
                   ids: [id],
                   select: [...new Set(fields.map((field) => field.field))],
+                  ...(fields.some(picked) ? { include: { refs: true } } : {}),
                 },
               },
             ],
@@ -162,6 +174,27 @@ export function RecordForm({
       }
       const snapshot = Object.fromEntries(
         fields.map((field) => [field.input, toInput(field, row[field.field])]),
+      );
+      // refs (ADR-018 §6): current ref/member titles, `inactive` for members who left.
+      const refs = refTitles.safeParse(row.refs);
+      setChoices(
+        Object.fromEntries(
+          fields.flatMap((field) => {
+            const ref = picked(field) ? refs.data?.[field.field] : undefined;
+            return ref && !ref.hidden && ref.title !== null
+              ? [
+                  [
+                    field.input,
+                    {
+                      id: ref.id,
+                      label: ref.title,
+                      ...(ref.inactive ? { left: true } : {}),
+                    },
+                  ],
+                ]
+              : [];
+          }),
+        ),
       );
       setInitial(snapshot);
       setValues(snapshot);
@@ -398,7 +431,9 @@ export function RecordForm({
               ? fill(vi['admin.required_error'], { field: label(field) })
               : field.kind === 'email'
                 ? vi['admin.invalid_email']
-                : undefined);
+                : picked(field)
+                  ? vi['admin.choice_gone']
+                  : undefined);
         if (text) next[target] = text;
       }
       setErrors(next);
@@ -409,7 +444,9 @@ export function RecordForm({
       }
       focusFirst(next);
       const ref = result.details?.reference;
-      if (typed && ref) void resolveReference(typed, ref.entity, ref.id);
+      const typedField = fields.find((candidate) => candidate.input === typed);
+      if (typed && ref && typedField && !picked(typedField))
+        void resolveReference(typed, ref.entity, ref.id);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -497,12 +534,42 @@ export function RecordForm({
               : undefined;
           return (
             <div className="field record-field" key={field.input}>
-              <label htmlFor={htmlId}>
+              <label htmlFor={picked(field) ? undefined : htmlId}>
                 {field.required
                   ? fill(vi['admin.required'], { field: label(field) })
                   : label(field)}
               </label>
-              {field.kind === 'longtext' ? (
+              {picked(field) ? (
+                <RecordPicker
+                  workspaceId={workspaceId}
+                  schema={schema}
+                  field={{
+                    kind: field.kind === 'ref' ? 'ref' : 'member',
+                    ref: field.ref,
+                    label: label(field),
+                  }}
+                  value={values[field.input] ?? ''}
+                  choice={choices[field.input]}
+                  htmlId={htmlId}
+                  describedBy={`${htmlId}-error`}
+                  invalid={error !== undefined}
+                  required={field.required}
+                  buttonRef={(element) => {
+                    inputs.current.set(field.input, element);
+                  }}
+                  onPick={(next) => {
+                    change(next?.id ?? '');
+                    setChoices((current) => {
+                      const rest = Object.fromEntries(
+                        Object.entries(current).filter(
+                          ([input]) => input !== field.input,
+                        ),
+                      );
+                      return next ? { ...rest, [field.input]: next } : rest;
+                    });
+                  }}
+                />
+              ) : field.kind === 'longtext' ? (
                 <textarea
                   {...common}
                   maxLength={field.maxLength}
