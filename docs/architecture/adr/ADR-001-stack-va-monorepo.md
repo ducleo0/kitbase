@@ -4,7 +4,7 @@ Trạng thái: đã duyệt (23/10/2026)
 Ngày: 2026-10-23
 Liên quan: ADR-002 (Lớp lệnh), ADR-003 (workspace), ADR-004 (outbox, hàng đợi), ADR-005 (manifest), ADR-006 (đăng nhập) · `overview.md` §6 · `CLAUDE.md` · `prd-mvp.md` §8–9
 
-> **Ghi chú tự host (23/12/2026, #168).** PDR-005 (product owner quyết 22/12/2026): Kitbase là phần mềm khách tự cài. §7 "Nơi chạy cho pilot" (H1/H2/H3), câu hỏi PM 3 (luật sư về nơi đặt máy chủ) và 4 (tên miền của Kitbase, project Google Cloud) **không còn là việc cần chốt**: khách chọn máy chủ và tên miền của mình. Cách đóng gói và cài ở ADR-022 (đề xuất, PR #172). Stack, Postgres là hạ tầng duy nhất, ba tiến trình giữ nguyên. Câu hỏi luật sư về gửi dữ liệu cá nhân cho LLM ở nước ngoài vẫn thuộc C07.
+> **Ghi chú tự host (23/12/2026, #168).** PDR-005 (product owner quyết 22/12/2026): Kitbase là phần mềm khách tự cài. §7 "Nơi chạy cho pilot" (H1/H2/H3), câu hỏi PM 3 (luật sư về nơi đặt máy chủ) và 4 (tên miền của Kitbase, project Google Cloud) **không còn là việc cần chốt**: khách chọn máy chủ và tên miền của mình. Cách đóng gói và cài ở ADR-022 (đã duyệt 23/12/2026); nâng phiên bản, sao lưu ở ADR-023 (đã duyệt 23/12/2026). Stack, Postgres là hạ tầng duy nhất, ba tiến trình giữ nguyên. Câu hỏi luật sư về gửi dữ liệu cá nhân cho LLM ở nước ngoài vẫn thuộc C07.
 
 ## Bối cảnh
 

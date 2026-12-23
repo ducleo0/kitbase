@@ -11,7 +11,7 @@
 > - **Sandbox cho code module hoãn** tới khi có code của bên thứ ba (ADR-005).
 > - **API là REST/JSON**, không GraphQL (ADR-001; chi tiết truy vấn ở ADR-009, cần viết tiếp).
 >
-> **Cập nhật 23/12/2026 (tự host, PDR-005, #168):** Kitbase là phần mềm khách tự cài, mỗi bản cài một máy chủ, vẫn chia nhiều workspace. Không có gói cước, hạn mức theo gói (§2.2, §2.3, §8 "giới hạn cứng theo gói cước"); chỉ còn giới hạn tần suất chống lạm dụng. Triển khai trên một máy chủ của khách bằng Docker Compose (ADR-022, đề xuất); nâng cấp, sao lưu ở ADR-023 (đề xuất). Kho tệp S3 và CDN (§2.13, §5) là tuỳ chọn của từng bản cài, chốt khi làm website hoặc kho tệp.
+> **Cập nhật 23/12/2026 (tự host, PDR-005, #168):** Kitbase là phần mềm khách tự cài, mỗi bản cài một máy chủ, vẫn chia nhiều workspace. Không có gói cước, hạn mức theo gói (§2.2, §2.3, §8 "giới hạn cứng theo gói cước"); chỉ còn giới hạn tần suất chống lạm dụng. Triển khai trên một máy chủ của khách bằng Docker Compose (ADR-022, đã duyệt); nâng cấp, sao lưu, khôi phục ở ADR-023 (đã duyệt 23/12/2026). Kho tệp S3 và CDN (§2.13, §5) là tuỳ chọn của từng bản cài, chốt khi làm website hoặc kho tệp.
 
 ---
 

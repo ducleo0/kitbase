@@ -4,7 +4,7 @@ Trạng thái: **đã duyệt** · người dùng · 28/10/2026 (PR #58). Chưa 
 Ngày: 2026-10-28
 Liên quan: [ADR-005](ADR-005-manifest-module-kit.md) §1–6, [ADR-015](ADR-015-khoa-quyen-loi.md) §1–5, [ADR-014](ADR-014-thao-tac-ngoai-workspace.md) §1–4, [PDR-004](../../product/decisions/PDR-004-xay-loi-truoc.md), luật kiến trúc 1–4 trong `CLAUDE.md`.
 
-> **Ghi chú tự host (23/12/2026, #168).** Các phần giao cho C14 (§5 chuyển đổi major và kiểm workspace trước traffic, §6 role `kitbase_registry`, "Khi nào xem lại" về staging/pipeline/rolling deploy) được trả lời ở ADR-023 §5 (đề xuất): không có staging hay pipeline ở bản tự host, không tạo `kitbase_registry`, chưa hỗ trợ đổi major, kiểm workspace chạy trước khi nâng. Quyết định của ADR này giữ nguyên tới khi ADR-023 được duyệt.
+> **Ghi chú tự host (23/12/2026, #168).** Các phần giao cho C14 (§5 chuyển đổi major và kiểm workspace trước traffic, §6 role `kitbase_registry`, "Khi nào xem lại" về staging/pipeline/rolling deploy) được trả lời ở ADR-023 §5 (đã duyệt 23/12/2026): không có staging hay pipeline ở bản tự host, **không tạo `kitbase_registry`**, chặn đổi major module từ `v0.5.0` cho tới khi có ADR chuyển đổi, kiểm workspace chạy trước khi nâng và trước khi mở lại. Các quyết định khác của ADR này giữ nguyên.
 
 ## Bối cảnh
 

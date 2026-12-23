@@ -4,7 +4,7 @@ Trạng thái: đã duyệt (24/10/2026)
 Ngày: 2026-10-24
 Liên quan: ADR-002 (Lớp lệnh, actor), ADR-003 (RLS, role `kitbase_sys`, lối vào), ADR-004 (subscriber), ADR-006 (đăng nhập, mời), ADR-015 (khoá quyền) · C01 `brief.md`, `stories.md` (S03, S04, S05, S06, S08) · `docs/design/flows/C01.md` · task kỹ thuật: `docs/architecture/epics/C01.md`
 
-> **Ghi chú tự host (23/12/2026, #168).** "Trên staging và production" (Hệ quả) đọc là "trên mỗi bản cài": `INVITATION_TOKEN_SECRET` do `./kitbase init` tự sinh (ADR-022 §4, đề xuất); đổi khoá bằng `./kitbase rotate` (ADR-023 §9, đề xuất). Quyết định giữ nguyên.
+> **Ghi chú tự host (23/12/2026, #168).** "Trên staging và production" (Hệ quả) đọc là "trên mỗi bản cài": `INVITATION_TOKEN_SECRET` do `./kitbase init` tự sinh (ADR-022 §4, đã duyệt). C14 không có lệnh đổi khoá sau khi chạy (ADR-023 §9, N59); đổi tay thì lời mời đang chờ hết dùng được, Chủ bấm "Gửi lại". Quyết định giữ nguyên.
 
 > [ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) **đã duyệt 30/10/2026**, thay một phần §6: email đăng nhập và thu hồi phiên giữ như cột "Trước C04"; email mời gửi qua subscriber đọc dữ liệu lúc gửi, bỏ ý "một bản `Mailer` gửi qua hàng đợi". Chỗ nào mâu thuẫn, ADR-017 thắng.
 
