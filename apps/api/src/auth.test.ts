@@ -70,8 +70,13 @@ beforeAll(async () => {
     },
   });
   database = await createAuthDatabase(sysUrl);
-  const secret = 'api-integration-test-server-secret-32-characters';
-  const auth = createAuth({
+  app = buildApp();
+});
+const secret = 'api-integration-test-server-secret-32-characters';
+const buildAuth = (
+  limits: { rateLimitMax?: number; otpRateLimitMax?: number } = {},
+) =>
+  createAuth({
     database,
     origin,
     secret,
@@ -81,9 +86,30 @@ beforeAll(async () => {
         return Promise.resolve();
       },
     },
+    ...limits,
   });
-  app = createApp({ auth, origin, secret });
-});
+const buildApp = (limits: { rateLimitMax?: number } = {}) =>
+  createApp({ auth: buildAuth(limits), origin, secret });
+const otpRules = (auth: ReturnType<typeof buildAuth>) =>
+  auth.options.plugins.flatMap((plugin) => plugin.rateLimit);
+// Better Auth keys its in-memory limiter by client IP + path, process-wide, so
+// each case uses its own documentation-range address.
+async function sessionStatuses(
+  target: ReturnType<typeof createApp>,
+  ip: string,
+  count: number,
+) {
+  const statuses: number[] = [];
+  for (let index = 0; index < count; index += 1)
+    statuses.push(
+      (
+        await target.request('/api/auth/get-session', {
+          headers: { Origin: origin, 'X-Forwarded-For': ip },
+        })
+      ).status,
+    );
+  return statuses;
+}
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -163,5 +189,40 @@ describe('login API with real database and captured mail', () => {
     }
     expect(logs).not.toContain('000000');
     expect(logs).not.toContain('Cookie');
+  });
+});
+describe('Better Auth per-IP limiter', () => {
+  it('hands Better Auth the production limits unless the e2e server overrides them', () => {
+    const production = buildAuth();
+    expect(production.options.rateLimit).toEqual({
+      enabled: true,
+      window: 10,
+      max: 100,
+    });
+    expect(otpRules(production).length).toBeGreaterThan(0);
+    for (const rule of otpRules(production))
+      expect(rule).toMatchObject({ window: 60, max: 30 });
+    const e2e = buildAuth({ rateLimitMax: 2000, otpRateLimitMax: 1000 });
+    expect(e2e.options.rateLimit).toEqual({
+      enabled: true,
+      window: 10,
+      max: 2000,
+    });
+    for (const rule of otpRules(e2e))
+      expect(rule).toMatchObject({ window: 60, max: 1000 });
+  });
+  it('answers 429 after 100 requests per 10 s on one path by default', async () => {
+    const statuses = await sessionStatuses(app, '203.0.113.10', 101);
+    expect(statuses.slice(0, 100)).toEqual(Array(100).fill(200));
+    expect(statuses[100]).toBe(429);
+  });
+  it('an e2e override only raises the ceiling: the limiter still answers 429', async () => {
+    const raised = buildApp({ rateLimitMax: 150 });
+    const statuses = await sessionStatuses(raised, '203.0.113.20', 151);
+    expect(statuses.slice(0, 150)).toEqual(Array(150).fill(200));
+    expect(statuses[150]).toBe(429);
+    // The default app built in the same process keeps the production ceiling.
+    const defaults = await sessionStatuses(app, '203.0.113.30', 101);
+    expect(defaults[100]).toBe(429);
   });
 });

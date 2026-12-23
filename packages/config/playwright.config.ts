@@ -2,18 +2,23 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+// Workers share one API, database and 127.0.0.1; the e2e server raises
+// Better Auth's per-IP ceilings for that (packages/config/e2e-server.ts).
+// 3 is the measured ceiling on the CI runner: 4 pushed slow tests past the
+// 30 s test timeout through CPU contention (issue #174).
+// E2E_WORKERS=1 reproduces the old serial run when debugging.
+const workers = Number(process.env.E2E_WORKERS) || 3;
 
 export default defineConfig({
   testDir: '../../tests/e2e',
   outputDir: '../../test-results',
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: 1,
+  workers,
   timeout: 30_000,
-  // Serial on purpose: all clients share one IP and Better Auth's global
-  // per-IP limiter (packages/platform) returns 429 with parallel workers.
-  // Suite is ~8 min incl. two real 60s OTP cooldown waits (email-login AC8).
-  globalTimeout: 900_000,
+  // ~2x the measured run incl. both real 60 s OTP cooldown waits (email-login
+  // AC8): ~4.5 min with 3 workers, ~6-8 min serial.
+  globalTimeout: workers === 1 ? 900_000 : 600_000,
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:5174',

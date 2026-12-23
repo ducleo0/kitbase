@@ -135,6 +135,9 @@ export interface CommandContext<Database> {
   // Public query contracts, same workspace and transaction; actor permissions apply.
   query(name: string, input: unknown): Promise<unknown>;
   references(target: { table: string; id: string }): Promise<string[]>;
+  // Effective configuration (defaults, kit, workspace overlay) of the module
+  // owning this command, read in the same transaction (ADR-005/016, ADR-019 §2).
+  config(): Promise<Readonly<Record<string, unknown>>>;
   newId(): string;
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;

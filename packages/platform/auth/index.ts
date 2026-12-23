@@ -40,9 +40,25 @@ export interface AuthOptions {
   // Per-IP OTP requests per minute. Only the e2e server raises it: every test
   // client shares 127.0.0.1, so the production budget would throttle the suite.
   otpRateLimitMax?: number | undefined;
+  // Per-IP, per-path requests per 10 s for every other auth endpoint
+  // (get-session, sign-out...). Same e2e-only override; the limiter stays on.
+  rateLimitMax?: number | undefined;
+}
+/**
+ * Per-IP limits handed to Better Auth. Without overrides these are the
+ * production values; the e2e server may only raise `max`, never disable.
+ */
+export function authRateLimits(
+  overrides: Pick<AuthOptions, 'rateLimitMax' | 'otpRateLimitMax'> = {},
+) {
+  return {
+    global: { window: 10, max: overrides.rateLimitMax ?? 100 },
+    otp: { window: 60, max: overrides.otpRateLimitMax ?? 30 },
+  };
 }
 export function createAuth(options: AuthOptions) {
   const url = new URL(options.origin);
+  const limits = authRateLimits(options);
   if (
     !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
     url.protocol !== 'https:'
@@ -61,7 +77,7 @@ export function createAuth(options: AuthOptions) {
     },
     emailAndPassword: { enabled: false },
     trustedOrigins: [options.origin],
-    rateLimit: { enabled: true },
+    rateLimit: { enabled: true, ...limits.global },
     advanced: {
       database: { generateId: () => uuidv7() },
       useSecureCookies: new URL(options.origin).protocol === 'https:',
@@ -103,7 +119,7 @@ export function createAuth(options: AuthOptions) {
     plugins: [
       emailOTP({
         otpLength: 6,
-        rateLimit: { window: 60, max: options.otpRateLimitMax ?? 30 },
+        rateLimit: limits.otp,
         expiresIn: 15 * 60,
         allowedAttempts: 5,
         storeOTP: 'hashed',

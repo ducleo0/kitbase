@@ -93,12 +93,15 @@ export function CollectionList({
   memories,
   onCreate,
   onOpen,
+  onBoard,
 }: {
   workspaceId: string;
   view: View;
   memories: Map<string, ListMemory>;
   onCreate?: (() => void) | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  // C05-S11: the same entity has a board view.
+  onBoard?: (() => void) | undefined;
 }) {
   const key = `${workspaceId}/${view.entity}`;
   const [memory, setMemory] = useState<ListMemory>(
@@ -402,6 +405,7 @@ export function CollectionList({
         <Button disabled={busy} onClick={() => void load(search)}>
           {vi['admin.refresh']}
         </Button>
+        {onBoard && <Button onClick={onBoard}>{vi['admin.board']}</Button>}
         {onCreate && <Button onClick={onCreate}>{vi['admin.create']}</Button>}
       </div>
       {!!(

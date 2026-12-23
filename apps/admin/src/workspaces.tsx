@@ -30,6 +30,7 @@ import { ApplicationsPage } from './applications.js';
 import { CollectionList, type ListMemory } from './collection-list.js';
 import { RecordDetail } from './record-detail.js';
 import { RecordForm, SavedToast } from './record-form.js';
+import { RecordBoard } from './record-board.js';
 import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
@@ -607,19 +608,31 @@ export function WorkspaceApp({
           </Button>
           {schema?.modules.flatMap((module) =>
             module.views
-              .filter((view) => view.kind === 'list')
+              .filter(
+                (view) =>
+                  view.kind === 'list' ||
+                  // A board without a list still gets a navigation entry.
+                  (view.kind === 'kanban' &&
+                    !module.views.some(
+                      (other) =>
+                        other.kind === 'list' && other.entity === view.entity,
+                    )),
+              )
               .map((view) => (
                 <Button
                   key={view.entity}
                   aria-current={
-                    page === `collections/${view.entity}` ? 'page' : undefined
+                    page === `collections/${view.entity}` ||
+                    page === `collections/${view.entity}/board`
+                      ? 'page'
+                      : undefined
                   }
                   disabled={busy || !context}
                   onClick={() => {
                     if (context)
                       void openWorkspace(
                         context.workspace.id,
-                        `collections/${view.entity}`,
+                        `collections/${view.entity}${view.kind === 'kanban' ? '/board' : ''}`,
                       );
                   }}
                 >
@@ -675,7 +688,8 @@ export function WorkspaceApp({
                     .slice('collections/'.length)
                     .split('/');
                   const creating = segment === 'new' && !action;
-                  const recordId = creating ? undefined : segment;
+                  const boarding = segment === 'board' && !action;
+                  const recordId = creating || boarding ? undefined : segment;
                   const module = schema.modules.find(
                     (entry) => entry.id === entity.split('.')[0],
                   );
@@ -685,6 +699,12 @@ export function WorkspaceApp({
                   const detail = module?.views.find(
                     (entry) =>
                       entry.entity === entity && entry.kind === 'detail',
+                  );
+                  const kanban = module?.views.find(
+                    (entry) =>
+                      entry.entity === entity &&
+                      entry.kind === 'kanban' &&
+                      entry.board !== undefined,
                   );
                   const forms = module?.views.filter(
                     (entry) =>
@@ -782,6 +802,52 @@ export function WorkspaceApp({
                       />
                     );
                   }
+                  if (boarding)
+                    return kanban ? (
+                      <>
+                        <RecordBoard
+                          key={`${context.workspace.id}/${entity}/board`}
+                          workspaceId={context.workspace.id}
+                          view={kanban}
+                          schema={schema}
+                          memories={listMemories.current}
+                          onOpen={
+                            detail
+                              ? (id) => {
+                                  navigate(entity, id);
+                                }
+                              : undefined
+                          }
+                          onCreate={
+                            createForm
+                              ? () => {
+                                  navigate(entity, 'new');
+                                }
+                              : undefined
+                          }
+                          onList={
+                            view
+                              ? () => {
+                                  navigate(entity);
+                                }
+                              : undefined
+                          }
+                        />
+                        {toast}
+                      </>
+                    ) : (
+                      <>
+                        <h1>{t('workspace.forbidden.title')}</h1>
+                        <p>{t('admin.denied')}</p>
+                        <Button
+                          onClick={() => {
+                            navigate(entity);
+                          }}
+                        >
+                          {t('admin.back')}
+                        </Button>
+                      </>
+                    );
                   if (recordId)
                     return detail ? (
                       <>
@@ -831,6 +897,13 @@ export function WorkspaceApp({
                           createForm
                             ? () => {
                                 navigate(entity, 'new');
+                              }
+                            : undefined
+                        }
+                        onBoard={
+                          kanban
+                            ? () => {
+                                navigate(entity, 'board');
                               }
                             : undefined
                         }
