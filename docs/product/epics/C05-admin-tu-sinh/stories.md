@@ -1,7 +1,7 @@
 # C05 · Truy vấn và admin tự sinh: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (product owner, 03/11/2026, Q1–Q5 theo đề xuất) · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141`.
-> Spec ban đầu gồm 11 story; bổ sung C05-S12 theo phạm vi đã duyệt tại [issue #152](https://github.com/ducleo0/kitbase/issues/152) (21/11/2026). **12 story:** 10 `size:core`, 2 `size:routine` (S08, S10). Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
+> Spec ban đầu gồm 11 story; bổ sung C05-S12 theo phạm vi đã duyệt tại [issue #152](https://github.com/ducleo0/kitbase/issues/152) (21/11/2026); bổ sung C05-S13 theo yêu cầu product owner tại [issue #183](https://github.com/ducleo0/kitbase/issues/183) (23/12/2026). **13 story:** 10 `size:core`, 3 `size:routine` (S08, S10, S13). Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
 > "Cổng điểm N" là mục N trong phần "Cổng kỹ thuật" của brief. "Module fixture" là module trung lập chỉ đăng ký trong test và môi trường local (như fixture C02, C04), không có trong bản production (C06-S07 ca 10). Tên truy vấn, khoá quyền, mã lỗi do Dev đặt theo ADR-009, ADR-005 §3.
 
 ## Thứ tự và cách kiểm
@@ -18,6 +18,8 @@ flowchart LR
   S08 --> S09["S09 · Form tạo, sửa"]
   S09 --> S10["S10 · Chọn liên kết, thành viên"]
   S06 --> S11["S11 · Bảng theo trạng thái"]
+  S05 --> S13["S13 · Vẽ icon điều hướng"]
+  S12["S12 · Khai icon module"] --> S13
   S04 --> S08
   S03 --> S06
   S03 --> S10
@@ -33,6 +35,8 @@ flowchart LR
 | S09 | UX C05, cổng điểm 4–5 | **Có** | **Bổ sung ADR-009** | core |
 | S10 | UX C05 | **Có** | ADR-009, 018 | routine |
 | S11 | UX C05, cổng điểm 3 | **Có** | **Bổ sung ADR-009** | core |
+| S12 | — | Không | ADR-019 §7 (đã duyệt) | core |
+| S13 | S12 | Không (mẫu C05 đã duyệt) | ADR-019 §7 (đã duyệt) | routine |
 
 - Mọi test truy vấn chạy trên Postgres thật. Mọi story kiểm: không phải thành viên, thiếu quyền, sai workspace, module chưa bật/đã tắt đều bị từ chối và không lộ dữ liệu (ADR-009 §2, ADR-016 §7).
 - Fixture có tên, SĐT, email giả; mọi story kiểm log không chứa từ khoá tìm, giá trị lọc, kết quả và dữ liệu cá nhân (luật 6, ADR-009 §7).
@@ -285,3 +289,26 @@ flowchart LR
 **Ngoài phạm vi:** renderer và UI; nối tên icon với registry do story giao diện riêng thực hiện. Không migration/backfill; thiếu icon không chặn C05.
 **Phụ thuộc:** [ADR-019 §7](../../../architecture/adr/ADR-019-hop-dong-admin-tu-sinh.md) và [module-manifest.md §3.5](../../../architecture/module-manifest.md) đã merge qua PR #153 (`a7a43cde73674b9dd4b1745d3fb17789f8df3d87`); KI8 [icons.md](../../../design/components/icons.md) qua PR #147. **Size:** core.
 **Nguồn phạm vi và nghiệm thu:** [issue #152](https://github.com/ducleo0/kitbase/issues/152), đã duyệt; QA độc lập kiểm validator/hash.
+
+---
+
+### C05-S13 · Vẽ icon điều hướng admin (mục lõi và module có `admin.icon`)
+
+**Là** Chủ, **tôi muốn** nhìn icon cạnh các mục điều hướng admin **để** nhận ra nhanh mục cần mở, nhất là trên điện thoại.
+
+**Tiêu chí chấp nhận**
+
+1. Given mở admin, When xem điều hướng, Then bốn mục lõi có icon: Trang chính `house`, Ứng dụng `layout-grid`, Thành viên `users`, Cài đặt `settings`.
+2. Given module khai `admin.icon` trong manifest, When xem điều hướng, Then mục của module có đúng icon đó; Given module không khai, Then mục không có icon. Dữ liệu kiểm: Liên hệ khai `contact-round`, Công việc không khai.
+3. Given mục Nhật ký, When xem điều hướng, Then không có icon.
+4. Given mục không có icon, When xem điều hướng, Then **không** có ô giữ chỗ: chữ bắt đầu ở mép trái, chấp nhận hàng chữ lệch so với mục có icon (product owner quyết 23/12/2026 trong #150).
+5. Given trình đọc màn hình, When đọc mục điều hướng, Then icon có `aria-hidden="true"` và tên truy cập của nút giữ nguyên chữ hiện tại.
+6. Given giao diện sáng, tối, máy tính (1280px) và điện thoại (360px, mở bằng nút **Mở điều hướng**), When xem điều hướng, Then icon cỡ `--kb-icon-md`, cách chữ `--kb-space-2`, hiển thị đúng ở cả bốn trường hợp.
+7. Given story hoàn tất, When so `copy/vi.md` và file i18n với trước, Then không có chữ giao diện mới.
+
+**Test:** test đơn vị hoặc component cho mục lõi có icon, module có và không có `admin.icon`, Nhật ký không có icon. E2e: luồng điều hướng hiện có vẫn qua, thêm khẳng định có icon ở một mục lõi và ở mục module có khai icon.
+**Agent:** không thêm; chỉ là hiển thị.
+**Ngoài phạm vi:** đổi thứ tự mục (code hiện là Nhật ký, Cài đặt, Thành viên; prototype là Thành viên, Nhật ký, Cài đặt), chưa có quyết định nên **giữ nguyên**; icon cho Nhật ký.
+**Phụ thuộc:** S12 (snapshot đã chuyển `icon` sang admin); [ADR-019 §7](../../../architecture/adr/ADR-019-hop-dong-admin-tu-sinh.md) đã duyệt. **Size:** routine.
+**Nguồn mẫu (không cần UX, Tech Lead):** [icons.md](../../../design/components/icons.md) mục "Điều hướng admin (C05)" và bảng "Khung và ứng dụng"; [flows/C05.md](../../../design/flows/C05.md) luồng chính bước 1; [C05-demo.html](../../../design/screens/C05-demo.html) sidebar máy tính và nút **Mở điều hướng** trên điện thoại (PR #158). Vị trí trong code: điều hướng `workspace-navigation` của `apps/admin`.
+**Nguồn phạm vi và nghiệm thu:** [issue #183](https://github.com/ducleo0/kitbase/issues/183), product owner yêu cầu 23/12/2026 theo quyết định ở #150.
