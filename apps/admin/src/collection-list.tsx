@@ -18,6 +18,8 @@ export type ListMemory = {
   filter?: Record<string, { eq?: string; me?: true }>;
   filterLabels?: Record<string, string>;
   namedFilter?: string;
+  // Set after a save elsewhere so the list reloads on return (ADR-019 §3, G7).
+  stale?: boolean;
 };
 export const adminLabel = (key: string | undefined) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key ?? ''] ??
@@ -89,14 +91,17 @@ export function CollectionList({
   workspaceId,
   view,
   memories,
-  createView,
+  onCreate,
   onOpen,
+  onBoard,
 }: {
   workspaceId: string;
   view: View;
   memories: Map<string, ListMemory>;
-  createView?: View | undefined;
+  onCreate?: (() => void) | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  // C05-S11: the same entity has a board view.
+  onBoard?: (() => void) | undefined;
 }) {
   const key = `${workspaceId}/${view.entity}`;
   const [memory, setMemory] = useState<ListMemory>(
@@ -122,7 +127,6 @@ export function CollectionList({
   const [error, setError] = useState(false);
   const [skeleton, setSkeleton] = useState(false);
   const [selected, setSelected] = useState<Row>();
-  const [creating, setCreating] = useState(false);
   const inDetail = useRef(false);
   const state = useRef(memory);
   const criteria = useRef({ filter, filterLabels, namedFilter });
@@ -196,6 +200,7 @@ export function CollectionList({
   useEffect(() => {
     if (
       !state.current.loaded ||
+      state.current.stale ||
       search !== state.current.search ||
       JSON.stringify(filter) !== JSON.stringify(state.current.filter ?? {}) ||
       namedFilter !== (state.current.namedFilter ?? '') ||
@@ -352,14 +357,13 @@ export function CollectionList({
       window.clearTimeout(timer);
     };
   }, [busy, memory.loaded]);
-  if (selected || creating)
+  if (selected)
     return (
       <section className="collection-page">
         <Button
           onClick={() => {
             inDetail.current = false;
             setSelected(undefined);
-            setCreating(false);
             window.requestAnimationFrame(() => {
               window.scrollTo(0, state.current.scroll);
             });
@@ -368,22 +372,16 @@ export function CollectionList({
           {vi['admin.back']}
         </Button>
         <h1>
-          {creating
-            ? vi['admin.create']
-            : title && selected
-              ? formatAdminValue(title, selected)
-              : vi['admin.detail']}
+          {title ? formatAdminValue(title, selected) : vi['admin.detail']}
         </h1>
-        {selected && (
-          <dl>
-            {columns.map((column) => (
-              <div key={column.field}>
-                <dt>{adminLabel(column.labelKey)}</dt>
-                <dd>{formatAdminValue(column, selected)}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        <dl>
+          {columns.map((column) => (
+            <div key={column.field}>
+              <dt>{adminLabel(column.labelKey)}</dt>
+              <dd>{formatAdminValue(column, selected)}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     );
   return (
@@ -407,15 +405,8 @@ export function CollectionList({
         <Button disabled={busy} onClick={() => void load(search)}>
           {vi['admin.refresh']}
         </Button>
-        {createView && (
-          <Button
-            onClick={() => {
-              setCreating(true);
-            }}
-          >
-            {vi['admin.create']}
-          </Button>
-        )}
+        {onBoard && <Button onClick={onBoard}>{vi['admin.board']}</Button>}
+        {onCreate && <Button onClick={onCreate}>{vi['admin.create']}</Button>}
       </div>
       {!!(
         (view.filters?.length ?? 0) +
@@ -598,7 +589,7 @@ export function CollectionList({
             ) : (
               <>
                 <h2>{vi['admin.empty']}</h2>
-                {createView && <p>{vi['admin.empty_body']}</p>}
+                {onCreate && <p>{vi['admin.empty_body']}</p>}
               </>
             )}
           </div>

@@ -1,6 +1,6 @@
 # ADR-005 · Chuẩn manifest module và kit
 
-Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-015
+Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-015; trường do workspace tự thêm thay bởi ADR-021
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-002 (lệnh), ADR-003 (quyền), ADR-004 (sự kiện, subscriber) · Spec chi tiết và ví dụ: [`../module-manifest.md`](../module-manifest.md) · `overview.md` §2.4, §4.4 · `docs/research/kien-truc-nen-tang.md` §4.4, §5 · PDR-001 · `CLAUDE.md` luật 4
 
@@ -51,6 +51,8 @@ Liên quan: ADR-001 (stack), ADR-002 (lệnh), ADR-003 (quyền), ADR-004 (sự 
 | **C3. Bảng phụ 1-1 do module sở hữu** (`orders.customer_stats` khoá theo `(workspace_id, customer_id)`), hiển thị dưới namespace `customer.orders.*` | Đúng sở hữu, có kiểu, có index. Gỡ module là bỏ dữ liệu của nó | Truy vấn cần join; registry ghép trường mở rộng khi đọc |
 
 Cột JSONB `ext` vẫn giữ cho **trường do workspace tự thêm** (`overview.md` §5), nhưng ngoài MVP. MVP chỉ cho đổi nhãn hiển thị.
+
+> Cập nhật 23/12/2026: hợp đồng trường do workspace tự thêm chốt ở [ADR-021](ADR-021-truong-workspace-tu-them.md). Cột tên là `custom` (không phải `ext`, để không lẫn với `ext.<namespace>` của C3), chỉ có trên bảng khai `TableMeta.custom`, định nghĩa trường nằm trong `platform.custom_field`. Câu trên giữ làm lịch sử.
 
 ### D. Giữ ranh giới module
 

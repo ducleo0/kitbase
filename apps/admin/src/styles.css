@@ -1037,6 +1037,7 @@ h1 {
 }
 .record-chip > span:last-child {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .record-mark {
   display: inline-grid;
@@ -1089,4 +1090,281 @@ h1 {
 .collection-filters > button {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+/* C05 · Form bản ghi (KF3, KF11, KP6, KR6): một cột 560px, Lưu dính đáy */
+.record-form {
+  display: grid;
+  gap: var(--kb-space-5);
+  width: 100%;
+  max-width: var(--kb-w-form);
+  min-width: 0;
+}
+.record-field {
+  min-width: 0;
+}
+.record-input {
+  font-size: var(--kb-text-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+textarea.record-input {
+  min-height: var(--kb-space-16);
+  padding: var(--kb-space-3);
+  resize: vertical;
+  font-family: inherit;
+}
+select.record-input {
+  font-family: inherit;
+}
+.record-error {
+  color: var(--kb-danger);
+  font-size: var(--kb-text-sm);
+  overflow-wrap: anywhere;
+}
+.record-error p {
+  margin: 0;
+}
+/* C05-S10 · Ô chọn bản ghi liên kết (KO1, KO11, KP12) */
+.record-picker {
+  display: grid;
+  gap: var(--kb-space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.record-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+}
+.record-hint {
+  margin: 0;
+  color: var(--kb-text-muted);
+  font-size: var(--kb-text-sm);
+  overflow-wrap: anywhere;
+}
+.record-pick {
+  display: grid;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.record-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(50dvh, calc(var(--kb-touch) * 5.5));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.record-options[hidden] {
+  display: none;
+}
+.record-option {
+  display: flex;
+  align-items: center;
+  min-height: var(--kb-touch);
+  padding: 0 var(--kb-space-2);
+  border-radius: var(--kb-radius-md);
+  cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.record-option.active {
+  background: var(--kb-hover);
+}
+.record-option[aria-selected='true'] {
+  font-weight: 600;
+}
+.record-banner {
+  display: grid;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-4);
+  border-radius: var(--kb-radius-md);
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
+  overflow-wrap: anywhere;
+}
+.record-banner[hidden] {
+  display: none;
+}
+.record-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--kb-z-sticky);
+  display: grid;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-3) 0
+    calc(var(--kb-space-3) + env(safe-area-inset-bottom));
+  background: var(--kb-surface);
+}
+.record-toast {
+  z-index: var(--kb-z-popover);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+  top: var(--kb-space-4);
+  bottom: auto;
+  overflow-wrap: anywhere;
+}
+.record-toast > div {
+  display: flex;
+  gap: var(--kb-space-2);
+}
+@media (min-width: 768px) {
+  .record-savebar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .record-toast {
+    top: auto;
+    bottom: var(--kb-space-4);
+    max-width: var(--kb-w-form);
+  }
+}
+/* C05 · Bảng theo trạng thái (KP9, KR4, KTT7): cột không tô nền, cuộn ngang có hít */
+.board-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+.board {
+  display: flex;
+  gap: var(--kb-space-4);
+  padding-bottom: var(--kb-space-4);
+  padding-inline-end: var(--kb-space-4);
+}
+.board-column {
+  flex: 0 0 calc(100% - var(--kb-space-8));
+  min-width: 0;
+  scroll-snap-align: start;
+  display: grid;
+  gap: var(--kb-space-3);
+  align-content: start;
+  border-radius: var(--kb-radius-lg);
+}
+.board-target {
+  outline: var(--kb-focus-width) dashed var(--kb-primary);
+  outline-offset: var(--kb-space-1);
+}
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+  margin: 0;
+  font-size: var(--kb-text-md);
+  min-width: 0;
+}
+.board-head > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.board-dot {
+  flex: 0 0 auto;
+  width: var(--kb-space-2);
+  height: var(--kb-space-2);
+  border-radius: var(--kb-radius-full);
+  border: 2px solid currentColor;
+}
+.board-count {
+  color: var(--kb-text-muted);
+  font-weight: var(--kb-weight-regular);
+}
+.board-card {
+  display: grid;
+  gap: var(--kb-space-3);
+  padding: var(--kb-space-4);
+  min-width: 0;
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-md);
+}
+.board-card[draggable='true'] {
+  cursor: grab;
+}
+.board-dragging {
+  opacity: 0.6;
+}
+.board-title {
+  min-height: var(--kb-touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--kb-text);
+  font: inherit;
+  font-weight: var(--kb-weight-medium);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+span.board-title {
+  min-height: 0;
+  cursor: auto;
+}
+.board-title:focus-visible {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: var(--kb-focus-offset);
+}
+.board-detail {
+  color: var(--kb-text-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.board-chip > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-chip {
+  width: fit-content;
+}
+.board-move {
+  justify-self: start;
+}
+.board-empty,
+.board-denied {
+  margin: 0;
+  padding: var(--kb-space-4);
+  border: 1px dashed var(--kb-line-strong);
+  border-radius: var(--kb-radius-lg);
+  color: var(--kb-text-muted);
+  overflow-wrap: anywhere;
+}
+.board-denied {
+  border-color: var(--kb-danger);
+  color: var(--kb-danger);
+}
+.board-options {
+  display: grid;
+  gap: var(--kb-space-1);
+  margin-bottom: var(--kb-space-3);
+}
+.board-option {
+  min-height: var(--kb-touch);
+  padding: var(--kb-space-2) var(--kb-space-3);
+  border: 0;
+  border-radius: var(--kb-radius-sm);
+  background: transparent;
+  color: var(--kb-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.board-option:hover,
+.board-option:focus {
+  background: var(--kb-hover);
+}
+.board-option:focus-visible {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: var(--kb-focus-offset);
+}
+@media (min-width: 768px) {
+  .board-column {
+    flex-basis: 280px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-scroll {
+    scroll-behavior: auto;
+  }
 }

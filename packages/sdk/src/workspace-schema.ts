@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { adminFieldKinds } from './admin-form.js';
+import { moduleIconNames } from './module.js';
 
 export const workspaceSchemaOutput = z.object({
   schemaHash: z.string(),
@@ -6,6 +8,8 @@ export const workspaceSchemaOutput = z.object({
     z.object({
       id: z.string(),
       labelKey: z.string(),
+      // ADR-019 §7: present only when the manifest declares `admin.icon`.
+      icon: z.enum(moduleIconNames).optional(),
       views: z.array(
         z.object({
           entity: z.string(),
@@ -14,7 +18,47 @@ export const workspaceSchemaOutput = z.object({
           query: z.string().optional(),
           command: z.string().optional(),
           formMode: z.enum(['create', 'edit']).optional(),
+          // ADR-019 §3: present only for forms declared with full metadata.
+          form: z
+            .object({
+              idInput: z.string().optional(),
+              idOutput: z.string(),
+              fields: z.array(
+                z.object({
+                  input: z.string(),
+                  field: z.string(),
+                  kind: z.enum(adminFieldKinds),
+                  labelKey: z.string().optional(),
+                  required: z.boolean(),
+                  nullable: z.boolean(),
+                  maxLength: z.number().int().positive().optional(),
+                  enumLabels: z.record(z.string(), z.string()).optional(),
+                  ref: z.string().optional(),
+                }),
+              ),
+            })
+            .optional(),
           titleField: z.string().optional(),
+          // ADR-019 §2: kanban only. Columns follow enum order; transitions
+          // are those this actor may run under the effective configuration.
+          board: z
+            .object({
+              field: z.string(),
+              columns: z.array(
+                z.object({ value: z.string(), labelKey: z.string() }),
+              ),
+              transitions: z.array(
+                z.object({
+                  from: z.string(),
+                  to: z.string(),
+                  command: z.string(),
+                  idInput: z.string(),
+                  toInput: z.string(),
+                  expectedFromInput: z.string(),
+                }),
+              ),
+            })
+            .optional(),
           related: z
             .array(
               z.object({
@@ -66,6 +110,13 @@ export const workspaceSchemaOutput = z.object({
         }),
       ),
       screens: z.array(z.object({ id: z.string(), labelKey: z.string() })),
+      // ADR-019 §4: only entities whose title query the actor may read.
+      references: z
+        .record(
+          z.string(),
+          z.object({ query: z.string(), titleField: z.string() }),
+        )
+        .optional(),
     }),
   ),
 });

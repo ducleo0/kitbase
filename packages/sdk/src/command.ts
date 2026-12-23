@@ -56,12 +56,25 @@ export interface CommandBatch {
   commands: CommandCall[];
   idempotencyKey: string;
 }
+/**
+ * Rejection details (ADR-002 §11, ADR-018 §4, ADR-019 §4). `field` is a
+ * top-level input name; `reference` only accompanies `field` and carries no value.
+ * `fieldCodes` maps a top-level input of a schema rejection to the copy key
+ * its owning module put on the failing schema check (one per input, no value).
+ */
+export interface RejectionDetails {
+  paths?: string[];
+  referencedBy?: string[];
+  field?: string;
+  reference?: { entity: string; id: string };
+  fieldCodes?: Record<string, string>;
+}
 export type ApplyResult =
   | { status: 'applied'; runId: string; outputs: unknown[]; replayed?: boolean }
   | {
       status: 'rejected';
       code: string;
-      details?: { paths?: string[]; referencedBy?: string[] };
+      details?: RejectionDetails;
     }
   | { status: 'failed'; code: 'command.failed'; traceId: string };
 export interface RowChange {
@@ -80,7 +93,7 @@ export interface ChangeSetPreview {
       | {
           ok: false;
           code: string;
-          details?: { paths?: string[]; referencedBy?: string[] };
+          details?: RejectionDetails;
         }
     )
   >;
@@ -122,6 +135,9 @@ export interface CommandContext<Database> {
   // Public query contracts, same workspace and transaction; actor permissions apply.
   query(name: string, input: unknown): Promise<unknown>;
   references(target: { table: string; id: string }): Promise<string[]>;
+  // Effective configuration (defaults, kit, workspace overlay) of the module
+  // owning this command, read in the same transaction (ADR-005/016, ADR-019 §2).
+  config(): Promise<Readonly<Record<string, unknown>>>;
   newId(): string;
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;
@@ -131,7 +147,7 @@ export interface CommandContext<Database> {
   reject(
     code: string,
     paths?: string[],
-    details?: { referencedBy: string[] },
+    details?: Omit<RejectionDetails, 'paths' | 'fieldCodes'>,
   ): never;
 }
 export interface CommandDef<Input, Output, Database> {

@@ -1,4 +1,4 @@
-# ADR-021 · Đóng gói và cài đặt bản tự host (C15)
+# ADR-022 · Đóng gói và cài đặt bản tự host (C15)
 
 Trạng thái: **đề xuất**, chờ product owner duyệt
 Ngày: 22/12/2026

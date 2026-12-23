@@ -185,7 +185,7 @@ export const listContacts = defineCollectionQuery({
 - **Dữ liệu cá nhân trên output:** truy vấn danh sách lấy `pii` từ cột. Truy vấn tự viết đánh dấu trên schema ra bằng `.meta({ pii: true })` của zod 4 (ADR-009 §7).
 - **Trường mở rộng và tham chiếu** (`include.ext`, `include.refs`) do bộ chạy lõi đọc theo `extends`, `titleField` và truy vấn danh sách chính của module sở hữu bảng; module không import code của nhau (ADR-009 §6).
 
-**Validator cho `admin.views`** (ADR-009 §6): `columns`/`filters`/`defaultSort` của view là tập con của `fields`/`filters`/`sorts` của truy vấn trong `query`; `groupBy` thuộc `countsBy` và là cột `enum`; `related` là bảng có truy vấn danh sách lọc được theo cột `ref` trỏ về entity; `fields` của form có trong input của `command`.
+**Validator cho `admin.views`** (ADR-009 §6): `columns`/`filters`/`defaultSort` của view là tập con của `fields`/`filters`/`sorts` của truy vấn trong `query`; `groupBy` thuộc `countsBy` và là cột `enum`; với `kanban`, `groupBy` còn phải thuộc `filters` của truy vấn (ADR-019 §8.3, chờ duyệt); `related` là bảng có truy vấn danh sách lọc được theo cột `ref` trỏ về entity; `fields` của form có trong input của `command`.
 
 ### 3.3 Tham chiếu giữa module và tới thành viên (ADR-018)
 
@@ -250,6 +250,12 @@ referenceQueries?: Record<EntityName, QueryName>;
 // details của rejected bổ sung, giữ paths/referencedBy:
 field?: string;
 reference?: { entity: EntityName; id: UUID };
+// Chỉ với command.invalid_input (ADR-019 §8.1, chờ duyệt): input cấp đầu → khoá copy
+// mà chính module của lệnh đặt làm message của kiểm tra schema; không có giá trị.
+fieldCodes?: Record<string, string>;
+// CommandContext bổ sung (ADR-019 §8.2, chờ duyệt): cấu hình hiệu lực của module
+// sở hữu lệnh, đọc trong transaction của lệnh; chỉ đọc, module tự parse.
+config(): Promise<Readonly<Record<string, unknown>>>;
 ```
 
 ### 3.5 Icon module 1.2 (ADR-019 §7, đã duyệt; chờ hiện thực)
@@ -267,7 +273,7 @@ interface ModuleManifest {
 | Khả năng | Validator / bộ chạy phải giữ |
 |---|---|
 | Named filters | Cùng allowlist `collection.filters`, AND với filter thường, không overwrite cùng cột; `matches` do server tính cho `markRows` mà không cần cột đó trong select hay đọc từng dòng. Không thay cơ chế lookup/danh sách C05-S01. Metadata/schema/hash bao gồm khai báo; dữ liệu dẫn xuất từ PII vẫn đánh dấu PII. |
-| Máy trạng thái | Cạnh duy nhất trên enum; groupBy/entity khớp; tối đa 19 cột kanban để giữ 20 query/lô, một request. Command public của module, source admin, risk write, có inverse command; ba input binding khác nhau đúng schema, không input bắt buộc khác. Metadata lọc cạnh theo quyền/cấu hình; handler kiểm lại cạnh và expected source dưới khoá bản ghi. Không suy máy từ record metadata cũ. |
+| Máy trạng thái | Cạnh duy nhất trên enum; groupBy/entity khớp, groupBy thuộc `filters` của query (§8.3); tối đa 19 cột kanban để giữ 20 query/lô, một request. Command public của module, source admin, risk write, có inverse command; ba input binding khác nhau đúng schema, không input bắt buộc khác. Metadata lọc cạnh theo quyền/cấu hình; handler kiểm lại cạnh, cấu hình (`ctx.config()`, §8.2) và expected source dưới khoá bản ghi. Không suy máy từ record metadata cũ. |
 | Form | Một form/mode/entity; fields bind đủ và đúng kiểu, không readOnly. Edit query cùng entity và query.fields chứa mọi cột đích binding; idInput bắt buộc trỏ input.properties UUID không null cấp đầu, ngoài fields/bindings. Kiểm property tồn tại qua properties kể cả optional, không qua required; kiểm kiểu giá trị riêng với required/nullable, optional không tự cho phép null. Mọi ô sửa phải optional; optional sai kiểu vẫn bị từ chối. Tạo phủ required input và output UUID; không tự suy camelCase/snake_case. Sửa gửi id + ô đổi; omit giữ nguyên, null theo schema; không đổi thì không gửi. |
 | Reference lỗi | Module đích khai query collection trên bảng chính nó, fields có titleField; mapping metadata chỉ khi active/được quyền. Reference lỗi chỉ trỏ entity của module phát lỗi hoặc dependency hợp lệ. Resolve qua endpoint/gate/RLS, không dùng resolve_* chỉ-id của ADR-018. Tên không nằm trong rejection/log; không xem được thì không tên/link; referencedBy chỉ đổi nhãn từ metadata được xem. |
 | Kiểu admin | Chỉ text/longtext/phone/email/enum/date/datetime/ref/member trên cột hiển thị/binding/ext; id là kỹ thuật. Kind chưa hỗ trợ trả lỗi rõ view/field/kind, không cấm cột chỉ dùng qua API. Ví dụ orders bên dưới có money/address nên chưa phải fixture renderer C05 hợp lệ. |
@@ -805,7 +811,7 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.0 | 23/10/2026 | ADR-005 | Bản đầu: hình dạng manifest module, kit, CI kiểm ranh giới | C02 |
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
-| **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
+| **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Đề xuất §8 (23/12/2026, chờ duyệt): `details.fieldCodes` cho lỗi schema, `CommandContext.config()`, kanban `groupBy ∈ filters`. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
 

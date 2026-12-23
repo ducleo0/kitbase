@@ -12,6 +12,8 @@ import {
   isListCollection,
   sortableKinds,
 } from './collection-schema.js';
+import { adminFormProblems } from './admin-form.js';
+import { boardColumnLimit, stateMachineProblems } from './state-machine.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -19,6 +21,8 @@ import {
 } from './permission.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/);
+// Command input/output property names may be camelCase (ADR-019 §3); top level only.
+const inputName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const text = z.string().min(1);
 const name = permissionKeySchema;
 /** KI8: docs/design/components/icons.md, “Khung và ứng dụng”. */
@@ -142,12 +146,12 @@ const view = z.strictObject({
   form: z
     .strictObject({
       mode: z.enum(['create', 'edit']),
-      bindings: z.record(id, id),
-      idInput: id.optional(),
-      idOutput: id,
+      bindings: z.record(inputName, id),
+      idInput: inputName.optional(),
+      idOutput: inputName,
     })
     .optional(),
-  fields: z.array(id).optional(),
+  fields: z.array(inputName).optional(),
   columns: z.array(id).optional(),
   filters: z.array(id).optional(),
   namedFilters: z.array(id).optional(),
@@ -171,8 +175,8 @@ export const moduleManifestSchema = z.strictObject({
   configDefaults: z.record(text, z.json()).optional(),
   permissions: z.array(permissionDeclarationSchema),
   tables: z.record(id, table),
-  // The state machine runtime and its detailed contract belong to C04.
-  // Here definitions are inert metadata records, including an empty declaration set.
+  // Records stay inert metadata unless a kanban view's moveWith references
+  // them; then they must be a StateMachineDef (ADR-019 §2, §6).
   stateMachines: z.record(id, z.record(text, z.unknown())).optional(),
   commands: z.array(command),
   queries: z.array(query),
@@ -208,6 +212,8 @@ export const moduleManifestSchema = z.strictObject({
     .strictObject({
       icon: z.enum(moduleIconNames).optional(),
       views: z.array(view),
+      // ADR-019 §4: entity of this module → collection query resolving titles.
+      referenceQueries: z.record(name, name).optional(),
       screens: z
         .array(z.strictObject({ id: name, labelKey: text, permission: name }))
         .optional(),
@@ -547,12 +553,15 @@ export function validateModuleManifest(
   const permissionRef = (field: string, key: string) => {
     reference(field, key, new Set(manifest.permissions.map((p) => p.key)));
   };
+  const formModes = new Set<string>();
   for (const v of manifest.admin?.views ?? []) {
     tableRef('admin.views.entity', v.entity);
     permissionRef('admin.views.permission', v.permission);
     const displayedTable =
       manifest.tables[v.entity.slice(manifest.id.length + 1)];
-    for (const field of v.kind === 'list' ? (v.columns ?? []) : []) {
+    for (const field of v.kind === 'list' || v.kind === 'kanban'
+      ? (v.columns ?? [])
+      : []) {
       const kind = displayedTable?.columns[field]?.kind;
       if (
         kind &&
@@ -577,10 +586,32 @@ export function validateModuleManifest(
       const command =
         commands.get(v.command ?? '') ??
         fail('admin.views.command', 'form requires command');
-      const input = z.toJSONSchema(command.input);
+      const input = z.toJSONSchema(command.input, {
+        io: 'input',
+        unrepresentable: 'any',
+      });
       const fields = new Set(Object.keys(input.properties ?? {}));
       for (const field of v.fields ?? [])
         reference('admin.views.fields', field, fields);
+      if (v.form) {
+        const mode = `${v.entity}:${v.form.mode}`;
+        if (formModes.has(mode))
+          fail(`admin.views.form.${v.entity}.${v.form.mode}`, 'duplicate form');
+        formModes.add(mode);
+        const collection = queries.get(v.query ?? '')?.collection;
+        for (const [path, detail] of adminFormProblems(
+          v,
+          displayedTable?.columns ?? {},
+          command,
+          v.query
+            ? {
+                entity: collection?.entity ?? '',
+                fields: collection?.fields ?? [],
+              }
+            : undefined,
+        ))
+          fail(path, detail);
+      }
     } else {
       const query = queries.get(v.query ?? '');
       const collection =
@@ -653,6 +684,54 @@ export function validateModuleManifest(
         new Set(Object.keys(manifest.stateMachines ?? {})),
       );
     }
+    if (v.kind === 'kanban') {
+      // ADR-009 §4, ADR-019 §2: one count query plus one page query per
+      // column, filtered by the grouped enum, all in one 20-query batch.
+      const path = `admin.views.kanban.${v.entity}`;
+      const group =
+        displayedTable?.columns[v.groupBy ?? ''] ??
+        fail(`${path}.groupBy`, 'board requires groupBy');
+      if (group.kind !== 'enum' || !group.enumValues?.length)
+        fail(`${path}.groupBy`, 'requires enum column');
+      if ((group.enumValues?.length ?? 0) > boardColumnLimit)
+        fail(
+          `${path}.groupBy`,
+          `at most ${String(boardColumnLimit)} columns per board`,
+        );
+      const collection = queries.get(v.query ?? '')?.collection;
+      if (!collection?.filters?.includes(v.groupBy ?? ''))
+        fail(`${path}.groupBy`, 'must be a filter of the board query');
+      if (v.moveWith) {
+        const machine = v.moveWith.slice('stateMachine:'.length);
+        for (const [at, detail] of stateMachineProblems(
+          machine,
+          manifest.stateMachines?.[machine],
+          {
+            moduleId: manifest.id,
+            view: v,
+            columns: displayedTable?.columns ?? {},
+            commands,
+            configDefaults: manifest.configDefaults,
+          },
+        ))
+          fail(at, detail);
+      }
+    }
+  }
+  for (const [entity, queryName] of Object.entries(
+    manifest.admin?.referenceQueries ?? {},
+  )) {
+    const path = `admin.referenceQueries.${entity}`;
+    tableRef(path, entity);
+    const table = manifest.tables[entity.slice(manifest.id.length + 1)];
+    const collection = queries.get(queryName)?.collection;
+    if (
+      !collection ||
+      collection.entity !== entity ||
+      !table?.titleField ||
+      !collection.fields.includes(table.titleField)
+    )
+      fail(path, 'requires collection on entity with titleField');
   }
   unique(
     'admin.screens',

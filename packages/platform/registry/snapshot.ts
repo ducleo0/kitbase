@@ -99,9 +99,59 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     permissions: module.permissions,
     operationAdapters: module.operationAdapters,
     // Keep existing contracts unchanged when optional display metadata is absent.
-    ...(module.admin?.icon === undefined
-      ? {}
-      : { admin: { icon: module.admin.icon } }),
+    ...(() => {
+      const forms = (module.admin?.views ?? []).flatMap((view) =>
+        view.kind === 'form' && view.form
+          ? [
+              {
+                entity: view.entity,
+                command: view.command,
+                query: view.query,
+                fields: view.fields,
+                ...view.form,
+              },
+            ]
+          : [],
+      );
+      // ADR-019 §6: only machines a board moves with are contract; inert
+      // legacy records keep existing hashes unchanged.
+      const machines = Object.fromEntries(
+        (module.admin?.views ?? []).flatMap((view) => {
+          const name =
+            view.kind === 'kanban' && view.moveWith?.startsWith('stateMachine:')
+              ? view.moveWith.slice('stateMachine:'.length)
+              : undefined;
+          const machine = name ? module.stateMachines?.[name] : undefined;
+          return name && machine ? [[name, machine]] : [];
+        }),
+      );
+      const boards = (module.admin?.views ?? []).flatMap((view) =>
+        view.kind === 'kanban' && view.moveWith
+          ? [
+              {
+                entity: view.entity,
+                query: view.query,
+                groupBy: view.groupBy,
+                moveWith: view.moveWith,
+              },
+            ]
+          : [],
+      );
+      const admin = {
+        ...(Object.keys(machines).length
+          ? { stateMachines: machines, boards }
+          : {}),
+        ...(module.admin?.icon === undefined
+          ? {}
+          : { icon: module.admin.icon }),
+        // ADR-019 §6: bindings and reference queries are part of the contract.
+        ...(forms.length ? { forms } : {}),
+        ...(module.admin?.referenceQueries
+          ? { referenceQueries: module.admin.referenceQueries }
+          : {}),
+      };
+      return Object.keys(admin).length ? { admin } : {};
+    })(),
   });
   const manifest = metadata({
     ...module,
