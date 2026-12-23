@@ -4,6 +4,8 @@ Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-014, ADR-015
 Ngày: 2026-10-23
 Liên quan: ADR-001 (Postgres, Kysely), ADR-002 (Lớp lệnh, quyền), ADR-004 (worker), ADR-006 (đăng nhập) · `overview.md` §2.2, §5, §8 · `prd-mvp.md` M7 · E01 · `CLAUDE.md` luật 2
 
+> **Ghi chú tự host (23/12/2026, #168).** Quyết định giữ nguyên trong bản cài của khách (PDR-005 mục 2). Role trong bản cài: ADR-022 §2 (đề xuất). ADR-023 §6 (đề xuất) đề nghị thêm role chỉ đọc `kitbase_backup` có `BYPASSRLS` cho sao lưu, là ngoại lệ của §3 "không role nào `BYPASSRLS`"; chỉ có hiệu lực khi ADR-023 được duyệt. Câu "quy trình truy cập khẩn cấp … ADR-008 / E15" ở §6: với tự host, đội Kitbase không có quyền vào dữ liệu khách trừ khi khách cho vào máy chủ; đó là thoả thuận dịch vụ, không viết ADR-008.
+
 ## Bối cảnh
 
 - Một workspace = một shop. Mọi shop dùng chung một database (`overview.md` §5).

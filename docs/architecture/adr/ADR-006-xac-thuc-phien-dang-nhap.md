@@ -4,6 +4,8 @@ Trạng thái: đã duyệt (23/10/2026); §3, §4 sửa một phần bởi ADR-
 Ngày: 2026-10-23
 Liên quan: ADR-001 (Hono, Postgres), ADR-002 (lệnh), ADR-003 (thành viên, vai trò, role `kitbase_sys`) · `prd-mvp.md` Q3, §5 (E01), §6 bước 1, §7 · `roadmap.md` E01
 
+> **Ghi chú tự host (23/12/2026, #168).** Mỗi bản cài tự gửi email bằng máy chủ SMTP của khách (ADR-022 §5, đề xuất), không có "dịch vụ email của Kitbase" hay tên miền, project Google Cloud chung như mục Hệ quả viết. Danh sách cho phép (§3) do người quản trị bản cài giữ, không phải "đội Kitbase"; ADR-022 §6 đề xuất luôn bật ở production. Đăng nhập Google dời sau M3 (`roadmap.md`), vì mỗi bản cài phải tự đăng ký ứng dụng Google. Các quyết định khác giữ nguyên.
+
 ## Bối cảnh
 
 - **Q3 (đã duyệt):** chủ shop đăng nhập bằng **email (liên kết đăng nhập) hoặc Google** cho pilot. SĐT + OTP xem lại sau pilot.
