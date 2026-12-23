@@ -11,7 +11,7 @@ export default defineConfig({
   // Workers share one API, database and 127.0.0.1; the e2e server raises
   // Better Auth's per-IP ceilings for that (packages/config/e2e-server.ts).
   // E2E_WORKERS=1 reproduces the old serial run when debugging.
-  workers: Number(process.env.E2E_WORKERS ?? 3),
+  workers: Number(process.env.E2E_WORKERS ?? 4),
   timeout: 30_000,
   globalTimeout: 600_000,
   reporter: 'list',
