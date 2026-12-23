@@ -185,6 +185,10 @@ test('C06-S09 AC2-4,7: owner adds a contact, assigns a task to staff, moves it t
     .locator('.collection-row')
     .filter({ hasText: 'Gọi lại báo giá' });
   await expect(row.getByText(vi['tasks.due.overdue'])).toBeVisible();
+  // Status, assignee and contact columns render on the row.
+  await expect(row.getByText(status('todo'))).toBeVisible();
+  await expect(row.getByText(/Anh Minh/)).toBeVisible();
+  await expect(row.getByText(new RegExp(staffName))).toBeVisible();
   await expectNoOverflow(page);
   await page.screenshot({
     path: info.outputPath(`c06-tasks-list-${info.project.name}.png`),
