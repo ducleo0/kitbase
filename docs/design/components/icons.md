@@ -19,7 +19,7 @@
 | Ứng dụng (danh sách ứng dụng đã cài) | `layout-grid` | Điều hướng C01, màn rỗng Trang chính |
 | Bộ ứng dụng | `package` | Thẻ bộ ứng dụng C06 |
 | Thành viên | `users` | Điều hướng C01, lời mời C01 |
-| Liên hệ | `contact-round` | Dòng ứng dụng C06 (**đang lệch**, xem dưới) |
+| Liên hệ | `contact-round` | Dòng ứng dụng C06 |
 | Công việc | `list-checks` | Dòng ứng dụng C06 |
 | Nhật ký | `history` | Chưa dùng: mục Nhật ký ở điều hướng hiện chưa có icon |
 | Cài đặt | `settings` | Điều hướng C01 |
@@ -63,14 +63,14 @@
 | Bị chặn, không vào được | `lock` | Email ngoài danh sách, đã bị gỡ khỏi doanh nghiệp C01 |
 | Liên kết hỏng, hết hạn | `unlink` | Liên kết đăng nhập hết hạn C01 |
 
-## Chỗ đang lệch (cần người dùng duyệt trước khi Dev sửa)
+## Chỗ đã chỉnh theo quyết định đã duyệt
 
-Hai chỗ nằm trong thiết kế **đã duyệt**, nên UX không tự sửa prototype hay mở việc cho Dev khi chưa được đồng ý.
+Người dùng duyệt ngày 22/12/2026 (issue #148). Prototype đã sửa; bước Dev đã xong (#156, #171).
 
-| Chỗ | Đang dùng | Theo từ điển | Vì sao |
+| Chỗ | Trước | Nay | Trạng thái |
 |---|---|---|---|
-| Dòng ứng dụng Liên hệ, C06 (`screens/src/C06-demo.tpl.html`, `KIT.modules[0].icon`) | `users` | `contact-round` | `users` đã là Thành viên ở điều hướng C01; liên hệ là người ngoài doanh nghiệp, không phải thành viên |
-| Dòng "đã hoàn tác" trong nhật ký C03 (`HistoryIcon` trong `packages/ui/src/index.tsx`, prototype C03 `↶`) | `arrow-left-right` | `undo-2` | `arrow-left-right` đã là Đổi vai trò ở menu thành viên C01 |
+| Dòng ứng dụng Liên hệ, C06 (`screens/src/C06-demo.tpl.html`, `KIT.modules[0].icon`) | `users` | `contact-round` | Prototype đã sửa |
+| Dòng "đã hoàn tác" trong nhật ký C03 (prototype C03 `↶`) | `arrow-left-right` | `undo-2` | Prototype và `HistoryIcon` trong `packages/ui/src/index.tsx` đã sửa (#171) |
 
 ## Còn mở
 
