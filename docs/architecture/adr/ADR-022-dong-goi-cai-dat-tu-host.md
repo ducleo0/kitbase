@@ -1,6 +1,6 @@
 # ADR-022 · Đóng gói và cài đặt bản tự host (C15)
 
-Trạng thái: **đề xuất**, chờ product owner duyệt
+Trạng thái: **đã duyệt** 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, sau lượt soát độc lập của Tech Lead ở PR #172)
 Ngày: 22/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` (sau C15-S01, `pnpm dev:lan`, ADR-019 §6.1)
 Issue: #166 · Nguồn: PDR-005, `docs/product/epics/C15-cai-dat-tu-host/`
 Bổ sung: ADR-001 (khối chạy, phục vụ file admin), ADR-003 §3 (role trong bản cài của khách), ADR-006 / ADR-014 §4 (đăng ký đóng, người quản trị đầu tiên), ADR-016 §6 (bước đăng ký snapshot chạy ở đâu). Thay phần "email, nơi đặt máy chủ" của ADR-008 (giữ chỗ, chưa viết) cho bản tự host. Cập nhật phiên bản, sao lưu, khôi phục **không** ở đây: #167 (C14, M2). Rà toàn bộ ADR cũ: #168.
