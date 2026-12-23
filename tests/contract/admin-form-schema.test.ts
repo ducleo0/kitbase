@@ -411,6 +411,49 @@ describe('workspace schema projection', () => {
     });
   });
 
+  it('C05-S10 projects the target entity of a ref field, and only of a ref field', () => {
+    const linked = defineModule(
+      fixture(
+        [
+          createView,
+          {
+            ...editView,
+            fields: [...Object.keys(bindings), 'linkId'],
+            form: {
+              ...editView.form,
+              bindings: { ...bindings, linkId: 'link' },
+            } as View['form'],
+          },
+        ],
+        {
+          admin: {
+            views: [
+              createView,
+              {
+                ...editView,
+                fields: [...Object.keys(bindings), 'linkId'],
+                form: {
+                  ...editView.form,
+                  bindings: { ...bindings, linkId: 'link' },
+                } as View['form'],
+              },
+            ],
+            referenceQueries: { 'sample.record': 'sample.records' },
+          },
+        },
+      ),
+    );
+    const edit = workspaceSchemaOutput
+      .parse(workspaceSchema([linked], actor))
+      .modules[0]?.views.find((view) => view.formMode === 'edit');
+    const fields = edit?.form?.fields ?? [];
+    expect(fields.find((field) => field.input === 'linkId')).toMatchObject({
+      kind: 'ref',
+      ref: 'sample.record',
+    });
+    expect(fields.filter((field) => field.ref !== undefined)).toHaveLength(1);
+  });
+
   it('hides forms without the command permission and reference mapping without the query permission', () => {
     actor.permissions.delete('sample.edit');
     expect(project()?.views.some((view) => view.kind === 'form')).toBe(false);
