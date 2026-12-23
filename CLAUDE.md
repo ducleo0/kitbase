@@ -6,7 +6,11 @@ Quy tắc và nội dung vai trong repo dùng chung cho **Claude Code và Codex*
 
 ## Kitbase là gì
 
-SaaS cho doanh nghiệp nhỏ ở Việt Nam. Chủ doanh nghiệp chat với agent; agent thao tác trên dữ liệu có cấu trúc; admin và website tự sinh từ dữ liệu; App Kit đóng gói kinh nghiệm theo ngành. **Đang xây lõi nền tảng trước** (epic mã `C`, PDR-004); kit ngành đầu tiên chọn sau. Lõi không được biết gì về một ngành cụ thể.
+Phần mềm cho doanh nghiệp nhỏ ở Việt Nam, **khách tự cài (self-host) trên máy chủ của mình, không phải SaaS** (PDR-005). Một bản cài vẫn chia nhiều workspace, cách ly như cũ. Chủ doanh nghiệp chat với agent; agent thao tác trên dữ liệu có cấu trúc; admin và website tự sinh từ dữ liệu; App Kit đóng gói kinh nghiệm theo ngành. Lõi không được biết gì về một ngành cụ thể.
+
+**Ưu tiên hiện tại** (`docs/product/roadmap.md`): M1 Dùng cơ bản (nền tảng + kit "Khởi đầu" dùng được, cài được lên máy chủ thật) → M2 Giao khách đầu tiên (cập nhật phiên bản, sao lưu, khôi phục) → M3 Trợ lý (agent, khoá LLM do khách tự cấp). Kit ngành đầu tiên chọn sau.
+
+Hệ quả của tự host khi làm việc: mỗi bản cài là một máy chủ của khách mà mình không trực tiếp vận hành. Cấu hình (email, tên miền, khoá LLM, bí mật) do người cài khai; migration phải chạy an toàn khi khách tự nâng cấp; không dựa vào dịch vụ tập trung của Kitbase (giám sát, thanh toán thuê bao, đăng ký công khai).
 
 Đọc khi cần bối cảnh: `docs/product/vision.md`, `docs/architecture/overview.md`, `docs/product/roadmap.md`.
 

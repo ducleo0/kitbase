@@ -20,9 +20,10 @@ import {
   resolvePermissions,
 } from '../../../packages/platform/identity/workspaces.js';
 import { serve } from '@hono/node-server';
-import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { createApp } from './app.js';
+import { loadApiEnvironment, type ApiEnvironment } from './env.js';
+import { exitOnEnvironmentError } from '../../../packages/platform/env.js';
 import {
   createProductRegistry,
   productCommands,
@@ -40,38 +41,12 @@ import {
   signupAllowlistEnabled,
 } from '../../../packages/platform/identity/index.js';
 
-const env = z
-  .object({
-    API_HOST: z.string().default('127.0.0.1'),
-    API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
-    DATABASE_APP_URL: z
-      .url()
-      .default(
-        'postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase',
-      ),
-    DATABASE_SYS_URL: z
-      .url()
-      .default(
-        'postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase',
-      ),
-    AUTH_SECRET: z.string().min(32).optional(),
-    INVITATION_TOKEN_SECRET: z.string().min(32),
-    AUTH_OTP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).optional(),
-    NODE_ENV: z.string().optional(),
-    SIGNUP_ALLOWLIST_ENABLED: z.enum(['true', 'false']).optional(),
-    SMTP_HOST: z.string().default('127.0.0.1'),
-    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
-  })
-  .parse(process.env);
-if (
-  !env.AUTH_SECRET &&
-  (env.NODE_ENV === 'production' ||
-    !['localhost', '127.0.0.1'].includes(new URL(env.APP_ORIGIN).hostname))
-)
-  throw new Error('AUTH_SECRET is required outside localhost');
-if (env.AUTH_OTP_RATE_LIMIT_MAX !== undefined && env.NODE_ENV === 'production')
-  throw new Error('AUTH_OTP_RATE_LIMIT_MAX is for the e2e server only');
+let env: ApiEnvironment;
+try {
+  env = loadApiEnvironment(process.env);
+} catch (error) {
+  exitOnEnvironmentError(error);
+}
 // Local fallback intentionally rotates on restart. Configure AUTH_SECRET for persistent sessions.
 const secret = env.AUTH_SECRET ?? randomBytes(48).toString('base64url');
 const invitationSecret = env.INVITATION_TOKEN_SECRET;

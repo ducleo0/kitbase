@@ -26,6 +26,7 @@ export function RecordDetail({
   view,
   onBack,
   onOpen,
+  onEdit,
   editView,
 }: {
   workspaceId: string;
@@ -34,6 +35,7 @@ export function RecordDetail({
   onBack: () => void;
   onOpen: (entity: string, id: string) => void;
   editView?: View | undefined;
+  onEdit?: (() => void) | undefined;
 }) {
   const [record, setRecord] = useState<Record<string, unknown>>();
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
@@ -180,6 +182,11 @@ export function RecordDetail({
               <a
                 className="record-edit"
                 href={`/w/${workspaceId}/collections/${view.entity}/${encodeURIComponent(id)}/edit`}
+                onClick={(event) => {
+                  if (!onEdit) return;
+                  event.preventDefault();
+                  onEdit();
+                }}
               >
                 {vi['admin.edit']}
               </a>

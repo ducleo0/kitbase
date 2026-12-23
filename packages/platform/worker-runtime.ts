@@ -23,7 +23,9 @@ import {
 } from './identity/invitation-delivery.js';
 import { smtpMailer, type Mailer } from './mail/index.js';
 import { checkOutboxLag, cleanupInfrastructure } from './events/maintenance.js';
+import { parseEnvironment } from './env.js';
 export { PermanentJobError } from './events/errors.js';
+export { EnvironmentError, exitOnEnvironmentError } from './env.js';
 
 const jobEnvelopeSchema = z.object({
   jobType: z.string().min(1).max(200),
@@ -400,10 +402,12 @@ export async function startWorkerRuntime(
   };
 }
 
+/** Throws `EnvironmentError` (names only, no values) before connecting. */
 export function startWorkersFromEnvironment(
   registry?: ModuleRegistry,
+  source: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<WorkerRuntime> {
-  const env = workerEnv.parse(process.env);
+  const env = parseEnvironment(workerEnv, source);
   return startWorkerRuntime({
     databaseUrl: env.DATABASE_SYS_URL,
     appDatabaseUrl: env.DATABASE_APP_URL,

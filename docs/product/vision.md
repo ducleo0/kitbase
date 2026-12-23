@@ -1,12 +1,20 @@
 # Kitbase · Tầm nhìn sản phẩm
 
-> Trạng thái: **đã duyệt (23/10/2026)** · PM · 23/10/2026
+> Trạng thái: **đã duyệt (23/10/2026)**; **sửa 22/12/2026 theo PDR-005 (tự host thay SaaS), product owner duyệt 22/12/2026** · PM · 22/12/2026
 > Nguồn: `docs/research/kien-truc-nen-tang.md` (gọi tắt **[NT]**), `docs/research/ke-hoach-xay-dung.md` (**[KH]**).
 > Chưa phỏng vấn shop thật nào. Mọi nhận định về nhu cầu không có nguồn đều đánh dấu **(giả định)** và được kiểm chứng trong pilot.
 
 ## 1. Một câu
 
 Chủ shop nhỏ không rành kỹ thuật vẫn vận hành được việc bán hàng hằng ngày chỉ bằng cách nhắn cho agent; agent soạn thay đổi trên dữ liệu có cấu trúc, chủ shop duyệt, còn admin và website tự sinh ra từ chính dữ liệu đó. [NT §1]
+
+## 1b. Cách giao sản phẩm: khách tự host (từ 22/12/2026)
+
+Kitbase **không** là dịch vụ SaaS do đội Kitbase vận hành. Khách cài Kitbase lên máy chủ của mình (hoặc có người cài hộ) và giữ toàn bộ dữ liệu. Một bản cài vẫn chia nhiều workspace như cũ (PDR-005).
+
+- **Người dùng hằng ngày** vẫn là chủ shop và nhân viên (§2), không phải người cài.
+- **Người cài** là người biết dùng máy chủ Linux cơ bản: mình cài hộ, đội IT hoặc đối tác của khách (giả định, `roadmap.md` Q1). Chủ shop không phải tự cài.
+- Vì khách tự vận hành, **cài đặt, cập nhật phiên bản, sao lưu, cấu hình email và khoá LLM** là một phần của sản phẩm, không phải việc nội bộ của đội.
 
 ## 2. Người dùng
 
@@ -47,6 +55,7 @@ Ba ý tạo nên sản phẩm:
 | **Facebook/Zalo + sheet** | Miễn phí, quen tay, không phải học | Chép tay nhiều lần, dễ sai, không có một nguồn sự thật, không tự động báo khách **(giả định)** |
 | **Haravan / Sapo / KiotViet** | Nhiều tính năng, nhiều tích hợp, thương hiệu lâu năm | Phải học nhiều màn hình và tự cấu hình; khó với người không rành kỹ thuật **(giả định)** |
 | **Trang shop trên Shopee** | Có sẵn lượng khách, có sẵn thanh toán và vận chuyển | Phí sàn, không sở hữu khách, không có thương hiệu riêng **(giả định)** |
+| **Phần mềm thuê bao trên mây** (nói chung) | Không phải cài, không phải lo máy chủ | Dữ liệu khách nằm ở máy của bên khác; phí thuê bao hằng tháng. Kitbase tự host thì dữ liệu nằm trên máy của khách **(giả định: có khách coi trọng điều này, chưa kiểm)** |
 
 Kitbase **không** thắng bằng số tính năng. Admin chỉ cần "đủ tốt". [NT §9] Lợi thế dự kiến:
 - **Dựng shop bằng một cuộc trò chuyện**, không cần học công cụ. [NT §7]
@@ -59,7 +68,7 @@ Kitbase **không** thắng bằng số tính năng. Admin chỉ cần "đủ t�
 
 | Khi nào | Trọng tâm |
 |---|---|
-| **Năm 1** | Kit Bán lẻ dùng được hằng ngày: pilot 5–10 shop, rồi mở thu phí. Ranh giới nền tảng / kit giữ ngay trong sản phẩm |
+| **Năm 1** | Sửa 22/12/2026: lõi + kit "Khởi đầu" **cài được và dùng được hằng ngày** (M1), giữ được dữ liệu thật (M2), có agent (M3); giao vài khách tự host đầu tiên; chọn kit ngành đầu tiên. Ranh giới nền tảng / kit giữ ngay trong sản phẩm |
 | **Năm 2** | Module CRM-lite và Công việc dùng chung bảng khách; kênh bán thứ 2 (Zalo Mini App); kit ngành thứ 2 (Quán ăn hoặc Spa, chọn theo dữ liệu) [NT §8] |
 | **Năm 3** | Mở cho đối tác/agency làm kit và module; agent bên ngoài vận hành được shop qua cùng lớp lệnh [NT §4.4, §8] |
 
@@ -75,7 +84,7 @@ Khi hai lựa chọn mâu thuẫn, chọn theo thứ tự ưu tiên dưới đâ
 4. **Một kit thật tốt trước nhiều kit.** Nhưng phần chung không được biết gì về "đơn hàng" hay "GHN". [NT §8]
 5. **Ngôn ngữ của chủ shop.** Tiếng Việt, đúng thuật ngữ ngành, không thuật ngữ kỹ thuật.
 6. **Dùng được trên điện thoại** cho mọi việc hằng ngày của chủ shop.
-7. **Chi phí mỗi shop phải nằm trong ngưỡng.** Tính năng làm vượt ngưỡng chi phí phải có lý do rõ.
+7. **Nhẹ và dễ cài.** Một bản cài chạy được trên một máy chủ nhỏ; cài, cập nhật, sao lưu làm theo hướng dẫn mà không cần dev. Tính năng làm việc cài đặt khó hơn phải có lý do rõ. (Thay "chi phí mỗi shop trong ngưỡng" của bản SaaS, 22/12/2026.)
 8. **Đẹp nhờ giới hạn.** Agent chọn trong khung designer đặt sẵn, không tự thiết kế. [NT §3]
 
 ## 8. Không phải là
@@ -83,3 +92,4 @@ Khi hai lựa chọn mâu thuẫn, chọn theo thứ tự ưu tiên dưới đâ
 - Không phải trình dựng web kéo thả.
 - Không phải ERP nhiều module như Odoo; module không dùng thì ẩn. [NT §9]
 - Không phải chatbot trả lời khách mua hàng. Agent làm việc cho **chủ shop**, không nói chuyện với khách.
+- Không phải dịch vụ SaaS do Kitbase vận hành: không đăng ký công khai, không gói cước trong phần mềm, không trang quản trị nhiều khách (PDR-005, N51–N54).

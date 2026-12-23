@@ -1,8 +1,8 @@
 # Kitbase
 
-SaaS cho doanh nghiệp nhỏ ở Việt Nam: chủ doanh nghiệp chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
+Phần mềm cho doanh nghiệp nhỏ ở Việt Nam, khách tự cài (self-host) trên máy chủ của mình, một bản cài chia nhiều workspace: chủ doanh nghiệp chat với agent, agent thao tác trên dữ liệu có cấu trúc, admin và website tự sinh từ dữ liệu, App Kit đóng gói kinh nghiệm theo ngành.
 
-> Trạng thái: **đang xây lõi nền tảng** (PDR-004). C01 đã có nền móng, đăng nhập email và danh sách đăng ký dùng thử; đang tiếp tục các story lõi.
+> Trạng thái: **đang làm mốc M1 Dùng cơ bản** (PDR-005, `docs/product/roadmap.md`). Đã có C01–C04, phần lớn C05 và C06; còn form tạo/sửa, chọn liên kết, bảng trạng thái và gói cài tự host (C15).
 
 ## Đội xây dựng
 
@@ -123,7 +123,7 @@ docs/research/       Tài liệu brainstorm và prototype ban đầu
 
 Code nằm trong `apps/`, `packages/`, `tests/`, `infra/`; script workflow nằm trong `scripts/`. Roadmap: [docs/product/roadmap.md](docs/product/roadmap.md). Kiến trúc: [docs/architecture/overview.md](docs/architecture/overview.md).
 
-## Chạy nền C01-S00 trên máy
+## Chạy Kitbase trên máy
 
 Cần Node.js 24 (>=24.11, <25), pnpm 11 và Docker Desktop đang mở. Các lệnh dưới chạy ở gốc repo. `pnpm install` cài đúng lockfile; không cần Postgres cài trực tiếp.
 
@@ -132,35 +132,91 @@ pnpm install
 docker compose -f infra/docker-compose.yml up -d --wait
 ```
 
-Mailpit mở tại http://localhost:8025; SMTP tại localhost:1025. S00 chưa gửi email. Postgres chỉ lắng nghe localhost:5432, dữ liệu nằm trong Docker volume.
+Postgres chỉ lắng nghe localhost:5432, dữ liệu nằm trong Docker volume. Mailpit (hộp thư giả cho local) mở tại http://localhost:8025, nhận thư qua SMTP localhost:1025; email đăng nhập và lời mời ở local xem tại đây.
 
-`.env.example` liệt kê biến môi trường và giá trị mẫu local, không chứa secret thật. Có thể chép thành `.env` trên máy rồi tự nạp; code không tự đọc `.env`. Để thử ngay mà không tạo file:
+### Biến môi trường
+
+Code không tự đọc file `.env`: biến phải có trong shell trước khi chạy lệnh. Thiếu hoặc sai một biến bắt buộc thì migrate, API và worker dừng ngay, in tên biến (không in giá trị) rồi thoát.
+
+Biến bắt buộc:
+
+| Biến                      | Lệnh cần                    | Dùng để làm gì                                                                                 | Giá trị mẫu local                                                 |
+| ------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `MIGRATION_DATABASE_URL`  | migrate, reset              | Kết nối quản trị database, chỉ dùng để tạo role/bảng. Không đưa vào API hay worker.            | `postgres://postgres:kitbase_local@127.0.0.1:5432/kitbase`        |
+| `DATABASE_APP_URL`        | migrate, reset, API, worker | Kết nối của ứng dụng (role `kitbase_app`). Migrate lấy mật khẩu trong URL để tạo role lần đầu. | `postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase` |
+| `DATABASE_SYS_URL`        | migrate, reset, API, worker | Kết nối hệ thống (role `kitbase_sys`): đăng nhập, hàng đợi việc nền.                           | `postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase` |
+| `BUILD_SHA`               | migrate, reset              | Mã bản code đang cài, ghi vào sổ triển khai. Local ghi gì cũng được.                           | `local`                                                           |
+| `DEPLOY_ACTOR`            | migrate, reset              | Ai chạy migrate, ghi vào sổ triển khai.                                                        | `local-dev`                                                       |
+| `INVITATION_TOKEN_SECRET` | API, worker                 | Khoá ký đường dẫn trong email lời mời, ít nhất 32 ký tự.                                       | `local-invitation-secret-0123456789abcdef`                        |
+
+API và worker có giá trị mặc định cho local của `DATABASE_APP_URL` và `DATABASE_SYS_URL` (như cột mẫu), nhưng migrate thì bắt buộc khai.
+
+Biến tuỳ chọn (đã có mặc định cho local):
+
+| Biến                     | Lệnh dùng   | Dùng để làm gì                                                                                                                        | Mặc định                     |
+| ------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `APP_ORIGIN`             | API, worker | Địa chỉ trang Admin; worker dùng để dựng đường dẫn lời mời.                                                                           | `http://127.0.0.1:5173`      |
+| `SMTP_HOST`, `SMTP_PORT` | API, worker | Máy gửi thư; local là Mailpit.                                                                                                        | `127.0.0.1`, `1025`          |
+| `AUTH_SECRET`            | API         | Khoá ký phiên đăng nhập, ít nhất 32 ký tự. Local bỏ trống thì mỗi lần khởi động lại API phải đăng nhập lại; ngoài localhost bắt buộc. | sinh ngẫu nhiên mỗi lần chạy |
+| `API_HOST`, `API_PORT`   | API         | Địa chỉ API lắng nghe.                                                                                                                | `127.0.0.1`, `3000`          |
+| `WORKERS_HEALTH_PORT`    | worker      | Cổng kiểm tra sức khoẻ của worker.                                                                                                    | `3001`                       |
+
+**Phải giống nhau giữa API và worker:** `INVITATION_TOKEN_SECRET` (khác nhau thì đường dẫn trong email lời mời báo không hợp lệ), `APP_ORIGIN`, `DATABASE_APP_URL`, `DATABASE_SYS_URL`. Hai URL database cũng phải giống lúc chạy migrate.
+
+Dán một lần vào mỗi terminal (hoặc tự chép vào file riêng rồi `source`):
 
 ```sh
 export MIGRATION_DATABASE_URL=postgres://postgres:kitbase_local@127.0.0.1:5432/kitbase
 export DATABASE_APP_URL=postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase
 export DATABASE_SYS_URL=postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase
+export BUILD_SHA=local
+export DEPLOY_ACTOR=local-dev
+export INVITATION_TOKEN_SECRET=local-invitation-secret-0123456789abcdef
+```
+
+Giá trị trên chỉ dành cho máy local, không dùng cho máy chủ thật.
+
+### Tạo database và chạy
+
+```sh
 pnpm db:migrate
 pnpm db:migrate
 ```
 
 Lần hai báo `Database is up to date`. Migration dùng kết nối quản trị để tạo role/schema ban đầu, rồi chuyển sang `kitbase_owner` (NOLOGIN, không BYPASSRLS) cho Kysely Migrator. App và hệ thống dùng hai role riêng, không sở hữu bảng và không có DDL. Mật khẩu của role lấy từ URL khi tạo lần đầu; đổi mật khẩu hiện có qua công cụ quản trị database, không qua migration. Không dùng URL quản trị trong ứng dụng.
 
-Mỗi package có thư mục migration SQL riêng; đăng ký thư mục trong `packages/platform/tenancy/migrations/runner.ts`. Tên migration phải duy nhất và tăng theo thứ tự toàn repo. Chỉ thêm file mới. `register_tenant_table` bật/ép RLS và quyền DML app, chỉ gọi khi migration; chưa có bảng nghiệp vụ ở S00.
+Mỗi package có thư mục migration SQL riêng; đăng ký thư mục trong `packages/platform/tenancy/migrations/runner.ts`. Tên migration phải duy nhất và tăng theo thứ tự toàn repo. Chỉ thêm file mới.
+
+Chạy ba terminal, mỗi terminal đã có biến ở trên:
 
 ```sh
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
 pnpm dev:api
-# terminal khác, chạy worker nền cùng API
+# terminal thứ hai: việc nền (gửi email lời mời...)
 pnpm dev:workers
 # terminal thứ ba
 pnpm dev:admin
 ```
 
-API: http://127.0.0.1:3000/healthz → `{"status":"ok"}`. Giữ `pnpm dev:api` và `pnpm dev:workers` chạy đồng thời để API và việc nền cùng hoạt động. Admin: http://127.0.0.1:5173, trang khung “Trang chính”, dùng được ở 360px; chưa có đăng nhập hoặc màn nghiệp vụ. Chữ được sinh từ `docs/design/copy/vi.md` bằng `pnpm i18n:generate`, token đọc từ `packages/ui/tokens/tokens.css`.
+API: http://127.0.0.1:3000/healthz → `{"status":"ok"}`. Admin: http://127.0.0.1:5173. Giữ `pnpm dev:api` và `pnpm dev:workers` chạy đồng thời; thiếu worker thì email lời mời không được gửi. Đăng nhập bằng email bất kỳ, mã đăng nhập xem trong Mailpit. Mời thành viên trong Admin, mở thư lời mời trong Mailpit và bấm đường dẫn để nhận lời mời.
+
+Kiểm tra code: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Chữ giao diện được sinh từ `docs/design/copy/vi.md` bằng `pnpm i18n:generate`, token đọc từ `packages/ui/tokens/tokens.css`.
+
+### Đưa database local về trắng
+
+Xoá toàn bộ tài khoản, workspace, dữ liệu module và việc nền đang chờ (schema `auth`, `identity`, `platform`, `pgboss` và schema của từng module), rồi chạy lại migration. Không dùng với dữ liệu cần giữ.
+
+1. Dừng `pnpm dev:api` và `pnpm dev:workers` (Ctrl+C).
+2. Trong terminal đã có các biến ở trên:
+
+   ```sh
+   pnpm db:reset --confirm-local-reset
+   ```
+
+3. Chạy lại API và worker. Worker không chạy lại việc cũ nào vì hàng đợi đã được tạo mới.
+
+Lệnh chỉ chạy khi `MIGRATION_DATABASE_URL` trỏ tới `localhost`, `127.0.0.1` hoặc `[::1]` và có cờ `--confirm-local-reset`; trỏ tới máy khác thì từ chối, không xoá gì. Thư cũ trong Mailpit không bị xoá; đường dẫn trong thư cũ không còn dùng được, có thể xoá thư trong giao diện Mailpit.
+
+Dừng dịch vụ Docker bằng `docker compose -f infra/docker-compose.yml down`; không thêm `-v` nếu muốn giữ dữ liệu.
 
 ### Mở Kitbase local khi cổng 3000 đã được ứng dụng khác dùng
 
@@ -174,17 +230,11 @@ env API_PORT=3001 pnpm dev:api
 env API_PROXY_TARGET=http://127.0.0.1:3001 pnpm dev:admin
 ```
 
+Worker mặc định dùng cổng 3001 để kiểm tra sức khoẻ, nên khi API chạy ở 3001 thì chạy worker bằng `env WORKERS_HEALTH_PORT=3002 pnpm dev:workers`.
+
 Xác nhận API Kitbase trả `{"status":"ok"}` tại http://127.0.0.1:3001/healthz, rồi mở Admin tại http://127.0.0.1:5173. Giữ cả hai terminal chạy trong lúc sử dụng. Khi cổng 3000 trống, dùng lệnh mặc định `pnpm dev:api` và `pnpm dev:admin` ở trên.
 
 `pnpm test` mặc định tự tạo và huỷ container Postgres 18 riêng. Test T2 kiểm role không superuser/BYPASSRLS/DDL; T4 dùng pool một kết nối, xen kẽ 100 transaction A/B và đọc không ngữ cảnh, thêm rollback và ghi chéo. CI chạy các kiểm tra trên mọi PR. Chỉ khi không có Docker mới đặt `TEST_DATABASE_URL` tới **database test riêng, chỉ có dữ liệu giả**: test tạo/xoá schema `tenancy_test` và chạy migration nền. Không trỏ tới database đang dùng.
-
-Khởi tạo lại nền local (xoá schema auth, identity, platform; không dùng với dữ liệu cần giữ):
-
-```sh
-pnpm db:reset --confirm-local-reset
-```
-
-Dừng dịch vụ bằng `docker compose -f infra/docker-compose.yml down`; không thêm `-v` nếu muốn giữ dữ liệu. C01-S01 sẽ thêm đăng nhập; C03 thêm Lớp lệnh, nhật ký và bảng outbox.
 
 ## Quy trình gọn và script
 
