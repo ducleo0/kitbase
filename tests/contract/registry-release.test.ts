@@ -1026,6 +1026,11 @@ describe('admin part of the contract (ADR-019 §6.1, #189)', () => {
         }),
       ),
     ],
+    // Snapshot-only shape (the validator refuses a binding without a field).
+    [
+      'field removed, binding kept',
+      viewAt(2, formWith(createForm, { fields: ['title'] })),
+    ],
     [
       'binding removed',
       viewAt(
