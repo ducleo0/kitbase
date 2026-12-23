@@ -703,7 +703,7 @@ describe('C06-S04 contact links', () => {
     expect(
       await run(id, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '4.0.0',
+        version: '4.1.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect(await linked(id, taskId)).toEqual({
@@ -795,7 +795,7 @@ describe('C06-S04 contact links', () => {
     }
     await run(id, 'platform.install_module', {
       moduleId: 'tasks',
-      version: '4.0.0',
+      version: '4.1.0',
     });
     const cleared = await run(id, 'tasks.update_task', {
       taskId,
@@ -1132,7 +1132,7 @@ async function workspace(install = true, userId = accountId) {
       await run(
         id,
         'platform.install_module',
-        { moduleId: 'tasks', version: '4.0.0' },
+        { moduleId: 'tasks', version: '4.1.0' },
         await actorFor(id, 'owner', userId),
       ),
     ).toMatchObject({ status: 'applied' });
@@ -1231,7 +1231,7 @@ describe('C06-S02 task commands on Postgres', () => {
       batch(id, actor, [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '4.0.0' },
+          input: { moduleId: 'tasks', version: '4.1.0' },
         },
       ]),
     );
@@ -1518,7 +1518,7 @@ describe('C06-S02 task commands on Postgres', () => {
     expect(
       await run(a, 'platform.install_module', {
         moduleId: 'tasks',
-        version: '4.0.0',
+        version: '4.1.0',
       }),
     ).toMatchObject({ status: 'applied' });
     expect((await rows(a))[0]?.id).toBe(taskId);

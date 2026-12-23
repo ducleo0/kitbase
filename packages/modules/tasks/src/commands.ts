@@ -1,4 +1,8 @@
-import { defineCommand, type CommandContext } from '@kitbase/sdk';
+import {
+  defineCommand,
+  findTransition,
+  type CommandContext,
+} from '@kitbase/sdk';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import {
@@ -6,7 +10,7 @@ import {
   resolveContactsOutput,
 } from '@kitbase/mod-contacts/contract';
 import type { DB } from './database.js';
-import { canTransition } from './fields.js';
+import { taskStatusMachine, taskStatusMachineName } from './fields.js';
 import {
   tasksPermissions,
   tasksCommandNames as names,
@@ -249,12 +253,28 @@ export const changeTaskStatus = defineCommand<
   input: changeTaskStatusInput,
   output: taskMutationOutput,
   emits: [events.statusChanged],
-  audit: { input: ['taskId', 'status'], output: ['taskId', 'snapshotId'] },
+  audit: {
+    input: ['taskId', 'status', 'expectedStatus'],
+    output: ['taskId', 'snapshotId'],
+  },
   inverse: { kind: 'command', build: restoreInverse },
   async handler(ctx, input) {
     const current = await lock(ctx, input.taskId);
     if (!current) return ctx.reject(errors.taskNotFound, ['taskId']);
-    if (!canTransition(taskStatus.parse(current.status), input.status))
+    const from = taskStatus.parse(current.status);
+    // Checked under the row lock: a stale source is refused even when the
+    // newer status also has an edge to the same target (ADR-019 §2).
+    if (input.expectedStatus !== undefined && from !== input.expectedStatus)
+      return ctx.reject(errors.invalidTransition, ['expectedStatus']);
+    if (
+      !findTransition(
+        taskStatusMachine,
+        taskStatusMachineName,
+        from,
+        input.status,
+        await ctx.config(),
+      )
+    )
       return ctx.reject(errors.invalidTransition, ['status']);
     const snapshotId = await snapshot(ctx, current);
     await ctx.db

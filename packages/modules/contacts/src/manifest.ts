@@ -12,26 +12,42 @@ import { updateContact } from './commands/update-contact.js';
 import { restoreContact, revertContactCreation } from './commands/undo.js';
 
 const personal = { pii: true } as const;
+// Generated admin screens (C05 contract, ADR-019); no screen code in the module.
+const formBindings = {
+  name: 'name',
+  phone: 'phone',
+  email: 'email',
+  note: 'note',
+};
+const view = {
+  entity: 'contacts.contact',
+  permission: contactsPermissions.view,
+  query: searchContacts.name,
+} as const;
+const editable = {
+  entity: 'contacts.contact',
+  permission: contactsPermissions.edit,
+} as const;
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.2.0',
-  labelKey: 'modules.contacts',
+  version: '1.3.0',
+  labelKey: 'contacts.module.label',
   dependsOn: {},
   permissions: [
     {
       key: contactsPermissions.view,
-      labelKey: 'permissions.contacts.view_contacts',
+      labelKey: 'permissions.contacts.view',
     },
     {
       key: contactsPermissions.edit,
-      labelKey: 'permissions.contacts.edit_contacts',
+      labelKey: 'permissions.contacts.edit',
     },
   ],
   tables: {
     contact: {
       titleField: 'name',
-      labelKey: 'contacts.entity.contact',
+      labelKey: 'contacts.module.label',
       aggregateRoot: true,
       columns: {
         workspace_id: { kind: 'id' },
@@ -60,7 +76,7 @@ export const contactsManifest = defineModule({
       },
     },
     contact_snapshot: {
-      labelKey: 'contacts.entity.contact_snapshot',
+      labelKey: 'contacts.module.label',
       columns: {
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },
@@ -103,6 +119,39 @@ export const contactsManifest = defineModule({
     },
   ],
   migrations: '../migrations',
+  admin: {
+    icon: 'contact-round',
+    views: [
+      { ...view, kind: 'list', columns: ['name', 'phone', 'email'] },
+      { ...view, kind: 'detail', columns: ['name', 'phone', 'email', 'note'] },
+      {
+        ...editable,
+        kind: 'form',
+        command: contactsCommandNames.create,
+        fields: Object.keys(formBindings),
+        form: {
+          mode: 'create',
+          bindings: formBindings,
+          idOutput: 'contactId',
+        },
+      },
+      {
+        ...editable,
+        query: searchContacts.name,
+        kind: 'form',
+        command: contactsCommandNames.update,
+        fields: Object.keys(formBindings),
+        form: {
+          mode: 'edit',
+          bindings: formBindings,
+          idInput: 'contactId',
+          idOutput: 'contactId',
+        },
+      },
+    ],
+    // Resolves the contact holding a duplicate phone and feeds the picker.
+    referenceQueries: { 'contacts.contact': searchContacts.name },
+  },
   agent: {
     tools: [
       { use: contactsCommandNames.create },

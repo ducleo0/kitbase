@@ -76,6 +76,9 @@ export const updateTaskInput = z
 export const changeTaskStatusInput = z.strictObject({
   taskId: z.uuid(),
   status: taskStatus,
+  // Optional for older callers; the generated board always sends the status
+  // it saw so a moved card is not applied on top of a newer status (ADR-019 §2).
+  expectedStatus: taskStatus.optional(),
 });
 export const assignTaskInput = z.strictObject({
   taskId: z.uuid(),

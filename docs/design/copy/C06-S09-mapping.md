@@ -24,10 +24,10 @@ Khoá module và quyền đã có trong `docs/design/copy/vi.md`: `contacts.modu
 
 | Giá trị/hợp đồng | Khoá copy cần có | Nguồn |
 |---|---|---|
-| `todo` | `tasks.status.todo` | `packages/modules/tasks/src/fields.ts` |
-| `doing` | `tasks.status.doing` | `packages/modules/tasks/src/fields.ts` |
-| `done` | `tasks.status.done` | `packages/modules/tasks/src/fields.ts`; AC2 gọi trạng thái này là “Xong” |
-| `cancelled` | `tasks.status.cancelled` | `packages/modules/tasks/src/fields.ts` |
+| `todo` | `tasks.task.status.todo` | `packages/modules/tasks/src/fields.ts` |
+| `doing` | `tasks.task.status.doing` | `packages/modules/tasks/src/fields.ts` |
+| `done` | `tasks.task.status.done` | `packages/modules/tasks/src/fields.ts`; AC2 gọi trạng thái này là “Xong” |
+| `cancelled` | `tasks.task.status.cancelled` | `packages/modules/tasks/src/fields.ts` |
 | `tasks.field.status` | `tasks.field.status` | `packages/modules/tasks/src/fields.ts`; Dev bổ sung `labelKey` vào manifest |
 | `contacts.phone_taken` | `contacts.error.phone_taken` cạnh `contacts.field.phone`; phần mở bản ghi tham chiếu dùng copy chung do UX C05 generic hóa sau read gate; fallback `admin.reference_unavailable` | `packages/modules/contacts/src/contract.ts`, `commands/shared.ts`; đề xuất UX core mới, chờ người dùng duyệt UX C05/ADR; chưa đạt AC3 |
 | `contacts.contact_not_found` | `contacts.error.contact_not_found` | `packages/modules/contacts/src/contract.ts`; `commands/update-contact.ts` |

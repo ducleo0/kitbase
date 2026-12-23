@@ -17,17 +17,47 @@ import {
   tasksEventNames,
   tasksPermissions,
 } from './contract.js';
-import { taskStatuses } from './fields.js';
+import {
+  taskStatuses,
+  taskStatusMachine,
+  taskStatusMachineName,
+} from './fields.js';
 
 const personal = { pii: true } as const;
 const values = {
-  title: { kind: 'text', ...personal },
-  note: { kind: 'longtext', ...personal },
-  due_date: { kind: 'date' },
-  status: { kind: 'enum', enumValues: [...taskStatuses] as string[] },
-  assignee_member_id: { kind: 'member' },
-  contact_id: { kind: 'ref', ref: 'contacts.contact' },
+  title: { kind: 'text', labelKey: 'tasks.field.title', ...personal },
+  note: { kind: 'longtext', labelKey: 'tasks.field.note', ...personal },
+  due_date: { kind: 'date', labelKey: 'tasks.field.due_date' },
+  status: {
+    kind: 'enum',
+    labelKey: 'tasks.field.status',
+    enumValues: [...taskStatuses] as string[],
+  },
+  assignee_member_id: { kind: 'member', labelKey: 'tasks.field.assignee' },
+  contact_id: {
+    kind: 'ref',
+    labelKey: 'tasks.field.contact',
+    ref: 'contacts.contact',
+  },
 } as const;
+// Generated admin screens (C05 contract, ADR-019); no screen code in the module.
+const formBindings = {
+  title: 'title',
+  dueDate: 'due_date',
+  contactId: 'contact_id',
+  assigneeMemberId: 'assignee_member_id',
+  note: 'note',
+};
+const view = {
+  entity: 'tasks.task',
+  permission: tasksPermissions.view,
+  query: listTasks.name,
+} as const;
+const editable = {
+  entity: 'tasks.task',
+  permission: tasksPermissions.edit,
+} as const;
+const cardColumns = ['title', 'due_date', 'assignee_member_id', 'contact_id'];
 export const tasksCommands = [
   createTask,
   updateTask,
@@ -38,7 +68,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.0.0',
+  version: '4.1.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -48,6 +78,7 @@ export const tasksManifest = defineModule({
   tables: {
     task: {
       labelKey: 'tasks.module.label',
+      titleField: 'title',
       aggregateRoot: true,
       columns: {
         workspace_id: { kind: 'id' },
@@ -77,6 +108,7 @@ export const tasksManifest = defineModule({
       },
     },
   },
+  stateMachines: { [taskStatusMachineName]: taskStatusMachine },
   commands: [...tasksCommands],
   queries: [listTasks, listContactTasks],
   events: [
@@ -104,6 +136,62 @@ export const tasksManifest = defineModule({
     },
   ],
   migrations: '../migrations',
+  admin: {
+    icon: 'list-checks',
+    views: [
+      {
+        ...view,
+        kind: 'list',
+        // Two columns keep the overdue mark visible at 360px; more columns
+        // wait for the C05 renderer fix (issue #187).
+        columns: ['title', 'due_date'],
+        filters: ['status', 'assignee_member_id', 'contact_id'],
+        namedFilters: ['mine', 'overdue'],
+      },
+      {
+        ...view,
+        kind: 'detail',
+        columns: [
+          'title',
+          'status',
+          'due_date',
+          'assignee_member_id',
+          'contact_id',
+          'note',
+        ],
+      },
+      {
+        ...editable,
+        kind: 'form',
+        command: tasksCommandNames.create,
+        fields: Object.keys(formBindings),
+        form: { mode: 'create', bindings: formBindings, idOutput: 'taskId' },
+      },
+      {
+        ...editable,
+        query: listTasks.name,
+        kind: 'form',
+        command: tasksCommandNames.update,
+        fields: Object.keys(formBindings),
+        form: {
+          mode: 'edit',
+          bindings: formBindings,
+          idInput: 'taskId',
+          idOutput: 'taskId',
+        },
+      },
+      {
+        ...view,
+        kind: 'kanban',
+        columns: cardColumns,
+        filters: ['assignee_member_id', 'contact_id'],
+        namedFilters: ['mine', 'overdue'],
+        groupBy: 'status',
+        moveWith: `stateMachine:${taskStatusMachineName}`,
+      },
+    ],
+    referenceQueries: { 'tasks.task': listTasks.name },
+  },
   agent: {
     tools: [
       { use: tasksCommandNames.create },
