@@ -635,7 +635,10 @@ export function CollectionList({
                     .array(z.string())
                     .safeParse(row.matches)
                     .data?.map((key) => (
-                      <span className="collection-choice" key={key}>
+                      <span
+                        className="collection-choice collection-mark"
+                        key={key}
+                      >
                         ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
                       </span>
                     ))}
