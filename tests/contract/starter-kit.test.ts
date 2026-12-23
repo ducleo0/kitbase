@@ -355,8 +355,8 @@ it('previews the dependency order and four staff grants, then applies only with 
           ok: true,
           output: {
             modules: [
-              { moduleId: 'contacts', version: '1.2.0', changed: true },
-              { moduleId: 'tasks', version: '4.0.0', changed: true },
+              { moduleId: 'contacts', version: '1.3.0', changed: true },
+              { moduleId: 'tasks', version: '4.1.0', changed: true },
             ],
             staffGrants: [
               'contacts.edit_contacts',
@@ -482,7 +482,7 @@ it('disables and reactivates tasks through the API without losing records, block
   expect(
     await run(id, 'platform.install_module', {
       moduleId: 'tasks',
-      version: '4.0.0',
+      version: '4.1.0',
     }),
   ).toMatchObject({ status: 'applied' });
   expect(

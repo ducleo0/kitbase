@@ -160,7 +160,7 @@ async function workspace(accountId = ownerAccount) {
       commands: [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'tasks', version: '4.0.0' },
+          input: { moduleId: 'tasks', version: '4.1.0' },
         },
       ],
       idempotencyKey: crypto.randomUUID(),

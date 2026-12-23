@@ -18,6 +18,18 @@ export const listTasks = defineCollectionQuery({
   sorts: ['queue_rank', 'due_date'],
   defaultSort: { field: 'queue_rank', dir: 'asc' },
   countsBy: ['status'],
+  namedFilters: {
+    mine: {
+      labelKey: 'admin.mine',
+      filter: { assignee_member_id: { me: true } },
+    },
+    // Not finished and due before today (Vietnam date), marked on every row.
+    overdue: {
+      labelKey: 'tasks.due.overdue',
+      filter: { status: { in: ['todo', 'doing'] }, due_date: { lt: 'today' } },
+      markRows: true,
+    },
+  },
 });
 
 /** Related records use the shared collection contract; legacy ID/ref lookup stays intact. */

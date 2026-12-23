@@ -1,5 +1,12 @@
 # Công việc
 
+## 4.1.0 · C06-S09
+
+- Khai màn admin tự sinh theo hợp đồng C05 (ADR-019): danh sách (bộ lọc có tên `mine`, `overdue` có dấu trên từng dòng), chi tiết, form tạo/sửa, bảng theo trạng thái `status` chuyển bằng máy trạng thái `status`; `admin.referenceQueries` cho `tasks.task`; icon `list-checks`. Bảng `task` có `titleField: 'title'`; các cột có `labelKey` `tasks.field.*`.
+- Máy trạng thái là nguồn duy nhất của cạnh chuyển: `canTransition` và lệnh `tasks.change_task_status` đọc cùng định nghĩa; lệnh kiểm thêm cấu hình hiệu lực qua `ctx.config()`.
+- `tasks.change_task_status` nhận thêm input **tuỳ chọn** `expectedStatus`. Khi có, lệnh so với trạng thái hiện tại dưới khoá bản ghi và từ chối `tasks.transition_not_allowed` nếu lệch, kể cả khi trạng thái mới cũng có cạnh tới cùng đích. Caller cũ không gửi trường này vẫn chạy như trước.
+- `tasks.list_tasks` thêm `namedFilters` (`mine`, `overdue`). Không migration, không đổi sự kiện.
+
 ## 4.0.0 · C06-S06
 
 - `tasks.list_tasks` trở thành collection chính và công cụ đọc của agent: lọc trạng thái, người phụ trách (`me`), liên hệ và ngày hạn (`today` theo giờ Việt Nam); phân trang và đếm trạng thái dùng ADR-009. Giữ lookup `ids/select/include.refs`.

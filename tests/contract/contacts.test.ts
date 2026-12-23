@@ -178,7 +178,7 @@ async function workspace(install = true, accountId = ownerAccount) {
         batch(id, await actorFor(id, 'owner', accountId), [
           {
             name: 'platform.install_module',
-            input: { moduleId: 'contacts', version: '1.2.0' },
+            input: { moduleId: 'contacts', version: '1.3.0' },
           },
         ]),
       ),
@@ -265,7 +265,7 @@ async function footprint(workspaceId: string) {
 describe('manifest (AC8)', () => {
   it('declares personal fields, view/edit keys and agent drafts, and matches the database', async () => {
     // The registry accepted the manifest (validator C02) under its declared version.
-    expect(registry.get('contacts', '1.2.0')?.id).toBe('contacts');
+    expect(registry.get('contacts', '1.3.0')?.id).toBe('contacts');
     const columns = contactsManifest.tables.contact.columns;
     for (const field of ['name', 'phone', 'email', 'note'] as const)
       expect(columns[field]).toMatchObject({ pii: true });
