@@ -21,6 +21,7 @@
     "db:reset": "tsx apps/api/src/migrate.ts reset",
     "admin:allowlist": "tsx packages/platform/identity/allowlist-cli.ts",
     "ops:jobs": "tsx packages/platform/events/operations-cli.ts",
+    "mail:test": "tsx packages/platform/mail/mail-test-cli.ts",
     "e2e": "playwright test --config packages/config/playwright.config.ts",
     "story:preflight": "node scripts/story-preflight.mjs",
     "story:pack": "node scripts/story-pack.mjs",

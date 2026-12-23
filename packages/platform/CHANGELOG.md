@@ -1,5 +1,13 @@
 # Thay đổi hợp đồng nền tảng
 
+## C15-S03 · email qua SMTP của khách
+
+- `smtpMailer` nhận `SmtpConfig` (`host`, `port`, `security: plain|starttls|tls`, `auth?`, `from`) thay cho `{ host, port }`. `starttls` bắt buộc nâng TLS, `tls` mã hoá từ đầu, luôn kiểm chứng chỉ; `plain` chỉ ở dev. Lỗi gửi luôn là `MailDeliveryError` (`auth_failed` | `unreachable` | `rejected` + mã phản hồi SMTP), không mang chữ của nodemailer.
+- Biến mới cho API và worker: `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` (`mail/config.ts`, ADR-022 §4). Production bắt buộc đủ biến SMTP và `APP_ORIGIN` https không phải localhost/IP; API gom mọi lỗi cấu hình vào một `EnvironmentError`. Worker nhận thêm `NODE_ENV`.
+- Lệnh `pnpm mail:test <địa chỉ>` (`mail/mail-test-cli.ts`): gửi thẳng một thư, không qua hàng đợi, không ghi database (ADR-022 §5). S02 bọc thành `./kitbase mail-test`.
+- Email đăng nhập lỗi SMTP: `withLoginReturnPath` ném lại lỗi Better Auth đã nuốt, API trả `EMAIL_SEND_FAILED` (503) thay vì báo đã gửi; log `login_email_failed` thêm `error` (vd `auth_failed:535`); lượt gửi lỗi không tính vào thời gian chờ gửi lại.
+- Email mời hết lượt thử: `error_code` của `platform.job_failure` là `smtp.auth_failed|unreachable|rejected` khi lỗi từ máy chủ email (trước luôn `smtp.unavailable`). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## v0.4.0
 
 Bản phát hành gồm các mục từ "C06-S01 · điểm ghép module đầu tiên" trở lên.
