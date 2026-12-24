@@ -1,5 +1,15 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P2 · Lớp lệnh cho chứng từ
+
+- Migration `0023_document_sequence`: bảng tenant `platform.document_sequence (workspace_id, series, last_value)`, khoá chính `(workspace_id, series)`, RLS qua `register_tenant_table`, không trigger nhật ký (ADR-026 §4). Chỉ thêm, không đổi bảng cũ, không backfill; sao lưu (`pg_dump` cả database, `kitbase_backup` đọc qua `pg_read_all_data`) có bảng mới.
+- `ctx.nextNumber(series, { prefix })`: `series` phải là `<module của lệnh>.<tên>`, `prefix` A–Z 1–5 ký tự; sai thì `command.invalid_series` / `command.invalid_prefix`. Trả `prefix` + tối thiểu 6 chữ số (`documentNumber`). Chạy thử và lô bị rollback không tiêu số.
+- Hoàn tác (ADR-026 §3.1, §3.2): kiểm xung đột bỏ qua cột `derived` của manifest (tra registry theo tên bảng), vẫn chạy trên mọi `audit_change` của lần chạy. Lệnh `inverse: caller` không tự dựng lệnh ngược; lệnh gọi nó nhận `nested`. Lệnh `caller` ở cấp trên cùng: `command.caller_at_top_level` (khi chạy và khi hoàn tác). Lệnh lồng kiểu `command` giữ hành vi cũ (tự dựng lệnh ngược) để test C01 hiện có đạt nguyên trạng; `none` vẫn chặn cả lần chạy.
+- Dấu vân tay bản nháp (ADR-026 Q2 a): `previewFingerprint(preview, ignored?)` bỏ thêm cột `derived` và `autoNumber` theo bảng; `CommandBus` truyền từ registry.
+- `ctx.execute(call, { checkPermission: true })` kiểm khoá quyền của lệnh lồng như lệnh cấp trên cùng; thiếu thì `workspace.forbidden`, cả lô không lưu. `ctx.callerModule`.
+- Truy vấn: `include.refs` cho `docref` gom id theo entity, mỗi entity một câu đọc qua `admin.referenceQueries` của module sở hữu với quyền người xem; không quyền, module tắt hoặc không có truy vấn tham chiếu thì `{ hidden: true, title: null }`. Lọc `docref` `eq` theo `{ entity, id }`.
+- `inspectModuleContract` đòi index unique `(workspace_id, <cột autoNumber>)` và index `(workspace_id, <cột entity>, <cột docref>)`.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).
