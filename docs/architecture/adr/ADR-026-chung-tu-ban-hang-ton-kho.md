@@ -1,0 +1,399 @@
+# ADR-026 · Chứng từ bán hàng và tồn kho (K01)
+
+Trạng thái: **đề xuất** (chờ product owner duyệt; các câu Q1–Q4 ở cuối)
+Ngày: 2026-12-24
+Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
+Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
+
+## Bối cảnh
+
+K01 thêm 5 module (Sản phẩm `catalog`, Kho `inventory`, Đơn hàng `orders`, Nhập hàng `purchasing`, Thu chi `cashbook`). Khác C06 ở ba điểm: **chứng từ có nhiều dòng** (đơn, phiếu trả, phiếu nhập), **số liệu dùng chung** bị nhiều chứng từ cùng chạm (tồn của một biến thể, tiền đã thu của một đơn, công nợ của một nhà cung cấp), và **tiền đi qua hai module** (đơn ghi thu, sổ quỹ hiện thu).
+
+Hiện trạng trên `main` (đã đọc code):
+
+| Chỗ | Hiện tại | Vấn đề với K01 |
+|---|---|---|
+| Kiểm xung đột khi hoàn tác (`packages/platform/command/undo.ts`) | So **mọi cột** đã đổi với giá trị hiện tại | Đơn A giữ 2 áo, đơn B giữ 1 áo cùng loại: hoàn tác xác nhận đơn A bị chặn vì cột "đang giữ" đã đổi do đơn B. Hoàn tác gần như luôn hỏng ở shop có nhiều đơn |
+| Dựng lệnh ngược (`command/index.ts`, `undo`) | Dựng cho **mọi** lệnh trong lần chạy, kể cả lệnh lồng, theo thứ tự ghi giảm dần | Lệnh lồng của Kho thành lệnh cấp trên cùng của lô hoàn tác, nên Nhân viên hoàn tác xác nhận đơn phải có quyền Kho. Lệnh cha tạo dữ liệu **sau** lệnh con (tạo liên hệ rồi tạo đơn trỏ tới) thì thứ tự ngược bị sai khoá ngoại |
+| Dấu vân tay bản nháp (`command/preview.ts`) | Băm trước/sau mọi cột trừ `created_at`, `updated_at` | Mã đơn tự tăng và số tồn đổi liên tục, nên bản nháp của agent hay phải duyệt lại dù điều người duyệt quan tâm không đổi |
+| `ctx.execute` | Lệnh lồng không kiểm quyền | Đúng cho Kho, Thu chi; sai cho "tạo liên hệ từ người nhận" (S07 ca 8: Nhân viên không có quyền sửa liên hệ thì phải bị từ chối) |
+| Form admin (ADR-019 §3) | Một form mỗi bảng và chế độ; input phẳng; lỗi theo ô cấp đầu | Không có dòng con; không có nút thao tác cần nhập thêm (giao đi, thu tiền, huỷ có lý do); đơn thường và bán tại quầy là hai form tạo cùng bảng |
+| Kiểu cột trên admin (ADR-019 §5) | Từ chối `int`, `money`, `bool` | Mọi màn K01 có tiền, số lượng, đúng/sai. Lớp truy vấn đã có toán tử lọc/sắp cho ba kiểu này (`collection-schema.ts`); chỉ thiếu renderer và ô nhập |
+| Quyền theo cột (ADR-009 §7) | Không có | Giá vốn phải nằm ở truy vấn riêng có khoá riêng (đúng hướng ADR-009 đã chốt) |
+| Trường mở rộng bảng phụ (ADR-009 §6) | Đọc được, không lọc, không sắp | "Tồn kho" cần lọc Sắp hết/Hết hàng và tìm theo tên, SKU |
+
+Quy mô dự kiến: shop 1–10 người, tối đa vài trăm đơn mỗi ngày, vài nghìn biến thể mỗi workspace, một chứng từ tối đa 100 dòng. Không có số liệu nào cần hạ tầng ngoài Postgres.
+
+## Các phương án
+
+### Cổng 1 · Chứng từ nhiều dòng trên admin
+
+| Phương án | Ưu | Nhược | Chi phí đổi sau này |
+|---|---|---|---|
+| **A. Mở rộng form admin tự sinh: dòng con, truy vấn tính thử, form thao tác** | Một hợp đồng cho ba chứng từ K01 và mọi kit sau; agent và admin dùng cùng lệnh, cùng lỗi; giữ "lõi không biết ngành" | Việc lõi lớn (khoảng 3 story `core`); UX #275 phải thiết kế trong khuôn hợp đồng | Thấp: hợp đồng chỉ thêm trường optional |
+| B. Màn làm tay của module (`admin.screens`, N46) | Giao diện tự do, tối ưu từng màn | Mỗi kit viết lại form; admin phải nạp component của module (cơ chế plugin, phiên bản, kiểm bảo mật chưa có); `apps/admin` dễ biết tên module ngành | Cao: sau này gom lại về hợp đồng chung phải viết lại màn |
+| C. Tạo đầu chứng từ rồi thêm từng dòng bằng form con riêng | Không đổi hợp đồng form | Đơn nằm ở trạng thái dở dang; mỗi dòng một lần lưu, một dòng nhật ký; không đạt 2 phút trên điện thoại | Trung bình |
+
+### Cổng 2 · Tồn kho dùng chung và hoàn tác
+
+| Phương án | Ưu | Nhược | Chi phí đổi sau này |
+|---|---|---|---|
+| **A. Bảng tồn (`stock_level`) cộng dồn + sổ chỉ thêm; khoá dòng tồn theo thứ tự; cột cộng dồn khai `derived`, hoàn tác bỏ qua cột này và dùng lệnh ngược theo số chênh** | Đọc tồn một dòng; chặn bán trùng bằng khoá dòng như ADR-002 D1; hoàn tác không bị đơn khác chặn oan | Lõi thêm một khái niệm cột; lệnh ngược phải viết theo số chênh, không "đặt lại giá trị cũ" | Thấp |
+| B. Không lưu tồn, luôn cộng sổ | Không có số dồn để lệch | Mỗi lần giữ hàng phải cộng cả lịch sử và vẫn cần khoá để chặn bán trùng; lọc Sắp hết chậm | Trung bình |
+| C. Giữ kiểm xung đột mọi cột | Không sửa lõi | Hoàn tác hầu như không dùng được (xem Bối cảnh) | — |
+
+### Cổng 3 · Số chứng từ
+
+| Phương án | Ưu | Nhược | Chi phí đổi sau này |
+|---|---|---|---|
+| **A. Bảng đếm lõi `platform.document_sequence` theo (workspace, dãy), khoá dòng khi cấp, không ghi nhật ký** | Không trùng khi chạy song song; chạy thử không tiêu số (bị rollback); hoàn tác không vướng xung đột; dùng chung mọi module | Mọi lệnh tạo cùng dãy trong một workspace xếp hàng tại dòng đếm (vài mili giây, không đáng kể ở quy mô trên) | Thấp |
+| B. Postgres `SEQUENCE` mỗi workspace | Không khoá | DDL lúc chạy (trái ADR-021 A1); chạy thử cũng tiêu số; không nằm trong RLS | Cao |
+| C. `max(mã) + 1` | Đơn giản | Trùng khi song song, phải bắt lỗi unique rồi chạy lại | Thấp nhưng lỗi |
+| D. Bảng đếm của từng module (bảng nghiệp vụ) | Module tự sở hữu | Có trigger nhật ký nên hoàn tác tạo đơn bị chặn mỗi khi có đơn mới sau đó | Trung bình |
+
+### Cổng 4 · Ranh giới module và tiền
+
+| Phương án | Ưu | Nhược |
+|---|---|---|
+| **A. Kho và Thu chi ở tầng dưới, không biết module chứng từ; Đơn hàng, Nhập hàng gọi lồng xuống; liên kết ngược lên chứng từ bằng cột `docref` (không khoá ngoại); Đơn hàng giữ dòng thanh toán của mình** | Không phụ thuộc vòng; Nhân viên thu tiền đơn mà không cần quyền sổ quỹ; trang đơn đọc tiền đã thu không cần quyền Thu chi | Số tiền một lần thu nằm ở hai nơi (dòng thanh toán của đơn và khoản thu của sổ quỹ), ghi cùng transaction, có test kiểm khớp |
+| B. Thu chi trỏ `ref` tới đơn, phiếu nhập | Có khoá ngoại | Thu chi phụ thuộc Đơn hàng và Nhập hàng, mà hai module này lại gọi Thu chi: vòng phụ thuộc, CI chặn |
+| C. Đơn đọc tiền đã thu bằng truy vấn của Thu chi | Không lặp dữ liệu | Nhân viên không có quyền sổ quỹ thì `ctx.query` bị từ chối (ADR-018 §2); lọc "Chưa thu đủ" phải đọc chéo module |
+
+## Quyết định
+
+**Nói gọn:**
+
+- **Chứng từ nhiều dòng làm trên admin chung**, không làm màn riêng cho từng kit. Admin học thêm ba thứ: form có các dòng (đơn, phiếu trả, phiếu nhập), ô tổng tiền tính thử ngay khi đang gõ, và nút thao tác có hộp nhập (giao đi, thu tiền, huỷ có lý do). Kit sau (spa, quán ăn) dùng lại được.
+- **Hai người cùng lấy món hàng cuối cùng thì đúng một người được.** Hệ thống khoá số tồn của món đó trong lúc lưu; người sau nhận "không đủ hàng".
+- **Mọi lần tăng giảm tồn là một dòng trong sổ, không sửa, không xoá.** Hoàn tác thì ghi thêm dòng đảo.
+- **Hoàn tác một đơn không bị đơn khác chặn oan.** Hệ thống chỉ chặn khi chính đơn đó đã đi tiếp (đã giao, đã thu thêm), hoặc khi luật của brief nói chặn (ví dụ hoàn tác khai tồn ban đầu khi đã có biến động sau).
+- **Mã DH, TH, PN, PT, PC không bao giờ trùng**, kể cả khi hai người tạo cùng lúc. Bản nháp chưa duyệt không tiêu số. Hoàn tác thì số đó bỏ trống, không dùng lại (PM đã chấp nhận).
+- **Thu tiền đơn nằm ở Đơn hàng và tự ghi vào sổ quỹ.** Nhân viên thu tiền được mà không xem được sổ quỹ. Khoản thu từ đơn không sửa được ở sổ quỹ; muốn sửa thì làm trên đơn.
+- **Tiền, số, ô tích hiện và nhập trên mọi màn module** giống trường tự thêm của C16. Số tính ra (tổng tiền, có thể bán, còn nợ) lọc và sắp được.
+- **Thêm icon module mới là việc nhỏ** theo ADR-019 §7.
+- Lõi vẫn không có chữ "đơn hàng" hay "tồn kho": mọi phần thêm vào lõi đều dùng chung cho kit sau.
+
+Chọn **cổng 1: A**, **cổng 2: A**, **cổng 3: A**, **cổng 4: A**. Chi tiết cho Dev bên dưới. Tên bảng, cột, lệnh là đề xuất; Dev được đổi tên miễn giữ hợp đồng.
+
+### 1. Module và chiều phụ thuộc (cổng 4)
+
+```mermaid
+flowchart BT
+  catalog["catalog · Sản phẩm"]
+  inventory["inventory · Kho"] --> catalog
+  cashbook["cashbook · Thu chi"]
+  contacts["contacts · Liên hệ"]
+  orders["orders · Đơn hàng"] --> catalog & inventory & cashbook & contacts
+  purchasing["purchasing · Nhập hàng"] --> catalog & inventory & cashbook
+```
+
+Mũi tên = `dependsOn` (ADR-016). Không có vòng; `catalog`, `cashbook`, `contacts` không phụ thuộc module K01 nào.
+
+| Module | Sở hữu bảng | Gọi lồng (cùng transaction) | Đọc qua truy vấn công khai | Nghe sự kiện |
+|---|---|---|---|---|
+| `catalog` | `category`, `product`, `variant` | — | — | — |
+| `inventory` | `stock_level`, `stock_movement` | — | `catalog.resolve_variants` (cờ theo dõi tồn, cho đặt khi hết, trạng thái) | `catalog.*` để làm bản chép tên/SKU (mục 2.5) |
+| `cashbook` | `cash_entry`, số dư đầu | — | — | — |
+| `orders` | `sales_order`, `order_line`, `order_payment`, `sales_return`, `return_line`, `customer_stats` (bảng phụ C3 của `contacts.contact`) | `inventory.move_stock`, `cashbook.record_linked_entry`, `cashbook.remove_linked_entry`, `contacts.create_contact` (có kiểm quyền, mục 3.4) | `catalog.resolve_variants`, `contacts.resolve_contacts` | — |
+| `purchasing` | `supplier`, `purchase_receipt`, `receipt_line`, `receipt_payment` | `inventory.move_stock`, `inventory.reverse_movements`, `cashbook.record_linked_entry`, `cashbook.remove_linked_entry`, `catalog.set_cost_from_receipt` | `catalog.resolve_variants` | — |
+
+Quy tắc:
+
+- **Tầng dưới không biết tầng trên.** `inventory` và `cashbook` không nhắc tên `orders`, `purchasing`. Chúng nhận liên kết ngược tới chứng từ dưới dạng `docref` (mục 5).
+- **Lệnh dùng chung của tầng dưới** (`inventory.move_stock`, `cashbook.record_linked_entry`, …) là `visibility: 'internal'`, chỉ chạy lồng, `inverse: { kind: 'caller' }` (mục 3.2). Lệnh lồng không kiểm quyền (ADR-002 §3), nên Nhân viên có quyền thu tiền đơn ghi được khoản thu mà không có khoá xem sổ quỹ (S10 ca 6).
+- **Đơn hàng giữ dòng thanh toán của chính nó** (`order_payment`: số tiền có dấu, phương thức, ngày, `cash_entry_id`) và cột `paid_amount` cộng dồn. Trang đơn, lọc "Chưa thu đủ" và trạng thái thanh toán chỉ đọc bảng của Đơn hàng. Nhập hàng làm tương tự với `receipt_payment`. Mỗi lần thu/chi gắn chứng từ = một dòng thanh toán ở module chứng từ + một khoản ở Thu chi, ghi trong **cùng một lệnh**.
+- **Khoản thu chi có `docref`** chỉ sửa, xoá được qua lệnh của module chứng từ. Lệnh công khai của Thu chi từ chối `cashbook.entry_locked_by_document` (S16 ca 5).
+- **Giá vốn:** Nhân viên không thấy giá vốn ở bất kỳ màn nào (S01 ca 7). Không thêm quyền theo cột (ADR-009 §7 giữ nguyên): `catalog` khai hai truy vấn danh sách biến thể, một không có cột giá vốn (khoá xem sản phẩm) và một có (khoá xem giá vốn, kit không cấp cho Nhân viên); view nào dùng truy vấn có giá vốn thì khai khoá đó. Truy vấn tính thử và `resolve` không trả giá vốn. Phiếu nhập ghi giá vốn qua lệnh lồng `catalog.set_cost_from_receipt`.
+- **Bảng phụ `customer_stats`** theo ADR-005 C3: Đơn hàng cập nhật trong cùng lệnh làm đổi số liệu (hoàn thành, huỷ, trả hàng và lệnh ngược của chúng) bằng cách **tính lại** từ đơn của liên hệ đó, không cộng trừ.
+
+### 2. Tồn kho: giữ hàng, chặn bán trùng, sổ biến động (cổng 2)
+
+#### 2.1 Bảng
+
+- `inventory.stock_level`: một dòng mỗi biến thể có theo dõi tồn. `on_hand`, `reserved` là cột cộng dồn khai `derived` (mục 3.1). `available` và `stock_status` là **cột sinh của Postgres** (`GENERATED ALWAYS AS … STORED`):
+  - `available = on_hand - reserved`;
+  - `stock_status` = `out` khi `available <= 0`, `low` khi `available <= low_threshold`, còn lại `ok`.
+  - `low_threshold int NOT NULL`: điền từ cấu hình kit lúc tạo dòng; Chủ sửa riêng từng biến thể. Đổi ngưỡng mặc định của kit chỉ áp cho dòng tạo sau (đổi hàng loạt cho dòng cũ là lệnh riêng nếu cần).
+  - Bộ lọc có tên "Sắp hết" = `stock_status eq 'low'`, "Hết hàng" = `stock_status eq 'out'`: so cột với hằng, nằm trong ADR-019 §1, không cần biểu thức so hai cột.
+- `inventory.stock_movement`: chỉ thêm. Mỗi dòng: biến thể, `on_hand_delta`, `reserved_delta`, `on_hand_after`, `reserved_after`, lý do (enum theo brief), `docref` (mục 5), `reverses_movement_id` (dòng đảo), ghi chú (`pii: true` vì là chữ tự do), người làm, thời điểm. Trigger chặn `UPDATE`/`DELETE` với vai `kitbase_app` (vai migration được miễn, ADR-003), nên không lệnh nào sửa được sổ (S04 ca 8).
+- Bất biến kiểm bằng test tích hợp trên dữ liệu ngẫu nhiên: với mọi biến thể, `on_hand = Σ on_hand_delta` và `reserved = Σ reserved_delta`.
+
+#### 2.2 Lệnh dùng chung `inventory.move_stock`
+
+```ts
+// internal, chỉ chạy lồng; inverse: { kind: 'caller' }
+input: {
+  reason: StockReason;                       // enum lý do của brief
+  source: DocRef | null;                     // mục 5; null với điều chỉnh tay
+  check: 'available' | 'none';               // 'available': chặn khi không đủ hàng
+  lines: Array<{ variantId: UUID; onHandDelta: int; reservedDelta: int }>;  // 1–100, gộp theo variantId
+}
+output: { movements: Array<{ variantId; movementId; onHand; reserved; available }>; skipped: UUID[]; negative: UUID[] }
+```
+
+1. Đọc cờ của biến thể bằng **một** lần `ctx.query('catalog.resolve_variants', { ids })` trong cùng transaction. Cờ luôn lấy từ `catalog`, không lấy từ bản chép (mục 2.5). Biến thể tắt theo dõi tồn → vào `skipped`, không ghi gì (S08 ca 3, S14 ca 3).
+2. `INSERT … ON CONFLICT DO NOTHING` dòng `stock_level` còn thiếu, rồi `SELECT … FOR UPDATE` **mọi** dòng của lô theo `variant_id` tăng dần. Một câu cho cả lô, không truy vấn trong vòng lặp.
+3. `check: 'available'`: với dòng làm giảm `available` mà biến thể không cho đặt khi hết hàng, `available` sau thay đổi phải ≥ 0; sai thì `ctx.reject('inventory.insufficient_stock', …, { lines: [{ variantId, available }] })` và cả lô không lưu (S04 ca 6–7, S08 ca 2). `check: 'none'` cho các bước brief cho phép âm (kiểm kho thấp hơn đang giữ, huỷ phiếu nhập): lệnh vẫn lưu và trả `negative`.
+4. Cập nhật `on_hand`, `reserved`, ghi một dòng sổ mỗi biến thể, phát `inventory.stock_changed` (mục 8).
+
+Lệnh tay của Kho (khai tồn ban đầu, điều chỉnh, kiểm kho) là lệnh công khai của `inventory`, dùng chung phần lõi trên trong module.
+
+#### 2.3 Bảng ánh xạ bước nghiệp vụ → thay đổi tồn
+
+| Bước | `on_hand` | `reserved` | `check` |
+|---|---|---|---|
+| Xác nhận đơn; sửa dòng khi Đã xác nhận (theo chênh lệch) | 0 | +n | `available` |
+| Bỏ xác nhận, huỷ đơn Đã xác nhận | 0 | −n | `none` |
+| Giao đi; khách nhận tại chỗ | −n | −n | `none` (đã giữ) |
+| Giao lại từ Hoàn về; bán tại quầy | −n | 0 | `available` |
+| Hoàn về | +n | 0 | `none` |
+| Khách trả hàng có nhập lại | +n | 0 | `none` |
+| Phiếu nhập Đã nhập | +n | 0 | `none` |
+| Huỷ phiếu nhập | −n | 0 | `none` (báo âm, S14 ca 4) |
+| Khai tồn ban đầu, điều chỉnh, kiểm kho | ±n | 0 | `none` (S05 ca 4) |
+
+#### 2.4 Thứ tự khoá (chống deadlock)
+
+Mọi lệnh K01 khoá theo đúng thứ tự: **(1)** bản ghi chứng từ gốc (`ctx.lock`) → **(2)** dãy số của chứng từ (DH, TH, PN) → **(3)** dòng `stock_level` theo `variant_id` tăng dần → **(4)** dãy số thu chi (PT, PC) → **(5)** dòng tổng dồn khác (`supplier`, `customer_stats`). Cấp số PT/PC **sau** khi đổi tồn. Nếu vẫn có deadlock thì ADR-002 §3 bước 8 chạy lại cả lô; test song song phải chứng minh không có lỗi cho người dùng trong các cặp: hai đơn cùng biến thể, đơn + phiếu nhập cùng biến thể, bán tại quầy + thu tiền đơn khác.
+
+#### 2.5 Màn "Tồn kho" và bản chép thông tin biến thể
+
+Màn Tồn kho cần tìm theo tên, SKU, mã vạch và lọc Sắp hết/Hết hàng (S04 ca 4). Truy vấn của `inventory` không được đọc bảng `catalog` (luật 4), và trường bảng phụ không lọc được (ADR-009 §6). Vì vậy:
+
+- `stock_level` giữ **bản chép chỉ để hiển thị và tìm**: tên hiển thị biến thể, SKU, mã vạch, trạng thái bán, `search_text`. Subscriber của `inventory` nghe sự kiện tạo/sửa biến thể và bật/tắt theo dõi tồn của `catalog` (ADR-017, `inventory` đã `dependsOn` `catalog`) rồi gọi lệnh nội bộ `inventory.sync_variant` (nguồn `system`) để tạo/cập nhật dòng.
+- Bản chép **không bao giờ** dùng để quyết định nghiệp vụ; mọi kiểm đi qua `catalog.resolve_variants` (mục 2.2).
+- Hệ quả: biến thể mới tạo hoặc đổi tên hiện ở màn Tồn kho sau vài giây (độ trễ chuyển phát ADR-017). Khai tồn ban đầu ngay sau khi tạo sản phẩm vẫn được, vì lệnh tự tạo dòng (bước 2 mục 2.2). Xem Q3.
+- `stock_level` đồng thời khai `extends` vào `catalog.variant` (ADR-005 C3, khoá `variant_id`) để màn Sản phẩm và ô chọn hàng khi tạo đơn hiện "Có thể bán" qua `include.ext`.
+
+### 3. Hoàn tác chứng từ (bổ sung ADR-002 §8)
+
+#### 3.1 Cột suy ra `derived`
+
+```ts
+interface ColumnMeta { …; derived?: true }   // manifest 1.4; derived kéo theo readOnly
+```
+
+- Khai cho cột mà giá trị là **hàm của dòng khác hoặc của cột khác**, do lệnh của chính module duy trì: tồn và đang giữ, tiền hàng, tổng tiền, đã thu, trạng thái thanh toán, còn nợ, số liệu `customer_stats`, cột sinh của Postgres. Validator: `derived` chỉ trên `int`, `money`, `bool`, `enum`, `date`, `datetime`; không được làm đích binding của form.
+- **Kiểm xung đột khi hoàn tác bỏ qua cột `derived`.** Các cột khác (trạng thái, dòng chứng từ, `revision`) vẫn kiểm như cũ. Lõi tra cột `derived` từ manifest trong registry theo tên bảng, không đọc thêm database.
+- **Hệ quả bắt buộc cho người viết lệnh ngược:** lệnh ngược không được "đặt lại giá trị trước" cho cột `derived`; phải cộng trừ đúng số chênh (tồn, đã thu) hoặc tính lại từ nguồn (`customer_stats`, trạng thái thanh toán). Test bắt buộc: hoàn tác khi có lệnh khác chen vào cùng dòng tổng dồn vẫn ra đúng số.
+- Lệnh chỉ đổi cột `derived` của một chứng từ (ví dụ ghi thu làm đổi `paid_amount`) **không** tăng `revision` của chứng từ đó, để hoàn tác một lần sửa đơn không bị chặn chỉ vì có người ghi thu sau.
+- Dấu vân tay: xem Q2.
+
+#### 3.2 Chỉ lệnh cấp trên cùng dựng lệnh ngược
+
+- Khi hoàn tác, lõi chỉ gọi `inverse.build` của lệnh **cấp trên cùng** của lần chạy (`depth = 0`), theo thứ tự ngược. `build` nhận thêm `nested`: danh sách lệnh lồng (tên, input, output) theo thứ tự chạy, để lệnh ngược của cha gọi lồng đúng lệnh đảo của con theo thứ tự nó tự quyết.
+- Kiểu mới `inverse: { kind: 'caller' }`: "lệnh gọi tôi chịu trách nhiệm đảo ngược". Validator chỉ nhận kiểu này cho lệnh `visibility: 'internal'`; lõi từ chối hoàn tác nếu một lệnh `caller` lại nằm ở cấp trên cùng. Lệnh lồng có `inverse: none` vẫn chặn hoàn tác cả lần chạy như hiện nay.
+- Kiểm xung đột vẫn chạy trên **mọi** dòng `audit_change` của lần chạy, kể cả do lệnh lồng ghi.
+- Tương thích: hiện chỉ `platform.install_kit` gọi lồng và lệnh này có `inverse: none`, nên không caller nào đổi hành vi.
+- Lệnh ngược của cha là lệnh `internal`, `sources: ['undo']` của chính module (ADR-002 §8), nên người hoàn tác chỉ cần quyền của module chứng từ. Ví dụ `orders.revert_confirmation` đưa đơn về Mới và gọi lồng `inventory.move_stock` với `reserved −n`.
+
+#### 3.3 Quy tắc hoàn tác theo luồng
+
+| Lần chạy được hoàn tác | Lệnh ngược làm gì | Bị từ chối khi |
+|---|---|---|
+| Khai tồn ban đầu, điều chỉnh, kiểm kho; phiếu nhập Đã nhập | `inventory.reverse_movements`: ghi dòng đảo cho từng dòng sổ của lần chạy | Có dòng sổ **sau** trên cùng biến thể, không tính dòng đảo của chính lần hoàn tác (`inventory.later_movement_exists`, S04 ca 9, S05 ca 6, S14 ca 8) |
+| Xác nhận, giao đi, hoàn về, giao lại, khách nhận, huỷ | Đưa trạng thái về như cũ và gọi `move_stock` với số chênh ngược; bước đảo làm giảm "có thể bán" dùng `check: 'available'` | Trạng thái đơn hoặc dòng đơn đã đổi sau đó (kiểm xung đột thường); hoặc không đủ hàng để giữ lại |
+| Tạo đơn, tạo phiếu nhập | Xoá chứng từ (mã bỏ trống) | Chứng từ đã đổi (kiểm xung đột), hoặc còn `order_payment`/`receipt_payment` trỏ tới (khoá ngoại → `command.reference_conflict`, ADR-018 §4) |
+| Ghi thu/chi gắn chứng từ | Xoá dòng thanh toán và gọi lồng `cashbook.remove_linked_entry`; tính lại `paid_amount`, trạng thái thanh toán | Khoản thu chi đã bị đổi (chỉ module chứng từ đổi được) |
+| Bán tại quầy, phiếu trả | Đảo cả đơn/phiếu, khoản thu chi và dòng sổ trong một lô | Như hai dòng trên (S11 ca 6, S12 ca 7) |
+
+Mọi bước tạo `docref` ở module khác đều đồng thời đổi một cột không `derived` của chứng từ (trạng thái) hoặc tạo dòng con có khoá ngoại (dòng thanh toán). Nhờ vậy hoàn tác **tạo** chứng từ luôn bị chặn đúng lúc bằng cơ chế có sẵn, không cần dò `docref` ngược.
+
+#### 3.4 Lệnh lồng có kiểm quyền
+
+`ctx.execute(call, { checkPermission: true })`: lõi kiểm khoá quyền của lệnh lồng với actor như lệnh cấp trên cùng; thiếu thì `workspace.forbidden`, cả lô không lưu. Dùng khi module gọi lệnh **công khai** của module khác thay mặt người dùng, ví dụ `orders` gọi `contacts.create_contact` (S07 ca 2, 8). Mặc định giữ như ADR-002 §3 (không kiểm). Lệnh ngược của `orders` gọi lồng `contacts.revert_creation` sau khi đã xoá đơn (S07 ca 9).
+
+### 4. Số chứng từ tự tăng (cổng 3)
+
+- Bảng lõi `platform.document_sequence (workspace_id, series, last_value bigint)`, khoá chính `(workspace_id, series)`, đăng ký bằng `register_tenant_table` (RLS, **không** trigger nhật ký, ADR-002 §7). `series` = `<module>.<tên dãy>`, ví dụ `orders.sales_order`, `cashbook.receipt`, `cashbook.payment`.
+- `ctx.nextNumber(series, { prefix }): Promise<string>`: `INSERT … ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING`, trả `prefix` + số đệm 0 tới tối thiểu 6 chữ số (`DH000123`; qua `999999` thì tự dài thêm). Lõi kiểm `series` thuộc module của lệnh đang chạy. `prefix` lấy từ cấu hình module qua `ctx.config()`, chỉ chữ in hoa A–Z, 1–5 ký tự, nên không có hai mã trùng chữ khi đổi tiền tố.
+- Chứng từ lưu mã vào cột `text` có unique `(workspace_id, code)`, khai `autoNumber: true` trong manifest (kéo theo `readOnly`).
+- **Không trùng:** dòng đếm bị khoá tới khi transaction kết thúc, nên hai lệnh song song nhận hai số liên tiếp.
+- **Chạy thử không tiêu số:** cập nhật bị rollback cùng bản nháp. Bản xem trước hiện mã tạm; admin ghi "mã cấp khi lưu" (khoá chữ UX).
+- **Nhảy số:** chỉ khi hoàn tác tạo chứng từ. Làm lại (hoàn tác của hoàn tác) dựng lại chứng từ **với mã cũ** lấy từ nhật ký, không cấp số mới.
+- **Dấu vân tay bỏ qua cột `autoNumber`**, như `created_at`: mã do máy cấp, người duyệt không chọn. Không có cột nào khác chép mã (mục 5), nên không phải dò chép.
+- Sao lưu, khôi phục (ADR-023) đi kèm vì bảng nằm trong schema `platform`.
+
+### 5. Liên kết tới chứng từ của module khác: `docref` (cổng 4)
+
+```ts
+interface ColumnMeta { kind: …| 'docref'; docref?: { entityColumn: string } }   // manifest 1.4
+// Cột uuid `source_id` khai kind 'docref', entityColumn: 'source_entity' (cột text '<module>.<bảng>')
+type DocRef = { entity: `${ModuleId}.${TableName}`; id: UUID };
+```
+
+- Dùng khi bảng ở **tầng dưới** cần trỏ lên chứng từ của module phụ thuộc vào nó: sổ biến động → đơn, phiếu trả, phiếu nhập; khoản thu chi → các chứng từ đó. Không có khoá ngoại (đích nằm ở module không được phụ thuộc). Toàn vẹn khi xoá đích giữ theo mục 3.3.
+- **Ghi:** lệnh nhận `source` phải là lệnh `internal` chạy lồng. Lõi thêm `ctx.callerModule` (module của lệnh cha; `null` ở cấp trên cùng); handler từ chối khi `source.entity` không thuộc `callerModule`, nên một module không giả được liên kết tới chứng từ của module khác.
+- **Đọc:** không chép mã chứng từ vào bảng tầng dưới. Bộ chạy truy vấn mở rộng `include.refs` (ADR-009 §6) cho `docref`: gom id theo `entity` (vài loại mỗi trang, mỗi loại một câu, không N+1), đọc `titleField` qua `admin.referenceQueries` của module sở hữu đích (ADR-019 §4) với quyền của người xem. Không quyền hoặc module tắt → `{ entity, id, title: null, hidden: true }` (ADR-020). Ví dụ Nhân viên xem sổ biến động thấy lý do "Nhập hàng" nhưng không thấy mã phiếu nhập, vì không có quyền Nhập hàng.
+- **Lọc:** `docref` lọc `eq` theo cặp `{ entity, id }`; index `(workspace_id, source_entity, source_id)`.
+- **Admin:** hiện tiêu đề, bấm mở route chi tiết chung entity/id khi metadata cho phép (giống `ref`).
+
+### 6. Chứng từ nhiều dòng trên admin tự sinh (cổng 1, bổ sung ADR-019 §2–§4)
+
+Phần thêm vào khối `form` của view (manifest 1.4, đều optional):
+
+```ts
+form?: {
+  mode: 'create' | 'edit' | 'action';            // MỚI: 'action'
+  key?: string;                                  // MỚI: phân biệt nhiều form cùng entity + mode
+  bindings; idInput?; idOutput;                  // như ADR-019 §3
+  parent?: { input: string; entity: EntityName };          // MỚI: form tạo mở từ trang chi tiết của bản ghi cha
+  lines?: {                                                // MỚI: dòng con
+    input: string;                // tên input mảng của lệnh, ví dụ 'lines'
+    entity: EntityName;           // bảng dòng, cùng module, có cột ref về entity của form
+    parentColumn: string;         // cột ref đó
+    query: QueryName;             // truy vấn danh sách dòng, lọc được theo parentColumn
+    lineIdInput: string;          // id dòng có sẵn trong mỗi phần tử; vắng = dòng mới
+    fields: string[];             // input trong phần tử, theo thứ tự
+    bindings: Record<string, string>;   // input phần tử → cột dòng
+    min: number; max: number;     // max ≤ 100
+  };
+  quote?: QueryName;                                       // MỚI: truy vấn tính thử
+  availableWhen?: { field: string; in: string[] };         // MỚI, chỉ 'action': gợi ý hiện nút
+};
+// StateMachineDef.transitions[i].form?: string   // MỚI: thả thẻ sang cột đích thì mở form 'action' có key này
+```
+
+#### 6.1 Dòng con
+
+- Phần tử của mảng chỉ có các ô phẳng thuộc allowlist kiểu (mục 7) và đúng một `lineIdInput`. Không lồng hai cấp.
+- **Tạo:** gửi cả mảng. **Sửa:** ô đầu chứng từ vẫn gửi theo patch (ADR-019 §3); nếu có bất kỳ dòng nào thêm, bớt, đổi thì gửi **toàn bộ** mảng dòng hiện tại (dòng cũ mang id, dòng mới không id, dòng vắng mặt = bỏ). Lệnh tự so khác biệt và ghi; nhật ký `audit_change` ghi theo từng dòng (S06 ca 5).
+- Form sửa nạp dòng bằng `lines.query` lọc theo `parentColumn`, một lượt đọc trong cùng lô với snapshot đầu chứng từ.
+- Validator kiểm như ADR-019 §3 cho từng binding của dòng: cột tồn tại, không `readOnly`/`derived`, kiểu tương thích; `lines.query.fields` chứa mọi cột đích; `parentColumn` là `ref` về entity của form và nằm trong `filters` của `lines.query`.
+
+#### 6.2 Truy vấn tính thử (`quote`)
+
+- Truy vấn **công khai, chỉ đọc** của chính module, input **giống input của lệnh** (form tạo: cả input; form sửa: thêm id). Output theo hình cố định:
+
+```ts
+{
+  values: Record<string, unknown>;      // cột đầu chứng từ chỉ đọc: tiền hàng, tổng tiền, tiền thối…
+  lines: Array<{
+    values: Record<string, unknown>;    // cột dòng chỉ đọc: tên hàng lúc bán, thành tiền, có thể bán
+    defaults?: Record<string, unknown>; // giá trị gợi ý cho ô còn trống: đơn giá theo giá bán hiện tại
+  }>;
+  issues: Array<{ code: string; field: string }>;   // lỗi biết trước: không đủ hàng, biến thể ngừng bán
+}
+```
+
+- Admin gọi lại khi người dùng đổi ô có ảnh hưởng tới tiền hoặc dòng, chờ 300 ms sau lần gõ cuối, tối đa một yêu cầu đang chạy (yêu cầu cũ bị bỏ). Ô người dùng đã tự sửa không bị `defaults` ghi đè; khi chọn hàng, `defaults` điền đơn giá vào input thật để lệnh nhận đúng giá người dùng đã thấy (S06 ca 2).
+- **Lệnh vẫn là nơi quyết định**: tính lại mọi thứ và kiểm lại mọi lỗi lúc lưu. Module viết **một** hàm tính dùng chung cho `quote` và lệnh, để hai nơi không lệch.
+- Không ghi, không tạo bản nháp, không vào dấu vân tay. Khoá quyền là khoá xem của module; output không có giá vốn, đánh dấu `pii` như ADR-009 §7. Mục tiêu p95 < 150 ms cho đơn 20 dòng (một câu `resolve_variants`, một câu tồn).
+- Agent dùng được `quote` như công cụ đọc ("báo giá đơn này").
+
+#### 6.3 Form thao tác và form tạo từ bản ghi cha
+
+- `mode: 'action'`: nút trên trang chi tiết (và panel xem nhanh), gắn với lệnh của chính module, có `idInput`. Khác form sửa: ô **được bắt buộc**, gửi đủ mọi ô, không tính patch. Dùng cho giao đi (hãng, mã vận đơn, tiền thu hộ), huỷ (lý do, ghi chú), giao thành công. `availableWhen` chỉ để ẩn nút cho gọn; lệnh vẫn kiểm trạng thái và trả lỗi.
+- `parent`: form `create` của bảng con mở từ trang chi tiết của bản ghi cha, admin điền `parent.input` bằng id cha và không hiện ô đó. Dùng cho thu tiền đơn (bảng `order_payment`), lập phiếu trả từ đơn (`sales_return` có `lines`), khai tồn ban đầu từ trang biến thể (`inventory` tạo trên entity `catalog.variant`, hợp lệ vì `inventory` phụ thuộc `catalog`).
+- Cạnh máy trạng thái cần nhập thêm (ví dụ Đã xác nhận → Đang giao) khai `form: '<key>'`: thả thẻ trên kanban hoặc đổi trạng thái trên dòng (ADR-024 §2) mở form thao tác đó với `toInput`, `expectedFromInput` điền sẵn. Cạnh không cần nhập thêm giữ đúng ADR-019 §2 (S08 ca 9).
+
+#### 6.4 Nhiều form cùng entity
+
+`key` cho phép nhiều form cùng `entity` + `mode` (ví dụ form tạo đơn thường và form bán tại quầy gắn lệnh `orders.create_counter_sale`; nhiều form thao tác trên đơn). Khi có `key`, hợp đồng nhận diện form bằng `entity + mode + key`. Form không `key` giữ nhận diện cũ (ADR-019 §6.1) nên module hiện có không đổi.
+
+#### 6.5 Lỗi theo dòng
+
+`details.field` (ADR-019 §4) và `paths`, `fieldCodes` (ADR-019 §8.1) nhận đường dẫn `<lines.input>.<chỉ số>.<input phần tử>`, ví dụ `lines.2.quantity`. Admin focus đúng ô của dòng; lỗi cấp dòng không có ô (ví dụ "không đủ hàng") dùng `lines.2` và hiện dưới dòng đó. `fieldCodes` chỉ có khoá ở cấp đầu và cấp dòng, không sâu hơn.
+
+#### 6.6 Phiên bản hợp đồng
+
+Mọi khoá mới vào phần admin của `contract_hash`. Bổ sung bảng ADR-019 §6.1:
+
+| Phần | Minor | Major |
+|---|---|---|
+| Form | Thêm form có `key` mới; thêm `quote`; thêm ô vào `lines.fields` cùng binding; thêm `availableWhen` | Bỏ hoặc đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `parent`, `quote` đã có; giảm `max` |
+| Cạnh chuyển | Thêm `form` cho cạnh mới | Thêm, bỏ, đổi `form` của cạnh đã có |
+
+Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng mở toàn màn. Cách trình bày do UX #275 quyết trong khuôn hợp đồng này; nhu cầu ngoài khuôn (quét mã vạch, kéo thả dòng) phải quay lại Tech Lead trước khi code.
+
+### 7. Tiền, số, đúng/sai và cột suy ra trên admin (cổng 5, bổ sung ADR-019 §5)
+
+- Allowlist admin thêm `int`, `money`, `bool` cho cột module: hiển thị, ô nhập, lọc, sắp. Dùng **chung renderer và ô nhập** với trường tự thêm Number (`scale` 0), Currency, Boolean của C16 (ADR-025 bước 6); story nào làm trước thì dựng, story sau dùng lại. Tiền là số nguyên đồng (luật 7), hiển thị theo mẫu UX của C16.
+- Lọc và sắp theo toán tử đã có trong `collection-schema.ts` (`eq`, `gt`, `gte`, `lt`, `lte`, `isNull` cho `int`/`money`; `eq` cho `bool`); mỗi cột trong `sorts` cần index như ADR-009 §8.
+- **Cột tính ra** (tổng tiền, có thể bán, còn nợ, trạng thái thanh toán) là **cột lưu thật**, khai `derived` (mục 3.1): cột sinh của Postgres khi chỉ dựa vào cùng dòng, hoặc do lệnh duy trì khi dựa vào dòng khác. Vì là cột thật nên lọc, sắp, bộ lọc có tên dùng như cột thường; không thêm biểu thức tính lúc đọc.
+- Điều kiện so hai cột hoặc so với cấu hình (sắp hết, chưa thu đủ, thu thừa) được lưu sẵn thành cột `enum`/`bool` `derived`, để bộ lọc có tên vẫn chỉ so cột với hằng (ADR-019 §1 giữ nguyên).
+- `address`, `json` vẫn bị từ chối.
+
+### 8. Icon module (cổng 6)
+
+Thêm `shopping-bag`, `receipt`, `warehouse`, `truck`, `wallet` vào union `ModuleIconName` là **minor** theo ADR-019 §7, không cần ADR. Thứ tự: UX thêm vào KI8 (`docs/design/components/icons.md`) trước, Dev cập nhật union và test SDK trong cùng PR với module đầu tiên dùng icon đó.
+
+### 9. Tổng quan (S18): hướng, chưa chốt hợp đồng
+
+Hướng đề xuất để UX thiết kế: một kiểu view "bảng số" (`kind: 'summary'`) do **kit** chọn các ô, mỗi ô trỏ một truy vấn tự viết của module trả một con số cho khoảng ngày, kèm view và bộ lọc có tên mở ra khi bấm. Ô của module người xem không có quyền thì không hiện, nên Nhân viên tự động không thấy doanh thu, tồn quỹ, công nợ (S18 ca 5). Kit chỉ chọn và sắp ô, không có logic. Hợp đồng chi tiết viết thành mục bổ sung của ADR này khi UX S18 xong; S18 ở đợt 4 nên không chặn đợt 1–3.
+
+### 10. Sự kiện tối thiểu
+
+Payload chỉ có id, số lượng, số tiền, trạng thái; không tên, SĐT, địa chỉ, ghi chú. Bắt đầu ở `version: 1`.
+
+| Sự kiện | Bản ghi gốc | Ai nghe (dự kiến) |
+|---|---|---|
+| `catalog.variant_created`, `catalog.variant_updated`, `catalog.variant_tracking_changed` | `product` | `inventory` (bản chép), website C11 |
+| `inventory.stock_changed` (`variantId`, các delta, `onHand`, `reserved`, `reason`, `source`) | `stock_level` | luật C09, website C11 |
+| `orders.order_created`, `orders.order_status_changed` (`from`, `to`), `orders.payment_recorded`, `orders.return_created` | `sales_order` | luật C09, agent C08 |
+| `purchasing.receipt_posted`, `purchasing.receipt_cancelled`, `purchasing.supplier_paid` | `purchase_receipt` | — |
+| `cashbook.entry_recorded`, `cashbook.entry_removed` | `cash_entry` | — |
+
+Story được thêm sự kiện; đổi payload không tương thích cần phiên bản mới và ghi `CHANGELOG.md` của module.
+
+### 11. Trình tự hiện thực và story lõi đề xuất
+
+Phần lõi tách thành story riêng đứng trước story K01 dùng nó (brief cho phép ở mục Rủi ro). **PM tạo story và issue**; bảng dưới là đề xuất phạm vi.
+
+| Story lõi | Nội dung | Chặn | Size |
+|---|---|---|---|
+| **K01-P1** · Tiền, số, đúng/sai trên admin | Mục 7: allowlist, renderer, ô nhập, lọc/sắp; dùng chung với C16 bước 6 | S01 | core |
+| **K01-P2** · Lớp lệnh cho chứng từ | Mục 3.1 `derived`, 3.2 `caller` + `nested`, 3.4 `checkPermission`, mục 4 `document_sequence` + `ctx.nextNumber` + `autoNumber`, mục 5 `docref` + `ctx.callerModule` + `include.refs`; migration bảng lõi mới, không backfill | S04, S06 | core |
+| **K01-P3** · Form có dòng con và tính thử | Mục 6.1, 6.2, 6.4, 6.5 | S06, S12, S14 | core |
+| **K01-P4** · Form thao tác, form tạo từ bản ghi cha | Mục 6.3 | S08, S09, S10 | core |
+
+Thứ tự: P1 → S01–S03 (song song P2) → S04 sau P2 → P3 → S06, S07 → P4 → S08–S11. P3 làm được song song S04, S05. UX #275 thiết kế theo mục 6 trước khi P3 code. Tech Lead cập nhật `module-manifest.md` (chuẩn 1.4: `derived`, `autoNumber`, `docref`, khối `form` mới) khi P2/P3 bắt đầu.
+
+Migration: chỉ thêm (bảng `platform.document_sequence`; schema module mới). Không đổi bảng đã có, không backfill; nâng cấp bản tự host an toàn theo ADR-023.
+
+### 12. Bằng chứng bắt buộc (Dev/QA, Postgres thật)
+
+- **Bán trùng:** hai kết nối giữ hàng song song trên biến thể còn 1: đúng một thành công, tồn không âm. Cặp khoá chéo ở mục 2.4: không deadlock lọt ra người dùng.
+- **Phương trình tồn:** chuỗi thao tác ngẫu nhiên (xác nhận, giao, hoàn về, trả, nhập, huỷ, điều chỉnh, kèm hoàn tác xen kẽ): `on_hand = Σ delta`, `reserved = Σ delta` cho mọi biến thể; sổ không có `UPDATE`/`DELETE`.
+- **Phương trình tiền:** `paid_amount = Σ order_payment`; mỗi `order_payment`/`receipt_payment` có đúng một `cash_entry` cùng số tiền; tồn quỹ = số dư đầu + thu − chi theo phương thức.
+- **Hoàn tác:** hoàn tác xác nhận đơn A sau khi đơn B giữ cùng biến thể → được, số đúng; hoàn tác khai tồn ban đầu khi có dòng sổ sau → `later_movement_exists`; Nhân viên hoàn tác xác nhận của mình mà không có khoá Kho → được; lệnh `caller` ở cấp trên cùng → bị từ chối; tạo liên hệ + đơn rồi hoàn tác → cả hai mất, đúng thứ tự khoá ngoại.
+- **Số chứng từ:** 20 lần tạo song song → 20 mã khác nhau liên tiếp; chạy thử không tiêu số; hoàn tác rồi làm lại giữ mã cũ; RLS A↔B dãy số độc lập.
+- **`docref`:** module không giả được `source` của module khác; người không quyền thấy `hidden: true`; không N+1.
+- **Quyền:** Nhân viên ghi thu tiền đơn được, gọi truy vấn sổ quỹ bị từ chối; truy vấn, `quote`, `resolve` không trả giá vốn cho Nhân viên; `checkPermission` chặn tạo liên hệ khi thiếu quyền.
+- **Log:** không có tên người nhận, SĐT, địa chỉ, ghi chú, người nộp/nhận của fixture (luật 6).
+- **Hiệu năng:** `quote` p95 < 150 ms (đơn 20 dòng); xác nhận đơn 20 dòng < 300 ms; danh sách Tồn kho p95 theo ADR-009 §8 trên 5.000 biến thể.
+
+## Hệ quả
+
+**Với product owner:**
+
+- Tạo đơn, phiếu nhập, phiếu trả nằm trên cùng kiểu màn admin như Liên hệ, Công việc; kit sau có chứng từ nhiều dòng mà không phải làm lại.
+- Có thêm 4 story lõi trước khi các story K01 tương ứng code được (mục 11). Đợt 1 bắt đầu sau P1 (S01) và P2 (S04).
+- Tồn và tiền luôn khớp sổ; hoàn tác một đơn không bị đơn khác chặn, nhưng vẫn bị chặn nếu chính đơn đó đã đi tiếp hoặc hoàn tác làm thiếu hàng cho đơn khác.
+- Biến thể mới hiện ở màn Tồn kho sau vài giây (Q3). Ngưỡng sắp hết mặc định của kit chỉ áp cho biến thể tạo sau khi đổi.
+- Không tắt riêng được Thu chi khi còn dùng Đơn hàng hoặc Nhập hàng (phụ thuộc cứng, ADR-016).
+- Nhân viên thấy lý do của dòng sổ biến động nhưng không thấy mã phiếu nhập, vì không có quyền Nhập hàng.
+
+**Với đội:**
+
+- Dễ: kit sau chỉ khai bảng, lệnh, form; lõi lo khoá, số chứng từ, liên kết ngược, hoàn tác.
+- Khó hơn: lệnh ngược phải viết theo số chênh cho cột `derived`; mỗi chứng từ viết một hàm tính dùng chung cho `quote` và lệnh; mọi lệnh K01 theo đúng thứ tự khoá mục 2.4.
+- Rủi ro chấp nhận: số tiền một lần thu nằm ở hai bảng (có test khớp); bản chép biến thể trong Kho có thể trễ vài giây (không dùng để quyết định).
+- Việc thêm: UX #275 theo mục 6; UX-lite khoá chữ cho lỗi mới (`inventory.insufficient_stock`, `inventory.later_movement_exists`, `cashbook.entry_locked_by_document`, "mã cấp khi lưu"); PM tạo P1–P4; Tech Lead cập nhật `module-manifest.md` và danh mục ADR.
+
+## Cần product owner quyết
+
+| # | Câu hỏi | Phương án | Đề xuất |
+|---|---|---|---|
+| Q1 | Chứng từ nhiều dòng làm thế nào, và có tách phần lõi thành story riêng? | (a) Mở rộng admin chung (mục 6) + 4 story lõi P1–P4 đứng trước; (b) màn làm tay cho từng chứng từ (N46) | **(a)**. Đúng hướng PM nghiêng; tốn thêm khoảng 4 story lõi bây giờ nhưng kit sau không phải làm lại |
+| Q2 | Bản nháp (chủ yếu của agent ở M3) có phải duyệt lại khi chỉ **số dồn** đổi (tồn, đã thu), còn điều mình duyệt (giữ 2 áo cho đơn DH12) không đổi? | (a) Không: dấu vân tay bỏ cột `derived`, như đã bỏ thời gian; lệnh vẫn kiểm lại đủ hàng lúc duyệt; (b) Có: giữ ADR-002 như hiện tại | **(a)**. Shop có đơn liên tục thì (b) làm gần như mọi bản nháp đổi tồn phải duyệt lại; mất đủ hàng vẫn bị từ chối rõ ràng. Đây là sửa một câu ở ADR-002 §4 ("tồn kho đổi → duyệt lại") |
+| Q3 | Màn Tồn kho thấy biến thể mới sau vài giây có chấp nhận được? | (a) Chấp nhận (mục 2.5); (b) gộp Sản phẩm và Kho thành một module, thanh bên bớt một mục | **(a)**. Giữ đúng 7 mục của brief; khai tồn ban đầu vẫn làm ngay được |
+| Q4 | S17 ca 4 (lọc "Đã từng mua", sắp theo tổng mua **trên danh sách Liên hệ**) vướng ADR-009 §6: trường bảng phụ không lọc, sắp được | (a) Danh sách "Khách đã mua" nằm trong Đơn hàng, lọc và sắp theo số đơn, tổng mua, lần mua gần nhất; danh sách Liên hệ chỉ hiện các số đó; (b) mở rộng ADR-009 cho lọc/sắp trường bảng phụ (ADR bổ sung, đổi bộ chạy truy vấn) | **(a)** cho K01; PM sửa ca 4 của S17. (b) làm sau nếu kit khác cũng cần |
+
+## Khi nào xem lại
+
+- Xác nhận đơn p95 > 300 ms, hoặc tỷ lệ chạy lại vì deadlock > 1% số lô đổi tồn: xem lại thứ tự khoá, cân nhắc gom giữ hàng theo hàng đợi.
+- Một workspace > 2.000 chứng từ cùng dãy mỗi giờ: xem lại khoá dòng đếm (cấp số theo khối).
+- Độ trễ bản chép biến thể p95 > 10 giây, hoặc người dùng báo lẫn tên cũ/mới: xem lại cách đồng bộ hoặc mở lọc trường bảng phụ (Q4 b).
+- Kit thứ hai cần dòng con hai cấp, hoặc màn không diễn đạt được bằng mục 6: viết ADR cho `admin.screens` (N46).
+- Có nhiều kho (N66): `stock_level` thêm kho vào khoá; `move_stock` thêm `locationId`; hợp đồng mục 2 đổi major.
