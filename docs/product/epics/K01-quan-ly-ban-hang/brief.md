@@ -1,8 +1,8 @@
 # K01 · Kit "Quản lý bán hàng"
 
-> Trạng thái: **chờ product owner duyệt spec** (`status:needs-approval`) · PM · 24/12/2026 · Nguồn: `origin/main` tại `cdcc100`.
+> Trạng thái: **spec đã duyệt** (product owner, 24/12/2026, trong chat; Q1–Q9 theo đề xuất) · PM · 24/12/2026 · Nguồn: `origin/main` tại `cdcc100`.
 > Quyết định gốc: product owner chọn **quản lý bán hàng cho shop nhỏ Việt Nam** làm kit ngành đầu tiên (chat 24/12/2026), tham khảo mô hình dữ liệu và nghiệp vụ của Haravan. Chỉ tham khảo cấu trúc dữ liệu và nghiệp vụ; không dùng tên, chữ hay giao diện của Haravan.
-> Stories: [stories.md](stories.md) (18 story). Chưa tạo issue; tạo sau khi product owner duyệt spec.
+> Stories: [stories.md](stories.md) (18 story). Issue tạo 24/12/2026 sau khi duyệt: xem đầu `stories.md`.
 
 ## Vấn đề
 
@@ -297,7 +297,7 @@ Nhân viên **không thấy giá vốn** ở bất kỳ màn nào. Tên khoá qu
 
 ## Cổng kỹ thuật (cần Tech Lead, ADR mới)
 
-Đề xuất gộp một ADR (gợi ý **ADR-026 · Chứng từ bán hàng và tồn kho**). Người dùng duyệt trước khi story tương ứng sang `ready`.
+Đề xuất gộp một ADR (gợi ý **ADR-026 · Chứng từ bán hàng và tồn kho**, issue #274). Người dùng duyệt trước khi story tương ứng sang `ready`.
 
 1. **Chứng từ có nhiều dòng** (S06, S12, S14): đơn hàng, phiếu trả, phiếu nhập gồm phần đầu và nhiều dòng, tạo và sửa trong một lệnh, trên điện thoại. Admin tự sinh hiện chỉ có form một bản ghi (ADR-019). Chọn: mở rộng hợp đồng form của admin tự sinh cho "dòng con" (dùng lại cho mọi kit sau) hay dùng màn làm tay của module (`admin.screens`, N46). PM nghiêng về mở rộng admin chung vì ba chứng từ của K01 và kit sau đều cần.
 2. **Tồn kho đồng thời và giữ hàng** (S04, S07, S08): hai lệnh cùng lấy món cuối; lệnh Đơn hàng đổi tồn của Kho trong cùng transaction (lệnh lồng, ADR-002 §3); hoàn tác một bước có đổi tồn.
@@ -312,8 +312,8 @@ Không cần ADR mới: module và kit theo ADR-005, 015, 016; tham chiếu `ref
 
 | Việc | Ai | Ghi chú |
 |---|---|---|
-| Luồng K01 (`docs/design/flows/K01.md`) và demo bấm thử | `ux` | Tạo đơn nhiều dòng trên điện thoại; chi tiết đơn với các bước (xác nhận, giao, thu tiền, huỷ, trả hàng); bán tại quầy; phiếu nhập; điều chỉnh tồn; sổ quỹ; cách hiện tồn/có thể bán/đang giữ |
-| Khoá chữ (tên module, trường, trạng thái, lý do, lỗi) | `ux-lite` | Vào `docs/design/copy/vi.md` |
+| Luồng K01 (`docs/design/flows/K01.md`) và demo bấm thử (#275) | `ux` | Tạo đơn nhiều dòng trên điện thoại; chi tiết đơn với các bước (xác nhận, giao, thu tiền, huỷ, trả hàng); bán tại quầy; phiếu nhập; điều chỉnh tồn; sổ quỹ; cách hiện tồn/có thể bán/đang giữ |
+| Khoá chữ (tên module, trường, trạng thái, lý do, lỗi) (#276) | `ux-lite` | Vào `docs/design/copy/vi.md` |
 | Màn danh sách, chi tiết theo mẫu C05 / #232 đã duyệt | Không cần prototype | Story ghi trường, bộ lọc, khoá chữ |
 
 ## Phụ thuộc
@@ -332,7 +332,7 @@ Không cần ADR mới: module và kit theo ADR-005, 015, 016; tham chiếu `ref
 - **Giả định nghiệp vụ chưa kiểm với shop thật**: trạng thái đơn, quyền Nhân viên, bán âm. Giảm: hỏi 3–5 shop trước đợt 2 nếu có thể; trạng thái và quyền đều nằm trong cấu hình kit, đổi được không sửa lõi.
 - **Dữ liệu cá nhân** (Nghị định 13/2023): người nhận, SĐT, địa chỉ, ghi chú đơn, người nộp tiền. Mọi story chạm các trường này là `core`, kiểm log.
 
-## Câu hỏi cho product owner
+## Quyết định (product owner duyệt 24/12/2026: cả Q1–Q9 theo cột "Đề xuất")
 
 | # | Câu hỏi | Đề xuất | Phương án khác |
 |---|---|---|---|
@@ -365,9 +365,9 @@ Shop "Tiệm Lan" bán áo. Chị Lan (Chủ), bạn Hoa (Nhân viên). Dữ li�
 
 ## Bàn giao
 
-- **18 story** trong [stories.md](stories.md): 16 `size:core`, 2 `size:routine` (S05, S13). S18 chỉ làm nếu Q5 = (b).
+- **18 story** trong [stories.md](stories.md): 16 `size:core`, 2 `size:routine` (S05, S13). S18 giữ (Q5 = b).
 - Cần: ADR-026 (Tech Lead), UX luồng K01, UX-lite khoá chữ.
-- Issue: tạo sau khi product owner duyệt spec và trả lời Q1–Q9.
+- Issue: tạo 24/12/2026 (danh sách ở đầu `stories.md`). Story `status:draft` tới khi ADR-026, UX luồng K01 và khoá chữ tương ứng xong.
 
 ## Sau khi làm
 

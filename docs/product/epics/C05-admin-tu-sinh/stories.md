@@ -1,7 +1,7 @@
 # C05 · Truy vấn và admin tự sinh: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (product owner, 03/11/2026, Q1–Q5 theo đề xuất) · PM · 03/11/2026 · Nguồn: `origin/main` tại `b8ef141`.
-> Spec ban đầu gồm 11 story; bổ sung C05-S12 theo phạm vi đã duyệt tại [issue #152](https://github.com/ducleo0/kitbase/issues/152) (21/11/2026); bổ sung C05-S13 theo yêu cầu product owner tại [issue #183](https://github.com/ducleo0/kitbase/issues/183) (23/12/2026). **13 story:** 10 `size:core`, 3 `size:routine` (S08, S10, S13). Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
+> Spec ban đầu gồm 11 story; bổ sung C05-S12 theo phạm vi đã duyệt tại [issue #152](https://github.com/ducleo0/kitbase/issues/152) (21/11/2026); bổ sung C05-S13 theo yêu cầu product owner tại [issue #183](https://github.com/ducleo0/kitbase/issues/183) (23/12/2026). **13 story:** 10 `size:core`, 3 `size:routine` (S08, S10, S13). **Bổ sung 24/12/2026 (#232, admin kiểu Twenty từ 768px):** S14–S20, theo [flows/C05.md](../../../design/flows/C05.md) T1–T32 (product owner duyệt demo 24/12/2026, PR #234) và [ADR-024](../../../architecture/adr/ADR-024-bang-luoi-admin-sua-tren-o.md) (đã duyệt); 3 `size:core` (S16, S18, S19), 4 `size:routine`. Trường tự thêm (T13–T31 phần trường) là epic C16 riêng (`epics/C16-truong-tu-them/`). Issue (24/12/2026): S14 #258, S15 #259, S16 #260, S17 #261, S18 #262, S19 #263, S20 #264; `status:ready`: S14, S16, S20. Câu hỏi Q1–Q5 và cổng kỹ thuật ở [brief](brief.md).
 > "Cổng điểm N" là mục N trong phần "Cổng kỹ thuật" của brief. "Module fixture" là module trung lập chỉ đăng ký trong test và môi trường local (như fixture C02, C04), không có trong bản production (C06-S07 ca 10). Tên truy vấn, khoá quyền, mã lỗi do Dev đặt theo ADR-009, ADR-005 §3.
 
 ## Thứ tự và cách kiểm
@@ -312,3 +312,160 @@ flowchart LR
 **Phụ thuộc:** S12 (snapshot đã chuyển `icon` sang admin); [ADR-019 §7](../../../architecture/adr/ADR-019-hop-dong-admin-tu-sinh.md) đã duyệt. **Size:** routine.
 **Nguồn mẫu (không cần UX, Tech Lead):** [icons.md](../../../design/components/icons.md) mục "Điều hướng admin (C05)" và bảng "Khung và ứng dụng"; [flows/C05.md](../../../design/flows/C05.md) luồng chính bước 1; [C05-demo.html](../../../design/screens/C05-demo.html) sidebar máy tính và nút **Mở điều hướng** trên điện thoại (PR #158). Vị trí trong code: điều hướng `workspace-navigation` của `apps/admin`.
 **Nguồn phạm vi và nghiệm thu:** [issue #183](https://github.com/ducleo0/kitbase/issues/183), product owner yêu cầu 23/12/2026 theo quyết định ở #150.
+
+---
+
+## Đợt #232 · Admin kiểu bảng tính từ 768px (bổ sung 24/12/2026)
+
+Nguồn: [issue #232](https://github.com/ducleo0/kitbase/issues/232); thiết kế đã duyệt: [flows/C05.md](../../../design/flows/C05.md) mục "Đề xuất 24/12/2026 · issue #232" và vòng 2–4 (T1–T32), [C05-twenty-demo.html](../../../design/screens/C05-twenty-demo.html); kỹ thuật: [ADR-024](../../../architecture/adr/ADR-024-bang-luoi-admin-sua-tren-o.md) §1–§7. Story theo mẫu đã duyệt, **không cần UX hay Tech Lead thêm**; chữ đã có trong `docs/design/copy/vi.md` (`admin.*`).
+
+Quyết định product owner áp dụng: chỉ dùng chế độ xem có sẵn, chưa tự lưu view (ADR-024 §5 mức A, N44); bỏ ô chọn đầu dòng và lệnh hàng loạt (T28, N42); không dùng dấu chấm giữa (` · `) để nối chữ trên giao diện (T32). **Dưới 768px giữ nguyên** dòng hai tầng và các bước 1–8 của flow C05.
+
+```mermaid
+flowchart LR
+  S14["S14 · Khung, thanh bên, chuyển doanh nghiệp"] --> S15["S15 · Bảng lưới, thanh view, menu Cột"]
+  S15 --> S17["S17 · Xem nhanh"]
+  S15 --> S18["S18 · Sửa trên ô"]
+  S18 --> S19["S19 · Đổi trạng thái trên dòng"]
+  S16["S16 · Sắp xếp, chữ tiếng Việt"]
+  S20["S20 · Bỏ dấu chấm giữa"]
+```
+
+Mọi story đợt này kiểm chung: ở 1280px và 768px theo flow, 360px không đổi so với `v0.4.0` (e2e điện thoại hiện có vẫn qua); sáng và tối; chỉ dùng bàn phím đi được mọi thao tác mới; workspace A không thấy dữ liệu, độ rộng cột hay cấu hình cột của B; URL không chứa từ khoá tìm hay dữ liệu cá nhân.
+
+---
+
+### C05-S14 · Khung mới, thanh bên nhiều module và chuyển doanh nghiệp
+
+**Là** Chủ dùng máy tính, **tôi muốn** khung admin gọn với thanh bên liệt kê đủ module của kit và nút chuyển doanh nghiệp ở đầu **để** đi giữa các module và doanh nghiệp không lạc.
+
+**Tiêu chí chấp nhận**
+
+1. Given từ 768px, When mở admin, Then khung đúng T1: thanh bên trên nền nền, nội dung là tấm; thanh đầu trang có icon module, tên màn và **Thêm bản ghi** (khi có quyền tạo).
+2. Given kit có n module (fixture 8 module), When xem thanh bên, Then thứ tự đúng T12: Trang chính, module theo thứ tự manifest, gạch ngăn, Ứng dụng, Thành viên, Nhật ký, Cài đặt; không nhóm, không thu gọn; thanh bên tự cuộn khi cửa sổ thấp.
+3. Given người dùng thuộc 2 doanh nghiệp, When bấm nút doanh nghiệp ở đầu thanh bên, Then danh sách đúng T11 (dấu ✓ ở cái đang mở, mỗi cái kèm tên kit hoặc "chưa cài") và **Tạo doanh nghiệp mới** ở cuối.
+4. Given đang ở module "Công việc" của A, When chọn B có cùng module, Then mở "Công việc" của B; B không có module đó thì mở module đầu; tìm, lọc, panel bị bỏ.
+5. Given điện thoại 360px, When mở, Then nút doanh nghiệp nằm trên thanh đầu và danh sách là sheet; điều hướng mở dọc như C05 hiện tại.
+6. Given doanh nghiệp chỉ có một, When bấm nút, Then vẫn mở danh sách với một mục và **Tạo doanh nghiệp mới**.
+
+**Agent:** không liên quan.
+**Ngoài phạm vi:** nhiều kit trong một doanh nghiệp (ADR-016 §3), nhóm/thu gọn module.
+**Phụ thuộc:** C01 (chuyển workspace), C05-S13. Mẫu: flow C05 T1, T11, T12. **Size:** routine.
+
+---
+
+### C05-S15 · Bảng lưới, thanh chế độ xem và menu Cột
+
+**Là** người dùng máy tính, **tôi muốn** danh sách dạng bảng tính chỉnh được độ rộng, ẩn hiện và đổi thứ tự cột **để** xem nhiều thông tin cùng lúc như trên Excel.
+
+**Tiêu chí chấp nhận**
+
+1. Given từ 768px, When mở danh sách Liên hệ hoặc Công việc, Then bảng lưới đúng T4: cột tên dính trái, đầu cột dính trên, icon kiểu trường ở đầu cột; bảng rộng hơn khung thì cuộn ngang trong khung; 25 dòng rồi **Xem thêm**.
+2. Given kéo mép đầu cột (hoặc focus tay kéo rồi ←/→), When thả, Then độ rộng đổi và còn sau khi tải lại trang, theo người + doanh nghiệp + module trên trình duyệt đó (ADR-024 §4); cột lạ hoặc đã bỏ trong dữ liệu lưu bị bỏ qua, không lỗi.
+3. Given thanh chế độ xem, When xem, Then "Tất cả" kèm nhãn số tổng, và menu các bộ lọc có tên module khai (Công việc: Tất cả, Của tôi, Trễ hạn); module chỉ có "Tất cả" thì là chữ, không mở menu (T2). Không có lưu chế độ xem riêng.
+4. Given menu **Cột** (mọi vai), When ẩn một cột, kéo đổi thứ tự (hoặc focus tay kéo rồi ↑/↓, có câu đọc vị trí mới), **Về mặc định**, Then bảng đổi theo, lưu ở trình duyệt như ca 2; cột tên luôn hiện; cột mặc định ẩn là trường của view chi tiết không có trong view list (T17).
+5. Given chế độ xem, lọc, sắp đang bật, When chép URL sang tab khác, Then mở đúng chế độ xem, lọc, sắp; từ khoá tìm không có trong URL (T3).
+6. Given các trạng thái tải, rỗng, tìm lọc không ra, lỗi tải, thiếu quyền, When gặp, Then đúng bảng "Nhánh lỗi, quyền và trạng thái (từ 768px)" của flow.
+7. Given không có cột ô chọn đầu dòng, When xem, Then không có thanh "Đã chọn" hay lệnh hàng loạt (T28).
+
+**Agent:** không liên quan.
+**Ngoài phạm vi:** view tự lưu (N44), ô chọn và lệnh hàng loạt (N42), lưu cấu hình cột lên máy chủ.
+**Phụ thuộc:** S14; ADR-024 §4–§5. Sắp xếp ở S16. **Size:** routine.
+
+---
+
+### C05-S16 · Sắp xếp theo cột, chữ theo thứ tự tiếng Việt
+
+**Là** Chủ, **tôi muốn** sắp danh sách theo tên, ngày hạn, lần cập nhật **để** tìm khách theo vần chữ cái và việc theo hạn.
+
+**Tiêu chí chấp nhận**
+
+1. Given cột có trong `sorts` của truy vấn, When chọn **Sắp xếp** hoặc bấm tiêu đề cột → Tăng dần / Giảm dần, Then danh sách sắp đúng; cột không trong `sorts` không có mục sắp (T3, T14).
+2. Given tên "Anh", "Ánh", "Ấn", "Dũng", "Duy", "Đặng", When sắp tên tăng dần trên Postgres thật, Then thứ tự `Anh < Ánh < Ấn`, `Dũng < Duy < Đặng` (ADR-024 §3).
+3. Given > 25 dòng có chữ có dấu ở ranh giới trang, When bấm Xem thêm nhiều lần, Then không trùng, không sót dòng (phân trang keyset).
+4. Given Liên hệ, When kiểm manifest, Then có `sorts` theo tên (và lần cập nhật); Công việc có `sorts` theo hạn và lần cập nhật; mỗi cột sắp có index đúng collation, test bắt khi index thiếu collation; CHANGELOG module ghi thêm `sorts`.
+5. Given công cụ nâng cấp tự host (ADR-023), When phiên bản collation của Postgres đổi so với lúc tạo index, Then báo lệch và hướng dẫn dựng lại index trước khi chạy tiếp (ADR-024 "Việc phải làm thêm").
+6. Given sắp theo cột khác `sorts` qua API, When gọi, Then bị từ chối, không lộ dữ liệu.
+
+**Agent:** công cụ đọc nhận tham số sắp theo `sorts` (metadata, ADR-021 §9 cho C08).
+**Ngoài phạm vi:** sắp nhiều cột, sắp theo tham chiếu hay thành viên (ADR-024 "Khi nào xem lại"); sắp trường tự thêm (C16-S03).
+**Phụ thuộc:** ADR-024 §3; C14 (công cụ nâng cấp, ca 5 làm khi C14-S04 đã có, không thì ghi việc nối vào C14-S04). **Size:** core (bộ chạy truy vấn lõi, migration).
+
+---
+
+### C05-S17 · Xem nhanh bản ghi ở panel bên phải
+
+**Là** người dùng máy tính, **tôi muốn** bấm tên một dòng để xem đủ thông tin bên phải mà bảng vẫn còn **để** lướt nhiều bản ghi nhanh.
+
+**Tiêu chí chấp nhận**
+
+1. Given từ 768px, When bấm ô tên (hoặc Enter khi focus ô tên), Then panel mở với thân trường của view chi tiết; 1280px panel đứng cạnh, bảng co lại; 768–1279px panel nổi bám mép phải (T5).
+2. Given panel đang mở, When bấm tên dòng khác, Then panel đổi sang dòng đó; ✕ hoặc Esc đóng, focus về ô tên.
+3. Given **Mở trang đầy đủ**, When bấm rồi bấm **Về danh sách**, Then về bảng với lọc, sắp và panel còn mở.
+4. Given mở panel, When đo, Then một request đọc cho bản ghi (ADR-024 §6); id bản ghi mở nằm trên URL, không có dữ liệu cá nhân.
+5. Given vai chỉ xem, When mở panel, Then không có ô sửa; chip liên kết trong panel bấm được mở xem nhanh bản ghi đích (nếu có quyền xem đích).
+6. Given bản ghi đã bị xoá (hoàn tác tạo) hoặc mất quyền, When mở từ URL cũ, Then panel báo không tìm thấy hoặc thiếu quyền, bảng vẫn dùng được.
+
+**Agent:** không liên quan.
+**Ngoài phạm vi:** nhật ký riêng trên panel (N47), danh sách "Được liên kết từ" (ADR-025 Q3).
+**Phụ thuộc:** S15; ADR-024 §6. **Size:** routine.
+
+---
+
+### C05-S18 · Sửa ngay trên ô
+
+**Là** Chủ hoặc Nhân viên có quyền sửa, **tôi muốn** bấm vào ô để sửa tại chỗ **để** cập nhật nhanh mà không mở form.
+
+**Tiêu chí chấp nhận**
+
+1. Given ô thuộc cột có trong form sửa của bản ghi, actor có quyền lệnh sửa, cột không readOnly và lệnh có hoàn tác, When bấm ô (Enter/F2, hoặc gõ thẳng ký tự trên ô chữ), Then mở ô sửa đúng kiểu (T6); thiếu bất kỳ điều kiện nào trong năm điều kiện ADR-024 §1 thì ô chỉ đọc.
+2. Given ô sửa, When Enter, Tab hoặc bấm ra ngoài, Then lưu; Esc bỏ. Không đổi giá trị thì không gửi request (T7).
+3. Given đổi giá trị, When lưu, Then gửi đúng một lệnh nguồn `admin` chỉ gồm id và đúng một trường; ô hiện giá trị mới + "Đang lưu…", khoá riêng ô; xong có toast "Đã đổi {field} của {name}" + **Hoàn tác**. Gửi lại cùng khoá chống trùng không tạo hai lần chạy.
+4. Given sau khi lưu dòng không còn đúng thứ tự hoặc bộ lọc, When xem, Then dòng đứng yên, có chữ "Ngoài bộ lọc" khi hợp, dải thông tin và **Làm mới danh sách** đúng T8.
+5. Given lỗi trường (SĐT sai, thiếu tên) hoặc SĐT trùng (lỗi có `reference`), When lưu, Then lỗi ngay tại ô, chữ đã gõ còn, có "Mở bản ghi đang dùng" với lỗi trùng; mất mạng hoặc hết phiên thì đúng bảng nhánh lỗi của flow.
+6. Given hoàn tác khi bản ghi đã bị sửa tiếp, When bấm Hoàn tác, Then toast `admin.undo_stale`, không ghi đè.
+7. Given hai người sửa cùng một ô, When người sau lưu, Then người sau thắng, không báo; lần trước có trong nhật ký và hoàn tác được (ADR-024 §1, N48).
+8. Given dưới 768px, When xem danh sách, Then không có sửa trên ô; trong panel và trang đầy đủ, mỗi giá trị là một ô sửa giống bảng.
+9. E2e trên Liên hệ và Công việc; sau lưu chỉ đọc lại đúng một dòng.
+
+**Agent:** không thêm; agent dùng lệnh sửa đã có.
+**Ngoài phạm vi:** kiểm `revision` khi sửa chồng (ADR-024 "Khi nào xem lại"); sửa nhiều ô cùng lúc.
+**Phụ thuộc:** S15; ADR-024 §1, §7. **Size:** core (hợp đồng admin, lệnh, hoàn tác).
+
+---
+
+### C05-S19 · Đổi trạng thái ngay trên dòng
+
+**Là** người xử lý việc, **tôi muốn** đổi trạng thái ngay ở ô trạng thái trên bảng **để** không phải chuyển sang bảng theo trạng thái.
+
+**Tiêu chí chấp nhận**
+
+1. Given view `list` khai `moveWith`, When bấm ô trạng thái, Then menu chỉ có các chuyển hợp lệ theo quyền và cấu hình; chọn là chạy đúng lệnh chuyển, toast + Hoàn tác (ADR-024 §2).
+2. Given view list khai `moveWith` thiếu cột `field`, hoặc form bind vào cột của máy trạng thái, When chạy validator, Then bị từ chối.
+3. Given gọi cạnh không hợp lệ hoặc lệch nguồn, When gửi, Then lệnh từ chối, ô về giá trị cũ với `admin.transition_denied`.
+4. Given đang có một lệnh chuyển đang gửi trên dòng đó, When chọn chuyển tiếp, Then bị khoá như #197 (flow C05 mục 8a) cho tới khi lệnh trước về.
+5. Given thêm/bỏ list `moveWith`, When chạy kiểm hợp đồng (`contract-check`, #198), Then phân loại minor/major đúng; CHANGELOG Công việc ghi thay đổi.
+6. Given view list không khai `moveWith`, When xem, Then ô trạng thái chỉ đọc.
+
+**Agent:** không thêm.
+**Ngoài phạm vi:** đổi trạng thái nhiều dòng (N42, T28).
+**Phụ thuộc:** S18; ADR-024 §2, §7. **Size:** core (đổi chuẩn manifest).
+
+---
+
+### C05-S20 · Bỏ dấu chấm giữa khi nối chữ trên giao diện
+
+**Là** người dùng, **tôi muốn** giao diện không dùng dấu ` · ` để nối chữ **để** dễ đọc, đúng quyết định của product owner (24/12/2026, T32).
+
+**Tiêu chí chấp nhận**
+
+1. Given mọi màn admin hiện có (Ứng dụng, Nhật ký, Thành viên, danh sách, chi tiết, bảng theo trạng thái), When tìm chuỗi ` · ` do code ghép, Then không còn; thay theo T32: số đếm là nhãn số nhỏ cạnh chữ, thông tin phụ nối bằng dấu phẩy, tên kèm ghi chú dùng ngoặc ("{tên} (đã rời)"), trước/sau là hai dòng hoặc hai phần tử cách khoảng.
+2. Given dấu ` · ` nằm trong CSS (nội dung giả), When kiểm, Then cũng bỏ theo cùng luật.
+3. Given test lint hoặc test đơn vị, When chạy, Then có kiểm chặn chuỗi ` · ` mới trong `apps/admin/src` (trừ comment).
+4. Given e2e hiện có khẳng định chữ chứa ` · `, When cập nhật, Then khẳng định chữ mới, không hạ tiêu chí khác.
+5. Không thêm khoá chữ mới; cần chữ mới thì dừng và hỏi UX-lite.
+
+**Agent:** không liên quan.
+**Ngoài phạm vi:** tiêu đề tài liệu Markdown.
+**Phụ thuộc:** không. Mẫu: flow C05 T32, KV10. **Size:** routine.
+

@@ -1,7 +1,8 @@
 # K01 · Kit "Quản lý bán hàng": stories và tiêu chí nghiệm thu
 
-> Trạng thái: **chờ product owner duyệt spec** · PM · 24/12/2026 · Nguồn: [brief](brief.md), `origin/main` tại `cdcc100`.
-> **18 story:** 16 `size:core` (tiền, dữ liệu khách, quyền, tồn kho dùng chung), 2 `size:routine` (S05, S13). S18 chỉ làm nếu Q5 = (b). Chưa có issue.
+> Trạng thái: **spec đã duyệt** (product owner, 24/12/2026; Q1–Q9 theo đề xuất, nên S18 giữ) · PM · 24/12/2026 · Nguồn: [brief](brief.md), `origin/main` tại `cdcc100`.
+> **18 story:** 16 `size:core` (tiền, dữ liệu khách, quyền, tồn kho dùng chung), 2 `size:routine` (S05, S13).
+> **Issue (24/12/2026):** S01 #240, S02 #241, S03 #242, S04 #243, S05 #244, S06 #245, S07 #246, S08 #247, S09 #248, S10 #249, S11 #250, S12 #251, S13 #252, S14 #253, S15 #254, S16 #255, S17 #256, S18 #257. Cổng: ADR-026 #274 (Tech Lead), UX luồng K01 #275, khoá chữ #276. Mọi story `status:draft` tới khi cổng và story đứng trước xong.
 > Tên bảng, trường, trạng thái theo mục "Module và bảng" của brief. "Quyền xem đơn", "quyền sửa giá"... là khoá quyền module theo ADR-015; tên khoá do Dev đặt. "Cổng N" là mục N trong "Cổng kỹ thuật" của brief (ADR-026 dự kiến).
 
 ## Thứ tự và đợt
@@ -29,7 +30,7 @@ flowchart LR
     S12["S12 · Trả hàng, hoàn tiền"]
     S16["S16 · Sổ quỹ"]
     S17["S17 · Lịch sử mua của khách"]
-    S18["S18 · Tổng quan (nếu Q5 = b)"]
+    S18["S18 · Tổng quan"]
   end
   S04 --> S06
   S03 --> S06
@@ -109,7 +110,7 @@ flowchart LR
 3. Given thêm giá trị "XL" cho Size, When lưu, Then thêm đúng 2 biến thể Trắng/XL, Đen/XL; biến thể cũ không đổi.
 4. Given bỏ một giá trị thuộc tính hoặc một biến thể, When biến thể đó chưa từng có đơn, phiếu nhập, sổ tồn, Then biến thể bị xoá; When đã có, Then không xoá được, chỉ chuyển Ngừng bán, và nói rõ lý do.
 5. Given thuộc tính thứ ba, hai giá trị trùng nhau trong một thuộc tính ("M", "m"), hoặc quá 100 biến thể một sản phẩm, When lưu, Then bị từ chối theo trường.
-6. Given tên hiển thị biến thể, When đọc ở mọi nơi chọn hàng, Then là "Tên sản phẩm · Giá trị 1 / Giá trị 2" (ví dụ "Áo thun basic · Đen / M"); tìm "den m" ra biến thể đó.
+6. Given tên hiển thị biến thể, When đọc ở mọi nơi chọn hàng, Then là "Tên sản phẩm (Giá trị 1 / Giá trị 2)" (ví dụ "Áo thun basic (Đen / M)", không dùng dấu chấm giữa theo C05 T32); tìm "den m" ra biến thể đó.
 7. Given lần thêm thuộc tính đã áp dụng, When hoàn tác và chưa biến thể mới nào được dùng, Then sản phẩm về một loại như trước; đã được dùng thì từ chối vì xung đột.
 
 **Agent:** thêm biến thể, sửa giá biến thể là công cụ soạn bản nháp ("thêm size XL cho áo thun").
@@ -440,7 +441,7 @@ flowchart LR
 
 ---
 
-### K01-S18 · Tổng quan bán hàng (chỉ khi Q5 = b)
+### K01-S18 · Tổng quan bán hàng
 
 **Là** Chủ, **tôi muốn** mở một màn thấy hôm nay bán được bao nhiêu và việc gì cần xử lý **để** nắm tình hình trong 10 giây mỗi tối.
 

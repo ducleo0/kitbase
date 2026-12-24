@@ -5,7 +5,7 @@
 > Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **product owner duyệt 22/12/2026**): sửa N17, N32; thêm mục 5 (N51–N54).
 > Cập nhật 23/12/2026: thêm mục 6 (N56–N62) cùng spec C14 (PR #209). C14-Q1–Q5 chốt theo đề xuất (chat chính duyệt theo uỷ quyền 23/12/2026 của product owner); mục 6 có hiệu lực khi spec C14 merge.
 > Cập nhật 23/12/2026: thêm N55 (lịch hiện thực ADR-021); product owner duyệt cùng ngày (`roadmap.md` Q9, comment ở #144).
-> Cập nhật 24/12/2026: thêm mục 7 (N63–N77) cùng spec K01 "Quản lý bán hàng" (**chờ product owner duyệt**); có hiệu lực khi spec K01 merge. K01 mở lại một phần N45 (tiền, số, đúng/sai trên cột module, ADR-026 cổng 5) và một phần N50 nếu K01-Q5 chọn (b).
+> Cập nhật 24/12/2026: thêm mục 7 (N63–N77) cùng spec K01 "Quản lý bán hàng"; product owner duyệt 24/12/2026 (K01-Q1–Q9 theo đề xuất). K01 mở lại một phần N45 (tiền, số, đúng/sai trên cột module, ADR-026 cổng 5) và một phần N50 (màn tổng quan K01-S18, Q5 = b).
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 
 Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật (phỏng vấn hoặc pilot), trả lời được "nếu không làm, chủ shop xoay xở thế nào?", và không làm chậm mốc pilot.
@@ -20,13 +20,13 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N35 | **Nhập/xuất liên hệ từ Excel, danh bạ; gộp liên hệ trùng** (C06, duyệt 03/11/2026) | Định dạng phụ thuộc kit ngành và dữ liệu shop thật | Trước pilot, khi shop pilot cần chuyển danh sách khách sẵn có |
 | N36 | **Lưu trữ/xoá liên hệ, xoá việc** ngoài hoàn tác (C06, duyệt 03/11/2026) | Tạo nhầm thì hoàn tác; việc không làm thì "Đã huỷ"; xoá theo yêu cầu của khách thuộc C13 | Danh sách liên hệ cũ gây khó tìm trong pilot |
 | N38 | **Địa chỉ, nhãn/nhóm, loại liên hệ; việc lặp lại, việc con, bình luận, tệp đính kèm** (C06, duyệt 03/11/2026) | Chưa có dẫn chứng; kit ngành thêm trường bằng bảng phụ (ADR-005 C3) | Kit ngành cần, hoặc ≥ 3 shop pilot xin cùng một thứ |
-| N55 | **Hiện thực trường do workspace tự thêm** (ADR-021, thêm 23/12/2026, product owner duyệt cùng ngày) | Hợp đồng đã chốt ở ADR-021 nhưng chưa có dẫn chứng từ khách thật; xoay xở bằng ô ghi chú của liên hệ, việc; thông tin theo ngành do kit thêm bằng bảng phụ (ADR-005 C3). Sửa lõi nhiều bước, làm chậm M1–M3. Lịch: epic C16 cùng C12 (`roadmap.md` §2) | ≥ 2 khách cần lọc theo một thông tin không có trong kit mà ô ghi chú không đáp ứng; hoặc kit ngành đầu tiên cần thông tin do từng khách tự đặt |
+| N55 | ~~**Hiện thực trường do workspace tự thêm**~~ **Đã mở lại 24/12/2026:** product owner kéo C16 lên cùng #232 (ADR-025), story ở `epics/C16-truong-tu-them/`. Nội dung cũ giữ làm lịch sử: (ADR-021, thêm 23/12/2026, product owner duyệt cùng ngày) | Hợp đồng đã chốt ở ADR-021 nhưng chưa có dẫn chứng từ khách thật; xoay xở bằng ô ghi chú của liên hệ, việc; thông tin theo ngành do kit thêm bằng bảng phụ (ADR-005 C3). Sửa lõi nhiều bước, làm chậm M1–M3. Lịch: epic C16 cùng C12 (`roadmap.md` §2) | ≥ 2 khách cần lọc theo một thông tin không có trong kit mà ô ghi chú không đáp ứng; hoặc kit ngành đầu tiên cần thông tin do từng khách tự đặt |
 
 ## 1b. Admin tự sinh (C05, duyệt 03/11/2026)
 
 | # | Không làm | Lý do | Xem xét lại khi |
 |---|---|---|---|
-| N40 | **Sắp xếp do người dùng chọn** trên danh sách (bấm đầu cột) | Mỗi danh sách có thứ tự mặc định do module khai; tìm và lọc thay cho sắp | ≥ 3 shop pilot xin, hoặc kit ngành có danh sách mà một thứ tự mặc định không đủ |
+| N40 | ~~**Sắp xếp do người dùng chọn** trên danh sách (bấm đầu cột)~~ **Đã mở lại 24/12/2026** (#232, ADR-024 §3, C05-S16). Nội dung cũ: | Mỗi danh sách có thứ tự mặc định do module khai; tìm và lọc thay cho sắp | ≥ 3 shop pilot xin, hoặc kit ngành có danh sách mà một thứ tự mặc định không đủ |
 | N41 | **Cập nhật thời gian thực trên admin** (SSE, ADR-009 G7) | Đội 1–10 người ít khi cùng sửa một bản ghi; admin tải lại sau lệnh của mình, khi quay lại tab, khi làm mới | Pilot gặp sai việc vì xem dữ liệu cũ, hoặc kit ngành có trạng thái đổi từ bên ngoài (webhook hãng vận chuyển) |
 | N42 | **Thao tác hàng loạt từ danh sách** (chọn nhiều dòng rồi đổi, ADR-009 G8) | Việc nhiều bước để agent soạn lô lệnh (C08) | Kit ngành có thao tác lặp mà agent không làm thay được, hoặc ≥ 3 shop pilot xin |
 | N43 | **Nhãn theo ngành ghi đè nhãn mặc định** (ADR-009 G9) | Kit "Khởi đầu" không cần | Kit ngành đầu tiên cần đổi tên trường, trạng thái |
@@ -91,7 +91,7 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N61 | **Khôi phục riêng một workspace hoặc một bản ghi** từ bản sao lưu | Hoàn tác C03 xử lý thao tác nhầm; khôi phục cả bản cài đủ khi máy hỏng | Khách cần lấy lại dữ liệu đã xoá mà hoàn tác không làm được, hoặc Q2 (b) một bản cài nhiều doanh nghiệp |
 | N62 | **Bản cài tự gửi cảnh báo ra ngoài** (email cho người cài khi sao lưu thất bại, việc nền lỗi, chứng chỉ sắp hết hạn), nối báo động của ADR-017 §5 | Bản đầu một khách, mình cài hộ chạy lệnh tình trạng (C14-S06) theo nhịp tối thiểu mỗi tuần trong hướng dẫn C14-S07; thêm luồng email, chữ mới và chống gửi lặp làm chậm M2 | Một lần sao lưu thất bại quá 2 ngày mà không ai biết, có ≥ 3 bản cài, hoặc khách tự vận hành |
 
-## 7. Kit "Quản lý bán hàng" bản đầu (thêm 24/12/2026 cùng spec K01, chờ duyệt)
+## 7. Kit "Quản lý bán hàng" bản đầu (thêm 24/12/2026 cùng spec K01, đã duyệt)
 
 Nguồn: `epics/K01-quan-ly-ban-hang/brief.md` mục "Ngoài phạm vi". "Khách" = khách tự host dùng kit Bán hàng.
 
