@@ -71,7 +71,7 @@ url() { printf 'https://%s:%s%s' "$domain" "$SMOKE_HTTPS_PORT" "$1"; }
 json() { node -e "const v=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log($1)"; }
 secrets_in() {
   local name value
-  for name in POSTGRES_PASSWORD KITBASE_APP_DB_PASSWORD KITBASE_SYS_DB_PASSWORD AUTH_SECRET INVITATION_TOKEN_SECRET SMTP_PASSWORD; do
+  for name in POSTGRES_PASSWORD KITBASE_APP_DB_PASSWORD KITBASE_SYS_DB_PASSWORD KITBASE_BACKUP_DB_PASSWORD AUTH_SECRET INVITATION_TOKEN_SECRET SMTP_PASSWORD; do
     value="$(env_value "$name")"
     if [[ -n "$value" ]] && grep -qF -- "$value" "$1"; then return 0; fi
   done
@@ -99,6 +99,7 @@ pass "no tests, test helpers, Playwright/Vitest/testcontainers in the image"
 step "Prepare an install directory like the release bundle"
 cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/compose.ci.yaml" "$install/"
 install -m 755 "$here/kitbase" "$install/kitbase"
+install -m 755 "$here/kitbase-backup.sh" "$install/kitbase-backup.sh"
 printf '{\n  "version": "%s"\n}\n' "$KITBASE_VERSION" >"$install/release.json"
 # Same site block as the shipped Caddyfile, plus Caddy's internal CA.
 awk '{ print } /^\{\$KITBASE_DOMAIN\} \{$/ { print "\ttls internal" }' "$install/Caddyfile" >"$install/Caddyfile.ci"
@@ -132,19 +133,20 @@ openssl x509 -req -days 2 -in "$tls/mailpit.csr" -CA "$tls/ca.crt" -CAkey "$tls/
 # Read by the containers' own users; throwaway keys.
 chmod 644 "$tls"/*
 
-step "AC6: compose.yaml ships five services, only caddy publishes ports"
+step "AC6: compose.yaml ships six services, only caddy publishes ports"
 # Placeholder values only: `config` prints them.
 sed -e 's/^KITBASE_DOMAIN=$/KITBASE_DOMAIN=example.test/' \
   -e 's/^KITBASE_ADMIN_EMAIL=$/KITBASE_ADMIN_EMAIL=admin@example.test/' -e 's/^SMTP_HOST=$/SMTP_HOST=smtp.example.test/' \
   -e 's/^SMTP_USER=$/SMTP_USER=user/' -e 's/^SMTP_PASSWORD=$/SMTP_PASSWORD=placeholder/' \
   -e 's/^MAIL_FROM_ADDRESS=$/MAIL_FROM_ADDRESS=no-reply@example.test/' \
+  -e 's/^KITBASE_BACKUP_DB_PASSWORD=.*/KITBASE_BACKUP_DB_PASSWORD=backup-role-placeholder/' \
   "$install/kitbase.env.example" >"$work/shape.env"
 COMPOSE_FILE="$install/compose.yaml" docker compose \
   --project-directory "$install" --env-file "$work/shape.env" config --format json |
   node -e '
     const c = JSON.parse(require("fs").readFileSync(0, "utf8"));
     const names = Object.keys(c.services).sort().join(",");
-    if (names !== "api,caddy,migrate,postgres,workers") throw new Error("services: " + names);
+    if (names !== "api,backup,caddy,migrate,postgres,workers") throw new Error("services: " + names);
     for (const [name, s] of Object.entries(c.services)) {
       if (name !== "caddy" && s.ports?.length) throw new Error(name + " publishes ports");
       const restart = name === "migrate" ? "no" : "unless-stopped";
@@ -153,6 +155,14 @@ COMPOSE_FILE="$install/compose.yaml" docker compose \
     const published = c.services.caddy.ports.map((p) => p.published + "/" + p.protocol).sort().join(",");
     if (published !== "443/tcp,80/tcp") throw new Error("caddy ports " + published);
     if (!c.volumes["postgres-data"]) throw new Error("postgres-data volume missing");
+    // C14-S01 / ADR-023 §6: backup uses the database image and digest; the
+    // kitbase_backup password reaches the backup service and migrate (which
+    // creates the role) only, never api, workers or caddy.
+    if (c.services.backup.image !== c.services.postgres.image) throw new Error("backup image " + c.services.backup.image);
+    for (const [name, s] of Object.entries(c.services)) {
+      const holds = Object.values(s.environment ?? {}).some((v) => String(v).includes("backup-role-placeholder"));
+      if (holds !== ["backup", "migrate"].includes(name)) throw new Error(name + " backup password: " + holds);
+    }
     // Each service gets only its own variables (ADR-022 §4).
     for (const [name, s] of Object.entries(c.services)) {
       const keys = Object.keys(s.environment ?? {});
@@ -168,7 +178,7 @@ COMPOSE_FILE="$install/compose.yaml" docker compose \
         throw new Error(name + " KITBASE_ADMIN_EMAIL");
     }
   ' || die "compose.yaml shape"
-pass "postgres, migrate, api, workers, caddy; no Mailpit; database not published; SMTP only to api and workers"
+pass "postgres, migrate, api, workers, backup, caddy; no Mailpit; database not published; SMTP only to api and workers; backup password only to backup and migrate"
 
 step "init creates kitbase.env (mode 600) once"
 kb init >/dev/null
@@ -233,7 +243,7 @@ for service in api workers caddy; do
   [[ "$started" > "${finished% *}" ]] || die "$service started before migrate finished"
 done
 pass "migrate finished (exit 0) before api, workers and caddy started"
-for service in postgres api workers caddy; do
+for service in postgres api workers backup caddy; do
   policy="$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$(container "$service")")"
   [[ "$policy" == unless-stopped ]] || die "$service restart policy $policy"
 done
@@ -355,13 +365,15 @@ pass "A gets 403/404 on B, 200 on A"
 
 # Row count of every table outside pg-boss's own bookkeeping, once the
 # workers have finished reacting to the seed (two equal readings in a row).
+# platform.ops_run gains a row on every migrate and backup run by design
+# (ADR-023 §8), so it is left out.
 counts() {
   dc exec -T postgres psql -U postgres -d kitbase -At -c "
     select n.nspname || '.' || c.relname || '=' ||
       (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'p') and n.nspname not in ('pg_catalog', 'information_schema', 'pgboss')
-      and n.nspname not like 'pg_toast%' order by 1"
+      and n.nspname not like 'pg_toast%' and (n.nspname, c.relname) <> ('platform', 'ops_run') order by 1"
 }
 settled_counts() {
   local previous="" current
@@ -396,7 +408,7 @@ step "AC4 (simulated reboot): services come back on their own, database last"
 dc stop >/dev/null 2>&1
 # Docker restarts unless-stopped containers on boot in no particular order:
 # start the app first, the database 15 s later.
-docker start "$(container api)" "$(container workers)" "$(container caddy)" >/dev/null
+docker start "$(container api)" "$(container workers)" "$(container backup)" "$(container caddy)" >/dev/null
 # The stand-in SMTP server is another machine in real life: back at once.
 docker start "$(container mailpit)" >/dev/null
 sleep 15
@@ -413,6 +425,187 @@ settled_counts >"$work/counts.3"
 diff "$work/counts.1" "$work/counts.3" || die "row counts changed after the restart"
 session_ok || die "session lost after the restart"
 pass "api and workers recovered after Postgres came back; data and session kept"
+
+step "C14-S01: backup service is up and has nothing to say"
+[[ "$(docker inspect --format '{{.State.Status}}' "$(container backup)")" == running ]] || die "backup service is not running"
+
+# Owner A works in the starter kit (contacts, tasks) while backups run.
+command_a() {
+  https --output "$3" --write-out '%{http_code}' --cookie "$work/a.jar" -X POST \
+    -H "Origin: https://$domain" -H 'Content-Type: application/json' \
+    --data "{\"idempotencyKey\":\"$(openssl rand -hex 16)\",\"commands\":[{\"name\":\"$1\",\"input\":$2}]}" \
+    "$(url "/api/w/${workspaces[0]}/commands")"
+}
+[[ "$(command_a platform.install_kit '{"kitId":"starter","version":"1.0.0"}' "$work/kit.json")" == 200 ]] ||
+  die "install starter kit: $(cat "$work/kit.json")"
+# Personal data markers that must never appear in output, logs or ops_run.
+probe_name="Backup Probe Customer"
+probe_mail="backup-probe"
+probe_phone="0987650"
+writer() {
+  local i=0 code contact
+  while [[ ! -f "$work/writer.stop" ]]; do
+    i=$((i + 1))
+    code="$(command_a contacts.create_contact \
+      "{\"name\":\"$probe_name $i\",\"phone\":\"$probe_phone$(printf %03d "$i")\",\"email\":\"$probe_mail-$i@kitbase.test\"}" \
+      "$work/writer.contact")"
+    contact="$(json 'v.outputs?.[0]?.contactId ?? ""' <"$work/writer.contact")"
+    printf '%s\n' "$code" >>"$work/writer.codes"
+    # A separate request (own transaction) links a task to the new contact.
+    code="$(command_a tasks.create_task "{\"title\":\"Backup probe task $i\",\"contactId\":\"$contact\"}" "$work/writer.task")"
+    printf '%s\n' "$code" >>"$work/writer.codes"
+  done
+}
+writes() { [[ -f "$work/writer.codes" ]] && wc -l <"$work/writer.codes" | tr -d ' ' || echo 0; }
+vn_now() { node -e 'const d=new Date(Date.now()+7*3600e3),p=(n)=>String(n).padStart(2,"0");console.log(`${p(d.getUTCDate())}/${p(d.getUTCMonth()+1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`)'; }
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+owner_of() { stat -c %u "$1" 2>/dev/null || stat -f %u "$1"; }
+sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
+backups="$install/backups"
+listing() { (cd "$backups" && ls -A | grep -v '^\.lock$' | sort) || true; }
+: >"$work/backup-output.log"
+
+step "C14-S01 AC1, AC2: ./kitbase backup while owner A keeps creating contacts and tasks"
+rm -f "$work/writer.stop" "$work/writer.codes"
+writer &
+writer_pid=$!
+wait_writes() {
+  until (($(writes) >= $1)); do
+    kill -0 "$writer_pid" 2>/dev/null || die "writer stopped: $(cat "$work/writer.contact" "$work/writer.task" 2>/dev/null)"
+    sleep 0.2
+  done
+}
+wait_writes 6
+before_vn="$(vn_now)"
+before_writes="$(writes)"
+kb backup >"$work/backup1.log" 2>&1 || {
+  cat "$work/backup1.log"
+  die "backup failed"
+}
+after_writes="$(writes)"
+after_vn="$(vn_now)"
+wait_writes $((after_writes + 4))
+touch "$work/writer.stop"
+wait "$writer_pid" || die "writer failed"
+cat "$work/backup1.log" | tee -a "$work/backup-output.log"
+((after_writes > before_writes)) || die "no write completed while the backup ran"
+[[ -z "$(grep -v '^200$' "$work/writer.codes")" ]] || die "writes failed during the backup: $(sort "$work/writer.codes" | uniq -c)"
+dump="$(sed -n 's/^Backup created: //p' "$work/backup1.log")"
+[[ "$dump" == "$backups/kitbase-"*"-v$KITBASE_VERSION-manual.dump" && -f "$dump" ]] || die "backup path: '$dump'"
+[[ "$(basename "$dump")" =~ ^kitbase-[0-9]{8}T[0-9]{4}Z-v ]] || die "file name: $dump"
+grep -Eq "^  Time: +($before_vn|$after_vn) \(Vietnam time\)$" "$work/backup1.log" || die "time is not Vietnam time ($before_vn)"
+grep -q "^  Version: Kitbase $KITBASE_VERSION$" "$work/backup1.log" || die "version missing"
+size="$(wc -c <"$dump" | tr -d ' ')"
+grep -q "^  Size: .*($size bytes)$" "$work/backup1.log" || die "size missing"
+json "[v.kind, v.kitbase_version, v.data_version, v.size, v.sha256, v.file, /^\\d{4}_/.test(v.last_migration), /^18/.test(v.postgres_version)].join(' ')" \
+  <"${dump%.dump}.json" >"$work/meta.txt"
+[[ "$(cat "$work/meta.txt")" == "manual $KITBASE_VERSION $KITBASE_VERSION $size $(sha256_of "$dump") $(basename "$dump") true true" ]] ||
+  die "metadata: $(cat "$work/meta.txt")"
+pass "$(basename "$dump"): Vietnam time, version, size, path; $((after_writes - before_writes)) writes completed during the backup, all 200"
+
+# Consistency at one point in time: restore into a scratch database on the
+# same server; every task's contact must be in the backup too.
+dc exec -T postgres psql -U postgres -q -c 'create database kitbase_backup_check' >/dev/null
+dc exec -T postgres pg_restore -U postgres -d kitbase_backup_check --exit-on-error <"$dump" ||
+  die "the backup does not restore"
+check="$(dc exec -T postgres psql -U postgres -d kitbase_backup_check -At -c "
+  select (select count(*) from tasks.task t where t.contact_id is not null and not exists (
+            select 1 from contacts.contact c where c.workspace_id = t.workspace_id and c.id = t.contact_id))
+    || ' ' || (select count(*) from tasks.task where contact_id is not null)
+    || ' ' || (select count(*) from pg_constraint where conname = 'task_contact_fk')")"
+dc exec -T postgres psql -U postgres -q -c 'drop database kitbase_backup_check' >/dev/null
+read -r orphans linked fk <<<"$check"
+[[ "$orphans" == 0 && "$linked" -gt 0 && "$fk" == 1 ]] || die "restored backup: $orphans orphan tasks, $linked linked, fk $fk"
+pass "restored with its constraints; $linked tasks linked to contacts, none to a missing contact"
+
+step "C14-S01 AC5: only the server administrator can read backups"
+[[ "$(mode_of "$backups")" == 700 ]] || die "backups folder mode $(mode_of "$backups")"
+for file in "$dump" "${dump%.dump}.json"; do
+  [[ "$(mode_of "$file")" == 600 ]] || die "$(basename "$file") mode $(mode_of "$file")"
+  [[ "$(owner_of "$file")" == "$(owner_of "$install")" ]] || die "$(basename "$file") owner $(owner_of "$file")"
+done
+pass "folder 700, files 600, owned by the install owner"
+
+step "C14-S01 AC3: backup verify accepts the backup, rejects a truncated or changed copy"
+kb backup verify "$dump" >"$work/verify.log" 2>&1 || die "verify: $(cat "$work/verify.log")"
+grep -q "^Backup is valid: $(basename "$dump")$" "$work/verify.log" || die "verify output: $(cat "$work/verify.log")"
+cat "$work/verify.log" >>"$work/backup-output.log"
+mkdir "$work/copies"
+damaged() {
+  local name="$1" copy="$work/copies/$1.dump"
+  cp "${dump%.dump}.json" "$work/copies/$name.json"
+  cp "$dump" "$copy"
+  printf '%s' "$copy"
+}
+truncated="$(damaged truncated)"
+head -c "$((size / 2))" "$dump" >"$truncated"
+flipped="$(damaged flipped)"
+# Change one byte in the middle of the file.
+offset=$((size / 2))
+byte="$(dd if="$flipped" bs=1 skip="$offset" count=1 2>/dev/null | od -An -tu1 | tr -d ' ')"
+printf "$(printf '\\%03o' $(((byte + 1) % 256)))" | dd of="$flipped" bs=1 seek="$offset" conv=notrunc 2>/dev/null
+[[ "$(sha256_of "$flipped")" != "$(sha256_of "$dump")" && "$(wc -c <"$flipped" | tr -d ' ')" == "$size" ]] || die "byte not changed"
+orphan="$work/copies/no-meta.dump"
+cp "$dump" "$orphan"
+for copy in "$truncated" "$flipped" "$orphan"; do
+  if kb backup verify "$copy" >"$work/verify.log" 2>&1; then die "verify accepted $(basename "$copy")"; fi
+  grep -q 'backup.verify_failed' "$work/verify.log" || die "verify output: $(cat "$work/verify.log")"
+  cat "$work/verify.log" >>"$work/backup-output.log"
+done
+pass "valid backup ok; truncated, one byte changed and missing .json reported as backup.verify_failed"
+
+step "C14-S01 AC4: low disk and unreachable database fail cleanly, nothing left that looks valid"
+expect_backup_failure() {
+  local code="$1"
+  shift
+  local before after
+  before="$(listing)"
+  if "$@" >"$work/backup-fail.log" 2>&1; then die "backup succeeded, expected $code"; fi
+  cat "$work/backup-fail.log" >>"$work/backup-output.log"
+  grep -q "^backup: $code: " "$work/backup-fail.log" || die "expected $code: $(cat "$work/backup-fail.log")"
+  after="$(listing)"
+  [[ "$after" == "$before" ]] || die "files left after $code: $(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+}
+# Below the 1 GB floor (raised here so any disk is "full").
+expect_backup_failure backup.disk_low env KITBASE_BACKUP_FLOOR_MB=100000000 "$install/kitbase" backup
+# A disk that really fills up during pg_dump: a 16 KB tmpfs, floor off.
+pg_image="$(sed -n 's/^[[:space:]]*image: \(postgres:[^[:space:]]*\)$/\1/p' "$install/compose.yaml" | head -n 1)"
+if PGPASSWORD="$(env_value KITBASE_BACKUP_DB_PASSWORD)" docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
+  --mount type=tmpfs,dst=/backups,tmpfs-size=16384 -v "$install/kitbase-backup.sh:/opt/kitbase/kitbase-backup.sh:ro" \
+  -e PGHOST=postgres -e PGDATABASE=kitbase -e PGUSER=kitbase_backup -e PGPASSWORD -e KITBASE_VERSION \
+  -e KITBASE_BACKUP_FLOOR_MB=0 --entrypoint bash "$pg_image" \
+  -c 'bash /opt/kitbase/kitbase-backup.sh backup manual; code=$?; echo "left: $(ls -A /backups | grep -v "^\.lock$" | tr "\n" " ")"; exit $code' \
+  >"$work/backup-full.log" 2>&1; then die "backup succeeded on a full disk"; fi
+cat "$work/backup-full.log" >>"$work/backup-output.log"
+grep -q '^backup: backup.dump_failed: ' "$work/backup-full.log" || die "full disk: $(cat "$work/backup-full.log")"
+grep -qx 'left: ' "$work/backup-full.log" || die "full disk left files: $(cat "$work/backup-full.log")"
+session_ok || die "Kitbase stopped working after the disk errors"
+dc stop postgres >/dev/null 2>&1
+expect_backup_failure backup.db_unreachable "$install/kitbase" backup
+dc start postgres >/dev/null 2>&1
+for service in api workers; do
+  deadline=$((SECONDS + 180))
+  until [[ "$(docker inspect --format '{{.State.Health.Status}}' "$(container "$service")")" == healthy ]] && session_ok; do
+    ((SECONDS < deadline)) || die "$service did not recover after the database came back"
+    sleep 2
+  done
+done
+pass "backup.disk_low, backup.dump_failed (disk full), backup.db_unreachable; no file left; Kitbase keeps working"
+
+step "C14-S01 AC6, ADR-023 §8: no personal data or secret in output, logs or ops_run"
+dc logs --no-color backup >>"$work/backup-output.log" 2>&1
+dc exec -T postgres psql -U postgres -d kitbase -At -c \
+  "select kind, outcome, coalesce(code, '-'), kitbase_version, details from platform.ops_run order by finished_at" \
+  >"$work/ops-run.txt"
+cat "$work/ops-run.txt" >>"$work/backup-output.log"
+for marker in "$probe_name" "$probe_mail" "$probe_phone" "smoke-a@kitbase.test" "smoke-b@kitbase.test" "Smoke a" "Smoke b" "Backup probe task"; do
+  ! grep -qiF -- "$marker" "$work/backup-output.log" || die "'$marker' appears in backup output, logs or ops_run"
+done
+! secrets_in "$work/backup-output.log" || die "a secret value was printed"
+grep -q "^backup|ok|-|$KITBASE_VERSION|" "$work/ops-run.txt" || die "no ok backup run in ops_run"
+grep -q '^backup|failed|backup.disk_low|' "$work/ops-run.txt" || die "no failed disk_low run in ops_run"
+grep -q "^migrate|ok|-|$KITBASE_VERSION|" "$work/ops-run.txt" || die "no migrate run in ops_run"
+pass "file names, sizes, versions and codes only"
 
 step "./kitbase jobs lists background job failures"
 kb jobs >"$work/jobs.json" 2>"$work/jobs.err" || die "jobs: $(cat "$work/jobs.err")"
@@ -464,6 +657,7 @@ snapshots="$(cd "$root" && node --import tsx --input-type=module -e "
   KITBASE_ISOLATION_SERVER_URL="$(pg_url postgres "$(env_value POSTGRES_PASSWORD)" postgres)" \
     KITBASE_ISOLATION_APP_PASSWORD="$(env_value KITBASE_APP_DB_PASSWORD)" \
     KITBASE_ISOLATION_SYS_PASSWORD="$(env_value KITBASE_SYS_DB_PASSWORD)" \
+    KITBASE_ISOLATION_BACKUP_PASSWORD="$(env_value KITBASE_BACKUP_DB_PASSWORD)" \
     pnpm exec vitest run tests/contract/tenant-isolation.test.ts
   KITBASE_INSTALL_DATABASE_URL="$(pg_url postgres "$(env_value POSTGRES_PASSWORD)")" \
     KITBASE_INSTALL_APP_DATABASE_URL="$(pg_url kitbase_app "$(env_value KITBASE_APP_DB_PASSWORD)")" \

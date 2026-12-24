@@ -1,6 +1,7 @@
 # ADR-021 · Trường do workspace tự thêm: hợp đồng trước C08
 
 Trạng thái: **đã duyệt** · người dùng · 23/12/2026 (PR #186), đồng ý cả 5 đề xuất ở mục "Quyết định người dùng đã chốt". Chưa áp dụng vào sản phẩm; hiện thực khi có story được PM và người dùng duyệt (§10). Việc áp dụng ngay chỉ có §9.
+Bổ sung: [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md) (**đã duyệt** 24/12/2026, #232) thêm kiểu, Relation và sắp xếp theo trường tự thêm; thay bảng §2, phần "chưa sắp" của §5 và trình tự §10.
 Ngày: 2026-12-23
 Nguồn: [issue #144](https://github.com/ducleo0/kitbase/issues/144) (PM xác nhận 22/12/2026: không đổi N07, đặt trước C08 ở M3), [`roadmap.md`](../../product/roadmap.md) M3, [PDR-005](../../product/decisions/PDR-005-tu-host-thay-saas.md).
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §4/§7/§11, [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-005](ADR-005-manifest-module-kit.md) C2/C3 và "Khi nào xem lại", [ADR-009](ADR-009-truy-van-api-doc.md) §3/§6/§7/§8/§10, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §1/§5, [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md) §1, [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §3/§5/§8.2.

@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Kitbase · C06 · Ứng dụng</title>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Kitbase C06: Ứng dụng</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet"><style>
 /*@@TOKENS@@*/
 *{box-sizing:border-box}
@@ -166,7 +166,7 @@ const panel=(title,body,button='',icon='info',tone='')=>`<section class="status-
 const notice=(title,body,button='',tone='warning')=>`<section class="notice ${tone}"><strong>${title}</strong><p>${body}</p>${button}</section>`;
 
 function moduleRow(m){const off=S.tasksOff&&m.id==='tasks';const state=S.installed?(off?badge(t('apps.module.disabled'),'',"ban"):badge(t('apps.module.enabled'),'success','circleCheck')):'';
-return `<li><span class="tile" aria-hidden="true">${ic(m.icon)}</span><div class="module-body"><div class="module-title"><h3>${t(m.label)}</h3>${state}</div><p class="muted">${t(m.summary)}</p><p class="grants">${m.grants.length?t('apps.module.staff_can',{permissions:m.grants.map(g=>t(g)).join(' · ')}):t('apps.module.staff_none')}</p>${off?`<p class="off-note">${t('apps.module.disabled_note',{module:t(m.label)})}</p>`:''}</div></li>`}
+return `<li><span class="tile" aria-hidden="true">${ic(m.icon)}</span><div class="module-body"><div class="module-title"><h3>${t(m.label)}</h3>${state}</div><p class="muted">${t(m.summary)}</p><p class="grants">${m.grants.length?t('apps.module.staff_can',{permissions:m.grants.map(g=>t(g)).join(', ')}):t('apps.module.staff_none')}</p>${off?`<p class="off-note">${t('apps.module.disabled_note',{module:t(m.label)})}</p>`:''}</div></li>`}
 
 function appsScreen(){
  if(S.catalogEmpty)return heading(t('apps.title'))+panel(t('apps.catalog_empty'),t('apps.catalog_empty_body'),'','package');
@@ -183,7 +183,7 @@ return `<div class="diff"><div><h3>${title}</h3>${field?`<p class="field">${fiel
 function draftScreen(){const denied=S.role==='staff';
  const grants=KIT.modules.flatMap(m=>m.grants).map(g=>`<li>${t(g)}</li>`).join('');
  const rows=diffRow(t('apps.draft.field_kit'),'',null,kitName())+KIT.modules.map(m=>diffRow(t(m.label),t('apps.draft.field_state'),t('apps.module.not_installed'),t('apps.module.enabled'))).join('')+diffRow(t('apps.draft.field_staff'),'',null,`<ul>${grants}</ul>`);
- const actor=S.agent?t('commands.history.source_agent'):`${t('commands.draft.actor')} · ${esc(ME)}`;
+ const actor=S.agent?t('commands.history.source_agent'):t('commands.draft.actor');
  const body=heading(t('commands.draft.title'),t('commands.draft.lead'))+`<div class="stack">${S.newDraft?notice(t('commands.draft.pending'),t('commands.draft.new_note')):''}${denied?notice(t('commands.draft.no_permission'),t('apps.draft.no_permission_body')):''}${notice(t('commands.external.title'),t('apps.draft.no_undo_body'))}<article class="card"><header class="card-head">${denied?badge(t('commands.draft.pending_other'),'','clock'):badge(t('commands.draft.pending'),'warning','clock')}<h2 class="draft-title">${t('apps.draft.summary',{kit:kitName()})}</h2><div class="meta"><span>${actor}</span><span>${t('commands.draft.created',{time:S.newDraft?'14:41':'14:30',date:'03/11/2026'})}</span><span>${t('commands.draft.expires',{date:'10/11/2026',time:S.newDraft?'14:41':'14:30'})}</span></div></header><div class="card-body">${rows}</div></article><section class="notice"><h3>${t('commands.draft.events')}</h3><p>${t('apps.draft.event',{modules:moduleList()})}</p></section></div>`;
  const actions=`<div class="actions">${denied?'':btn(t('apps.draft.approve',{kit:kitName()}),'apply',true)}${denied?'':btn(t('commands.draft.discard'),'discard')}${btn(t('commands.draft.later'),'apps')}</div>`;
  return body+actions}
@@ -194,7 +194,7 @@ function homeScreen(){if(S.installed)return heading(t('nav.home'))+panel(t('apps
 function render(focus=true){
  const s=S.scene;const navKey={apps:'apps',appsLoading:'apps',appsError:'apps',draft:'apps',changed:'apps',expired:'apps',replaced:'apps',discarded:'apps',already:'apps',home:'home'}[s]||s;
  document.querySelectorAll('[data-nav]').forEach(el=>{if(el.dataset.nav===navKey)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
- document.querySelector('#who').textContent=`${WS} · ${ME} · ${T[S.role==='owner'?'workspace.role.owner':'workspace.role.staff']}`;
+ document.querySelector('#who').textContent=`${WS}, ${ME} (${T[S.role==='owner'?'workspace.role.owner':'workspace.role.staff']})`;
  let html;
  switch(s){
   case'apps':html=appsScreen();break;

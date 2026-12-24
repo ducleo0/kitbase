@@ -73,3 +73,85 @@ Người dùng bấm thử và duyệt năm quyết định trong flow. TL chố
 | KM1, KS1, KS3 | Chỉ token; bo ô chữ cái bản ghi cố ý `--kb-radius-sm` trong chip tròn (ghi lý do ở `components/C05.md`) |
 
 Lệnh: `python3 docs/design/tools/build_screen.py C05-demo` (0 khoá thiếu); `node docs/design/tools/check-C05.mjs <checkout có node_modules>` → **PASS 532 kiểm** (thêm 8 kiểm chip/ô chọn mỗi khổ), ba khổ 360/768/1280, 0 lỗi JS. Ảnh mới: `screens/C05-evidence/detail-chip-360.png` (đã xem: chip đúng hình, không tràn, dấu tiếng Việt đúng).
+
+## Soát #232 · admin kiểu bảng tính từ 768px · 24/12/2026
+
+Phạm vi soát: chỉ phần mới (`screens/C05-twenty-demo.html`, mục #232 trong `flows/C05.md` và `components/C05.md`, luật đổi trong `principles.md`, token mới, khoá chữ mới). Vì `principles.md` và `tokens.css` đổi, đã đi lại toàn bộ checklist cuối `principles.md` cho màn mới; màn C05 cũ không đổi nên không soát lại. Kiểm bằng Chromium headless ở 360, 900 và 1280px, sáng và tối, không có lỗi JS; trang 360px không cuộn ngang (scrollWidth 360).
+
+| Quyết định #232 / ADR-024 | Thể hiện ở |
+|---|---|
+| Bảng lưới, kéo độ rộng cột, cột tên dính, icon đầu cột | Liên hệ, Công việc ≥768px; KP1, KP2 |
+| Sửa trên ô, lưu ngay, Hoàn tác, lỗi giữ giá trị đã gõ | Bấm ô bất kỳ; trạng thái xem thử Lỗi khi lưu, Giá trị trùng, Hết phiên; KP15 |
+| Đổi trạng thái trên dòng (moveWith) | Ô Trạng thái của Công việc; menu chỉ chuyển hợp lệ |
+| Người lưu sau thắng | Không có hình riêng (flow, bảng nhánh lỗi) |
+| Hoàn tác bị chặn khi đã sửa tiếp | Trạng thái xem thử Hoàn tác khi đã sửa tiếp |
+| Dòng lệch thứ tự/bộ lọc sau khi sửa | Chế độ xem Trễ hạn → đổi một việc sang Xong; flow T8 |
+| Sắp chữ tiếng Việt | Sắp xếp → Tên công việc / Tên liên hệ |
+| Side panel = view chi tiết | Bấm ô tên; Mở trang đầy đủ; KP14 |
+| Khung tấm, thanh cùng chiều cao | KR8, KD9 |
+| Thanh chế độ xem mức A | Công việc: Tất cả / Của tôi / Trễ hạn; Liên hệ: chỉ Tất cả |
+| Dưới 768px giữ dòng hai tầng | Khổ 360: danh sách, chi tiết, form, ô chọn dạng sheet |
+
+Lỗi tìm thấy và đã sửa trong lượt: đổi token px sai đơn vị làm cột ô chọn rộng 704px; ô chọn-tất-cả còn hiện lúc đang tải; câu lỗi trong ô sửa rớt icon xuống dòng riêng; khung xem thử ở điện thoại thật bị chân trang đè (nay cả trang cuộn). Cặp màu mới đã đo, ghi trong `components/C05.md`.
+
+Cố ý khác luật, đã ghi mã: KT2 (tên màn `lg` trong thanh 56px), KV4 (chữ gợi ý ô tìm là nhãn, có `aria-label`), KO6 (bấm ra ngoài ô sửa là lưu), KS7 (vòng focus thu vào ô, vùng chạm chip nới). Còn mở: Q1 lệnh hàng loạt / ô chọn đầu dòng, Q2 `sorts` của Liên hệ (flow C05 mục #232). Chưa làm: `generated i18n` chưa sinh lại cho khoá mới (vùng Dev).
+
+## Soát #232 vòng 2 · trường tự thêm, cột, nhiều module · 24/12/2026
+
+Phạm vi: phần vòng 2 trong `screens/C05-twenty-demo.html`, `flows/C05.md` (T11–T19, Q3–Q6), `components/C05.md` (vòng 2), KP17, KP18, KM15, token `--kb-tag-1..6`, `icons.md`.
+
+| Yêu cầu product owner (#232) | Thể hiện ở |
+|---|---|
+| Nút + cuối hàng tiêu đề, chọn tên và kiểu | Liên hệ ≥768px → ô +; T13 |
+| 9 kiểu: văn bản ngắn, dài, SĐT, email, lựa chọn (danh sách + màu), ngày, số, tiền, có/không | Danh sách kiểu; trường có sẵn Hạng khách, Ngày sinh, Điểm tích luỹ, Chi phí dự kiến; Sản phẩm (tiền, số, lựa chọn, có/không) |
+| Hỏi dữ liệu cá nhân (pii) | Form trường; dấu ở trang Trường dữ liệu |
+| Sửa tên, đổi thứ tự, lưu trữ (không xoá) | Menu tiêu đề cột; "…" ở trang Trường dữ liệu; khối Đã lưu trữ (Số Zalo) |
+| Quyền theo ADR-021 (chỉ Chủ) | Quyền xem thử "Chỉ xem": không +, trang Trường dữ liệu chỉ đọc |
+| Mỗi kiểu có ô hiển thị và ô sửa ở bảng, side panel, form điện thoại | Bảng kiểu trong flow; 360px → Liên hệ → bản ghi → Sửa bản ghi |
+| Dưới 768px chỉ quản lý trường trong cài đặt module | 360px: "…" → Trường dữ liệu; không có ô + |
+| Menu Cột: bật tắt, kéo thứ tự, lưu trình duyệt | Nút Cột; T17 |
+| Thanh bên 8 module, chuyển doanh nghiệp, một doanh nghiệp một kit | Nút doanh nghiệp đầu thanh bên; Spa Hoa Sen, bộ Khởi đầu |
+
+Kiểm: Chromium không giao diện ở 360, 768, 900, 1280, sáng và tối; 8 module × 6 trạng thái × 2 quyền × 3 khổ không lỗi JS, 360px không cuộn ngang trang. Bàn phím: dòng đầu → ↑ tiêu đề → End ô + → Enter → chọn Có/Không → gõ tên → Enter → focus ở tiêu đề cột mới → ↓ → Space đổi giá trị, toast Hoàn tác. `python3 scripts/check.py repo` đạt. `generate-i18n --check` báo "Stale i18n" đúng như dự kiến (khoá mới; Dev chạy `pnpm i18n:generate`, ngoài vùng UX).
+
+Lỗi tìm thấy và đã sửa trong lượt: lớp nổi mới mở bị đóng do bảng cuộn khi focus ô (bỏ qua cuộn 400ms đầu, focus không cuộn); bấm ô bị che một phần mở nhầm (nhấn chuột không cuộn bảng); ô đánh dấu trong lớp nổi bị kéo rộng 100%; form trường cao hơn khung (giới hạn chiều cao, tự cuộn); menu Cột tràn mép phải (đặt lại sau khi đổi rộng); "Sắp xếp" xuống hai dòng khi panel mở (không ngắt); 768–1023 thanh chế độ xem chật (Lọc, Sắp xếp, Cột chỉ còn icon, nhãn cho trình đọc màn hình); lỗi dưới ô tên trường không mất khi sửa; Esc không đóng menu Cột.
+
+Cố ý khác luật, đã ghi mã: KO6 (form trường không đóng khi bấm ra ngoài, theo đúng KO6); KI8 (`shield` dùng cho cả thiếu quyền và dữ liệu cá nhân: cùng ý "được bảo vệ", ghi ở `icons.md`). Chỗ chờ quyết: Q3 màu lựa chọn (ADR-021 chưa có `color`), Q4 kiểu số/tiền/có-không (ADR-019 §5), Q5 icon module Bán lẻ, Q6 hai thứ tự cột.
+
+## Soát #232 vòng 3 · 14 kiểu trường · 24/12/2026
+
+Phạm vi: vòng 3 trong demo, `flows/C05.md` T20–T27, `components/C05.md` vòng 3, KP17, `icons.md`, `copy/vi.md` (tên kiểu tiếng Anh, bỏ `admin.kind.*_hint`, 16 khoá mới).
+
+| Quyết định product owner | Thể hiện ở |
+|---|---|
+| Tên kiểu tiếng Anh, không dòng giải thích | Ô + → danh sách 14 kiểu (có ô tìm) |
+| Multi-select | Liên hệ › Hay mua: sửa trên ô, tạo lựa chọn mới; form điện thoại |
+| Date and Time | Công việc › Hẹn gọi lúc (giờ Việt Nam, lưu UTC) |
+| Link | Liên hệ › Trang mạng xã hội: tên miền, mở tab mới, lỗi khi sai |
+| Number thập phân | Sản phẩm › Khối lượng (kg); tạo Number chọn 0–3 chữ số |
+| Rating | Liên hệ › Mức hài lòng; form điện thoại 5 sao 44px |
+| Relation | Công việc › Sản phẩm liên quan (nhiều), Sản phẩm › Nhà cung cấp chính (một); chip mở xem nhanh bản ghi đích |
+
+Kiểm: Chromium 360/768/1280, 8 module × 6 trạng thái × 2 quyền không lỗi JS, 360px không cuộn ngang; vòng 2 chạy lại đạt; tạo Relation và Number, sửa Multi-select có tạo lựa chọn, Rating, Link sai, Number thừa chữ số thập phân, Relation nhiều, ô Relation chỉ đọc mở bản ghi đích, form điện thoại có đủ trường mới, nút sao 44 × 44. `check.py repo` đạt; i18n check đỏ như dự kiến (khoá mới).
+
+Lỗi tìm thấy và đã sửa: lớp nổi chọn nhiều quá hẹp làm nút Lưu xuống dòng (rộng `--kb-w-panel`). Còn từ vòng trước, ngoài phạm vi: chip liên hệ tên rất dài trong panel cao nhiều dòng.
+
+Cố ý khác luật: KV (tên kiểu tiếng Anh, theo quyết định product owner, ghi ở bảng thuật ngữ); ô Link có thứ bấm được thứ hai trong ô (chữ liên kết) nhưng không nằm trong vòng Tab, bàn phím mở qua panel (KA3).
+
+## Soát #232 vòng 4 · bỏ ô chọn, ADR-025, không dấu chấm giữa · 24/12/2026
+
+Phạm vi: demo `screens/C05-twenty-demo.html`; dấu `·` trong `screens/C01-demo`, `C03-demo`, `C05-demo`, `C06-demo`; `flows/C03.md`, `flows/C05.md` (T28–T32), `flows/C06.md`; `components/C05.md` (vòng 4); `principles.md` (KV10 mới, KP16 bỏ, KP4, KP17, KM8); `copy/vi.md`.
+
+| Yêu cầu product owner (#232) | Thể hiện ở |
+|---|---|
+| Bỏ ô chọn đầu dòng và lệnh hàng loạt | Công việc ≥768px: không cột ô chọn, không thanh "Đã chọn"; T10, KP16 bỏ |
+| Number 0–4 chữ số thập phân | Ô + → Number: 5 radio `1.235` … `1.234,5679` |
+| Lọc trường tự thêm theo ADR-025 | Liên hệ → Lọc → Hay mua (thuộc danh sách + Trống), Điểm tích luỹ (Bằng… / Trống / Có giá trị), Mức hài lòng, Trang mạng xã hội; Công việc → Sản phẩm liên quan |
+| Sắp theo cột tự thêm | Sắp xếp và menu tiêu đề cột có Hạng khách, Điểm tích luỹ, Ngày sinh, Mức hài lòng…; không có Long text, Multi-select, Relation |
+| Không `·` làm dấu ngăn | Thanh chế độ xem "Tất cả" + nhãn số; khối Công việc trong panel; cột kanban C05; mục thành viên C01; chữ mẫu và tiêu đề trang |
+
+Kiểm: Chromium; 5 prototype × 360/1280 × mọi trạng thái của hai ô chọn đầu: 0 ký tự `·` trong chữ hiện ra, không lỗi JS, 360px không cuộn ngang. Vòng 2 và 3 chạy lại đạt (8 module × 6 trạng thái × 2 quyền × 3 khổ). Lọc: thuộc danh sách, Trống, Có giá trị, Bằng… có kiểm định dạng ("abc" → `admin.invalid_number`); sắp Rating giảm dần, Select theo thứ tự lựa chọn, ô trống cuối. Nhãn số: `--kb-text-muted` trên `--kb-surface-2` 5.46:1 sáng, 5.91:1 tối. `check.py repo` đạt; i18n check đỏ như dự kiến (khoá đổi).
+
+Lỗi tìm thấy và đã sửa: cú pháp danh sách Có/Không làm trang trắng (sửa trước khi đưa lên).
+
+Cố ý khác luật: không có mới. Mã nguồn sản phẩm còn nối bằng `' · '` (record-board, record-detail, members, collection-list, history, applications): Dev sửa theo KV10, ghi trong PR.

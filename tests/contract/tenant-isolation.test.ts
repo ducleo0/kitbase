@@ -47,6 +47,7 @@ let access: ReturnType<typeof identity.createWorkspaceAccess>;
 let a: string;
 let b: string;
 let actorA: UserActor;
+let backupUrl: string;
 const cookies: string[] = [];
 
 // Each entry promises actual A/B rows seeded by the real create-workspace
@@ -154,7 +155,8 @@ beforeAll(async () => {
   };
   const appUrl = roleUrl('kitbase_app');
   const sysUrl = roleUrl('kitbase_sys');
-  await migrateDatabase({ adminUrl, appUrl, sysUrl });
+  backupUrl = roleUrl('kitbase_backup');
+  await migrateDatabase({ adminUrl, appUrl, sysUrl, backupUrl });
   admin = new Kysely({
     dialect: new PostgresDialect({
       pool: createPool(adminUrl),
@@ -614,6 +616,103 @@ describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {
       admin,
     );
     expect(sequenceAccess.rows).toEqual([]);
+  });
+
+  it('T2 ADR-023 §6 kitbase_backup reads every workspace but writes nothing except platform.ops_run', async () => {
+    const role = await sql<{
+      rolsuper: boolean;
+      rolbypassrls: boolean;
+      rolcreaterole: boolean;
+      rolcreatedb: boolean;
+      rolreplication: boolean;
+      rolcanlogin: boolean;
+      reads_all: boolean;
+      other_roles: string[];
+    }>`select rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication, rolcanlogin,
+        pg_has_role(r.oid, 'pg_read_all_data', 'usage') as reads_all,
+        array(select g.rolname::text from pg_auth_members m join pg_roles g on g.oid = m.roleid
+          where m.member = r.oid and g.rolname <> 'pg_read_all_data') as other_roles
+      from pg_roles r where rolname = 'kitbase_backup'`.execute(admin);
+    expect(role.rows).toEqual([
+      {
+        rolsuper: false,
+        rolbypassrls: true,
+        rolcreaterole: false,
+        rolcreatedb: false,
+        rolreplication: false,
+        rolcanlogin: true,
+        reads_all: true,
+        other_roles: [],
+      },
+    ]);
+    // The other runtime roles keep "no role BYPASSRLS" (ADR-003).
+    const bypass =
+      await sql`select rolname from pg_roles where rolbypassrls and not rolsuper and rolname like 'kitbase%' and rolname <> 'kitbase_backup'`.execute(
+        admin,
+      );
+    expect(bypass.rows).toEqual([]);
+    const owned =
+      await sql`select c.relname from pg_class c join pg_roles r on r.oid = c.relowner where r.rolname = 'kitbase_backup'
+        union all select nspname from pg_namespace n join pg_roles r on r.oid = n.nspowner where r.rolname = 'kitbase_backup'`.execute(
+        admin,
+      );
+    expect(owned.rows).toEqual([]);
+    const writes = await sql<{ name: string; privilege: string }>`
+      select n.nspname || '.' || c.relname as name, p.privilege
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) as p(privilege)
+      where c.relkind in ('r', 'p', 'v', 'm', 'f') and n.nspname not like 'pg\_%' and n.nspname <> 'information_schema'
+        and has_table_privilege('kitbase_backup', c.oid, p.privilege)
+      order by 1, 2`.execute(admin);
+    expect(writes.rows).toEqual([
+      { name: 'platform.ops_run', privilege: 'INSERT' },
+    ]);
+    const ddl = await sql<{ name: string }>`
+      select nspname as name from pg_namespace
+      where has_schema_privilege('kitbase_backup', oid, 'CREATE')
+      union all select current_database() where has_database_privilege('kitbase_backup', current_database(), 'CREATE')
+        or has_database_privilege('kitbase_backup', current_database(), 'TEMP')`.execute(
+      admin,
+    );
+    expect(ddl.rows).toEqual([]);
+
+    // Logged in as the role: rows of both workspaces, despite FORCE RLS.
+    const backup = new Kysely<unknown>({
+      dialect: new PostgresDialect({ pool: createPool(backupUrl, { max: 1 }) }),
+    });
+    try {
+      const seen = await sql<{ id: string }>`
+        select workspace_id as id from identity.member where workspace_id in (${a}, ${b})
+        union select workspace_id from platform.outbox_event where workspace_id in (${a}, ${b})`.execute(
+        backup,
+      );
+      expect(seen.rows.map(({ id }) => id).sort()).toEqual([a, b].sort());
+      await expect(
+        sql`update identity.workspace set name = name where id = ${a}`.execute(
+          backup,
+        ),
+      ).rejects.toMatchObject({ code: '42501' });
+      await expect(
+        sql`delete from platform.outbox_event where workspace_id = ${b}`.execute(
+          backup,
+        ),
+      ).rejects.toMatchObject({ code: '42501' });
+      await expect(
+        sql`create table platform.backup_probe (id int)`.execute(backup),
+      ).rejects.toMatchObject({ code: '42501' });
+      await sql`insert into platform.ops_run (kind, started_at, outcome, code, details)
+        values ('backup', now(), 'failed', 'backup.disk_low', '{}'::jsonb)`.execute(
+        backup,
+      );
+      await expect(
+        sql`delete from platform.ops_run`.execute(backup),
+      ).rejects.toMatchObject({ code: '42501' });
+    } finally {
+      await backup.destroy();
+    }
+    await sql`delete from platform.ops_run where code = 'backup.disk_low'`.execute(
+      admin,
+    );
   });
 
   it('T3/AC1/3/4 requires fixtures for every catalog table, rejects foreign inserts and hides foreign updates/deletes', async () => {

@@ -9,6 +9,8 @@
 #   ./kitbase logs [service] [--tail N]
 #   ./kitbase jobs [list [--unresolved] | retry|discard <id> --reason <text>]
 #   ./kitbase mail-test <email address>
+#   ./kitbase backup            back up the whole database now (ADR-023 §6)
+#   ./kitbase backup verify <file>
 #
 # Run it from the install directory (for example /opt/kitbase) as a user that
 # may use Docker. It never prints kitbase.env or the container environment.
@@ -18,7 +20,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$HERE/kitbase.env"
 TEMPLATE="$HERE/kitbase.env.example"
 RELEASE="$HERE/release.json"
-SERVICES=(postgres migrate api workers caddy)
+SERVICES=(postgres migrate api workers backup caddy)
 
 # One project name for every run, whatever the directory is called, so the
 # volumes (postgres-data, caddy-data) are found again (ADR-023).
@@ -52,8 +54,33 @@ require_docker() {
   docker info >/dev/null 2>&1 || fail "cannot reach Docker (is it running, may this user use it?)"
 }
 
+# Backups folder on the host (ADR-023 §1): KITBASE_BACKUP_DIR from
+# kitbase.env (absolute, checked by check-config) or ./backups.
+backup_dir() {
+  local value=""
+  [[ -f "$ENV_FILE" ]] && value="$(sed -n 's/^KITBASE_BACKUP_DIR=//p' "$ENV_FILE" | tail -n 1 | sed "s/^'\(.*\)'$/\1/")"
+  printf '%s' "${value:-$HERE/backups}"
+}
+
+# Folder 700, created before compose would create it as root; the backup
+# container writes as the folder's owner so its files (600) stay readable by
+# the server administrator only (ADR-023 §1, C14-S01 AC5).
+prepare_backup_dir() {
+  local dir
+  dir="$(backup_dir)"
+  mkdir -p "$dir" 2>/dev/null || fail "cannot create the backups folder $dir"
+  chmod 700 "$dir" 2>/dev/null || fail "cannot set permissions of the backups folder $dir (owner: run ./kitbase as that user)"
+}
+
 compose() {
-  KITBASE_VERSION="$(version)" docker compose \
+  local dir owner=() build=""
+  dir="$(backup_dir)"
+  if [[ -d "$dir" ]]; then
+    read -r -a owner <<<"$(ls -nd "$dir" | awk '{ print $3, $4 }')"
+  fi
+  [[ -f "$RELEASE" ]] && build="$(release_field build)"
+  KITBASE_VERSION="$(version)" KITBASE_BUILD="$build" KITBASE_BACKUP_DIR="$dir" \
+    KITBASE_BACKUP_UID="${owner[0]:-0}" KITBASE_BACKUP_GID="${owner[1]:-0}" docker compose \
     --project-directory "$HERE" --env-file "$ENV_FILE" "$@"
 }
 
@@ -137,9 +164,10 @@ cmd_up() {
   fi
   # Step 2-5: migrate runs before api/workers; caddy (ports 80/443) starts
   # only once the API is healthy, so nobody reaches a half-ready install.
+  prepare_backup_dir
   if ! compose up --detach --remove-orphans; then
     local service state
-    for service in migrate api workers postgres caddy; do
+    for service in migrate api workers backup postgres caddy; do
       state="$(service_state "$service")"
       case "$state" in
         "exited 0 "* | "running healthy "* | "running - "*) ;;
@@ -150,6 +178,7 @@ cmd_up() {
   fi
   wait_healthy api
   wait_healthy workers
+  wait_healthy backup
   wait_healthy caddy
   say "Kitbase is running: https://$(sed -n 's/^KITBASE_DOMAIN=//p' "$ENV_FILE" | tail -n 1 | tr '[:upper:]' '[:lower:]')"
 }
@@ -195,8 +224,30 @@ cmd_mail_test() {
   compose run --rm --no-deps -T api mail-test "$1"
 }
 
+# Backups run only here, on the server (ADR-023 §6): no API, agent or web
+# entry. The one-off container has the service's configuration; it needs the
+# database running and never starts anything itself.
+cmd_backup() {
+  case "${1:-}" in
+    '')
+      prepare_backup_dir
+      compose run --rm --no-deps -T -e KITBASE_BACKUP_HOST_DIR="$(backup_dir)" backup backup manual
+      ;;
+    verify)
+      [[ $# -eq 2 ]] || fail "usage: ./kitbase backup verify <file>"
+      [[ -f "$2" ]] || fail "backup.verify_failed: $2: file not found"
+      local dir name
+      prepare_backup_dir
+      dir="$(cd "$(dirname "$2")" && pwd)"
+      name="$(basename "$2")"
+      compose run --rm --no-deps -T -v "$dir:/verify:ro" backup verify "/verify/$name"
+      ;;
+    *) fail "usage: ./kitbase backup [verify <file>]" ;;
+  esac
+}
+
 usage() {
-  sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 main() {
@@ -211,6 +262,7 @@ main() {
     logs) require_docker && cmd_logs "$@" ;;
     jobs) require_docker && cmd_jobs "$@" ;;
     mail-test) require_docker && cmd_mail_test "$@" ;;
+    backup) require_docker && cmd_backup "$@" ;;
     -h | --help | help | '') usage ;;
     *)
       usage >&2

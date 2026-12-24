@@ -20,6 +20,7 @@ export const systemTables = {
   'pgboss.*': ['select', 'insert', 'update', 'delete'],
   'platform.job_failure': ['select', 'insert', 'update', 'delete'],
   'platform.ops_alert': ['select', 'insert', 'update', 'delete'],
+  'platform.ops_run': ['select'],
 } as const;
 
 export const systemPurposeSchema = z.enum([

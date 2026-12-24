@@ -1,5 +1,12 @@
 # Thay đổi hợp đồng nền tảng
 
+## C14-S01 · sao lưu một lệnh
+
+- Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).
+- Role mới `kitbase_backup` (ADR-023 §6, ngoại lệ có giới hạn của ADR-003): `BYPASSRLS`, thành viên `pg_read_all_data`, không superuser/owner/DDL, chỉ ghi `platform.ops_run`. `migrateDatabase` tạo role một lần với mật khẩu trong `backupUrl` (`DATABASE_BACKUP_URL`); không có thì tạo `NOLOGIN` để quyền trong migration trỏ được. Role đã có mà thiếu `BYPASSRLS` hoặc có quyền quá mức thì migrate dừng.
+- `migrateDatabase` ghi một dòng `migrate`/`ok` vào `platform.ops_run` sau mỗi lần chạy thành công, kèm `kitbaseVersion` (`KITBASE_VERSION`) và build: sao lưu lấy đây làm phiên bản dữ liệu.
+- `loadMigrationConfig` nhận thêm `DATABASE_BACKUP_URL`, `KITBASE_VERSION` (không bắt buộc). `checkInstallerConfig` bắt buộc `KITBASE_BACKUP_DB_PASSWORD` (hex, `init` sinh), nhận `KITBASE_BACKUP_DIR` (đường dẫn tuyệt đối, không bắt buộc). Không đổi lệnh, sự kiện, truy vấn hay manifest.
+
 ## C15-S04 · người quản trị đầu tiên, đăng ký đóng
 
 - Biến mới `KITBASE_ADMIN_EMAIL` (ADR-022 §4, §6): bắt buộc trong `kitbase.env` (`checkInstallerConfig`) và trong `loadMigrationConfig` khi `NODE_ENV=production`; tuỳ chọn khi dev. Thiếu thì báo `KITBASE_ADMIN_EMAIL: missing`, sai dạng thì `invalid_format`; không in giá trị. Chỉ dịch vụ `migrate` nhận biến này.
