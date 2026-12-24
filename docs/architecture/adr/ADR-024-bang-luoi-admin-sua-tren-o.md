@@ -1,6 +1,6 @@
 # ADR-024 · Bảng lưới admin: sửa trên ô, đổi trạng thái trên dòng, sắp xếp chữ tiếng Việt, xem nhanh và view
 
-Trạng thái: **đề xuất**, chờ người dùng duyệt
+Trạng thái: **đã duyệt** 24/12/2026 (product owner duyệt trong chat, ghi ở #232). Thanh view chỉ làm mức A; mức B (tự lưu view) không làm ở đợt này
 Ngày: 24/12/2026
 Nguồn: [issue #232](https://github.com/ducleo0/kitbase/issues/232) (product owner chọn bảng lưới, sửa trên ô, side panel, khung kiểu Twenty từ 768px); nền `758203cef79fd38db75a6dd031b67e763f70defc`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §8/§10/§11, [ADR-009](ADR-009-truy-van-api-doc.md) §3/§6/G5/G6/G7, [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §1–§6.1/§8, [ADR-021](ADR-021-truong-workspace-tu-them.md) §4, [ADR-023](ADR-023-nang-cap-sao-luu-khoi-phuc-tu-host.md) · C05 brief Q4, N48.
