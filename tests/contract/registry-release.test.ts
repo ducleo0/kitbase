@@ -602,8 +602,16 @@ it('checks real composition against merge-base and every historical snapshot in 
         continue;
       const directory = join(temporary, revision);
       await mkdir(directory);
-      const archive = execFileSync('git', ['archive', revision, 'packages']);
-      execFileSync('tar', ['-x', '-C', directory], { input: archive });
+      // Write the archive to a file instead of buffering it in node (ENOBUFS).
+      const archive = join(temporary, `${revision}.tar`);
+      execFileSync('git', [
+        'archive',
+        `--output=${archive}`,
+        revision,
+        'packages',
+      ]);
+      execFileSync('tar', ['-xf', archive, '-C', directory]);
+      await rm(archive);
       await symlink(
         join(root, 'node_modules'),
         join(directory, 'node_modules'),
