@@ -480,7 +480,7 @@ cmd_serve() {
   say "backup: schedule: every day at $(describe_slots) (Vietnam time), keeping $KEEP scheduled backups"
   [[ -d "$DIR" && -w "$DIR" ]] || say "backup: warning: cannot write to the backups folder $HOST_DIR" >&2
   check_missed
-  local now slot
+  local now slot count
   while :; do
     now="$(date -u +%s)"
     slot="$(next_slot "$now")"
@@ -494,6 +494,10 @@ cmd_serve() {
     else
       # A child process: a failed backup ends that process, not the schedule.
       KITBASE_BACKUP_SLOT="$slot" bash "${BASH_SOURCE[0]}" backup scheduled || true
+      # Scheduled times that passed while this backup ran are missed, too.
+      now="$(date -u +%s)"
+      count="$(slots_between "$slot" "$now")"
+      ((count == 0)) || record_missed "$(prev_slot "$now")" "$count"
     fi
   done
 }
