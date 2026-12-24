@@ -22,6 +22,7 @@
 | Thành viên | `users` | Điều hướng C01, lời mời C01 |
 | Liên hệ | `contact-round` | Dòng ứng dụng C06 |
 | Công việc | `list-checks` | Dòng ứng dụng C06 |
+| Sản phẩm, Đơn hàng, Kho, Nhà cung cấp, Thu chi, Khuyến mãi (kit Bán lẻ giả) | `shopping-bag`, `receipt`, `warehouse`, `truck`, `wallet`, `ticket-percent` | Chỉ demo #232 vòng 2; cần vào danh sách icon manifest khi có kit (Q5) |
 | Nhật ký | `history` | Chưa dùng: mục Nhật ký ở điều hướng hiện chưa có icon |
 | Cài đặt | `settings` | Điều hướng C01 |
 | Tài khoản, phiên đăng nhập | `monitor-smartphone` | Đăng xuất mọi thiết bị C01 |
@@ -47,12 +48,51 @@
 | Mở, đi tiếp | `arrow-right` | Dòng dẫn sang màn khác |
 | Mở rộng, chọn trong danh sách | `chevron-down` | Ô chọn, menu |
 | Đã chọn trong menu | `check` | KO11 |
+| Sắp xếp | `arrow-up-down` | Nút Sắp xếp trên thanh chế độ xem (#232) |
+| Mở trang đầy đủ | `maximize-2` | Đầu side panel xem nhanh (#232, KP14) |
+| Mở điều hướng | `menu` | Nút mở điều hướng ở điện thoại (thay ký tự ☰ của prototype C05) |
+| Mở liên kết ngoài | `external-link` | Cạnh giá trị Link ở panel, điện thoại (#232 vòng 3) |
+| Quay về | `arrow-left` | "Về danh sách", nút lùi ở form (#232) |
+| Chọn doanh nghiệp | `chevrons-up-down` | Nút doanh nghiệp đầu thanh bên (#232 vòng 2, KP18) |
+| Cột (bật tắt, thứ tự) | `columns-3` | Nút Cột trên thanh chế độ xem, mục "Trường dữ liệu" trong "…" (KP17) |
+| Kéo đổi thứ tự | `grip-vertical` | Tay kéo trong menu Cột (KP17) |
+| Ẩn cột | `eye-off` | Menu tiêu đề cột |
+| Sắp tăng dần / giảm dần | `arrow-up-narrow-wide` / `arrow-down-wide-narrow` | Menu tiêu đề cột |
+| Sửa trường | `pencil` | Menu tiêu đề cột, "…" ở trang Trường dữ liệu |
+| Lưu trữ, ẩn lựa chọn | `archive` | Lưu trữ trường, ẩn lựa chọn đã lưu |
+| Khôi phục, hiện lại | `archive-restore` | Khôi phục trường, hiện lại lựa chọn |
+| Chuyển lên / xuống | `arrow-up` / `arrow-down` | Thứ tự trường ở trang Trường dữ liệu |
+| Dữ liệu cá nhân | `shield` | Dấu ở trang Trường dữ liệu (cùng icon với thiếu quyền: cả hai là "được bảo vệ") |
+
+## Kiểu trường (đầu cột bảng lưới, nhãn trường ở side panel)
+
+Thêm 24/12/2026 (#232, KP2). Icon theo **kiểu trường** của manifest, không theo tên trường; module không chọn icon riêng cho cột. Cố ý khác icon việc làm cùng chủ đề để một icon không mang hai khái niệm (KI8): trường số điện thoại là `smartphone`, việc gọi điện là `phone`; trường email là `at-sign`, việc gửi thư là `mail`.
+
+| Kiểu trường | Icon Lucide |
+|---|---|
+| Chữ ngắn (`text`), gồm cột tên | `type` |
+| Chữ dài (`textarea`, `longtext`) | `align-left` |
+| Số điện thoại (`tel`) | `smartphone` |
+| Email (`email`) | `at-sign` |
+| Lựa chọn, trạng thái (`choice`, trường của máy trạng thái) | `square-chevron-down` |
+| Ngày (`date`) | `calendar` |
+| Ngày giờ (`datetime`) | `calendar-clock` |
+| Liên kết bản ghi (`ref`) | `link-2` |
+| Thành viên (`member`) | `circle-user-round` |
+| Number (`number`, `int`) | `hash` |
+| Currency (`money`) | `banknote` |
+| Boolean (`bool`) | `square-check` (giá trị Có); giá trị Không là `square` |
+| Date and Time (`datetime`) | `calendar-clock` (cùng ngày giờ có sẵn) |
+| Multi-select (`multi`) | `tags` |
+| Link (`link`) | `globe` (không dùng `link`, dễ lẫn `link-2` của Relation) |
+| Rating (`rating`) | `star`; giá trị là sao đặc/rỗng |
+| Relation (`relation`) | `link-2` (cùng `ref`) |
 
 ## Thông báo và trạng thái
 
 | Khái niệm | Icon Lucide | Ghi chú |
 |---|---|---|
-| Thông tin | `info` | Hộp lưu ý thông tin |
+| Thông tin | `info` | Hộp lưu ý thông tin; dải "danh sách đã lệch" sau khi sửa ô (#232) |
 | Lỗi, cần chú ý, quá hạn | `circle-alert` | Đi cùng tông KM5 |
 | Xong | `circle-check` | Vòng tick (KM7) |
 | Chưa làm, đang chờ | `circle` | Vòng rỗng (KM7) |

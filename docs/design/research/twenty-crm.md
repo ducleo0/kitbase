@@ -194,6 +194,8 @@ Twenty tách hai thứ trước khi đặt lên màn:
 
 ## 5. Không lấy (trái luật Kitbase)
 
+> Cập nhật 24/12/2026: product owner lấy **sửa mọi ô trên bảng** và **side panel xem nhanh (T1)** từ 768px (issue #232, ADR-024). Luật mới ở `principles.md` KP14, KP15; dòng tương ứng dưới đây chỉ còn đúng cho khổ dưới 768px.
+
 | Twenty làm | Vì sao không lấy | Luật Kitbase |
 |---|---|---|
 | Chữ 13px, nút và ô 32px | Chủ shop dùng điện thoại là chính, cần vùng chạm 44px | KS4, KS8, `ux.md` |
