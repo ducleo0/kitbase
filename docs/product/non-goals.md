@@ -5,6 +5,7 @@
 > Cập nhật 22/12/2026 theo PDR-005 (tự host thay SaaS, **product owner duyệt 22/12/2026**): sửa N17, N32; thêm mục 5 (N51–N54).
 > Cập nhật 23/12/2026: thêm mục 6 (N56–N62) cùng spec C14 (PR #209). C14-Q1–Q5 chốt theo đề xuất (chat chính duyệt theo uỷ quyền 23/12/2026 của product owner); mục 6 có hiệu lực khi spec C14 merge.
 > Cập nhật 23/12/2026: thêm N55 (lịch hiện thực ADR-021); product owner duyệt cùng ngày (`roadmap.md` Q9, comment ở #144).
+> Cập nhật 24/12/2026: thêm mục 7 (N63–N77) cùng spec K01 "Quản lý bán hàng"; product owner duyệt 24/12/2026 (K01-Q1–Q9 theo đề xuất). K01 mở lại một phần N45 (tiền, số, đúng/sai trên cột module, ADR-026 cổng 5) và một phần N50 (màn tổng quan K01-S18, Q5 = b).
 > Không xoá ý tưởng, chỉ hoãn có ghi chép. Mỗi mục có lý do và **điều kiện xem xét lại**. "Shop pilot" = 5–10 shop trong pilot. **[NT]** = `docs/research/kien-truc-nen-tang.md`.
 
 Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật (phỏng vấn hoặc pilot), trả lời được "nếu không làm, chủ shop xoay xở thế nào?", và không làm chậm mốc pilot.
@@ -19,13 +20,13 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N35 | **Nhập/xuất liên hệ từ Excel, danh bạ; gộp liên hệ trùng** (C06, duyệt 03/11/2026) | Định dạng phụ thuộc kit ngành và dữ liệu shop thật | Trước pilot, khi shop pilot cần chuyển danh sách khách sẵn có |
 | N36 | **Lưu trữ/xoá liên hệ, xoá việc** ngoài hoàn tác (C06, duyệt 03/11/2026) | Tạo nhầm thì hoàn tác; việc không làm thì "Đã huỷ"; xoá theo yêu cầu của khách thuộc C13 | Danh sách liên hệ cũ gây khó tìm trong pilot |
 | N38 | **Địa chỉ, nhãn/nhóm, loại liên hệ; việc lặp lại, việc con, bình luận, tệp đính kèm** (C06, duyệt 03/11/2026) | Chưa có dẫn chứng; kit ngành thêm trường bằng bảng phụ (ADR-005 C3) | Kit ngành cần, hoặc ≥ 3 shop pilot xin cùng một thứ |
-| N55 | **Hiện thực trường do workspace tự thêm** (ADR-021, thêm 23/12/2026, product owner duyệt cùng ngày) | Hợp đồng đã chốt ở ADR-021 nhưng chưa có dẫn chứng từ khách thật; xoay xở bằng ô ghi chú của liên hệ, việc; thông tin theo ngành do kit thêm bằng bảng phụ (ADR-005 C3). Sửa lõi nhiều bước, làm chậm M1–M3. Lịch: epic C16 cùng C12 (`roadmap.md` §2) | ≥ 2 khách cần lọc theo một thông tin không có trong kit mà ô ghi chú không đáp ứng; hoặc kit ngành đầu tiên cần thông tin do từng khách tự đặt |
+| N55 | ~~**Hiện thực trường do workspace tự thêm**~~ **Đã mở lại 24/12/2026:** product owner kéo C16 lên cùng #232 (ADR-025), story ở `epics/C16-truong-tu-them/`. Nội dung cũ giữ làm lịch sử: (ADR-021, thêm 23/12/2026, product owner duyệt cùng ngày) | Hợp đồng đã chốt ở ADR-021 nhưng chưa có dẫn chứng từ khách thật; xoay xở bằng ô ghi chú của liên hệ, việc; thông tin theo ngành do kit thêm bằng bảng phụ (ADR-005 C3). Sửa lõi nhiều bước, làm chậm M1–M3. Lịch: epic C16 cùng C12 (`roadmap.md` §2) | ≥ 2 khách cần lọc theo một thông tin không có trong kit mà ô ghi chú không đáp ứng; hoặc kit ngành đầu tiên cần thông tin do từng khách tự đặt |
 
 ## 1b. Admin tự sinh (C05, duyệt 03/11/2026)
 
 | # | Không làm | Lý do | Xem xét lại khi |
 |---|---|---|---|
-| N40 | **Sắp xếp do người dùng chọn** trên danh sách (bấm đầu cột) | Mỗi danh sách có thứ tự mặc định do module khai; tìm và lọc thay cho sắp | ≥ 3 shop pilot xin, hoặc kit ngành có danh sách mà một thứ tự mặc định không đủ |
+| N40 | ~~**Sắp xếp do người dùng chọn** trên danh sách (bấm đầu cột)~~ **Đã mở lại 24/12/2026** (#232, ADR-024 §3, C05-S16). Nội dung cũ: | Mỗi danh sách có thứ tự mặc định do module khai; tìm và lọc thay cho sắp | ≥ 3 shop pilot xin, hoặc kit ngành có danh sách mà một thứ tự mặc định không đủ |
 | N41 | **Cập nhật thời gian thực trên admin** (SSE, ADR-009 G7) | Đội 1–10 người ít khi cùng sửa một bản ghi; admin tải lại sau lệnh của mình, khi quay lại tab, khi làm mới | Pilot gặp sai việc vì xem dữ liệu cũ, hoặc kit ngành có trạng thái đổi từ bên ngoài (webhook hãng vận chuyển) |
 | N42 | **Thao tác hàng loạt từ danh sách** (chọn nhiều dòng rồi đổi, ADR-009 G8) | Việc nhiều bước để agent soạn lô lệnh (C08) | Kit ngành có thao tác lặp mà agent không làm thay được, hoặc ≥ 3 shop pilot xin |
 | N43 | **Nhãn theo ngành ghi đè nhãn mặc định** (ADR-009 G9) | Kit "Khởi đầu" không cần | Kit ngành đầu tiên cần đổi tên trường, trạng thái |
@@ -89,3 +90,26 @@ Quy tắc chung để mở lại một mục: có dẫn chứng từ shop thật
 | N60 | **Nâng cấp không gián đoạn**, màn "đang bảo trì" | Đội 1–10 người, nâng buổi đêm, gián đoạn ≤ 10 phút (C14-Q4); lỗi kết nối dùng câu báo đã có | Khách làm việc ca đêm, hoặc gián đoạn khi diễn tập vượt 10 phút |
 | N61 | **Khôi phục riêng một workspace hoặc một bản ghi** từ bản sao lưu | Hoàn tác C03 xử lý thao tác nhầm; khôi phục cả bản cài đủ khi máy hỏng | Khách cần lấy lại dữ liệu đã xoá mà hoàn tác không làm được, hoặc Q2 (b) một bản cài nhiều doanh nghiệp |
 | N62 | **Bản cài tự gửi cảnh báo ra ngoài** (email cho người cài khi sao lưu thất bại, việc nền lỗi, chứng chỉ sắp hết hạn), nối báo động của ADR-017 §5 | Bản đầu một khách, mình cài hộ chạy lệnh tình trạng (C14-S06) theo nhịp tối thiểu mỗi tuần trong hướng dẫn C14-S07; thêm luồng email, chữ mới và chống gửi lặp làm chậm M2 | Một lần sao lưu thất bại quá 2 ngày mà không ai biết, có ≥ 3 bản cài, hoặc khách tự vận hành |
+
+## 7. Kit "Quản lý bán hàng" bản đầu (thêm 24/12/2026 cùng spec K01, đã duyệt)
+
+Nguồn: `epics/K01-quan-ly-ban-hang/brief.md` mục "Ngoài phạm vi". "Khách" = khách tự host dùng kit Bán hàng.
+
+| # | Không làm | Lý do | Xem xét lại khi |
+|---|---|---|---|
+| N63 | **Nối hãng vận chuyển** (GHN, GHTK, Viettel Post…): tạo vận đơn, tính phí, cập nhật trạng thái tự động, đối soát COD; cân nặng sản phẩm | Cần khung kết nối C10, bí mật của khách, gọi ngoài transaction (luật 5). Ghi tay hãng và mã vận đơn đủ cho bản đầu | C10 xong và khách gửi ≥ 10 đơn/ngày qua một hãng, hoặc chép mã vận đơn là việc tốn thời gian nhất khi đo |
+| N64 | **Đồng bộ sàn** (Shopee, TikTok Shop), đơn tự vào từ Facebook/Zalo | Cần C10 và quyền API từng sàn; agent soạn đơn từ đoạn chat (C08, N19) thay một phần | Khách có ≥ 30% đơn từ một sàn và nhập tay bị sai hoặc trễ |
+| N65 | **Hoá đơn điện tử, máy tính tiền nối cơ quan thuế** | Mỗi nhà cung cấp hoá đơn một API; điều kiện bắt buộc tuỳ doanh thu từng hộ | Khách đầu tiên thuộc diện bắt buộc và nhà cung cấp hoá đơn của họ có API |
+| N66 | **Nhiều kho, chi nhánh, chuyển kho; phiếu kiểm kho nhiều dòng** | Shop 1–10 người phần lớn một kho (giả định, K01-Q2); điều chỉnh từng biến thể đủ cho kho nhỏ | Khách có ≥ 2 điểm bán dùng chung hàng, hoặc kiểm kho định kỳ > 50 mặt hàng |
+| N67 | **Đặt hàng nhà cung cấp, hàng đang về, trả hàng nhà cung cấp** | Shop nhỏ nhập trực tiếp; trả nhà cung cấp làm bằng điều chỉnh tồn + thu khác | Khách đặt hàng trước nhiều ngày và cần biết hàng sắp về |
+| N68 | **Mã giảm giá, khuyến mãi tự áp, điểm thưởng, nhóm khách, hạng thành viên** | Giảm giá tay trên đơn đủ dùng (K01-Q4); khuyến mãi tự áp cần luật giá | Khách chạy mã giảm giá đều đặn, hoặc có website (C11) |
+| N69 | **Giá vốn bình quân, lãi gộp, giá trị tồn kho** | Kế toán kho phức tạp; giá vốn bản đầu là giá nhập gần nhất | Khách hỏi lãi theo sản phẩm mà agent không trả lời được (N15) |
+| N70 | **Màn bán quầy chuyên dụng**: quét mã vạch (camera, máy quét), ca thu ngân, két tiền | Bán quầy bản đầu dùng màn tạo đơn có lối tắt (K01-S11) | Khách có quầy đông, bán > 30 đơn/ngày tại quầy, hoặc 30 giây/đơn không đạt |
+| N71 | **In hoá đơn bán lẻ, phiếu giao hàng, tem mã vạch** | Cần mẫu in và khổ giấy (K01-Q6) | Khách đầu tiên bán quầy hoặc đóng gói cần in |
+| N72 | **Ảnh sản phẩm, nhóm hàng nhiều-nhiều, mô tả cho website** | Lưu tệp trên máy chủ khách cần ADR; phục vụ website | Làm C11, hoặc nhân viên nhầm hàng vì không có ảnh |
+| N73 | **Giao nhiều lần, tách đơn, đơn đặt trước riêng, đổi hàng một bước, thuộc tính thứ 3, combo** | Chưa có dẫn chứng; xoay xở bằng hai đơn, phiếu trả + đơn mới | ≥ 2 khách cần cùng một thứ |
+| N74 | **Địa chỉ có cấu trúc** (tỉnh, xã theo đơn vị hành chính mới) | Chỉ cần khi nối hãng vận chuyển | Cùng N63 |
+| N75 | **Nhập sản phẩm, khách, đơn từ Excel hoặc phần mềm bán hàng khác** | Định dạng phụ thuộc khách đầu tiên (cùng N35) | Trước khi giao khách đầu tiên có dữ liệu sẵn > 50 sản phẩm |
+| N76 | **Thuế trên đơn, nhiều đơn vị tính và quy đổi, lô và hạn dùng** | Hộ kinh doanh nhỏ bán giá đã gồm thuế (giả định) | Khách bán sỉ có VAT, hoặc bán hàng có hạn dùng |
+| N77 | **Chuyển workspace đang dùng kit "Khởi đầu" sang kit Bán hàng** | ADR-016 §3: một kit mỗi workspace, không chuyển kit (K01-Q1); chưa khách nào có dữ liệu thật | Một khách đã nhập dữ liệu thật trên "Khởi đầu" muốn chuyển |
+
