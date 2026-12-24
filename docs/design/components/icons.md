@@ -22,7 +22,13 @@
 | Thành viên | `users` | Điều hướng C01, lời mời C01 |
 | Liên hệ | `contact-round` | Dòng ứng dụng C06 |
 | Công việc | `list-checks` | Dòng ứng dụng C06 |
-| Sản phẩm, Đơn hàng, Kho, Nhà cung cấp, Thu chi, Khuyến mãi (kit Bán lẻ giả) | `shopping-bag`, `receipt`, `warehouse`, `truck`, `wallet`, `ticket-percent` | Chỉ demo #232 vòng 2; cần vào danh sách icon manifest khi có kit (Q5) |
+| Sản phẩm | `shopping-bag` | Điều hướng K01 (#275, ADR-026 §8); vào danh sách icon manifest |
+| Đơn hàng | `receipt` | Điều hướng, tiêu đề màn K01 |
+| Kho (tồn kho) | `warehouse` | Điều hướng, tiêu đề màn K01 |
+| Nhập hàng, nhà cung cấp | `truck` | Điều hướng, tiêu đề màn K01; chỉ khái niệm nhập hàng, việc "Giao đi" không dùng icon (KI4) |
+| Thu chi (sổ quỹ) | `wallet` | Điều hướng, tiêu đề màn K01 |
+| Bán tại quầy | `store` | Nút "Bán tại quầy" K01 |
+| Khuyến mãi (kit Bán lẻ giả) | `ticket-percent` | Chỉ demo #232 vòng 2 |
 | Nhật ký | `history` | Chưa dùng: mục Nhật ký ở điều hướng hiện chưa có icon |
 | Cài đặt | `settings` | Điều hướng C01 |
 | Tài khoản, phiên đăng nhập | `monitor-smartphone` | Đăng xuất mọi thiết bị C01 |
@@ -62,6 +68,8 @@
 | Lưu trữ, ẩn lựa chọn | `archive` | Lưu trữ trường, ẩn lựa chọn đã lưu |
 | Khôi phục, hiện lại | `archive-restore` | Khôi phục trường, hiện lại lựa chọn |
 | Chuyển lên / xuống | `arrow-up` / `arrow-down` | Thứ tự trường ở trang Trường dữ liệu |
+| Giảm số lượng | `minus` | Nút trừ ở dòng chứng từ K01 (đi cặp `plus`) |
+| Bỏ dòng | `trash-2` | Bỏ một dòng khỏi đơn, phiếu nhập K01 |
 | Dữ liệu cá nhân | `shield` | Dấu ở trang Trường dữ liệu (cùng icon với thiếu quyền: cả hai là "được bảo vệ") |
 
 ## Kiểu trường (đầu cột bảng lưới, nhãn trường ở side panel)
@@ -98,7 +106,9 @@ Thêm 24/12/2026 (#232, KP2). Icon theo **kiểu trường** của manifest, kh�
 | Chưa làm, đang chờ | `circle` | Vòng rỗng (KM7) |
 | Đang làm | `circle-dot` | Vòng có lõi (KM7) |
 | Đã dừng, đã tắt, đã huỷ | `ban` | Vòng gạch chéo (KM7) |
-| Hẹn giờ, sắp hết hạn | `clock` | C06 |
+| Hẹn giờ, sắp hết hạn, sắp hết hàng | `clock` | C06; "Sắp hết" ở Kho K01 (cùng ý: sắp chạm ngưỡng) |
+| Đang giao | `circle-ellipsis` | Trạng thái đơn K01: đã rời shop, chưa có kết quả; khác `circle-dot` (Đã xác nhận) |
+| Đã hoàn tiền, có trả hàng | `circle-arrow-left` | Trạng thái thanh toán "Đã hoàn tiền" K01 |
 | Mất kết nối | `wifi-off` | Toast lỗi C06 |
 | Chưa có quyền xem màn | `shield` | Màn thiếu quyền trong khung app C01 (KTT10) |
 | Bị chặn, không vào được | `lock` | Email ngoài danh sách, đã bị gỡ khỏi doanh nghiệp C01 |
