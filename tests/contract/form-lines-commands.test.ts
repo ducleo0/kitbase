@@ -482,13 +482,13 @@ describe('quote is a read (AC5, ADR-026 §6.2, §12)', () => {
       ...owner,
       permissions: new Set(['identity.view_workspace']),
     };
-    await expect(
-      queries(
+    expect(
+      await queries(
         a.id,
         [{ name: 'slip_sample.quote_slip', input: { lines: [] } }],
         stranger,
       ),
-    ).rejects.toThrow();
+    ).toEqual({ results: [{ ok: false, code: 'workspace.forbidden' }] });
     // Workspace B cannot price A's item: it is unknown there.
     const shown = await quote(b.id, {
       lines: [{ itemId: a.shirt, quantity: '1' }],

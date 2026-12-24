@@ -250,10 +250,6 @@ const updateSlip = defineCommand({
       ),
     );
     rejectIssues(ctx, quote);
-    if (input.title !== undefined || input.rush !== undefined)
-      await sql`update slip_sample.slip set title=coalesce(${input.title ?? null}, title), rush=coalesce(${input.rush ?? null}, rush) where workspace_id=${ctx.workspaceId} and id=${input.slipId}`.execute(
-        ctx.db,
-      );
     if (input.lines) {
       const planned = planLineChanges(
         stored.map((row) => row.id),
@@ -286,7 +282,10 @@ const updateSlip = defineCommand({
           quote.lines[added.index]?.values ?? { amount: 0, item_title: null },
         );
     }
-    await writeTotals(ctx, input.slipId, quote);
+    // Header and totals in one statement: one journal row for the slip.
+    await sql`update slip_sample.slip set title=coalesce(${input.title ?? null}::text, title), rush=coalesce(${input.rush ?? null}::text, rush), subtotal=${quote.values.subtotal}, total=${quote.values.total} where workspace_id=${ctx.workspaceId} and id=${input.slipId} and (title, rush, subtotal, total) is distinct from (coalesce(${input.title ?? null}::text, title), coalesce(${input.rush ?? null}::text, rush), ${quote.values.subtotal}::int, ${quote.values.total}::int)`.execute(
+      ctx.db,
+    );
     return { slipId: input.slipId };
   },
 });
