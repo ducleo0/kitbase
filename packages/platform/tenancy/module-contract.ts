@@ -60,9 +60,10 @@ export async function inspectModuleContract(
   const indexes = await sql<{
     table_name: string;
     method: string;
+    unique: boolean;
     columns: string[];
     opclasses: string[];
-  }>`select t.relname as table_name, am.amname as method,
+  }>`select t.relname as table_name, am.amname as method, i.indisunique as unique,
     array(select a.attname::text from unnest(i.indkey) with ordinality k(num,pos)
       left join pg_attribute a on a.attrelid=t.oid and a.attnum=k.num
       where k.pos<=i.indnkeyatts order by k.pos) as columns,
@@ -203,6 +204,30 @@ export async function inspectModuleContract(
         `${manifest.id}.${key.source}: foreign key omits workspace pair to ${key.target}`,
       );
   }
+  // ADR-026 §4, §5: issued numbers are unique per workspace; docref links are
+  // looked up by (entity, id) within the workspace.
+  for (const [table, metadata] of Object.entries(manifest.tables))
+    for (const [field, column] of Object.entries(metadata.columns)) {
+      const expected = column.autoNumber
+        ? ['workspace_id', field]
+        : column.docref
+          ? ['workspace_id', column.docref.entityColumn, field]
+          : undefined;
+      if (
+        expected &&
+        !indexes.rows.some(
+          (index) =>
+            index.table_name === table &&
+            index.method === 'btree' &&
+            (!column.autoNumber ||
+              (index.unique && index.columns.length === 2)) &&
+            expected.every((name, at) => index.columns[at] === name),
+        )
+      )
+        errors.push(
+          `${manifest.id}.${table}.${field}: requires ${column.autoNumber ? 'unique ' : ''}btree index (${expected.join(', ')})`,
+        );
+    }
   for (const [table, metadata] of Object.entries(manifest.tables))
     for (const [field, column] of Object.entries(metadata.columns)) {
       if (column.kind !== 'ref') continue;

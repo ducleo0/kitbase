@@ -11,6 +11,8 @@ export class UndoRejection extends Error {
 }
 export interface UndoItem {
   id: string;
+  parent_item_id: string | null;
+  depth: number;
   name: string;
   input: unknown;
   output: unknown;
@@ -37,7 +39,7 @@ export async function loadUndo<Database>(
   if (actor.role !== 'owner' && run.actor.accountId !== actor.accountId)
     throw new UndoRejection('workspace.forbidden');
   const { rows: items } =
-    await sql<UndoItem>`select id,name,input,output,inverse_reason,external_effects from platform.command_run_item where workspace_id=${workspaceId} and command_run_id=${runId} order by ordinal desc`.execute(
+    await sql<UndoItem>`select id,parent_item_id,depth,name,input,output,inverse_reason,external_effects from platform.command_run_item where workspace_id=${workspaceId} and command_run_id=${runId} order by ordinal desc`.execute(
       tx,
     );
   const { rows: changes } = await sql<{
@@ -52,11 +54,15 @@ export async function loadUndo<Database>(
   );
   return { run, items, changes };
 }
+/** ADR-026 §3.1: columns of a table the conflict check skips (`derived`). */
+export type IgnoredColumns = (table: string) => ReadonlySet<string>;
+const none: ReadonlySet<string> = new Set();
 export async function checkUndo<Database>(
   tx: Transaction<Database>,
   workspaceId: string,
   actor: UserActor,
   runId: string,
+  ignored: IgnoredColumns = () => none,
 ) {
   const history = await loadUndo(tx, workspaceId, actor, runId);
   if (history.run.undone_by_run_id) return history;
@@ -97,12 +103,16 @@ export async function checkUndo<Database>(
     }>`select to_jsonb(t) as value from ${sql.table(row.table)} as t where ${sql.id(idColumn)}=${row.id} for update`.execute(
       tx,
     );
+    // Derived totals may have moved through other documents since; the
+    // inverse applies the difference instead of restoring them (ADR-026 §3.1).
+    const skipped = ignored(row.table);
     if (
       row.after === null
         ? !!current
         : !current ||
           Object.entries(row.after).some(
             ([key, value]) =>
+              !skipped.has(key) &&
               JSON.stringify(current.value[key]) !== JSON.stringify(value),
           )
     )

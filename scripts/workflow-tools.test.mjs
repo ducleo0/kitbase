@@ -74,6 +74,15 @@ test('preflight finds same-story PRs and requires explicit continuation for the 
   assert.equal(storyConflicts(issue, prs, 'other', true).length, 1);
   assert.equal(
     storyConflicts(
+      { number: 281, title: 'K01-P2 · Lớp lệnh' },
+      [{ ...prs[0], title: 'feat: K01-P2 command layer' }],
+      'other',
+      false,
+    ).length,
+    1,
+  );
+  assert.equal(
+    storyConflicts(
       issue,
       [
         {
@@ -368,7 +377,7 @@ test('story pack extracts only the story, cited ADR sections, its screens, copy 
   };
   await write(
     'docs/product/epics/X01-demo/stories.md',
-    '# X01\n\n### X01-S01 · Khác\n\nkhông lấy\n\n### X01-S02 · Nhận\n\n1. Given A, Then B.\n\n---\n\n### X01-S03 · Sau\n\nkhông lấy\n',
+    '# X01\n\n### X01-S01 · Khác\n\nkhông lấy\n\n### X01-S02 · Nhận\n\n1. Given A, Then B.\n\n---\n\n### X01-S03 · Sau\n\nkhông lấy\n\n### X01-P2 · Nền\n\n1. Given nền, Then đúng.\n',
   );
   await write(
     'docs/architecture/epics/X01.md',
@@ -414,4 +423,9 @@ test('story pack extracts only the story, cited ADR sections, its screens, copy 
   assert.equal(missing.ok, false);
   assert.equal(missing.path, null);
   await assert.rejects(storyPack({ story: 'S02', root }, run), /--story/);
+  await assert.rejects(storyPack({ story: 'X01-P', root }, run), /--story/);
+
+  const platform = await storyPack({ story: 'X01-P2', root }, run);
+  assert.equal(platform.ok, true, JSON.stringify(platform.errors));
+  assert.match(await readFile(platform.path, 'utf8'), /Given nền, Then đúng/);
 });
