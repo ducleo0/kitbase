@@ -45,4 +45,19 @@ export class LoginLimiter {
     this.attempts.set(key, [...times, now]);
     return { allowed: true, resendAt: now + 60_000 };
   }
+  /**
+   * Gives back a budget slot whose email was never sent (SMTP failed), so
+   * the person can ask again at once (C15-S03 AC7). `resendAt` is the value
+   * `take` returned for that attempt.
+   */
+  release(email: string, resendAt: number): void {
+    const key = this.fingerprint(email);
+    const times = this.attempts.get(key);
+    if (!times) return;
+    const index = times.lastIndexOf(resendAt - 60_000);
+    if (index === -1) return;
+    const kept = times.filter((_, position) => position !== index);
+    if (kept.length) this.attempts.set(key, kept);
+    else this.attempts.delete(key);
+  }
 }

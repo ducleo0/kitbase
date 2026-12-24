@@ -7,11 +7,26 @@ import type { Mailer } from '../mail/index.js';
 import { loginEmail } from '../mail/index.js';
 import { normalizeEmail } from './policy.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-const loginReturnPath = new AsyncLocalStorage<string>();
-export const withLoginReturnPath = <T>(
+interface LoginRequest {
+  returnPath: string;
+  failure?: unknown;
+}
+const loginRequest = new AsyncLocalStorage<LoginRequest>();
+/**
+ * Runs one login-email request. Better Auth swallows errors thrown by
+ * `sendVerificationOTP` and answers success, so the mail failure is kept here
+ * and rethrown after the call: the API can then answer EMAIL_SEND_FAILED
+ * instead of "code sent" (C15-S03 AC7).
+ */
+export const withLoginReturnPath = async <T>(
   path: string,
   operation: () => Promise<T>,
-) => loginReturnPath.run(path, operation);
+): Promise<T> => {
+  const request: LoginRequest = { returnPath: path };
+  const result = await loginRequest.run(request, operation);
+  if ('failure' in request) throw request.failure;
+  return result;
+};
 export {
   emailSchema,
   LoginLimiter,
@@ -128,9 +143,15 @@ export function createAuth(options: AuthOptions) {
             throw new APIError('BAD_REQUEST', {
               message: 'Unsupported OTP type',
             });
-          await options.mailer.send(
-            loginEmail(email, otp, options.origin, loginReturnPath.getStore()),
-          );
+          const request = loginRequest.getStore();
+          try {
+            await options.mailer.send(
+              loginEmail(email, otp, options.origin, request?.returnPath),
+            );
+          } catch (error) {
+            if (!request) throw error;
+            request.failure = error;
+          }
         },
       }),
     ],

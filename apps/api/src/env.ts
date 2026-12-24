@@ -3,6 +3,10 @@ import {
   EnvironmentError,
   parseEnvironment,
 } from '../../../packages/platform/env.js';
+import {
+  mailEnvironment,
+  mailEnvironmentProblems,
+} from '../../../packages/platform/mail/config.js';
 
 const apiEnvironment = z.object({
   API_HOST: z.string().default('127.0.0.1'),
@@ -20,8 +24,7 @@ const apiEnvironment = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).optional(),
   NODE_ENV: z.string().optional(),
   SIGNUP_ALLOWLIST_ENABLED: z.enum(['true', 'false']).optional(),
-  SMTP_HOST: z.string().default('127.0.0.1'),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  ...mailEnvironment,
 });
 
 export type ApiEnvironment = z.output<typeof apiEnvironment>;
@@ -31,31 +34,34 @@ export function loadApiEnvironment(
   source: Readonly<Record<string, string | undefined>>,
 ): ApiEnvironment {
   const env = parseEnvironment(apiEnvironment, source);
+  // Every rule below is reported in one message, names and reasons only.
+  const problems = mailEnvironmentProblems(env);
   if (
     !env.AUTH_SECRET &&
     (env.NODE_ENV === 'production' ||
       !['localhost', '127.0.0.1'].includes(new URL(env.APP_ORIGIN).hostname))
   )
-    throw new EnvironmentError([
-      { variable: 'AUTH_SECRET', reason: 'required outside localhost' },
-    ]);
+    problems.push({
+      variable: 'AUTH_SECRET',
+      reason: 'required outside localhost',
+    });
   // Rate-limit ceilings are raised only by the e2e server. A real install
   // serves auth on an HTTPS public origin (createAuth enforces it), so
   // requiring a loopback APP_ORIGIN as well as a non-production NODE_ENV means
   // a stray variable on a server fails startup instead of loosening limits.
   const loopbackOnly =
     env.NODE_ENV !== 'production' && isLoopbackOrigin(env.APP_ORIGIN);
-  const e2eOnly = (
-    ['AUTH_OTP_RATE_LIMIT_MAX', 'AUTH_RATE_LIMIT_MAX'] as const
-  ).filter((variable) => env[variable] !== undefined && !loopbackOnly);
-  if (e2eOnly.length)
-    throw new EnvironmentError(
-      e2eOnly.map((variable) => ({
+  for (const variable of [
+    'AUTH_OTP_RATE_LIMIT_MAX',
+    'AUTH_RATE_LIMIT_MAX',
+  ] as const)
+    if (env[variable] !== undefined && !loopbackOnly)
+      problems.push({
         variable,
         reason:
           'for the e2e server only (loopback APP_ORIGIN, NODE_ENV not production); unset it',
-      })),
-    );
+      });
+  if (problems.length) throw new EnvironmentError(problems);
   return env;
 }
 

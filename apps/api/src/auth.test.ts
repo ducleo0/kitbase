@@ -19,7 +19,10 @@ import {
   authLogger,
 } from '../../../packages/platform/auth/index.js';
 import { createAuthDatabase } from '../../../packages/platform/tenancy/index.js';
-import type { MailMessage } from '../../../packages/platform/mail/index.js';
+import {
+  MailDeliveryError,
+  type MailMessage,
+} from '../../../packages/platform/mail/index.js';
 import { createApp } from './app.js';
 
 let container: StartedPostgreSqlContainer;
@@ -27,6 +30,8 @@ let database: Awaited<ReturnType<typeof createAuthDatabase>>;
 let app: ReturnType<typeof createApp>;
 const origin = 'http://localhost:5173';
 const messages: MailMessage[] = [];
+// Set to make the next login emails fail like the customer's SMTP would.
+let smtpFailure: MailDeliveryError | undefined;
 const captured: unknown[] = [];
 const info = vi.spyOn(authLogger, 'info').mockImplementation((fields) => {
   captured.push(fields);
@@ -82,6 +87,7 @@ const buildAuth = (
     secret,
     mailer: {
       send(message) {
+        if (smtpFailure) return Promise.reject(smtpFailure);
         messages.push(message);
         return Promise.resolve();
       },
@@ -189,6 +195,29 @@ describe('login API with real database and captured mail', () => {
     }
     expect(logs).not.toContain('000000');
     expect(logs).not.toContain('Cookie');
+  });
+  it('C15-S03 AC7: SMTP failure answers EMAIL_SEND_FAILED, logs the SMTP code only, and a retry works at once', async () => {
+    const email = 'smtp-down-marker@example.com';
+    const before = messages.length;
+    captured.length = 0;
+    smtpFailure = new MailDeliveryError('auth_failed', 535);
+    try {
+      const failed = await send(email);
+      expect(failed.status).toBe(503);
+      expect(await failed.json()).toEqual({ code: 'EMAIL_SEND_FAILED' });
+    } finally {
+      smtpFailure = undefined;
+    }
+    expect(captured).toContainEqual({
+      result: 'login_email_failed',
+      subject: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
+      error: 'auth_failed:535',
+    });
+    // Nothing was sent, so the per-email cooldown does not block "Thử lại".
+    const retried = await send(email);
+    expect(retried.ok).toBe(true);
+    expect(messages.length).toBe(before + 1);
+    expect(JSON.stringify(captured)).not.toContain('smtp-down-marker');
   });
 });
 describe('Better Auth per-IP limiter', () => {

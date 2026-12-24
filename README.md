@@ -153,13 +153,18 @@ API và worker có giá trị mặc định cho local của `DATABASE_APP_URL` v
 
 Biến tuỳ chọn (đã có mặc định cho local):
 
-| Biến                     | Lệnh dùng   | Dùng để làm gì                                                                                                                        | Mặc định                     |
-| ------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `APP_ORIGIN`             | API, worker | Địa chỉ trang Admin; worker dùng để dựng đường dẫn lời mời.                                                                           | `http://127.0.0.1:5173`      |
-| `SMTP_HOST`, `SMTP_PORT` | API, worker | Máy gửi thư; local là Mailpit.                                                                                                        | `127.0.0.1`, `1025`          |
-| `AUTH_SECRET`            | API         | Khoá ký phiên đăng nhập, ít nhất 32 ký tự. Local bỏ trống thì mỗi lần khởi động lại API phải đăng nhập lại; ngoài localhost bắt buộc. | sinh ngẫu nhiên mỗi lần chạy |
-| `API_HOST`, `API_PORT`   | API         | Địa chỉ API lắng nghe.                                                                                                                | `127.0.0.1`, `3000`          |
-| `WORKERS_HEALTH_PORT`    | worker      | Cổng kiểm tra sức khoẻ của worker.                                                                                                    | `3001`                       |
+| Biến                                  | Lệnh dùng                | Dùng để làm gì                                                                                                                        | Mặc định                            |
+| ------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `APP_ORIGIN`                          | API, worker              | Địa chỉ trang Admin; worker dùng để dựng đường dẫn lời mời.                                                                           | `http://127.0.0.1:5173`             |
+| `SMTP_HOST`, `SMTP_PORT`              | API, worker              | Máy gửi thư; local là Mailpit.                                                                                                        | `127.0.0.1`, `1025`                 |
+| `SMTP_SECURITY`                       | API, worker, `mail:test` | `starttls` (thường cổng 587) hoặc `tls` (thường 465). Bỏ trống chỉ được ở local (Mailpit, không mã hoá).                              | bỏ trống                            |
+| `SMTP_USER`, `SMTP_PASSWORD`          | API, worker, `mail:test` | Đăng nhập máy chủ email; khai cả hai hoặc bỏ cả hai.                                                                                  | bỏ trống                            |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | API, worker, `mail:test` | Địa chỉ và tên người gửi trên email đăng nhập, lời mời.                                                                               | `no-reply@kitbase.local`, `Kitbase` |
+| `AUTH_SECRET`                         | API                      | Khoá ký phiên đăng nhập, ít nhất 32 ký tự. Local bỏ trống thì mỗi lần khởi động lại API phải đăng nhập lại; ngoài localhost bắt buộc. | sinh ngẫu nhiên mỗi lần chạy        |
+| `API_HOST`, `API_PORT`                | API                      | Địa chỉ API lắng nghe.                                                                                                                | `127.0.0.1`, `3000`                 |
+| `WORKERS_HEALTH_PORT`                 | worker                   | Cổng kiểm tra sức khoẻ của worker.                                                                                                    | `3001`                              |
+
+Khi `NODE_ENV=production` (bản cài, ADR-022 §4, §5): `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM_ADDRESS` bắt buộc, không còn mặc định Mailpit; `APP_ORIGIN` phải là `https://<tên miền>`, không phải localhost hay IP. Gửi thử: `pnpm mail:test <địa chỉ>` in `mail-test: sent` (thoát 0) hoặc `auth_failed` / `unreachable` / `rejected` kèm mã SMTP (thoát 1); không in mật khẩu, không in lại địa chỉ.
 
 **Phải giống nhau giữa API và worker:** `INVITATION_TOKEN_SECRET` (khác nhau thì đường dẫn trong email lời mời báo không hợp lệ), `APP_ORIGIN`, `DATABASE_APP_URL`, `DATABASE_SYS_URL`. Hai URL database cũng phải giống lúc chạy migrate.
 

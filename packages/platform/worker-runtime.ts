@@ -22,6 +22,7 @@ import {
   invitationSubscriberId,
 } from './identity/invitation-delivery.js';
 import { smtpMailer, type Mailer } from './mail/index.js';
+import { mailEnvironment, smtpConfig } from './mail/config.js';
 import { checkOutboxLag, cleanupInfrastructure } from './events/maintenance.js';
 import { parseEnvironment } from './env.js';
 export { PermanentJobError } from './events/errors.js';
@@ -100,8 +101,8 @@ const workerEnv = z.object({
   WORKERS_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   INVITATION_TOKEN_SECRET: z.string().min(32),
   APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
-  SMTP_HOST: z.string().default('127.0.0.1'),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  NODE_ENV: z.string().optional(),
+  ...mailEnvironment,
 });
 
 export async function startWorkerRuntime(
@@ -408,13 +409,15 @@ export function startWorkersFromEnvironment(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<WorkerRuntime> {
   const env = parseEnvironment(workerEnv, source);
+  // Same SMTP and public-origin rules as the API (ADR-022 §4, §5).
+  const mail = smtpConfig(env);
   return startWorkerRuntime({
     databaseUrl: env.DATABASE_SYS_URL,
     appDatabaseUrl: env.DATABASE_APP_URL,
     healthPort: env.WORKERS_HEALTH_PORT,
     shutdownTimeoutMs: 25_000,
     invitationDelivery: {
-      mailer: smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT }),
+      mailer: smtpMailer(mail),
       secret: env.INVITATION_TOKEN_SECRET,
       origin: env.APP_ORIGIN,
     },

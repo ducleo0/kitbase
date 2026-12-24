@@ -1,7 +1,11 @@
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { Tenancy } from '../tenancy/index.js';
-import { invitationEmail, type Mailer } from '../mail/index.js';
+import {
+  invitationEmail,
+  MailDeliveryError,
+  type Mailer,
+} from '../mail/index.js';
 import { invitationToken } from './invitation-token.js';
 import { subscriberJobSchema } from '../events/consumer.js';
 import { PermanentJobError } from '../events/errors.js';
@@ -11,6 +15,16 @@ const payloadSchema = z.object({
   invitationId: z.uuid(),
   sendSeq: z.number().int().positive(),
 });
+
+/**
+ * Job failure code for `ops:jobs`: `smtp.auth_failed|unreachable|rejected`
+ * for the customer's SMTP server, `smtp.unavailable` for anything else.
+ */
+export function invitationFailureCode(error: unknown): string {
+  return error instanceof MailDeliveryError
+    ? `smtp.${error.reason}`
+    : 'smtp.unavailable';
+}
 
 /** SMTP is deliberately between two short tenant transactions (ADR-017 §7). */
 export async function deliverInvitationEvent(options: {
@@ -99,11 +113,11 @@ export async function deliverInvitationEvent(options: {
       }),
       messageId: `<invitation.${delivery.id}.${String(delivery.send_seq)}@kitbase.local>`,
     });
-  } catch {
-    // SMTP errors often contain recipients or message contents.
-    throw Object.assign(new Error('smtp.unavailable'), {
-      code: 'smtp.unavailable',
-    });
+  } catch (error) {
+    // SMTP errors often contain recipients or message contents: keep only the
+    // fixed class so `ops:jobs` shows why the job failed (C15-S03 AC5).
+    const code = invitationFailureCode(error);
+    throw Object.assign(new Error(code), { code });
   }
   await options.tenancy.withWorkspace(workspaceId, actor, async (db) => {
     await sql`insert into platform.processed_event(workspace_id,subscriber,event_id) values (${workspaceId},${invitationSubscriberId},${eventId}) on conflict do nothing`.execute(
