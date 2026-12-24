@@ -832,6 +832,15 @@ while [[ -n "$(docker ps --quiet --filter "label=com.docker.compose.project=$COM
   ((SECONDS < deadline)) || die "one-off containers still running"
   sleep 1
 done
+# The operation lock (ADR-023 §2) is an flock on an open file, inherited by
+# the killed command's children: the docker compose client keeps it until it
+# has removed its container, a moment after `docker ps` stops listing it.
+# Without flock (macOS) the lock names the dead PID and is taken over.
+deadline=$((SECONDS + 60))
+while command -v flock >/dev/null 2>&1 && ! flock -n "$install/.ops.lock" true; do
+  ((SECONDS < deadline)) || die "operation lock still held after the killed restore: $(ps -eo pid,ppid,args | grep -E 'docker|kitbase' | grep -v grep)"
+  sleep 1
+done
 cat "$work/restore-killed.log" >>"$work/restore-output.log"
 for service in api caddy; do
   [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" != running ]] || die "$service is open with a half-done restore"
