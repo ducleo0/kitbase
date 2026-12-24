@@ -41,7 +41,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 bundle="$stage/kitbase-$version"
 mkdir "$bundle"
-cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$bundle/"
+cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/HUONG-DAN-CAI.md" "$bundle/"
 install -m 755 "$here/kitbase" "$bundle/kitbase"
 # release.json (ADR-023 §1): generated here, never written by hand. The first
 # self-host release is the oldest one an upgrade starts from.
