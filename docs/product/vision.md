@@ -46,7 +46,7 @@ Cụ thể hơn (đều là **giả định** cần kiểm chứng):
 Ba ý tạo nên sản phẩm:
 1. **Agent-first nhưng không agent-only.** Chat là cửa chính, không phải cửa duy nhất. Mọi thay đổi đi qua Lớp lệnh: nháp → duyệt → nhật ký → hoàn tác. Thao tác gọi ra ngoài (tạo vận đơn, gửi ZNS) được cảnh báo là không hoàn tác được. [NT §3]
 2. **Dữ liệu có cấu trúc là trung tâm.** Agent không viết code; admin và website sinh ra từ dữ liệu, nên một thay đổi hiện đúng ở mọi nơi. [NT §1, §3]
-3. **App Kit theo ngành.** Kit đóng gói kinh nghiệm ngành mà agent không tự nghĩ ra đáng tin được: máy trạng thái đơn, luật giá, bảng quy đổi trạng thái hãng vận chuyển, luật kiểm tra. Mở ra là có app chạy được. Kit ngành đầu tiên chọn sau khi xây lõi (PDR-004, 24/10/2026). [NT §5, §7]
+3. **App Kit theo ngành.** Kit đóng gói kinh nghiệm ngành mà agent không tự nghĩ ra đáng tin được: máy trạng thái đơn, luật giá, bảng quy đổi trạng thái hãng vận chuyển, luật kiểm tra. Mở ra là có app chạy được. Kit ngành đầu tiên chọn sau khi xây lõi (PDR-004, 24/10/2026); **đã chọn 24/12/2026: Quản lý bán hàng (K01)** (`roadmap.md` R7). [NT §5, §7]
 
 ## 5. Vì sao Kitbase có thể thắng
 

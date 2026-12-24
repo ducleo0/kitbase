@@ -13,9 +13,11 @@ export const listTasks = defineCollectionQuery({
     'assignee_member_id',
     'contact_id',
     'queue_rank',
+    'updated_at',
   ],
   filters: ['status', 'assignee_member_id', 'contact_id', 'due_date'],
-  sorts: ['queue_rank', 'due_date'],
+  // Text sorts use the Vietnamese ICU collation (ADR-024 §3, C05-S16).
+  sorts: ['queue_rank', 'due_date', 'title', 'updated_at'],
   defaultSort: { field: 'queue_rank', dir: 'asc' },
   countsBy: ['status'],
   namedFilters: {

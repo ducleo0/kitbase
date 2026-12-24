@@ -126,6 +126,8 @@ export interface AdminFormColumn {
   kind: string;
   ref?: string | undefined;
   readOnly?: boolean | undefined;
+  derived?: true | undefined;
+  autoNumber?: true | undefined;
   enumValues?: readonly string[] | undefined;
 }
 export interface AdminFormDefinition {
@@ -181,6 +183,10 @@ export function adminFormProblems(
     }
     if (column.readOnly)
       problems.push([path, `read-only column ${columnName}`]);
+    // ADR-026 §3.1, §4: maintained by commands, never a form target.
+    if (column.derived) problems.push([path, `derived column ${columnName}`]);
+    if (column.autoNumber)
+      problems.push([path, `auto-number column ${columnName}`]);
     if (!isAdminFieldKind(column.kind)) {
       problems.push([path, `unsupported admin kind ${column.kind}`]);
       continue;

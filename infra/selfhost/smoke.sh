@@ -188,7 +188,8 @@ step "init creates kitbase.env (mode 600) once"
 kb init >/dev/null
 [[ "$(stat -c %a "$install/kitbase.env" 2>/dev/null || stat -f %Lp "$install/kitbase.env")" == 600 ]] || die "kitbase.env is not mode 600"
 before="$(cksum <"$install/kitbase.env")"
-kb init | grep -q 'left unchanged' || die "second init did not refuse"
+init_out="$(kb init 2>&1)" || die "second init failed: $init_out"
+grep -q 'left unchanged' <<<"$init_out" || die "second init did not refuse"
 [[ "$(cksum <"$install/kitbase.env")" == "$before" ]] || die "second init changed kitbase.env"
 [[ "$(env_value AUTH_SECRET)" =~ ^[0-9a-f]{64}$ ]] || die "AUTH_SECRET not generated"
 [[ "$(env_value AUTH_SECRET)" != "$(env_value INVITATION_TOKEN_SECRET)" ]] || die "secrets equal"
@@ -238,7 +239,8 @@ set_env AUTH_SECRET "$saved_auth"
 # Typed in capitals, as an installer may copy it. Browsers send the Origin in
 # lower case, so the login steps below fail if APP_ORIGIN keeps the capitals.
 set_env KITBASE_DOMAIN "$typed_domain"
-kb check | grep -q 'kitbase.env: ok' || die "check rejected a valid kitbase.env"
+check_out="$(kb check 2>&1)" || die "check failed: $check_out"
+grep -q 'kitbase.env: ok' <<<"$check_out" || die "check rejected a valid kitbase.env"
 pass "each problem named with its code, no value printed, nothing created"
 
 step "AC1: one command starts everything, migrate first"
@@ -265,7 +267,9 @@ vn_at() { node -e 'const d=new Date(Number(process.argv[1])*1000+7*3600e3),p=(n)
 iso_at() { node -p "new Date($1 * 1000).toISOString().replace('.000Z', 'Z')"; }
 backup_log_has() {
   local since="$1" text="$2" deadline=$((SECONDS + 30))
-  until dc logs --no-color --since "$since" backup 2>&1 | grep -qF -- "$text"; do
+  # grep reads a captured log, not a pipe: under pipefail, `| grep -q` can
+  # SIGPIPE the writer and turn a match into a failure.
+  until grep -qF -- "$text" <<<"$(dc logs --no-color --since "$since" backup 2>&1)"; do
     ((SECONDS < deadline)) || die "backup service log has no '$text': $(dc logs --no-color --since "$since" backup 2>&1 | tail -n 5)"
     sleep 1
   done
@@ -434,8 +438,11 @@ kb up >"$work/up2.log" 2>&1 || {
 }
 backup_log_has "$mark" "backup: schedule: every day at $(printf '%02d:00' "$far_hour") (Vietnam time), keeping 20 scheduled backups"
 pass "C14-S03 AC3: backup service follows KITBASE_BACKUP_HOURS=$far_hour, KITBASE_BACKUP_KEEP=20"
-docker logs --since "$mark" "$(container migrate)" 2>&1 | grep -q 'Database is up to date' ||
-  die "second migrate applied something: $(docker logs --since "$mark" "$(container migrate)" 2>&1 | tail -n 5)"
+# Read the log into a variable first: `docker logs | grep -q` closes the pipe
+# early and, under pipefail, SIGPIPE makes a match look like a failure.
+migrate_log="$(docker logs --since "$mark" "$(container migrate)" 2>&1)"
+grep -q 'Database is up to date' <<<"$migrate_log" ||
+  die "second migrate applied something: $(tail -n 5 <<<"$migrate_log")"
 settled_counts >"$work/counts.2"
 diff "$work/counts.1" "$work/counts.2" || die "row counts changed after the second up"
 session_ok || die "session lost after the second up"
@@ -701,7 +708,7 @@ slot=$(($(date -u +%s) + 25))
 scheduler "$(sod "$slot")" 2
 wait_run "outcome = 'ok' and details->>'backup_kind' = 'scheduled' and details->>'slot' = '$(iso_at "$slot")'"
 deadline=$((SECONDS + 30))
-until docker logs "$scheduler_name" 2>&1 | grep -q 'Removed old scheduled backup: kitbase-20260101T2000Z'; do
+until grep -q 'Removed old scheduled backup: kitbase-20260101T2000Z' <<<"$(docker logs "$scheduler_name" 2>&1)"; do
   ((SECONDS < deadline)) || die "old scheduled backups not removed: $(docker logs "$scheduler_name" 2>&1 | tail -n 8)"
   sleep 1
 done

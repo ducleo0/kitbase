@@ -1183,3 +1183,75 @@ describe('admin part of the contract (ADR-019 §6.1, #189)', () => {
     }
   });
 });
+
+it('C05-S16 treats added collection fields and sorts as minor, removals and stray enum values as major', () => {
+  const sorted = (
+    fields: string[],
+    sorts: string[],
+    version = '1.0.0',
+  ): ManifestSnapshot =>
+    snapshotModule(
+      defineModule({
+        ...fixture(),
+        version,
+        queries: [
+          defineCollectionQuery({
+            name: 'probe.list',
+            entity: 'probe.record',
+            permission: 'probe.write',
+            fields,
+            sorts,
+          }),
+        ],
+        tables: {
+          record: {
+            labelKey: 'fixture',
+            columns: {
+              title: { kind: 'text' },
+              due: { kind: 'date' },
+              updated_at: { kind: 'datetime' },
+            },
+          },
+        },
+      }),
+    );
+  const before = sorted(['title', 'due'], ['due']);
+  // ADR-024 §3: a text column joins `sorts`; a field joins with its sort.
+  expectMinor(before, (version) =>
+    sorted(['title', 'due'], ['due', 'title'], version),
+  );
+  expectMinor(before, (version) =>
+    sorted(['title', 'due', 'updated_at'], ['due', 'updated_at'], version),
+  );
+  expect(contractChange(before, sorted(['title', 'due'], ['due']))).toBe(
+    'none',
+  );
+  for (const after of [
+    sorted(['title', 'due'], []),
+    sorted(['due'], ['due']),
+    sorted(['title', 'due'], ['title']),
+  ])
+    expect(contractChange(before, after)).toBe('major');
+  // The generated enums may grow only by the declared additions.
+  for (const path of [
+    ['sort', 'properties', 'field'],
+    ['select', 'items'],
+  ]) {
+    const [property = '', ...rest] = path;
+    expect(
+      contractChange(
+        before,
+        edited(before, (manifest) => {
+          const target = node(
+            firstQuery(manifest),
+            'input',
+            'properties',
+            property,
+            ...rest,
+          );
+          target.enum = [...(target.enum as string[]), 'stray'];
+        }),
+      ),
+    ).toBe('major');
+  }
+});

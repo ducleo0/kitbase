@@ -10,24 +10,37 @@ function canonical(value: unknown): string {
       .join(',')}}`;
   return JSON.stringify(value);
 }
+const machineColumns: ReadonlySet<string> = new Set();
+/**
+ * ADR-002 §4, ADR-026 Q2 (a): what the reviewer approved. Timestamps and the
+ * columns `ignored` returns for a table (`derived` totals, `autoNumber` codes)
+ * are issued by the machine, so a change in them alone needs no new approval.
+ */
 export function previewFingerprint(
   preview: Pick<
     ChangeSetPreview,
     'changes' | 'events' | 'followUps' | 'undoWarnings' | 'preconditions'
   >,
+  ignored: (table: string) => ReadonlySet<string> = () => machineColumns,
 ): string {
-  const fields = (value: Record<string, unknown> | undefined) =>
-    value &&
-    Object.fromEntries(
+  const fields = (
+    table: string,
+    value: Record<string, unknown> | undefined,
+  ) => {
+    if (!value) return value;
+    const skipped = ignored(table);
+    return Object.fromEntries(
       Object.entries(value).filter(
-        ([key]) => !['created_at', 'updated_at'].includes(key),
+        ([key]) =>
+          !['created_at', 'updated_at'].includes(key) && !skipped.has(key),
       ),
     );
+  };
   const changes = preview.changes
     .map((change) => ({
       ...change,
-      before: fields(change.before),
-      after: fields(change.after),
+      before: fields(change.table, change.before),
+      after: fields(change.table, change.after),
     }))
     .sort((a, b) => canonical(a).localeCompare(canonical(b)));
   return createHash('sha256')
