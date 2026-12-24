@@ -1271,9 +1271,20 @@ select.record-input {
   border-radius: var(--kb-radius-full);
   border: 2px solid currentColor;
 }
-.board-count {
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kb-space-5);
+  height: var(--kb-space-5);
+  margin-inline-start: var(--kb-space-1-5);
+  padding-inline: var(--kb-space-1-5);
+  background: var(--kb-surface-2);
+  border-radius: var(--kb-radius-full);
   color: var(--kb-text-muted);
-  font-weight: var(--kb-weight-regular);
+  font-size: var(--kb-text-xs);
+  font-weight: var(--kb-weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 .board-card {
   display: grid;
