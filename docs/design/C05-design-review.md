@@ -110,7 +110,7 @@ Phạm vi: phần vòng 2 trong `screens/C05-twenty-demo.html`, `flows/C05.md` (
 | Mỗi kiểu có ô hiển thị và ô sửa ở bảng, side panel, form điện thoại | Bảng kiểu trong flow; 360px → Liên hệ → bản ghi → Sửa bản ghi |
 | Dưới 768px chỉ quản lý trường trong cài đặt module | 360px: "…" → Trường dữ liệu; không có ô + |
 | Menu Cột: bật tắt, kéo thứ tự, lưu trình duyệt | Nút Cột; T17 |
-| Thanh bên 8 module, chuyển doanh nghiệp, một doanh nghiệp một kit | Nút doanh nghiệp đầu thanh bên; Spa Hoa Sen · bộ Khởi đầu |
+| Thanh bên 8 module, chuyển doanh nghiệp, một doanh nghiệp một kit | Nút doanh nghiệp đầu thanh bên; Spa Hoa Sen, bộ Khởi đầu |
 
 Kiểm: Chromium không giao diện ở 360, 768, 900, 1280, sáng và tối; 8 module × 6 trạng thái × 2 quyền × 3 khổ không lỗi JS, 360px không cuộn ngang trang. Bàn phím: dòng đầu → ↑ tiêu đề → End ô + → Enter → chọn Có/Không → gõ tên → Enter → focus ở tiêu đề cột mới → ↓ → Space đổi giá trị, toast Hoàn tác. `python3 scripts/check.py repo` đạt. `generate-i18n --check` báo "Stale i18n" đúng như dự kiến (khoá mới; Dev chạy `pnpm i18n:generate`, ngoài vùng UX).
 
@@ -137,3 +137,21 @@ Kiểm: Chromium 360/768/1280, 8 module × 6 trạng thái × 2 quyền không l
 Lỗi tìm thấy và đã sửa: lớp nổi chọn nhiều quá hẹp làm nút Lưu xuống dòng (rộng `--kb-w-panel`). Còn từ vòng trước, ngoài phạm vi: chip liên hệ tên rất dài trong panel cao nhiều dòng.
 
 Cố ý khác luật: KV (tên kiểu tiếng Anh, theo quyết định product owner, ghi ở bảng thuật ngữ); ô Link có thứ bấm được thứ hai trong ô (chữ liên kết) nhưng không nằm trong vòng Tab, bàn phím mở qua panel (KA3).
+
+## Soát #232 vòng 4 · bỏ ô chọn, ADR-025, không dấu chấm giữa · 24/12/2026
+
+Phạm vi: demo `screens/C05-twenty-demo.html`; dấu `·` trong `screens/C01-demo`, `C03-demo`, `C05-demo`, `C06-demo`; `flows/C03.md`, `flows/C05.md` (T28–T32), `flows/C06.md`; `components/C05.md` (vòng 4); `principles.md` (KV10 mới, KP16 bỏ, KP4, KP17, KM8); `copy/vi.md`.
+
+| Yêu cầu product owner (#232) | Thể hiện ở |
+|---|---|
+| Bỏ ô chọn đầu dòng và lệnh hàng loạt | Công việc ≥768px: không cột ô chọn, không thanh "Đã chọn"; T10, KP16 bỏ |
+| Number 0–4 chữ số thập phân | Ô + → Number: 5 radio `1.235` … `1.234,5679` |
+| Lọc trường tự thêm theo ADR-025 | Liên hệ → Lọc → Hay mua (thuộc danh sách + Trống), Điểm tích luỹ (Bằng… / Trống / Có giá trị), Mức hài lòng, Trang mạng xã hội; Công việc → Sản phẩm liên quan |
+| Sắp theo cột tự thêm | Sắp xếp và menu tiêu đề cột có Hạng khách, Điểm tích luỹ, Ngày sinh, Mức hài lòng…; không có Long text, Multi-select, Relation |
+| Không `·` làm dấu ngăn | Thanh chế độ xem "Tất cả" + nhãn số; khối Công việc trong panel; cột kanban C05; mục thành viên C01; chữ mẫu và tiêu đề trang |
+
+Kiểm: Chromium; 5 prototype × 360/1280 × mọi trạng thái của hai ô chọn đầu: 0 ký tự `·` trong chữ hiện ra, không lỗi JS, 360px không cuộn ngang. Vòng 2 và 3 chạy lại đạt (8 module × 6 trạng thái × 2 quyền × 3 khổ). Lọc: thuộc danh sách, Trống, Có giá trị, Bằng… có kiểm định dạng ("abc" → `admin.invalid_number`); sắp Rating giảm dần, Select theo thứ tự lựa chọn, ô trống cuối. Nhãn số: `--kb-text-muted` trên `--kb-surface-2` 5.46:1 sáng, 5.91:1 tối. `check.py repo` đạt; i18n check đỏ như dự kiến (khoá đổi).
+
+Lỗi tìm thấy và đã sửa: cú pháp danh sách Có/Không làm trang trắng (sửa trước khi đưa lên).
+
+Cố ý khác luật: không có mới. Mã nguồn sản phẩm còn nối bằng `' · '` (record-board, record-detail, members, collection-list, history, applications): Dev sửa theo KV10, ghi trong PR.

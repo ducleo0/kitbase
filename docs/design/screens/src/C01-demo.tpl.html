@@ -315,6 +315,7 @@ fieldset { border: 0; padding: 0; min-width: 0; }
   .stage { padding: var(--kb-space-4) max(var(--kb-space-4), env(safe-area-inset-right, 0px)) var(--kb-space-4) max(var(--kb-space-4), env(safe-area-inset-left, 0px)); }
   .frame.phone { width: 100%; max-width: 380px; height: 700px; border-width: 1px; border-color: var(--kb-line); border-radius: var(--kb-radius-lg); }
 }
+.count { display: inline-grid; place-items: center; min-width: var(--kb-space-5); height: var(--kb-space-5); padding: 0 var(--kb-space-1-5); margin-left: var(--kb-space-1-5); border-radius: var(--kb-radius-full); background: var(--kb-surface-2); color: var(--kb-text-muted); font-size: var(--kb-text-xs); font-weight: var(--kb-weight-medium); line-height: 1; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -322,16 +323,16 @@ fieldset { border: 0; padding: 0; min-width: 0; }
   <nav class="side" aria-label="Danh sách màn">
     <div class="side-head">
       <span class="wordmark">kitbase<i></i></span>
-      <p class="demo-title">C01 · Tài khoản, doanh nghiệp, thành viên</p>
+      <p class="demo-title">C01: Tài khoản, doanh nghiệp, thành viên</p>
       <p>UI demo, dữ liệu giả. Bấm trong khung để đi theo luồng, hoặc chọn màn ở đây.</p>
     </div>
     <div id="shotList"></div>
     <section class="dia" aria-label="Kiểm dấu tiếng Việt (KT14)">
       <p class="group-title">Kiểm dấu</p>
-      <p class="xs">Ước lượng tổng đơn hàng · Ỷ ỹ</p>
-      <p class="xs w6">Ước lượng tổng đơn hàng · Ỷ ỹ</p>
-      <p class="xl2">Ước lượng · Ỷ ỹ</p>
-      <p class="xl2 w6">Ước lượng · Ỷ ỹ</p>
+      <p class="xs">Ước lượng tổng đơn hàng, Ỷ, ỹ</p>
+      <p class="xs w6">Ước lượng tổng đơn hàng, Ỷ, ỹ</p>
+      <p class="xl2">Ước lượng, Ỷ, ỹ</p>
+      <p class="xl2 w6">Ước lượng, Ỷ, ỹ</p>
     </section>
   </nav>
   <div class="main">
@@ -464,7 +465,7 @@ const later = (go) => `<button type="button" class="btn" data-go="${go}" data-au
 
 function memberRow(m, i, owner) {
   return `<div class="item"><span class="avatar" aria-hidden="true">${m.initials}</span>
-    <div class="who"><span class="nm">${m.name}${m.me ? ` <span class="me">· ${t('members.you')}</span>` : ''}</span><span class="sub">${email(m.email)}</span><span class="badge">${ROLE[m.role]}</span></div>
+    <div class="who"><span class="nm">${m.name}${m.me ? ` <span class="me">(${t('members.you')})</span>` : ''}</span><span class="sub">${email(m.email)}</span><span class="badge">${ROLE[m.role]}</span></div>
     <div class="end"><span class="badge">${ROLE[m.role]}</span>
     ${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for', { name: m.name })}" data-anchor="m${i}" data-go="${m.me ? 'C4e' : 'C4'}">${ic('more', 'md')}</button>` : ''}</div></div>`;
 }
@@ -476,12 +477,12 @@ function membersBody(opts = {}) {
   const base = opts.pendingRole ? PENDING.map((p) => ({ ...p, role: opts.pendingRole })) : PENDING;
   const pendList = opts.noPending ? [] : opts.withNew ? [NEW_INVITE, ...base] : base;
   const pend = pendList.map((p) => `<div class="item"><span class="avatar invite" aria-hidden="true">${ic('mail')}</span>
-    <div class="who"><span class="nm">${email(p.email)}</span><span class="sub">${ROLE[p.role]} · ${t('members.pending_expires', { date: p.expires })}</span></div>
+    <div class="who"><span class="nm">${email(p.email)}</span><span class="sub">${t('members.pending_expires', { date: p.expires })}</span><span class="badge">${ROLE[p.role]}</span></div>
     <div class="end">${owner ? `<button type="button" class="btn icon" aria-haspopup="menu" aria-label="${t('members.actions_for_invite', { email: p.email })}" data-anchor="p0" data-go="C3m">${ic('more', 'md')}</button>` : ''}</div></div>`).join('');
   return `<div class="page-head"><h1 class="page-title">${t('members.title')}</h1>${owner ? `<button type="button" class="btn primary" data-go="C2">${ic('plus')}${t('members.invite')}</button>` : ''}</div>
     ${owner ? '' : `<div class="notice">${ic('info')}<span>${t('members.owner_only')}</span></div>`}
-    <section><h2 class="section-title">${t('members.section_active')} · ${members.length}</h2><div class="list">${rows}</div></section>
-    <section><h2 class="section-title">${t('members.section_pending')} · ${pendList.length}</h2><div class="list">${pend || `<p class="list-empty">${t('members.empty_pending')}</p>`}</div></section>`;
+    <section><h2 class="section-title">${t('members.section_active')}<span class="count">${members.length}</span></h2><div class="list">${rows}</div></section>
+    <section><h2 class="section-title">${t('members.section_pending')}<span class="count">${pendList.length}</span></h2><div class="list">${pend || `<p class="list-empty">${t('members.empty_pending')}</p>`}</div></section>`;
 }
 
 /* Đang tải lần đầu: khung chờ đúng hình dòng thật (KTT6). Lỗi tải: khối hai tầng + Thử lại (KTT9) */
@@ -762,7 +763,7 @@ function render() {
   placeMenu(frame, dev);
   syncToggles();
   const visible = s.hidden ? SCREENS.find((x) => x.c.join() === s.c.join() && !x.hidden) || s : s;
-  document.getElementById('nowTitle').textContent = `${s.id} · ${s.t}`;
+  document.getElementById('nowTitle').textContent = `${s.id}: ${s.t}`;
   document.getElementById('nowGroup').textContent = s.g;
   document.getElementById('notes').innerHTML = `<div class="crit"><span class="small muted">Tiêu chí:</span>${s.c.map((c) => `<span class="chip">${c}</span>`).join('')}</div>${s.n ? `<p>${s.n}</p>` : ''}`;
   for (const b of document.querySelectorAll('.shot')) b.setAttribute('aria-current', String(b.dataset.id === visible.id));
@@ -809,7 +810,7 @@ function buildLists() {
   document.getElementById('shotList').innerHTML = groups.map((g) => `<p class="group-title">${g}</p>` +
     SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<button type="button" class="shot" data-id="${s.id}"><code>${s.id}</code><span>${s.t}</span></button>`).join('')).join('');
   document.getElementById('pick').innerHTML = groups.map((g) => `<optgroup label="${g}">` +
-    SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<option value="${s.id}">${s.id} · ${s.t}</option>`).join('') + '</optgroup>').join('');
+    SCREENS.filter((s) => s.g === g && !s.hidden).map((s) => `<option value="${s.id}">${s.id}: ${s.t}</option>`).join('') + '</optgroup>').join('');
 }
 
 /* ---------- Sự kiện ---------- */

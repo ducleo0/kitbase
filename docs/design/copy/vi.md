@@ -214,7 +214,7 @@ Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) khôn
 | `commands.draft.summary` | Đổi ngày hẹn của 1 công việc |
 | `commands.draft.pending` | Chờ bạn duyệt |
 | `commands.draft.actor` | Bạn đề xuất |
-| `commands.draft.created` | Tạo lúc {time} · {date} |
+| `commands.draft.created` | Tạo lúc {time} ngày {date} |
 | `commands.draft.expires` | Có thể duyệt đến {date}, {time} |
 | `commands.draft.before` | Trước |
 | `commands.draft.after` | Sau |
@@ -284,7 +284,7 @@ Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) khôn
 | `commands.history.rejected` | Bị từ chối |
 | `commands.history.undone` | Đã hoàn tác |
 | `commands.history.failed` | Chưa thực hiện được |
-| `commands.history.source_agent` | Nguồn: Agent đề xuất · bạn duyệt |
+| `commands.history.source_agent` | Nguồn: Agent đề xuất, bạn duyệt |
 | `commands.history.source_admin` | Nguồn: thao tác trực tiếp |
 | `commands.history.source_undo` | Nguồn: hoàn tác |
 | `commands.history.reason` | Không có quyền sửa dữ liệu. |
@@ -294,48 +294,48 @@ Dữ liệu ví dụ (tên công việc, ngày hẹn, tên doanh nghiệp) khôn
 | `commands.history.run` | Lần chạy {id} |
 | `commands.history.more_done` | Đã tải thêm hoạt động |
 | `commands.history.loading_more` | Đang tải thêm… |
-| `commands.demo.label` | C03 · Xem thử thiết kế |
+| `commands.demo.label` | C03: Xem thử thiết kế |
 | `commands.demo.state` | Tình huống |
 | `commands.demo.theme` | Giao diện |
 | `commands.demo.system` | Hệ thống |
 | `commands.demo.light` | Sáng |
 | `commands.demo.dark` | Tối |
-| `commands.demo.note` | Dữ liệu mẫu · Chỉ mô phỏng thao tác |
-| `commands.demo.signs` | Kiểm dấu: Ước lượng tổng đơn hàng · Ỷ · ỹ |
-| `commands.demo.preview` | D1 · Bản nháp |
-| `commands.demo.changed` | D2 · Dữ liệu đã đổi |
-| `commands.demo.expired` | D3 · Hết hạn |
-| `commands.demo.replaced` | D4 · Đã thay thế |
-| `commands.demo.applied` | D5 · Đã áp dụng |
-| `commands.demo.business` | D6 · Bị chặn nghiệp vụ |
-| `commands.demo.permission` | D7 · Không đủ quyền duyệt |
-| `commands.demo.missing` | D8 · Không tìm thấy bản nháp |
-| `commands.demo.external` | D9 · Hiệu ứng ngoài |
-| `commands.demo.loading` | D10 · Đang tải bản nháp |
-| `commands.demo.error` | D11 · Lỗi tải bản nháp |
-| `commands.demo.empty_draft` | D12 · Chưa có bản nháp |
-| `commands.demo.undo` | U1 · Bản nháp hoàn tác |
-| `commands.demo.conflict` | U2 · Xung đột hoàn tác |
-| `commands.demo.no_undo` | U3 · Không thể hoàn tác |
-| `commands.demo.undo_external` | U4 · Hoàn tác có cảnh báo |
-| `commands.demo.history` | L1 · Nhật ký |
-| `commands.demo.detail` | L2 · Chi tiết |
-| `commands.demo.empty` | L3 · Nhật ký rỗng |
-| `commands.demo.history_loading` | L4 · Đang tải nhật ký |
-| `commands.demo.history_error` | L5 · Lỗi tải nhật ký |
-| `commands.demo.history_denied` | L6 · Không đủ quyền xem |
-| `commands.demo.history_missing` | L7 · Hoạt động không tìm thấy |
-| `commands.demo.history_undone` | L8 · Đã hoàn tác |
+| `commands.demo.note` | Dữ liệu mẫu, Chỉ mô phỏng thao tác |
+| `commands.demo.signs` | Kiểm dấu: Ước lượng tổng đơn hàng, Ỷ, ỹ |
+| `commands.demo.preview` | D1: Bản nháp |
+| `commands.demo.changed` | D2: Dữ liệu đã đổi |
+| `commands.demo.expired` | D3: Hết hạn |
+| `commands.demo.replaced` | D4: Đã thay thế |
+| `commands.demo.applied` | D5: Đã áp dụng |
+| `commands.demo.business` | D6: Bị chặn nghiệp vụ |
+| `commands.demo.permission` | D7: Không đủ quyền duyệt |
+| `commands.demo.missing` | D8: Không tìm thấy bản nháp |
+| `commands.demo.external` | D9: Hiệu ứng ngoài |
+| `commands.demo.loading` | D10: Đang tải bản nháp |
+| `commands.demo.error` | D11: Lỗi tải bản nháp |
+| `commands.demo.empty_draft` | D12: Chưa có bản nháp |
+| `commands.demo.undo` | U1: Bản nháp hoàn tác |
+| `commands.demo.conflict` | U2: Xung đột hoàn tác |
+| `commands.demo.no_undo` | U3: Không thể hoàn tác |
+| `commands.demo.undo_external` | U4: Hoàn tác có cảnh báo |
+| `commands.demo.history` | L1: Nhật ký |
+| `commands.demo.detail` | L2: Chi tiết |
+| `commands.demo.empty` | L3: Nhật ký rỗng |
+| `commands.demo.history_loading` | L4: Đang tải nhật ký |
+| `commands.demo.history_error` | L5: Lỗi tải nhật ký |
+| `commands.demo.history_denied` | L6: Không đủ quyền xem |
+| `commands.demo.history_missing` | L7: Hoạt động không tìm thấy |
+| `commands.demo.history_undone` | L8: Đã hoàn tác |
 | `commands.draft.discard` | Bỏ bản nháp |
 | `commands.draft.discarded` | Bản nháp đã được bỏ |
 | `commands.draft.discarded_body` | Dữ liệu chưa thay đổi. Bản nháp đã bỏ không thể duyệt lại. |
-| `commands.demo.discarded` | D13 · Bản nháp đã bỏ |
-| `commands.demo.apply_denied` | D14 · Quyền bị thu hồi lúc duyệt |
-| `commands.demo.external_done` | D15 · Hiệu ứng không hoàn tác được |
+| `commands.demo.discarded` | D13: Bản nháp đã bỏ |
+| `commands.demo.apply_denied` | D14: Quyền bị thu hồi lúc duyệt |
+| `commands.demo.external_done` | D15: Hiệu ứng không hoàn tác được |
 | `commands.nav.label` | Điều hướng doanh nghiệp |
 | `commands.history.view_undo` | Xem lần hoàn tác |
 | `commands.draft.pending_other` | Chờ người có quyền duyệt |
-| `commands.demo.revoked` | D16 · Quyền duyệt vừa bị thu hồi |
+| `commands.demo.revoked` | D16: Quyền duyệt vừa bị thu hồi |
 | `commands.history.workspace_created` | Tạo doanh nghiệp {name} |
 | `commands.history.rename_workspace` | Đổi tên doanh nghiệp thành {name} |
 | `commands.history.invite_member` | Mời một thành viên vào doanh nghiệp |
@@ -441,27 +441,27 @@ Màn Ứng dụng (C06-S08). `workspace.home.empty_body_apps` và `workspace.hom
 | `tasks.error.assignee_unavailable` | Không thể giao việc cho thành viên này. Chọn thành viên đang hoạt động. |
 | `tasks.error.contact_unavailable` | Không thể gắn liên hệ này. Chọn liên hệ khác để tiếp tục. |
 | `tasks.error.task_not_found` | Không tìm thấy công việc. Tải lại danh sách rồi thử lại. |
-| `apps.demo.label` | C06 · Xem thử màn Ứng dụng |
+| `apps.demo.label` | C06: Xem thử màn Ứng dụng |
 | `apps.demo.other_screen` | Màn này đã có ở demo C01 và C03. Demo C06 chỉ dựng Trang chính và Ứng dụng. |
-| `apps.demo.a1` | A1 · Chưa cài · Chủ |
-| `apps.demo.a2` | A2 · Đang tải màn |
-| `apps.demo.a3` | A3 · Lỗi tải màn |
-| `apps.demo.a4` | A4 · Danh mục rỗng |
-| `apps.demo.a5` | A5 · Đã cài · đang bật hết |
-| `apps.demo.a6` | A6 · Đã cài · Công việc đang tắt |
-| `apps.demo.a7` | A7 · Chưa cài · Nhân viên |
-| `apps.demo.a8` | A8 · Đã cài · Nhân viên |
-| `apps.demo.a9` | A9 · Mất mạng khi tạo bản nháp |
-| `apps.demo.d1` | D1 · Bản nháp cài bộ |
-| `apps.demo.d1a` | D1a · Bản nháp do agent soạn |
-| `apps.demo.d2` | D2 · Dữ liệu đã đổi |
-| `apps.demo.d3` | D3 · Bản nháp hết hạn |
-| `apps.demo.d4` | D4 · Bản nháp đã bị thay |
-| `apps.demo.d7` | D7 · Không đủ quyền duyệt |
-| `apps.demo.d13` | D13 · Đã bỏ bản nháp |
-| `apps.demo.f1` | F1 · Đã cài ở phiên khác |
-| `apps.demo.f3` | F3 · Mất mạng khi duyệt |
-| `apps.demo.h1` | H1 · Trang chính chưa cài (đề xuất) |
+| `apps.demo.a1` | A1: Chưa cài, Chủ |
+| `apps.demo.a2` | A2: Đang tải màn |
+| `apps.demo.a3` | A3: Lỗi tải màn |
+| `apps.demo.a4` | A4: Danh mục rỗng |
+| `apps.demo.a5` | A5: Đã cài, đang bật hết |
+| `apps.demo.a6` | A6: Đã cài, Công việc đang tắt |
+| `apps.demo.a7` | A7: Chưa cài, Nhân viên |
+| `apps.demo.a8` | A8: Đã cài, Nhân viên |
+| `apps.demo.a9` | A9: Mất mạng khi tạo bản nháp |
+| `apps.demo.d1` | D1: Bản nháp cài bộ |
+| `apps.demo.d1a` | D1a: Bản nháp do agent soạn |
+| `apps.demo.d2` | D2: Dữ liệu đã đổi |
+| `apps.demo.d3` | D3: Bản nháp hết hạn |
+| `apps.demo.d4` | D4: Bản nháp đã bị thay |
+| `apps.demo.d7` | D7: Không đủ quyền duyệt |
+| `apps.demo.d13` | D13: Đã bỏ bản nháp |
+| `apps.demo.f1` | F1: Đã cài ở phiên khác |
+| `apps.demo.f3` | F3: Mất mạng khi duyệt |
+| `apps.demo.h1` | H1: Trang chính chưa cài (đề xuất) |
 
 ## C05 · Admin dùng chung (`admin.*`)
 
@@ -500,7 +500,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.related_empty` | Chưa có bản ghi liên quan. |
 | `admin.related` | Bản ghi liên quan |
 | `admin.no_access` | Không có quyền xem |
-| `admin.left` | {name} · đã rời |
+| `admin.left` | {name} (đã rời) |
 | `admin.copy` | Sao chép |
 | `admin.call` | Gọi điện |
 | `admin.email` | Gửi thư |
@@ -531,7 +531,6 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.transition_denied` | Chưa thể chuyển thẳng tới trạng thái này. Chọn trạng thái được phép trong menu trên thẻ. |
 | `admin.column_empty` | Chưa có bản ghi ở trạng thái này. |
 | `admin.views` | Chế độ xem |
-| `admin.view_count` | {view} · {count} |
 | `admin.filter_short` | Lọc |
 | `admin.filter_by` | Lọc theo |
 | `admin.filter_chip` | {field}: {value} |
@@ -549,13 +548,6 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.close_quick_view` | Đóng xem nhanh |
 | `admin.open_full` | Mở trang đầy đủ |
 | `admin.fields` | Thông tin |
-| `admin.select_row` | Chọn {name} |
-| `admin.select_all` | Chọn mọi dòng đang hiện |
-| `admin.selected` | Đã chọn {count} |
-| `admin.clear_selection` | Bỏ chọn tất cả |
-| `admin.bulk_change_state` | Đổi trạng thái {count} bản ghi |
-| `admin.bulk_changed` | Đã đổi trạng thái {count} bản ghi |
-| `admin.bulk_no_common` | Các bản ghi đã chọn không có trạng thái chung để chuyển tới. Bỏ bớt lựa chọn rồi thử lại. |
 | `admin.cell_save` | Lưu thay đổi |
 | `admin.cell_saved` | Đã đổi {field} của {name} |
 | `admin.cell_save_error` | Chưa lưu được {field}. Giá trị bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm Lưu thay đổi để thử lại. |
@@ -590,7 +582,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.option_add` | Thêm lựa chọn |
 | `admin.option_remove` | Bỏ lựa chọn {n} |
 | `admin.option_archive` | Ẩn lựa chọn {n} |
-| `admin.option_archived` | {name} · đã ẩn |
+| `admin.option_archived` | {name} (đã ẩn) |
 | `admin.option_restore` | Hiện lại lựa chọn {n} |
 | `admin.option_color` | Màu của lựa chọn {n} |
 | `admin.options_required` | Thêm ít nhất một lựa chọn có tên. |
@@ -624,7 +616,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.field_actions` | Việc khác với trường {name} |
 | `admin.field_owner_only` | Chỉ Chủ doanh nghiệp thêm, sửa và lưu trữ được trường. |
 | `admin.fields_manage` | Trường dữ liệu |
-| `admin.fields_title` | Trường dữ liệu · {entity} |
+| `admin.fields_title` | Trường dữ liệu của {entity} |
 | `admin.fields_builtin` | Có sẵn trong ứng dụng |
 | `admin.fields_custom` | Doanh nghiệp tự thêm |
 | `admin.fields_archived` | Đã lưu trữ |
@@ -652,6 +644,10 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.rating_value` | {n}/5 sao |
 | `admin.rating_none` | Chưa chấm |
 | `admin.rating_star` | {n} sao |
+| `admin.filter_empty` | Trống |
+| `admin.filter_not_empty` | Có giá trị |
+| `admin.filter_equals` | Bằng… |
+| `admin.filter_apply` | Lọc |
 | `admin.option_create` | Tạo lựa chọn “{name}” |
 | `admin.field_decimals` | Số chữ số thập phân |
 | `admin.relation_target` | Liên kết tới ứng dụng |
@@ -662,7 +658,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.invalid_money` | Nhập số tiền theo đồng, chỉ gồm chữ số. |
 | `admin.invalid_long` | Không được quá {max} ký tự. |
 | `admin.kit_group` | bộ {kit} |
-| `admin.demo.twenty_title` | C05 · Admin kiểu bảng tính (đề xuất #232) |
+| `admin.demo.twenty_title` | C05: Admin kiểu bảng tính (đề xuất #232) |
 | `admin.demo.retail.kit` | Bán lẻ |
 | `admin.demo.retail.products` | Sản phẩm |
 | `admin.demo.retail.products.name` | Tên sản phẩm |
@@ -699,7 +695,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.demo.width` | Khổ xem thử |
 | `admin.demo.width_auto` | Theo cửa sổ |
 | `admin.demo.undo_stale` | Hoàn tác khi đã sửa tiếp |
-| `admin.demo.title` | C05 · Xem thử admin dùng chung |
+| `admin.demo.title` | C05: Xem thử admin dùng chung |
 | `admin.demo.screen` | Màn xem thử |
 | `admin.demo.state` | Trạng thái xem thử |
 | `admin.demo.role` | Quyền xem thử |
@@ -746,4 +742,4 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.demo.overdue` | Quá hạn |
 | `admin.demo.other` | Màn lõi dùng mẫu đã duyệt C01, C03 và C06. Mở Liên hệ hoặc Công việc để thử admin tự sinh. |
 | `admin.demo.no_modules_body` | Chưa có ứng dụng đang bật. Vào Ứng dụng để bắt đầu. |
-| `admin.demo.signs` | Ước lượng tổng đơn hàng · Ỷ · ỹ |
+| `admin.demo.signs` | Ước lượng tổng đơn hàng, Ỷ, ỹ |
