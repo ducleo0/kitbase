@@ -51,6 +51,7 @@
 | Sắp xếp | `arrow-up-down` | Nút Sắp xếp trên thanh chế độ xem (#232) |
 | Mở trang đầy đủ | `maximize-2` | Đầu side panel xem nhanh (#232, KP14) |
 | Mở điều hướng | `menu` | Nút mở điều hướng ở điện thoại (thay ký tự ☰ của prototype C05) |
+| Mở liên kết ngoài | `external-link` | Cạnh giá trị Link ở panel, điện thoại (#232 vòng 3) |
 | Quay về | `arrow-left` | "Về danh sách", nút lùi ở form (#232) |
 | Chọn doanh nghiệp | `chevrons-up-down` | Nút doanh nghiệp đầu thanh bên (#232 vòng 2, KP18) |
 | Cột (bật tắt, thứ tự) | `columns-3` | Nút Cột trên thanh chế độ xem, mục "Trường dữ liệu" trong "…" (KP17) |
@@ -78,9 +79,14 @@ Thêm 24/12/2026 (#232, KP2). Icon theo **kiểu trường** của manifest, kh�
 | Ngày giờ (`datetime`) | `calendar-clock` |
 | Liên kết bản ghi (`ref`) | `link-2` |
 | Thành viên (`member`) | `circle-user-round` |
-| Số (`int`) | `hash` |
-| Tiền (`money`) | `banknote` |
-| Có/Không (`bool`) | `square-check` (giá trị Có); giá trị Không là `square` |
+| Number (`number`, `int`) | `hash` |
+| Currency (`money`) | `banknote` |
+| Boolean (`bool`) | `square-check` (giá trị Có); giá trị Không là `square` |
+| Date and Time (`datetime`) | `calendar-clock` (cùng ngày giờ có sẵn) |
+| Multi-select (`multi`) | `tags` |
+| Link (`link`) | `globe` (không dùng `link`, dễ lẫn `link-2` của Relation) |
+| Rating (`rating`) | `star`; giá trị là sao đặc/rỗng |
+| Relation (`relation`) | `link-2` (cùng `ref`) |
 
 ## Thông báo và trạng thái
 

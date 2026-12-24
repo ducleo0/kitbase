@@ -28,6 +28,7 @@
 | chế độ xem | view, góc nhìn, khung nhìn | Cách lọc có tên sẵn của một danh sách, do ứng dụng khai: "Tất cả", "Của tôi", "Trễ hạn" (#232) |
 | xem nhanh | side panel, quick view, bảng bên | Khung bên phải mở bản ghi mà vẫn giữ bảng (#232) |
 | trường | field, thuộc tính, cột (khi nói về dữ liệu) | Một thông tin của bản ghi: Tên, Số điện thoại. "Cột" chỉ dùng khi nói về cách hiện trên bảng (#232) |
+| tên kiểu trường (Text, Number, Select…) | dịch sang tiếng Việt | Giữ tên tiếng Anh như Twenty, theo quyết định product owner 24/12/2026 (#232); câu xung quanh vẫn tiếng Việt |
 | lưu trữ (trường) | xoá, archive | Ẩn trường khỏi mọi nơi, dữ liệu vẫn giữ, khôi phục được (ADR-021) |
 | dữ liệu cá nhân | PII, thông tin nhạy cảm | Theo Nghị định 13/2023: tên, SĐT, địa chỉ, ngày sinh… của một người |
 
@@ -570,24 +571,20 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.field_name_required` | Nhập tên trường. |
 | `admin.field_name_too_long` | Tên trường không được quá 80 ký tự. |
 | `admin.kind_locked` | Kiểu dữ liệu không đổi được sau khi tạo. Cần kiểu khác thì tạo trường mới. |
-| `admin.kind.text` | Văn bản ngắn |
-| `admin.kind.text_hint` | Một dòng, tối đa 500 ký tự |
-| `admin.kind.longtext` | Văn bản dài |
-| `admin.kind.longtext_hint` | Nhiều dòng, tối đa 5.000 ký tự |
-| `admin.kind.phone` | Số điện thoại |
-| `admin.kind.phone_hint` | Số di động hoặc số bàn ở Việt Nam |
+| `admin.kind.text` | Text |
+| `admin.kind.longtext` | Long text |
+| `admin.kind.number` | Number |
+| `admin.kind.money` | Currency |
+| `admin.kind.bool` | Boolean |
+| `admin.kind.date` | Date |
+| `admin.kind.datetime` | Date and Time |
+| `admin.kind.enum` | Select |
+| `admin.kind.multi` | Multi-select |
+| `admin.kind.phone` | Phone |
 | `admin.kind.email` | Email |
-| `admin.kind.email_hint` | Một địa chỉ email |
-| `admin.kind.enum` | Lựa chọn |
-| `admin.kind.enum_hint` | Chọn một trong danh sách bạn đặt |
-| `admin.kind.date` | Ngày |
-| `admin.kind.date_hint` | Ngày, tháng, năm |
-| `admin.kind.int` | Số |
-| `admin.kind.int_hint` | Số nguyên, ví dụ số lượng |
-| `admin.kind.money` | Tiền |
-| `admin.kind.money_hint` | Số tiền theo đồng, ví dụ 1.250.000 ₫ |
-| `admin.kind.bool` | Có/Không |
-| `admin.kind.bool_hint` | Chỉ có hai giá trị: có hoặc không |
+| `admin.kind.link` | Link |
+| `admin.kind.rating` | Rating |
+| `admin.kind.relation` | Relation |
 | `admin.options` | Các lựa chọn |
 | `admin.option_label` | Lựa chọn {n} |
 | `admin.option_add` | Thêm lựa chọn |
@@ -646,7 +643,22 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.bool_yes` | Có |
 | `admin.bool_no` | Không |
 | `admin.bool_label` | {field} của {name} |
-| `admin.invalid_int` | Nhập số nguyên, chỉ gồm chữ số. |
+| `admin.invalid_number` | Nhập số, phần thập phân dùng dấu phẩy, ví dụ 12,5. |
+| `admin.invalid_whole` | Trường này chỉ nhận số nguyên, không có phần thập phân. |
+| `admin.invalid_decimals` | Tối đa {n} chữ số sau dấu phẩy. |
+| `admin.invalid_link` | Nhập địa chỉ web, ví dụ mocan.vn hoặc https://mocan.vn. |
+| `admin.open_link` | Mở {url} trong tab mới |
+| `admin.edit_value` | Sửa {field} |
+| `admin.rating_value` | {n}/5 sao |
+| `admin.rating_none` | Chưa chấm |
+| `admin.rating_star` | {n} sao |
+| `admin.option_create` | Tạo lựa chọn “{name}” |
+| `admin.field_decimals` | Số chữ số thập phân |
+| `admin.relation_target` | Liên kết tới ứng dụng |
+| `admin.relation_cardinality` | Mỗi bản ghi liên kết được tới |
+| `admin.relation_one` | Một bản ghi |
+| `admin.relation_many` | Nhiều bản ghi |
+| `admin.relation_locked` | Ứng dụng liên kết và số bản ghi không đổi được sau khi tạo. |
 | `admin.invalid_money` | Nhập số tiền theo đồng, chỉ gồm chữ số. |
 | `admin.invalid_long` | Không được quá {max} ký tự. |
 | `admin.kit_group` | bộ {kit} |

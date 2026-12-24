@@ -117,3 +117,23 @@ Kiểm: Chromium không giao diện ở 360, 768, 900, 1280, sáng và tối; 8 
 Lỗi tìm thấy và đã sửa trong lượt: lớp nổi mới mở bị đóng do bảng cuộn khi focus ô (bỏ qua cuộn 400ms đầu, focus không cuộn); bấm ô bị che một phần mở nhầm (nhấn chuột không cuộn bảng); ô đánh dấu trong lớp nổi bị kéo rộng 100%; form trường cao hơn khung (giới hạn chiều cao, tự cuộn); menu Cột tràn mép phải (đặt lại sau khi đổi rộng); "Sắp xếp" xuống hai dòng khi panel mở (không ngắt); 768–1023 thanh chế độ xem chật (Lọc, Sắp xếp, Cột chỉ còn icon, nhãn cho trình đọc màn hình); lỗi dưới ô tên trường không mất khi sửa; Esc không đóng menu Cột.
 
 Cố ý khác luật, đã ghi mã: KO6 (form trường không đóng khi bấm ra ngoài, theo đúng KO6); KI8 (`shield` dùng cho cả thiếu quyền và dữ liệu cá nhân: cùng ý "được bảo vệ", ghi ở `icons.md`). Chỗ chờ quyết: Q3 màu lựa chọn (ADR-021 chưa có `color`), Q4 kiểu số/tiền/có-không (ADR-019 §5), Q5 icon module Bán lẻ, Q6 hai thứ tự cột.
+
+## Soát #232 vòng 3 · 14 kiểu trường · 24/12/2026
+
+Phạm vi: vòng 3 trong demo, `flows/C05.md` T20–T27, `components/C05.md` vòng 3, KP17, `icons.md`, `copy/vi.md` (tên kiểu tiếng Anh, bỏ `admin.kind.*_hint`, 16 khoá mới).
+
+| Quyết định product owner | Thể hiện ở |
+|---|---|
+| Tên kiểu tiếng Anh, không dòng giải thích | Ô + → danh sách 14 kiểu (có ô tìm) |
+| Multi-select | Liên hệ › Hay mua: sửa trên ô, tạo lựa chọn mới; form điện thoại |
+| Date and Time | Công việc › Hẹn gọi lúc (giờ Việt Nam, lưu UTC) |
+| Link | Liên hệ › Trang mạng xã hội: tên miền, mở tab mới, lỗi khi sai |
+| Number thập phân | Sản phẩm › Khối lượng (kg); tạo Number chọn 0–3 chữ số |
+| Rating | Liên hệ › Mức hài lòng; form điện thoại 5 sao 44px |
+| Relation | Công việc › Sản phẩm liên quan (nhiều), Sản phẩm › Nhà cung cấp chính (một); chip mở xem nhanh bản ghi đích |
+
+Kiểm: Chromium 360/768/1280, 8 module × 6 trạng thái × 2 quyền không lỗi JS, 360px không cuộn ngang; vòng 2 chạy lại đạt; tạo Relation và Number, sửa Multi-select có tạo lựa chọn, Rating, Link sai, Number thừa chữ số thập phân, Relation nhiều, ô Relation chỉ đọc mở bản ghi đích, form điện thoại có đủ trường mới, nút sao 44 × 44. `check.py repo` đạt; i18n check đỏ như dự kiến (khoá mới).
+
+Lỗi tìm thấy và đã sửa: lớp nổi chọn nhiều quá hẹp làm nút Lưu xuống dòng (rộng `--kb-w-panel`). Còn từ vòng trước, ngoài phạm vi: chip liên hệ tên rất dài trong panel cao nhiều dòng.
+
+Cố ý khác luật: KV (tên kiểu tiếng Anh, theo quyết định product owner, ghi ở bảng thuật ngữ); ô Link có thứ bấm được thứ hai trong ô (chữ liên kết) nhưng không nằm trong vòng Tab, bàn phím mở qua panel (KA3).
