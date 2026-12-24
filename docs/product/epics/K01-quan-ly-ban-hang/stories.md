@@ -1,0 +1,457 @@
+# K01 · Kit "Quản lý bán hàng": stories và tiêu chí nghiệm thu
+
+> Trạng thái: **chờ product owner duyệt spec** · PM · 24/12/2026 · Nguồn: [brief](brief.md), `origin/main` tại `cdcc100`.
+> **18 story:** 16 `size:core` (tiền, dữ liệu khách, quyền, tồn kho dùng chung), 2 `size:routine` (S05, S13). S18 chỉ làm nếu Q5 = (b). Chưa có issue.
+> Tên bảng, trường, trạng thái theo mục "Module và bảng" của brief. "Quyền xem đơn", "quyền sửa giá"... là khoá quyền module theo ADR-015; tên khoá do Dev đặt. "Cổng N" là mục N trong "Cổng kỹ thuật" của brief (ADR-026 dự kiến).
+
+## Thứ tự và đợt
+
+```mermaid
+flowchart LR
+  subgraph D1["Đợt 1 · Sản phẩm, tồn kho"]
+    S01["S01 · Sản phẩm, nhóm hàng"] --> S02["S02 · Biến thể"]
+    S01 --> S03["S03 · Kit Bán hàng"]
+    S02 --> S04["S04 · Tồn kho, sổ biến động"]
+    S04 --> S05["S05 · Kiểm kho, điều chỉnh"]
+  end
+  subgraph D2["Đợt 2 · Đơn hàng, thu tiền"]
+    S06["S06 · Đơn nhiều dòng"] --> S07["S07 · Khách, kênh, giảm giá, phí giao"]
+    S07 --> S08["S08 · Xác nhận, huỷ, giữ hàng"]
+    S08 --> S09["S09 · Giao hàng, hoàn thành"]
+    S08 --> S10["S10 · Thu tiền đơn"]
+    S09 & S10 --> S11["S11 · Bán tại quầy"]
+  end
+  subgraph D3["Đợt 3 · Nhập hàng"]
+    S13["S13 · Nhà cung cấp"] --> S14["S14 · Phiếu nhập"]
+    S14 --> S15["S15 · Trả nhà cung cấp, công nợ"]
+  end
+  subgraph D4["Đợt 4 · Trả hàng, sổ quỹ, khách"]
+    S12["S12 · Trả hàng, hoàn tiền"]
+    S16["S16 · Sổ quỹ"]
+    S17["S17 · Lịch sử mua của khách"]
+    S18["S18 · Tổng quan (nếu Q5 = b)"]
+  end
+  S04 --> S06
+  S03 --> S06
+  S04 --> S14
+  S10 --> S15
+  S09 & S10 --> S12
+  S10 --> S16
+  S09 --> S17
+  S11 & S15 & S16 --> S18
+```
+
+| Story | Chờ thêm | Cần UX | Cần ADR |
+|---|---|---|---|
+| S01, S02 | Cổng 5 (kiểu tiền trên cột module) | Khoá chữ (`ux-lite`) | ADR-026 cổng 5 |
+| S03 | S01 | Không (màn Ứng dụng C06-S08) | Không (ADR-005, 015, 016) |
+| S04 | S02 | Khoá chữ | ADR-026 cổng 2 |
+| S05 | S04 | Khoá chữ | Không |
+| S06, S07 | S03, S04 | **Có** (luồng K01: tạo đơn nhiều dòng) | ADR-026 cổng 1, 3 |
+| S08, S09 | S07 | **Có** (chi tiết đơn, các bước) | ADR-026 cổng 2 |
+| S10 | S08 | **Có** (thu tiền đơn) | ADR-026 cổng 4 |
+| S11 | S09, S10 | **Có** (bán tại quầy) | Không thêm |
+| S12 | S09, S10 | **Có** (phiếu trả) | ADR-026 cổng 1, 4 |
+| S13 | S03 | Khoá chữ | Không |
+| S14 | S13, S04 | **Có** (phiếu nhập) | ADR-026 cổng 1, 3 |
+| S15 | S14, S10 | Khoá chữ | ADR-026 cổng 4 |
+| S16 | S10 | **Có** (sổ quỹ, tồn quỹ) | Không thêm |
+| S17 | S09 | Khoá chữ | Không (ADR-005 C3 bảng phụ) |
+| S18 | S11, S15, S16 | **Có** (màn tổng quan mới, N50) | Tech Lead xét |
+
+- Mỗi đợt xong thì product owner test trên máy được: đợt 1 quản lý hàng và tồn; đợt 2 bán online và tại quầy; đợt 3 nhập hàng; đợt 4 trả hàng, sổ quỹ.
+- Mọi story là lát dọc: lệnh, truy vấn, khai báo màn trên admin tự sinh (danh sách, chi tiết, form, bảng theo trạng thái khi có), khoá chữ, test. Màn theo mẫu C05 / #232 đã duyệt không làm prototype riêng.
+- **Mọi story kiểm chung** (không nhắc lại trong từng story):
+  - Thiếu quyền, sai workspace, module chưa bật hoặc đã tắt: bị từ chối, không đổi dữ liệu (gate C02-S06).
+  - Chạy thử không đổi gì; duyệt thì áp dụng đúng bản đã xem; dữ liệu đổi sau chạy thử thì yêu cầu bản nháp mới (C03).
+  - Mọi lệnh có nhật ký; sự kiện trong outbox cùng transaction, payload chỉ có định danh, số lượng, số tiền, trạng thái; không có tên, SĐT, địa chỉ, ghi chú.
+  - Log của mọi ca không chứa tên người nhận, SĐT, địa chỉ, ghi chú, người nộp/nhận tiền của fixture (luật 6).
+  - Tiền là số nguyên đồng, không âm trừ khi tiêu chí nói khác; thời gian lưu UTC, ngày hiểu theo giờ Việt Nam (luật 7).
+  - Hiển thị đúng ở 360px và trên máy tính; chữ lấy từ `docs/design/copy/vi.md`.
+  - `packages/platform` không nhắc id module hay kit của K01.
+  - Đổi manifest hoặc schema sự kiện thì ghi `CHANGELOG.md` của module.
+- Dữ liệu chạy nghiệm thu: theo "Ví dụ nghiệm thu" của brief.
+
+---
+
+## Đợt 1 · Sản phẩm, tồn kho
+
+### K01-S01 · Sản phẩm và nhóm hàng
+
+**Là** Chủ, **tôi muốn** ghi danh sách sản phẩm với mã, giá bán, giá vốn và nhóm hàng **để** có một nơi duy nhất tra giá thay cho sổ tay và file Excel.
+
+**Tiêu chí chấp nhận**
+
+1. Given module Sản phẩm đang bật và Chủ có quyền sửa sản phẩm, When tạo sản phẩm "Áo thun basic", giá bán 150.000đ, giá vốn 80.000đ, nhóm "Áo", Then sản phẩm lưu ở trạng thái Đang bán, có đúng một biến thể (ẩn thuộc tính) mang giá, mã, theo dõi tồn bật, cho đặt khi hết hàng tắt; có nhật ký và sự kiện tạo sản phẩm.
+2. Given tạo hoặc sửa nhóm hàng, When tên trùng một nhóm khác trong workspace (không phân biệt hoa thường, dấu: "Ao" trùng "Áo"), Then bị từ chối, nêu nhóm đang dùng tên đó; nhóm cùng tên ở workspace khác không ảnh hưởng.
+3. Given SKU hoặc mã vạch đã có ở biến thể khác trong workspace, When tạo hoặc sửa sang mã đó, Then bị từ chối với lỗi theo trường; để trống thì nhiều sản phẩm được trống.
+4. Given tên rỗng hoặc dài hơn 200 ký tự, giá bán trống hoặc âm, giá vốn âm, giá không phải số nguyên đồng, When lưu, Then bị từ chối theo trường, không ghi gì.
+5. Given danh sách sản phẩm, When tìm "ao thun", "AT-01" (SKU) hoặc mã vạch, Then ra đúng sản phẩm; lọc theo nhóm hàng và trạng thái Đang bán / Ngừng bán được.
+6. Given sản phẩm Đang bán, When Chủ chuyển sang Ngừng bán, Then sản phẩm vẫn xem được, vẫn có trong đơn cũ, nhưng không chọn được khi tạo đơn mới (S06 kiểm).
+7. Given Nhân viên chỉ có quyền xem sản phẩm, When mở danh sách, chi tiết hoặc gọi truy vấn, Then thấy giá bán nhưng **không có giá vốn** trong kết quả trả về; When sửa giá trên ô hay qua form, Then bị từ chối.
+8. Given lần sửa giá đã áp dụng, When hoàn tác và sản phẩm chưa bị sửa tiếp, Then giá về như cũ; Given lần tạo sản phẩm, When hoàn tác, Then sản phẩm không còn; nếu đã có đơn, phiếu nhập hoặc sổ tồn trỏ tới (từ S04 trở đi) thì từ chối và nêu loại dữ liệu đang trỏ (ADR-018 §4).
+9. Given C16 bước 1–4 đã merge, When Chủ thêm trường tự thêm cho Sản phẩm, Then dùng được như Liên hệ (ADR-021). Chưa merge thì bỏ qua tiêu chí này, ghi trong PR.
+
+**Agent:** tạo, sửa sản phẩm và đổi giá là công cụ soạn bản nháp; tìm sản phẩm theo tên/mã là công cụ đọc ("áo thun đen giá bao nhiêu"). Giá vốn chỉ trả cho người có quyền xem giá vốn.
+**Ngoài phạm vi:** biến thể nhiều thuộc tính (S02), tồn (S04), ảnh (N72), nhóm nhiều-nhiều (N72), thuế (N76), nhập Excel (N75).
+**Phụ thuộc:** ADR-026 cổng 5; ADR-005, 015, 016, 018, 024. Khoá chữ `ux-lite`. **Size:** core (tiền, quyền theo trường).
+
+---
+
+### K01-S02 · Biến thể theo màu, size
+
+**Là** Chủ bán quần áo, **tôi muốn** một sản phẩm có nhiều loại theo tối đa hai thuộc tính (ví dụ Màu × Size), mỗi loại có mã và giá riêng **để** bán và đếm tồn đúng từng loại.
+
+**Tiêu chí chấp nhận**
+
+1. Given sản phẩm một loại, When Chủ đặt thuộc tính "Màu" (Trắng, Đen) và "Size" (M, L), Then có đúng 4 biến thể (Trắng/M, Trắng/L, Đen/M, Đen/L), mỗi biến thể mang giá bán, giá vốn của biến thể ẩn cũ; biến thể ẩn cũ trở thành Trắng/M (giữ id để đơn, tồn cũ vẫn trỏ đúng).
+2. Given sản phẩm có biến thể, When sửa giá, SKU, mã vạch, cho đặt khi hết hàng, Đang bán của một biến thể, Then chỉ biến thể đó đổi; SKU, mã vạch vẫn duy nhất trong workspace (S01 ca 3).
+3. Given thêm giá trị "XL" cho Size, When lưu, Then thêm đúng 2 biến thể Trắng/XL, Đen/XL; biến thể cũ không đổi.
+4. Given bỏ một giá trị thuộc tính hoặc một biến thể, When biến thể đó chưa từng có đơn, phiếu nhập, sổ tồn, Then biến thể bị xoá; When đã có, Then không xoá được, chỉ chuyển Ngừng bán, và nói rõ lý do.
+5. Given thuộc tính thứ ba, hai giá trị trùng nhau trong một thuộc tính ("M", "m"), hoặc quá 100 biến thể một sản phẩm, When lưu, Then bị từ chối theo trường.
+6. Given tên hiển thị biến thể, When đọc ở mọi nơi chọn hàng, Then là "Tên sản phẩm · Giá trị 1 / Giá trị 2" (ví dụ "Áo thun basic · Đen / M"); tìm "den m" ra biến thể đó.
+7. Given lần thêm thuộc tính đã áp dụng, When hoàn tác và chưa biến thể mới nào được dùng, Then sản phẩm về một loại như trước; đã được dùng thì từ chối vì xung đột.
+
+**Agent:** thêm biến thể, sửa giá biến thể là công cụ soạn bản nháp ("thêm size XL cho áo thun").
+**Ngoài phạm vi:** thuộc tính thứ ba, combo (N73); giá theo nhóm khách.
+**Phụ thuộc:** S01. **Size:** core (tiền).
+
+---
+
+### K01-S03 · Kit "Quản lý bán hàng" cài được, quyền Nhân viên
+
+**Là** Chủ, **tôi muốn** cài kit "Quản lý bán hàng" vào workspace mới **để** có ngay Liên hệ, Công việc và các module bán hàng đã làm xong mà không phải bật từng cái.
+
+**Tiêu chí chấp nhận**
+
+1. Given workspace mới chưa cài kit, When Chủ chạy thử cài kit "Quản lý bán hàng" ở màn Ứng dụng, Then bản nháp liệt kê các module của kit (Liên hệ, Công việc, Sản phẩm và module K01 đã merge), cấu hình kit và quyền Nhân viên; When duyệt, Then tất cả bật cùng lúc trong một lần chạy.
+2. Given workspace đã cài kit "Khởi đầu", When chạy thử cài kit Bán hàng, Then bị từ chối với lý do workspace đã có kit (ADR-016 §3, Q1); dữ liệu và kit cũ không đổi.
+3. Given kit đã cài, When Nhân viên đăng nhập, Then quyền đúng bảng "Quyền mặc định" của brief cho các module đã có: xem sản phẩm, không sửa sản phẩm, không thấy giá vốn; Liên hệ, Công việc như kit "Khởi đầu".
+4. Given cấu hình kit, When đọc, Then có: tiền tố mã đơn (DH), phiếu trả (TH), phiếu nhập (PN), phiếu thu (PT), phiếu chi (PC); danh sách kênh bán; danh sách hãng giao; hạng mục thu chi; ngưỡng sắp hết mặc định (3). Module chưa merge thì phần cấu hình tương ứng thêm ở story của module đó.
+5. Given mỗi story K01 sau thêm module mới, When merge, Then kit thêm module đó với khoảng phiên bản và quyền Nhân viên tương ứng; workspace cài kit từ trước được bật module mới bằng lệnh cài module (C02-S06), không cài lại kit.
+6. Given kit, When chạy validator C02 và kiểm `JSON.parse(JSON.stringify(kit))`, Then không lỗi; kit chỉ có dữ liệu.
+7. Given thanh điều hướng sau khi cài, When mở trên 360px và máy tính, Then thấy các module của kit kèm icon (ADR-026 cổng 6).
+
+**Agent:** cài kit là công cụ soạn bản nháp đã có (C02); không thêm gì.
+**Ngoài phạm vi:** chuyển kit từ "Khởi đầu" (N77), dữ liệu mẫu (C06 Q2), đổi tên "Liên hệ" (N43, Q7).
+**Phụ thuộc:** S01; C02, C06-S08. **Size:** core (quyền).
+
+---
+
+### K01-S04 · Tồn kho, tồn ban đầu và sổ biến động
+
+**Là** Chủ, **tôi muốn** khai số tồn ban đầu và xem tồn thực, đang giữ, có thể bán của từng loại hàng cùng lịch sử tăng giảm **để** biết còn bao nhiêu hàng mà không phải đếm lại.
+
+**Tiêu chí chấp nhận**
+
+1. Given biến thể theo dõi tồn chưa có tồn, When Chủ khai tồn ban đầu 10, Then tồn thực 10, đang giữ 0, có thể bán 10; sổ biến động có một dòng lý do "Tồn ban đầu", +10, tồn sau 10, người làm, thời điểm.
+2. Given biến thể đã có dòng sổ khác "Tồn ban đầu", When khai tồn ban đầu lần nữa, Then bị từ chối, gợi ý dùng kiểm kho (S05).
+3. Given biến thể tắt theo dõi tồn, When mở tồn kho, Then không có dòng tồn và không khai được; bật lại thì bắt đầu từ 0.
+4. Given danh sách tồn kho, When xem, Then mỗi biến thể theo dõi tồn có tồn thực, đang giữ, có thể bán; lọc có tên "Sắp hết" (có thể bán ≤ ngưỡng, > 0) và "Hết hàng" (≤ 0) ra đúng biến thể; tìm theo tên, SKU, mã vạch.
+5. Given trang chi tiết một biến thể, When xem lịch sử, Then thấy sổ biến động mới nhất trước, mỗi dòng có lý do, thay đổi, tồn sau, chứng từ (nếu có), người làm.
+6. Module Kho có **lệnh dùng chung cho module khác** (qua hợp đồng công khai, cùng transaction, ADR-026 cổng 2) để: giữ hàng, nhả giữ, xuất (giảm tồn thực, có hoặc không kèm nhả giữ), nhập (tăng tồn thực); mỗi lệnh ghi một dòng sổ với lý do và chứng từ. Given giữ hàng khi có thể bán nhỏ hơn số cần và biến thể không cho đặt khi hết hàng, Then bị từ chối với mã lỗi "không đủ hàng" kèm biến thể và số có thể bán; biến thể cho đặt khi hết thì được, có thể bán thành âm.
+7. Given hai lệnh giữ hàng chạy song song trên biến thể có thể bán 1, mỗi lệnh cần 1, biến thể không cho đặt khi hết, When cả hai áp dụng, Then đúng một thành công, một bị từ chối "không đủ hàng"; tồn không âm.
+8. Given dòng sổ biến động, When bất kỳ ai (kể cả Chủ) cố sửa hoặc xoá, Then không có lệnh nào làm được; sai thì điều chỉnh bằng dòng mới.
+9. Given hoàn tác một lần khai tồn ban đầu chưa có dòng sổ sau, Then tồn về như trước và có dòng sổ đảo; có dòng sổ sau thì từ chối vì xung đột.
+10. Given Nhân viên, When xem tồn kho, Then xem được; When khai tồn ban đầu, Then bị từ chối.
+
+**Agent:** đọc tồn và sổ biến động là công cụ đọc ("áo đen M còn mấy cái"); khai tồn ban đầu là công cụ soạn bản nháp.
+**Ngoài phạm vi:** nhiều kho (N66), hàng đang về (N67), giá trị tồn kho theo giá vốn (N69).
+**Phụ thuộc:** S02; ADR-026 cổng 2. **Size:** core (dùng chung cho đơn và nhập hàng, đồng thời).
+
+---
+
+### K01-S05 · Kiểm kho và điều chỉnh tồn
+
+**Là** Chủ, **tôi muốn** đặt lại số tồn theo số đếm thực tế hoặc trừ hàng hỏng, mất, tặng **để** tồn trên máy khớp với kệ hàng.
+
+**Tiêu chí chấp nhận**
+
+1. Given biến thể tồn thực 10, When Chủ kiểm kho đặt số thực tế 9, lý do Hàng mất, Then tồn thực 9, sổ có dòng −1 lý do "Hàng mất", lý do kiểm kho và ghi chú.
+2. Given điều chỉnh kiểu cộng trừ, When Chủ ghi −2 lý do Hàng hỏng, Then tồn thực giảm 2; ghi +1 lý do Khác kèm ghi chú bắt buộc, Then tăng 1.
+3. Given số thực tế bằng tồn thực hiện tại, When lưu kiểm kho, Then không ghi dòng sổ, báo không có chênh lệch.
+4. Given đặt số thực tế nhỏ hơn số đang giữ (ví dụ đang giữ 3, đặt 2), When lưu, Then được phép, có thể bán thành âm, và kết quả báo rõ đang giữ cho đơn nhiều hơn hàng thực.
+5. Given số thực tế âm, không phải số nguyên, thay đổi bằng 0, hoặc lý do "Khác" không có ghi chú, When lưu, Then bị từ chối theo trường.
+6. Given lần điều chỉnh đã áp dụng, When hoàn tác và chưa có dòng sổ sau trên biến thể đó, Then tồn về như trước, có dòng sổ đảo; có dòng sau thì từ chối vì xung đột.
+7. Given Nhân viên, When điều chỉnh, Then bị từ chối.
+
+**Agent:** kiểm kho và điều chỉnh là công cụ soạn bản nháp ("trừ 2 áo đen M bị hỏng").
+**Ngoài phạm vi:** phiếu kiểm kho nhiều dòng, kiểm theo nhóm hàng (N66).
+**Phụ thuộc:** S04. Khoá chữ lý do. **Size:** routine.
+
+---
+
+## Đợt 2 · Đơn hàng, thu tiền
+
+### K01-S06 · Tạo đơn hàng với nhiều dòng sản phẩm
+
+**Là** Chủ hoặc Nhân viên có quyền sửa đơn, **tôi muốn** tạo đơn gồm nhiều sản phẩm với số lượng và đơn giá **để** ghi lại đơn khách đặt thay cho chép tay vào sổ.
+
+**Tiêu chí chấp nhận**
+
+1. Given module Đơn hàng đang bật, When tạo đơn với 2 dòng (Đen/M × 2 giá 150.000đ, Trắng/L × 1 giá 150.000đ), Then đơn ở trạng thái Mới, mã đơn tự tăng theo tiền tố kit (DH000001 cho đơn đầu tiên của workspace), tiền hàng 450.000đ, tổng tiền 450.000đ, chưa thanh toán; có nhật ký và sự kiện tạo đơn.
+2. Given thêm một dòng, Then tên hàng lúc bán và đơn giá được chụp từ biến thể; When sau đó Chủ đổi giá sản phẩm, Then dòng đơn đã có không đổi.
+3. Given đơn giá trên dòng được sửa (ví dụ bớt cho khách quen), When lưu, Then thành tiền và tổng tính lại đúng; đơn giá âm bị từ chối.
+4. Given đơn không có dòng, số lượng ≤ 0 hoặc không nguyên, biến thể Ngừng bán, biến thể của workspace khác, When lưu, Then bị từ chối theo dòng, không ghi gì.
+5. Given đơn Mới, When thêm, bớt, đổi dòng, Then lưu một lần cho cả đơn, nhật ký ghi dòng nào đổi; tổng tính lại.
+6. Given hai người tạo đơn cùng lúc, When cả hai áp dụng, Then hai mã đơn khác nhau, không trùng (ADR-026 cổng 3).
+7. Given đơn Mới, When xem tồn kho, Then không đổi (giữ hàng ở S08).
+8. Given lần tạo đơn, When hoàn tác và đơn chưa bị đổi tiếp, Then đơn không còn (mã đơn bị bỏ qua, không dùng lại); đã đổi tiếp thì từ chối vì xung đột.
+9. Given danh sách đơn, When xem, Then có mã đơn, khách hoặc người nhận, tổng tiền, trạng thái đơn, trạng thái thanh toán, thời điểm đặt; tìm theo mã đơn được; mới nhất trước.
+10. Given trên 360px, When tạo đơn 3 dòng bằng chọn hàng theo tên hoặc SKU, Then làm được mà không phải xoay ngang hay phóng to (đo trong buổi test trên máy, mục tiêu 2 phút cùng S07).
+
+**Agent:** tạo đơn, sửa dòng là công cụ soạn bản nháp; tìm đơn theo mã là công cụ đọc. Agent M3 dùng lệnh này để soạn đơn từ đoạn chat dán vào (N19).
+**Ngoài phạm vi:** khách, người nhận, kênh, giảm giá, phí giao (S07); giữ hàng (S08); giảm giá từng dòng; quét mã vạch (N70).
+**Phụ thuộc:** S03, S04; ADR-026 cổng 1, 3; UX luồng K01. Nếu ADR chọn mở rộng form admin chung cho dòng con, Tech Lead có thể tách phần lõi thành story riêng đứng trước. **Size:** core (tiền).
+
+---
+
+### K01-S07 · Khách, người nhận, kênh bán, giảm giá và phí giao trên đơn
+
+**Là** người tạo đơn, **tôi muốn** ghi khách, người nhận, địa chỉ, kênh bán, giảm giá và phí giao **để** đơn đủ thông tin đi giao và tính đúng tiền.
+
+**Tiêu chí chấp nhận**
+
+1. Given đơn Mới, When chọn khách là liên hệ "Anh Minh", Then đơn gắn liên hệ; người nhận và SĐT người nhận điền sẵn từ liên hệ, sửa được; địa chỉ giao điền sẵn từ đơn gần nhất của khách nếu có.
+2. Given SĐT người nhận chưa có ở liên hệ nào, When Chủ chọn "tạo liên hệ từ người nhận", Then trong cùng lần lưu tạo liên hệ mới (tên, SĐT chuẩn hoá) và gắn vào đơn; SĐT đã có thì gắn liên hệ đang dùng số đó, không tạo trùng (C06-S01 ca 3).
+3. Given đơn không chọn khách, When lưu, Then được phép (khách lẻ); danh sách đơn hiện người nhận hoặc "khách lẻ".
+4. Given kênh bán, When chọn, Then chỉ trong danh sách kênh của kit; mặc định kênh dùng gần nhất của người tạo.
+5. Given tiền hàng 300.000đ, When giảm giá 10% thì giảm 30.000đ; giảm 10.000đ thì giảm 10.000đ; phí giao 30.000đ, Then tổng = tiền hàng − giảm giá + phí giao; giảm theo % làm tròn xuống tới đồng.
+6. Given giảm giá lớn hơn tiền hàng, % ngoài 0–100, phí giao âm, SĐT người nhận sai định dạng, địa chỉ dài hơn 500 ký tự, When lưu, Then bị từ chối theo trường.
+7. Given người phụ trách, When tạo đơn, Then mặc định là người tạo; đổi được sang thành viên khác còn trong workspace (ADR-018 §5).
+8. Given Nhân viên không có quyền sửa liên hệ, When chọn "tạo liên hệ từ người nhận", Then bị từ chối, đơn vẫn lưu được nếu bỏ chọn đó.
+9. Given hoàn tác lần tạo đơn có tạo kèm liên hệ, When hoàn tác, Then cả đơn và liên hệ mới không còn; liên hệ đã bị gắn vào đơn khác thì từ chối vì xung đột.
+
+**Agent:** công cụ soạn đơn nhận khách, người nhận, địa chỉ, kênh, giảm giá, phí giao; agent khai cần đọc người nhận, SĐT, địa chỉ (`needsPii`).
+**Ngoài phạm vi:** địa chỉ có cấu trúc (N74), mã giảm giá (N68, Q4), tính phí giao theo hãng (N63).
+**Phụ thuộc:** S06; C06-S01; ADR-018. **Size:** core (dữ liệu khách, tiền).
+
+---
+
+### K01-S08 · Xác nhận, sửa, huỷ đơn và giữ hàng
+
+**Là** Chủ hoặc Nhân viên, **tôi muốn** xác nhận đơn để giữ hàng cho khách và huỷ đơn khi khách không lấy **để** không bán trùng món đã hứa và tồn luôn đúng.
+
+**Tiêu chí chấp nhận**
+
+1. Given đơn Mới có Đen/M × 2, có thể bán 10, When xác nhận, Then đơn Đã xác nhận, Đen/M đang giữ 2, có thể bán 8; sổ có dòng "Giữ cho đơn" gắn mã đơn; sự kiện đổi trạng thái kèm trạng thái cũ, mới.
+2. Given có thể bán 1, đơn cần 2, biến thể không cho đặt khi hết, When xác nhận, Then bị từ chối "không đủ hàng" nêu biến thể và số có thể bán; đơn vẫn Mới. Biến thể cho đặt khi hết thì xác nhận được.
+3. Given dòng có biến thể tắt theo dõi tồn, When xác nhận, Then không giữ gì cho dòng đó.
+4. Given đơn Đã xác nhận, When sửa số lượng dòng (2 → 3) hoặc thêm, bớt dòng, Then số đang giữ đổi đúng chênh lệch trong cùng lần lưu; không đủ hàng thì từ chối cả lần sửa.
+5. Given đơn Đã xác nhận, When bỏ xác nhận, Then về Mới và nhả toàn bộ giữ; When huỷ với lý do, Then Đã huỷ, nhả giữ; đơn Mới huỷ thì không đổi tồn. Lý do "Khác" cần ghi chú.
+6. Given đơn Đang giao, Hoàn thành hoặc Đã huỷ, When sửa dòng, Then bị từ chối; khi Đã huỷ thì không chuyển sang trạng thái nào khác.
+7. Given đơn đã có khoản thu (S10), When huỷ, Then vẫn huỷ được và kết quả báo còn tiền đã thu cần hoàn (Chủ hoàn theo S12 ca 9); không tự tạo khoản chi.
+8. Given lần xác nhận, When hoàn tác và đơn chưa chuyển tiếp, Then đơn về Mới, giữ được nhả, có dòng sổ đảo; đơn đã Đang giao thì từ chối vì xung đột.
+9. Given bảng theo trạng thái của đơn, When chuyển thẻ Mới → Đã xác nhận, Then chạy đúng lệnh xác nhận (kể cả từ chối khi không đủ hàng); bộ lọc "Chờ xác nhận" ra đúng đơn Mới.
+
+**Agent:** xác nhận, bỏ xác nhận, huỷ là công cụ soạn bản nháp ("huỷ đơn DH000012 vì khách không nghe máy").
+**Ngoài phạm vi:** xác nhận nhiều đơn một lúc (N42), tự huỷ đơn quá hạn (C09).
+**Phụ thuộc:** S07, S04; ADR-026 cổng 2; UX chi tiết đơn. **Size:** core (tồn dùng chung, đồng thời).
+
+---
+
+### K01-S09 · Giao hàng và hoàn thành đơn
+
+**Là** người xử lý đơn, **tôi muốn** ghi hãng giao, mã vận đơn, tiền thu hộ và đánh dấu giao thành công hay hoàn về **để** biết đơn nào đang trên đường và hàng nào đã rời kho.
+
+**Tiêu chí chấp nhận**
+
+1. Given đơn Đã xác nhận có người nhận, SĐT, địa chỉ, When giao đi với hãng GHTK, mã vận đơn "S123", Then đơn Đang giao; mỗi dòng theo dõi tồn: tồn thực giảm, đang giữ giảm đúng số lượng, sổ có dòng "Xuất giao đơn"; tiền thu hộ mặc định = tổng tiền − đã thu, sửa được trong 0…tổng tiền.
+2. Given đơn thiếu người nhận, SĐT hoặc địa chỉ, When giao đi bằng hãng khác "Tự giao", Then bị từ chối nêu trường thiếu; "Tự giao" không bắt buộc mã vận đơn.
+3. Given đơn Đã xác nhận, When đánh dấu khách nhận tại chỗ, Then đơn Hoàn thành, tồn thực giảm, nhả giữ; không cần người nhận, địa chỉ.
+4. Given đơn Đang giao, When giao thành công, Then Hoàn thành, ghi thời điểm; When giao không thành công, Then Hoàn về, tồn thực tăng lại đúng số đã xuất, sổ có dòng "Hàng giao không thành công về kho".
+5. Given đơn Hoàn về, When giao lại, Then Đang giao và xuất lại (không đủ hàng thì từ chối như S08 ca 2); When huỷ, Then Đã huỷ, không đổi tồn.
+6. Given đơn Đang giao, When sửa mã vận đơn, hãng, phí trả hãng, Then lưu được; tiền thu hộ chỉ sửa được khi chưa Hoàn thành.
+7. Given bộ lọc "Đang giao" và "Hoàn về", When xem, Then ra đúng đơn; tìm theo mã vận đơn được.
+8. Given lần giao đi, When hoàn tác và đơn chưa chuyển tiếp, Then về Đã xác nhận, tồn thực và đang giữ về như trước; đã Hoàn thành thì từ chối vì xung đột.
+9. Given Nhân viên có quyền sửa đơn, When giao đi, giao thành công, Then làm được.
+
+**Agent:** giao đi, giao thành công, hoàn về là công cụ soạn bản nháp; lọc đơn đang giao là công cụ đọc ("đơn nào gửi GHTK quá 5 ngày chưa xong").
+**Ngoài phạm vi:** tạo vận đơn qua API hãng, cập nhật trạng thái tự động, đối soát COD (N63); giao một phần (N73); in phiếu giao (N71).
+**Phụ thuộc:** S08. **Size:** core (tồn, tiền thu hộ, dữ liệu khách).
+
+---
+
+### K01-S10 · Thu tiền đơn và trạng thái thanh toán
+
+**Là** người bán, **tôi muốn** ghi mỗi lần khách trả tiền (chuyển khoản trước, tiền mặt, tiền COD về) **để** biết đơn nào đã thu đủ và tiền đó nằm trong sổ quỹ.
+
+**Tiêu chí chấp nhận**
+
+1. Given đơn tổng 320.000đ chưa thu, When ghi thu 100.000đ chuyển khoản, Then có khoản thu "Thu tiền đơn" mã PT tự tăng, gắn đơn, ngày hôm nay; đơn đã thu 100.000đ, Thanh toán một phần.
+2. Given thu thêm 220.000đ tiền mặt, Then đã thu 320.000đ, Đã thanh toán; thu vượt tổng tiền thì bị từ chối, nêu số còn phải thu.
+3. Given đơn Mới, Đã xác nhận, Đang giao hoặc Hoàn thành, When ghi thu, Then được; Given đơn Đã huỷ, When ghi thu, Then bị từ chối.
+4. Given tổng tiền đơn giảm sau khi đã thu (sửa dòng khi Đã xác nhận), When đã thu > tổng mới, Then lần sửa vẫn lưu được và đơn báo "thu thừa" kèm số tiền; trạng thái thanh toán là Đã thanh toán.
+5. Given số tiền ≤ 0, không nguyên, phương thức ngoài danh sách, ngày ở tương lai, When ghi thu, Then bị từ chối theo trường.
+6. Given Nhân viên có quyền sửa đơn nhưng không có quyền xem sổ quỹ, When ghi thu tiền đơn, Then làm được; When mở sổ quỹ hay danh sách thu chi, Then bị từ chối (ADR-026 cổng 4).
+7. Given bộ lọc "Chưa thu đủ" trên đơn, When xem, Then ra đơn chưa Đã huỷ có đã thu < tổng tiền.
+8. Given lần ghi thu, When hoàn tác, Then khoản thu không còn và trạng thái thanh toán tính lại; khoản thu đã bị sửa tiếp thì từ chối.
+9. Given module Thu chi, When kiểm manifest, Then khoản thu chi khai khoá xem sổ quỹ và khoá sửa thu chi khác; người nộp/nhận là dữ liệu cá nhân.
+
+**Agent:** ghi thu tiền đơn là công cụ soạn bản nháp ("anh Minh chuyển khoản 320k cho đơn DH000012"); trạng thái thanh toán là công cụ đọc.
+**Ngoài phạm vi:** cổng thanh toán, VietQR tự đối soát (N63); thu nhiều đơn một lần; hoàn tiền (S12); sổ quỹ (S16).
+**Phụ thuộc:** S08; ADR-026 cổng 4; UX thu tiền. **Size:** core (tiền, quyền).
+
+---
+
+### K01-S11 · Bán tại quầy
+
+**Là** người bán ở cửa hàng, **tôi muốn** chọn hàng, thu tiền và xong đơn trong một bước **để** không bắt khách đứng chờ.
+
+**Tiêu chí chấp nhận**
+
+1. Given có thể bán Trắng/L là 10, When tạo đơn bán tại quầy 1 Trắng/L, thu đủ 150.000đ tiền mặt, Then trong một lần lưu: đơn kênh "Tại quầy", Hoàn thành, Đã thanh toán; tồn thực Trắng/L 9, sổ có dòng "Bán tại quầy"; khoản thu PT tiền mặt gắn đơn.
+2. Given không chọn khách, When lưu, Then là khách lẻ; không cần người nhận, địa chỉ.
+3. Given tiền khách đưa 200.000đ, When nhập số khách đưa, Then kết quả trả tiền thối 50.000đ; khoản thu ghi 150.000đ (không ghi tiền thối vào sổ).
+4. Given khách trả một phần (nợ lại), When thu 100.000đ, Then đơn Hoàn thành, Thanh toán một phần, có trong bộ lọc "Chưa thu đủ".
+5. Given không đủ hàng và biến thể không cho đặt khi hết, When lưu, Then cả lần bán bị từ chối, không có đơn, không có khoản thu.
+6. Given hoàn tác lần bán tại quầy, When đơn chưa bị đổi tiếp, Then đơn, khoản thu không còn, tồn về như trước; đã có trả hàng hoặc khoản thu khác gắn đơn thì từ chối.
+7. Given người bán mở tạo đơn tại quầy trên điện thoại, When bán một món có sẵn, Then xong trong 30 giây (đo khi product owner test trên máy).
+
+**Agent:** không thêm công cụ; bán tại quầy do người làm trực tiếp.
+**Ngoài phạm vi:** quét mã vạch, ca thu ngân, két tiền (N70); in hoá đơn (N71, Q6); hoá đơn điện tử (N65).
+**Phụ thuộc:** S09, S10; UX bán tại quầy. **Size:** core (tiền, tồn).
+
+---
+
+## Đợt 3 · Nhập hàng
+
+### K01-S13 · Nhà cung cấp
+
+**Là** Chủ, **tôi muốn** lưu danh sách nhà cung cấp **để** chọn khi nhập hàng và biết còn nợ ai.
+
+**Tiêu chí chấp nhận**
+
+1. Given module Nhập hàng đang bật, When Chủ tạo nhà cung cấp "Xưởng may Bình", SĐT, email, địa chỉ, ghi chú, Then lưu được; SĐT chuẩn hoá như Liên hệ; tên bắt buộc.
+2. Given tên rỗng hoặc dài hơn 200 ký tự, SĐT, email sai định dạng, When lưu, Then bị từ chối theo trường.
+3. Given danh sách, When tìm theo tên hoặc SĐT không dấu, Then ra đúng; cột "Còn nợ" hiện 0đ khi chưa có phiếu nhập.
+4. Given Nhân viên, When mở Nhập hàng, Then không thấy module và truy vấn bị từ chối.
+5. Given hoàn tác tạo nhà cung cấp đã có phiếu nhập trỏ tới, Then bị từ chối, nêu "Phiếu nhập" (ADR-018 §4).
+6. Tên, SĐT, email, địa chỉ, ghi chú khai là dữ liệu cá nhân.
+
+**Agent:** tạo, sửa nhà cung cấp là công cụ soạn bản nháp.
+**Ngoài phạm vi:** nhà cung cấp dùng chung Liên hệ (Q8), bảng giá nhà cung cấp.
+**Phụ thuộc:** S03. **Size:** routine.
+
+---
+
+### K01-S14 · Phiếu nhập hàng
+
+**Là** Chủ, **tôi muốn** lập phiếu nhập gồm các mặt hàng, số lượng, giá nhập **để** tồn tăng đúng và biết giá vốn mới nhất.
+
+**Tiêu chí chấp nhận**
+
+1. Given phiếu nhập Nháp nhà cung cấp "Xưởng may Bình", dòng Đen/M × 20 giá nhập 85.000đ, When lưu, Then mã PN tự tăng, tổng tiền hàng 1.700.000đ, tồn chưa đổi.
+2. Given phiếu Nháp, When chuyển Đã nhập, Then mỗi dòng: tồn thực tăng, sổ có dòng "Nhập hàng" gắn mã phiếu; giá vốn của biến thể = giá nhập của dòng (cùng biến thể nhiều dòng thì lấy dòng cuối).
+3. Given dòng có biến thể tắt theo dõi tồn, When Đã nhập, Then không đổi tồn nhưng vẫn cập nhật giá vốn.
+4. Given phiếu Đã nhập, When sửa dòng, Then bị từ chối; huỷ phiếu thì Đã huỷ, tồn thực giảm lại đúng số đã nhập, sổ có dòng "Huỷ phiếu nhập"; giá vốn không đổi ngược. Nếu sau khi giảm có thể bán < 0 (hàng đã bán), Then vẫn huỷ được và báo rõ biến thể nào âm.
+5. Given phiếu đã có khoản trả nhà cung cấp (S15), When huỷ, Then bị từ chối cho tới khi hoàn tác hoặc ghi thu lại khoản đã trả.
+6. Given phiếu không có dòng, số lượng ≤ 0, giá nhập âm, biến thể của workspace khác, When lưu, Then bị từ chối theo dòng.
+7. Given phiếu không chọn nhà cung cấp, When lưu, Then được (mua lẻ); không tính vào công nợ ai.
+8. Given lần chuyển Đã nhập, When hoàn tác và chưa có dòng sổ sau trên các biến thể đó, Then về Nháp, tồn và giá vốn về như trước; có dòng sau thì từ chối vì xung đột (dùng huỷ phiếu).
+9. Given bộ lọc "Nháp", "Đã nhập", When xem, Then đúng; trang biến thể có dòng sổ trỏ về phiếu.
+
+**Agent:** lập phiếu nhập, chuyển Đã nhập là công cụ soạn bản nháp ("nhập 20 áo đen M giá 85k của xưởng Bình").
+**Ngoài phạm vi:** đặt hàng nhà cung cấp, trả hàng nhà cung cấp, lô, hạn dùng (N67, N76); giá vốn bình quân (N69).
+**Phụ thuộc:** S13, S04; ADR-026 cổng 1, 3; UX phiếu nhập. **Size:** core (tiền, tồn).
+
+---
+
+### K01-S15 · Trả tiền nhà cung cấp và công nợ
+
+**Là** Chủ, **tôi muốn** ghi các lần trả tiền cho từng phiếu nhập **để** biết còn nợ nhà cung cấp bao nhiêu.
+
+**Tiêu chí chấp nhận**
+
+1. Given phiếu Đã nhập 1.700.000đ, When ghi trả 1.000.000đ tiền mặt, Then có khoản chi "Trả nhà cung cấp" mã PC gắn phiếu; phiếu đã trả 1.000.000đ, còn nợ 700.000đ; nhà cung cấp còn nợ 700.000đ.
+2. Given lập phiếu và trả luôn, When chuyển Đã nhập kèm số trả trước, Then phiếu và khoản chi tạo trong một lần lưu.
+3. Given trả vượt số còn nợ, phiếu Nháp hoặc Đã huỷ, số tiền ≤ 0, When ghi, Then bị từ chối.
+4. Given bộ lọc "Còn nợ" trên phiếu nhập và cột "Còn nợ" trên nhà cung cấp, When xem, Then đúng tổng các phiếu.
+5. Given lần trả, When hoàn tác, Then khoản chi không còn, còn nợ tính lại.
+6. Given Nhân viên, When gọi, Then bị từ chối.
+
+**Agent:** ghi trả nhà cung cấp là công cụ soạn bản nháp; còn nợ là công cụ đọc ("còn nợ xưởng Bình bao nhiêu").
+**Ngoài phạm vi:** trả một lần cho nhiều phiếu; công nợ đầu kỳ với nhà cung cấp (xoay xở: ghi ở ghi chú nhà cung cấp).
+**Phụ thuộc:** S14, S10 (module Thu chi); ADR-026 cổng 4. **Size:** core (tiền).
+
+---
+
+## Đợt 4 · Trả hàng, sổ quỹ, khách
+
+### K01-S12 · Trả hàng và hoàn tiền
+
+**Là** Chủ, **tôi muốn** ghi khách trả một phần hay cả đơn, quyết hàng có nhập lại kho không và hoàn tiền **để** tồn và tiền vẫn đúng sau khi khách trả.
+
+**Tiêu chí chấp nhận**
+
+1. Given đơn Hoàn thành DH000012 có Đen/M × 2 đã thu 320.000đ, When Chủ lập phiếu trả 1 Đen/M, không nhập lại kho, lý do Lỗi hàng, hoàn 150.000đ chuyển khoản, Then có phiếu TH tự tăng; khoản chi "Hoàn tiền khách" mã PC gắn phiếu trả và đơn; đơn đã thu còn 170.000đ, có dấu "có trả hàng"; tồn không đổi.
+2. Given chọn nhập lại kho, When lưu, Then tồn thực tăng đúng số lượng, sổ có dòng "Khách trả hàng" gắn mã phiếu trả.
+3. Given số lượng trả vượt số đã mua trừ đã trả ở phiếu trước, When lưu, Then bị từ chối nêu số còn trả được.
+4. Given tiền hoàn vượt số đã thu còn lại, When lưu, Then bị từ chối; tiền hoàn 0đ được phép (đổi hàng, hoàn sau).
+5. Given đơn chưa Hoàn thành, When lập phiếu trả, Then bị từ chối (đơn chưa giao thì dùng huỷ hoặc sửa dòng).
+6. Given trả hết mọi dòng và hoàn hết tiền, When xem đơn, Then trạng thái thanh toán "Đã hoàn tiền".
+7. Given hoàn tác phiếu trả chưa bị đổi tiếp, Then phiếu, khoản chi và dòng sổ (nếu có) được đảo; tồn và đã thu về như trước.
+8. Given Nhân viên, When lập phiếu trả, Then bị từ chối (brief, quyền mặc định).
+9. Given đơn Đã huỷ còn đã thu 100.000đ, When Chủ ghi hoàn tiền gắn đơn (không có dòng trả), Then có khoản chi "Hoàn tiền khách" gắn đơn, đã thu về 0đ, trạng thái thanh toán "Đã hoàn tiền"; hoàn vượt số đã thu bị từ chối.
+
+**Agent:** lập phiếu trả là công cụ soạn bản nháp ("anh Minh trả 1 áo đen M lỗi, hoàn 150k").
+**Ngoài phạm vi:** đổi hàng một bước (N73), trả hàng cho nhà cung cấp (N67).
+**Phụ thuộc:** S09, S10; ADR-026 cổng 1, 4; UX phiếu trả. **Size:** core (tiền, tồn).
+
+---
+
+### K01-S16 · Sổ quỹ: thu chi khác và tồn quỹ
+
+**Là** Chủ, **tôi muốn** ghi các khoản chi như quảng cáo, lương, mặt bằng và xem mọi khoản thu chi theo ngày **để** biết tiền mặt và tiền tài khoản còn bao nhiêu.
+
+**Tiêu chí chấp nhận**
+
+1. Given lần đầu mở sổ quỹ, When Chủ khai số dư đầu tiền mặt 2.000.000đ và chuyển khoản 5.000.000đ, Then lưu một lần; khai lại lần nữa thì bị từ chối (sửa bằng hoàn tác hoặc khoản thu/chi khác).
+2. Given sổ quỹ đã có số dư đầu, When Chủ ghi chi 200.000đ hạng mục Quảng cáo, tiền mặt, Then có khoản PC; tồn quỹ tiền mặt giảm 200.000đ.
+3. Given sổ quỹ, When xem, Then mọi khoản thu chi (từ đơn, phiếu trả, phiếu nhập và thu chi khác) mới nhất trước; lọc theo khoảng ngày, loại, hạng mục, phương thức; mỗi khoản gắn chứng từ mở được chứng từ đó.
+4. Given khoảng ngày đang lọc, When xem, Then thấy tổng thu, tổng chi trong khoảng và tồn quỹ hiện tại theo từng phương thức; tồn quỹ = số dư đầu + tổng thu − tổng chi (test tích hợp kiểm trên dữ liệu ngẫu nhiên).
+5. Given khoản thu chi gắn đơn, phiếu trả hoặc phiếu nhập, When sửa hoặc xoá từ sổ quỹ, Then bị từ chối, hướng về chứng từ gốc; khoản thu chi khác sửa được số tiền, hạng mục, ngày, ghi chú.
+6. Given số tiền ≤ 0, hạng mục ngoài danh sách, ngày ở tương lai, When lưu, Then bị từ chối.
+7. Given hoàn tác một khoản thu chi khác, Then không còn, tồn quỹ tính lại.
+8. Given Nhân viên, When mở sổ quỹ, Then bị từ chối.
+
+**Agent:** ghi thu chi khác là công cụ soạn bản nháp; sổ quỹ, tồn quỹ là công cụ đọc ("tháng này chi quảng cáo bao nhiêu").
+**Ngoài phạm vi:** nhiều tài khoản ngân hàng, chuyển quỹ, đối soát sao kê, báo cáo lãi lỗ (N69).
+**Phụ thuộc:** S10; UX sổ quỹ. **Size:** core (tiền).
+
+---
+
+### K01-S17 · Lịch sử mua trên trang khách
+
+**Là** Chủ, **tôi muốn** mở một liên hệ và thấy khách đã mua bao nhiêu đơn, tổng bao nhiêu tiền, lần cuối khi nào **để** chăm sóc khách quen.
+
+**Tiêu chí chấp nhận**
+
+1. Given anh Minh có 2 đơn Hoàn thành (320.000đ, 150.000đ) và 1 đơn Đã huỷ, When mở trang anh Minh, Then thấy số đơn 2, tổng mua 470.000đ, lần mua gần nhất, và danh sách đơn của anh (cả đơn huỷ) mở được từng đơn.
+2. Given đơn có phiếu trả hoàn 150.000đ, When tính tổng mua, Then trừ số đã hoàn.
+3. Given đơn chuyển Hoàn thành, bị huỷ, trả hàng, hoặc hoàn tác các bước đó, When xem lại, Then số liệu đúng ngay sau lần chạy đó.
+4. Given danh sách liên hệ, When lọc "Đã từng mua" hoặc sắp theo tổng mua, Then đúng.
+5. Given Nhân viên không có quyền xem đơn, When mở liên hệ, Then không thấy số liệu mua và danh sách đơn.
+6. Given module Đơn hàng tắt, When mở liên hệ, Then trang liên hệ vẫn mở được, phần mua hàng không hiện (ADR-020).
+
+**Agent:** lịch sử mua của khách là công cụ đọc ("anh Minh mua bao nhiêu lần rồi").
+**Ngoài phạm vi:** nhóm khách, hạng thành viên, điểm thưởng (N68).
+**Phụ thuộc:** S09; ADR-005 C3 (bảng phụ), ADR-020. **Size:** core (dữ liệu khách).
+
+---
+
+### K01-S18 · Tổng quan bán hàng (chỉ khi Q5 = b)
+
+**Là** Chủ, **tôi muốn** mở một màn thấy hôm nay bán được bao nhiêu và việc gì cần xử lý **để** nắm tình hình trong 10 giây mỗi tối.
+
+**Tiêu chí chấp nhận**
+
+1. Given dữ liệu ví dụ nghiệm thu, When Chủ mở tổng quan, Then thấy cho Hôm nay, 7 ngày, Tháng này: doanh thu (tổng tiền đơn Hoàn thành trong khoảng, trừ tiền đã hoàn), số đơn Hoàn thành, tiền đã thu.
+2. Given When xem, Then thấy số đơn Chờ xác nhận, Đang giao, Hoàn về, Chưa thu đủ, số biến thể Sắp hết và Hết hàng, tồn quỹ theo phương thức, tổng còn nợ nhà cung cấp; mỗi số mở ra đúng danh sách đã lọc.
+3. Given "Hôm nay", When tính, Then theo ngày giờ Việt Nam (00:00–23:59 GMT+7).
+4. Given workspace không có đơn, When mở, Then mọi số là 0, không lỗi.
+5. Given Nhân viên, When mở, Then chỉ thấy các số về đơn và hàng; không thấy doanh thu, tồn quỹ, công nợ.
+
+**Agent:** các số liệu là công cụ đọc ("hôm nay bán được bao nhiêu").
+**Ngoài phạm vi:** biểu đồ, so sánh kỳ trước, lãi gộp (N69), xuất Excel (N15).
+**Phụ thuộc:** S11, S15, S16; UX màn mới (N50 mở lại một phần); Tech Lead xét có cần hợp đồng màn mới. **Size:** core (tiền).
