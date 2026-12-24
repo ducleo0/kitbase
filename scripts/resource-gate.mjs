@@ -24,6 +24,7 @@ import {
   constants,
 } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 export const lockRoot = () =>
@@ -101,7 +102,7 @@ export function tryAcquire(
 }
 
 export function holders(name, { root = lockRoot() } = {}) {
-  let entries = [];
+  let entries;
   try {
     entries = readdirSync(root);
   } catch {
@@ -151,7 +152,6 @@ export function overloaded({
   return null;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (message) => console.error(`[resource-gate] ${message}`);
 
 export async function gate(name, slots, deps = {}) {
@@ -166,7 +166,7 @@ export async function gate(name, slots, deps = {}) {
 
   const start = now();
   let lastLog = 0;
-  let slot = null;
+  let slot;
   while (!(slot = (deps.tryAcquire ?? tryAcquire)(name, slots))) {
     if (now() - start > lockWaitMs)
       throw new Error(

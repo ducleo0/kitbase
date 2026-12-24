@@ -12,7 +12,15 @@ import {
 } from './lib.mjs';
 
 export const stages = [
-  ['workflow', 'node', ['--test', 'scripts/workflow-tools.test.mjs', 'scripts/resource-gate.test.mjs']],
+  [
+    'workflow',
+    'node',
+    [
+      '--test',
+      'scripts/workflow-tools.test.mjs',
+      'scripts/resource-gate.test.mjs',
+    ],
+  ],
   ['i18n', 'node', ['apps/admin/scripts/generate-i18n.mjs', '--check']],
   ...['lint', 'typecheck', 'test', 'build', 'e2e'].map((name) => [
     name,
