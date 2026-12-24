@@ -196,11 +196,13 @@ async function fake(page: Page): Promise<Fake> {
 
 const lineCards = (page: Page) => page.locator('.record-line');
 async function addLine(page: Page, title: string) {
+  // Pin the new card by index: `.last()` would follow later additions.
+  const index = await lineCards(page).count();
   await page
     .locator('.record-lines-add')
     .getByRole('button', { name: vi['admin.create'], exact: true })
     .click();
-  const card = lineCards(page).last();
+  const card = lineCards(page).nth(index);
   await card
     .getByRole('button', {
       name: fill(vi['admin.pick'], {
