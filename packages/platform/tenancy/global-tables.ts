@@ -11,5 +11,6 @@ export const globalTables = [
   'platform.kit_version',
   'platform.job_failure',
   'platform.ops_alert',
+  'platform.ops_run', // ADR-023 §8: install-wide operation runs.
   'pgboss.*',
 ] as const;
