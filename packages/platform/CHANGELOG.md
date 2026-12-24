@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P3 · form có dòng con và tính thử
+
+- `contract-check` (ADR-026 §6.6): form nhận diện bằng `entity + mode + key` khi có `key`, form không `key` giữ nhận diện cũ. Minor: form có `key` mới, thêm `quote`, thêm ô `lines.fields` cùng binding, tăng `max`. Major: bỏ/đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, `lines.query`, `min`, binding dòng, `quote` đã có; giảm `max`; thêm `lines` vào form đã có.
+- Chi tiết từ chối (ADR-026 §6.5): `details.field` nhận đường dẫn dòng `<lines>.<i>` và `<lines>.<i>.<input>`; `fieldCodes` thêm khoá cấp dòng từ lỗi schema, không sâu hơn. Khoá cấp đầu giữ như cũ.
+- `platform.get_workspace_schema`: form sửa có dòng chỉ hiện khi actor đọc được `lines.query`; `quote` chỉ có khi actor chạy được truy vấn tính thử. Không migration, không đổi lệnh, sự kiện.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).
