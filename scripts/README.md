@@ -52,7 +52,7 @@ Không tìm thấy story thì `ok: false`, không ghi file. Thiếu nguồn khá
 Job `changes` so file đổi (base...head) rồi quyết định job nào chạy; job bị bỏ qua được GitHub tính là thành công với required checks. Lỗi khi so sánh thì chạy đủ.
 
 - `repo-checks`: luôn chạy.
-- `quality` (`pnpm verify:story`): bỏ qua khi PR/push chỉ đổi `docs/**` hoặc `*.md` ngoài `infra/`. Mọi thay đổi code vẫn chạy đủ.
+- `quality` (`pnpm verify:story`): bỏ qua khi PR/push chỉ đổi `docs/**` hoặc `*.md` ngoài `infra/`, `.claude/`, `scripts/`, `tests/` và ngoài các docs mà script/test đọc (`docs/design/**` gồm `copy/vi.md`, `docs/architecture/**`, `docs/product/epics/**`; các file này vẫn chạy `quality`). Mọi thay đổi code vẫn chạy đủ.
 - `selfhost-smoke`: chỉ chạy khi đổi `infra/selfhost/**`, `packages/platform/{config.ts,env.ts,mail/**,tenancy/migrations/**}`, `apps/api/**`, Dockerfile/compose hoặc chính `ci.yml`.
 - `concurrency`: PR có push mới thì huỷ run cũ; push lên `main` không bị huỷ.
 

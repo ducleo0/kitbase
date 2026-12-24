@@ -33,9 +33,11 @@ jobs:
           if [ -n "$BASE_SHA" ] && ! echo "$BASE_SHA" | grep -qE '^0+$' \
              && files=$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA" 2>/dev/null) \
              && [ -n "$files" ]; then
-            # code: có file không phải tài liệu (docs/** hoặc *.md), hoặc nằm trong infra/
+            # code: file không phải tài liệu thuần. Tài liệu thuần = docs/** hoặc *.md,
+            # trừ phần script/test đọc (docs/design, docs/architecture, docs/product/epics),
+            # infra/, .claude/, scripts/, tests/.
             if echo "$files" | grep -vE '^docs/|\.md$' | grep -q . \
-               || echo "$files" | grep -E '^infra/' | grep -q .; then code=true; else code=false; fi
+               || echo "$files" | grep -E '^(infra|\.claude|scripts|tests|apps|packages)/|^docs/(design|architecture|product/epics)/' | grep -q .; then code=true; else code=false; fi
             if echo "$files" | grep -qE '^(infra/selfhost/|packages/platform/config\.ts$|packages/platform/env\.ts$|packages/platform/mail/|packages/platform/tenancy/migrations/|apps/api/|\.github/workflows/ci\.yml$)|(^|/)Dockerfile[^/]*$|(^|/)(docker-)?compose[^/]*\.ya?ml$'; then
               selfhost=true; else selfhost=false; fi
           fi
