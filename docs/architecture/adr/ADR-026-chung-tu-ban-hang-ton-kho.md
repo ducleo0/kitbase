@@ -1,6 +1,7 @@
 # ADR-026 · Chứng từ bán hàng và tồn kho (K01)
 
 Trạng thái: **đã duyệt** 24/12/2026 (product owner, trong chat; ghi ở #274). Q1–Q4 theo đề xuất
+Sửa cho khớp code (24/12/2026, #281, PR #292): §3.1 (dấu vân tay), §3.2 (lệnh lồng kiểu `command` vẫn tự dựng lệnh ngược; quy ước tránh đảo hai lần), §3.4 (ví dụ tạo liên hệ). Không đổi lõi; quy ước cho module ở ADR-002 §8.
 Ngày: 2026-12-24
 Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
@@ -177,15 +178,18 @@ interface ColumnMeta { …; derived?: true }   // manifest 1.4; derived kéo the
 - **Kiểm xung đột khi hoàn tác bỏ qua cột `derived`.** Các cột khác (trạng thái, dòng chứng từ, `revision`) vẫn kiểm như cũ. Lõi tra cột `derived` từ manifest trong registry theo tên bảng, không đọc thêm database.
 - **Hệ quả bắt buộc cho người viết lệnh ngược:** lệnh ngược không được "đặt lại giá trị trước" cho cột `derived`; phải cộng trừ đúng số chênh (tồn, đã thu) hoặc tính lại từ nguồn (`customer_stats`, trạng thái thanh toán). Test bắt buộc: hoàn tác khi có lệnh khác chen vào cùng dòng tổng dồn vẫn ra đúng số.
 - Lệnh chỉ đổi cột `derived` của một chứng từ (ví dụ ghi thu làm đổi `paid_amount`) **không** tăng `revision` của chứng từ đó, để hoàn tác một lần sửa đơn không bị chặn chỉ vì có người ghi thu sau.
-- Dấu vân tay: xem Q2.
+- Dấu vân tay: Q2 (a), đã ghi vào ADR-002 §4. Bản nháp chỉ khác ở cột `derived` hoặc `autoNumber` thì duyệt được không cần nháp mới; lệnh vẫn kiểm lại điều kiện lúc áp dụng.
 
-#### 3.2 Chỉ lệnh cấp trên cùng dựng lệnh ngược
+#### 3.2 Lệnh lồng `caller` do lệnh gọi nó dựng lệnh ngược
 
-- Khi hoàn tác, lõi chỉ gọi `inverse.build` của lệnh **cấp trên cùng** của lần chạy (`depth = 0`), theo thứ tự ngược. `build` nhận thêm `nested`: danh sách lệnh lồng (tên, input, output) theo thứ tự chạy, để lệnh ngược của cha gọi lồng đúng lệnh đảo của con theo thứ tự nó tự quyết.
-- Kiểu mới `inverse: { kind: 'caller' }`: "lệnh gọi tôi chịu trách nhiệm đảo ngược". Validator chỉ nhận kiểu này cho lệnh `visibility: 'internal'`; lõi từ chối hoàn tác nếu một lệnh `caller` lại nằm ở cấp trên cùng. Lệnh lồng có `inverse: none` vẫn chặn hoàn tác cả lần chạy như hiện nay.
+Tên cũ của mục là "Chỉ lệnh cấp trên cùng dựng lệnh ngược". Bản hiện thực (K01-P2) hẹp hơn: chỉ lệnh lồng khai `caller` mới để cấp trên dựng; lệnh lồng kiểu `command` vẫn tự dựng như ADR-002 gốc. Lý do: test C01-S05 (`tests/contract/command-undo.test.ts`, `undo.nested`) đã dựa vào việc lệnh lồng kiểu `command` tự dựng lệnh ngược, và tiêu chí 8 của K01-P2 đòi giữ nguyên test cũ. Câu "hiện chỉ `platform.install_kit` gọi lồng" ở bản trước không đúng với test đó. Chi tiết và quy tắc bắt buộc ở **ADR-002 §8, "Lệnh lồng khi hoàn tác"**; tóm tắt:
+
+- Kiểu `inverse: { kind: 'caller' }`: "lệnh gọi tôi chịu trách nhiệm đảo ngược". Chỉ lệnh `visibility: 'internal'` (`defineCommand` từ chối lệnh `public`). Lệnh `caller` ở cấp trên cùng bị `command.caller_at_top_level` cả khi chạy lẫn khi hoàn tác. Lệnh lồng có `inverse: none` vẫn chặn hoàn tác cả lần chạy.
+- Lệnh kiểu `command`, ở mọi độ sâu, tự dựng lệnh ngược và nhận `nested`: mọi lệnh con cháu theo thứ tự chạy, mỗi phần tử có `name`, `depth` (tính từ lệnh đang dựng, con = 1), `input`/`output` (chỉ trường vô hướng khai trong `audit`, ADR-002 §7) và `changes` (dòng chính lệnh đó ghi).
+- Lệnh ngược của lệnh lồng tự dựng đứng **trước** lệnh ngược của cha trong lô.
+- Cha chỉ dựng lệnh đảo cho con trực tiếp (`depth: 1`) khai `caller`; bỏ qua con kiểu `command`, nếu không sẽ đảo hai lần.
 - Kiểm xung đột vẫn chạy trên **mọi** dòng `audit_change` của lần chạy, kể cả do lệnh lồng ghi.
-- Tương thích: hiện chỉ `platform.install_kit` gọi lồng và lệnh này có `inverse: none`, nên không caller nào đổi hành vi.
-- Lệnh ngược của cha là lệnh `internal`, `sources: ['undo']` của chính module (ADR-002 §8), nên người hoàn tác chỉ cần quyền của module chứng từ. Ví dụ `orders.revert_confirmation` đưa đơn về Mới và gọi lồng `inventory.move_stock` với `reserved −n`.
+- Lệnh ngược của cha là lệnh `internal`, `sources: ['undo']` của chính module (ADR-002 §8), nên người hoàn tác chỉ cần quyền của module chứng từ. Ví dụ `orders.revert_confirmation` đưa đơn về Mới và gọi lồng `inventory.move_stock` (`caller`) với `reserved −n`.
 
 #### 3.3 Quy tắc hoàn tác theo luồng
 
@@ -201,7 +205,9 @@ Mọi bước tạo `docref` ở module khác đều đồng thời đổi một
 
 #### 3.4 Lệnh lồng có kiểm quyền
 
-`ctx.execute(call, { checkPermission: true })`: lõi kiểm khoá quyền của lệnh lồng với actor như lệnh cấp trên cùng; thiếu thì `workspace.forbidden`, cả lô không lưu. Dùng khi module gọi lệnh **công khai** của module khác thay mặt người dùng, ví dụ `orders` gọi `contacts.create_contact` (S07 ca 2, 8). Mặc định giữ như ADR-002 §3 (không kiểm). Lệnh ngược của `orders` gọi lồng `contacts.revert_creation` sau khi đã xoá đơn (S07 ca 9).
+`ctx.execute(call, { checkPermission: true })`: lõi kiểm khoá quyền của lệnh lồng với actor như lệnh cấp trên cùng; thiếu thì `workspace.forbidden`, cả lô không lưu. Dùng khi module gọi lệnh của module khác thay mặt người dùng (S07 ca 2, 8). Cờ áp cho mọi lệnh lồng, công khai hay `internal`, theo khoá `permission` của lệnh đó. Mặc định giữ như ADR-002 §3 (không kiểm).
+
+Tạo liên hệ kèm đơn (S07 ca 9: hoàn tác thì cả hai mất, xoá đơn trước rồi mới xoá liên hệ): **không** gọi lồng lệnh công khai `contacts.create_contact`. Lệnh công khai không thể là `caller`, nên lõi tự đảo nó **trước** lệnh ngược của `orders`, tức xoá liên hệ khi đơn còn trỏ tới (`contacts.contact_in_use`); nếu `orders` lại tự gọi `contacts.revert_creation` thì còn đảo hai lần. Cách đúng theo ADR-002 §8 quy tắc 4: `contacts` khai một lệnh `internal`, `inverse: caller` để tạo liên hệ cho lệnh khác (cùng khoá quyền với `create_contact`), `orders` gọi nó kèm `checkPermission: true`; lệnh ngược của `orders` xoá đơn rồi gọi lồng `contacts.revert_creation` (`internal`, `sources: ['undo']`). Tên lệnh do Dev S07 đặt; thêm lệnh `internal` là minor của `contacts`.
 
 ### 4. Số chứng từ tự tăng (cổng 3)
 
