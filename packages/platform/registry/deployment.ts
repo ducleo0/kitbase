@@ -1,5 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import type { ManifestSnapshot } from './snapshot.js';
+import { compareVersions } from './semver.js';
 import { z } from 'zod';
 
 const subscriptionMetadata = z.object({
@@ -90,6 +91,38 @@ export async function registerDeployment(
       }),
     ),
   };
+}
+
+/**
+ * ADR-023 §5, §7 step 7: before a restored (or upgraded) database is opened,
+ * every module version a workspace installed has code of the same major and
+ * not older. Reads counts per (module, version) only, never a workspace; the
+ * caller passes a connection that is not subject to RLS (migration login).
+ */
+export async function assertInstalledModulesSupported(
+  db: Kysely<unknown>,
+  snapshots: readonly ManifestSnapshot[],
+) {
+  const rows = await sql<{
+    module_id: string;
+    version: string;
+    installs: string;
+  }>`select module_id, version, count(*)::text as installs from platform.module_install group by module_id, version order by module_id, version`.execute(
+    db,
+  );
+  for (const row of rows.rows) {
+    const code = snapshots.find(
+      (s) => s.kind === 'module' && s.id === row.module_id,
+    );
+    if (
+      !code ||
+      code.version.split('.')[0] !== row.version.split('.')[0] ||
+      compareVersions(code.version, row.version) < 0
+    )
+      throw new Error(
+        `Installed module not supported: ${row.module_id}@${row.version} in ${row.installs} workspace(s), code ${code ? code.version : 'missing'}`,
+      );
+  }
 }
 
 /** Startup uses SELECT only and never scans private workspace state. */

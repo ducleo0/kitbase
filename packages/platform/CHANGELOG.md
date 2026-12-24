@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## C14-S02 · khôi phục từ bản sao lưu
+
+- CLI migrate (`apps/api/src/migrate.ts`, lệnh `migrate` của image): thêm thao tác `bootstrap` (tạo role còn thiếu bằng mật khẩu hiện tại và cấp quyền cấp database, không tạo schema, để `pg_restore` nạp bản sao lưu vào database rỗng; `bootstrapDatabase` trong `runner.ts`) và tuỳ chọn `--database <tên>` cho `migrate`, `bootstrap` (cùng máy chủ, cùng đăng nhập, chỉ đổi tên database; tên `[a-z][a-z0-9_]{0,62}`). `reset` không nhận `--database`; tuỳ chọn lạ bị từ chối.
+- `migrate` qua CLI chạy thêm kiểm khởi động sau khi đăng ký snapshot (`startupCheck`): `assertDeploymentReady` và mới `assertInstalledModulesSupported` (ADR-023 §5: mỗi phiên bản module workspace đã cài phải có code cùng major, không cũ hơn; chỉ đếm theo module/phiên bản). Sai thì migrate dừng trước khi ghi dòng `migrate/ok`. Gọi `migrateDatabase` trực tiếp (test, `db:reset`) không đổi.
+- Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).

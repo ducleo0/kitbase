@@ -40,12 +40,17 @@ die() {
   printf 'FAIL %s\n' "$*" >&2
   exit 1
 }
+# Every install the smoke creates (the C14-S02 fresh server is a second one).
+installs=("$COMPOSE_PROJECT_NAME|$install")
 cleanup() {
-  local code=$?
+  local code=$? entry
   if [[ "${SMOKE_KEEP:-}" == 1 ]]; then
-    printf '\nKept project %s in %s\n' "$COMPOSE_PROJECT_NAME" "$install"
+    printf '\nKept projects %s in %s\n' "${installs[*]}" "$work"
   else
-    (cd "$install" && docker compose --env-file kitbase.env down --volumes --remove-orphans >/dev/null 2>&1) || true
+    for entry in "${installs[@]}"; do
+      (cd "${entry#*|}" && COMPOSE_PROJECT_NAME="${entry%%|*}" COMPOSE_FILE="${entry#*|}/compose.yaml:${entry#*|}/compose.ci.yaml" \
+        docker compose --env-file kitbase.env down --volumes --remove-orphans >/dev/null 2>&1) || true
+    done
     rm -rf "$work"
   fi
   exit "$code"
@@ -100,6 +105,7 @@ step "Prepare an install directory like the release bundle"
 cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/compose.ci.yaml" "$install/"
 install -m 755 "$here/kitbase" "$install/kitbase"
 install -m 755 "$here/kitbase-backup.sh" "$install/kitbase-backup.sh"
+install -m 755 "$here/kitbase-restore.sh" "$install/kitbase-restore.sh"
 printf '{\n  "version": "%s"\n}\n' "$KITBASE_VERSION" >"$install/release.json"
 # Same site block as the shipped Caddyfile, plus Caddy's internal CA.
 awk '{ print } /^\{\$KITBASE_DOMAIN\} \{$/ { print "\ttls internal" }' "$install/Caddyfile" >"$install/Caddyfile.ci"
@@ -666,6 +672,278 @@ snapshots="$(cd "$root" && node --import tsx --input-type=module -e "
     pnpm exec vitest run --config tests/selfhost/vitest.config.ts
 ) || die "isolation checks"
 pass "C01-S09 suite and install database checks"
+
+# ---------------------------------------------------------------------------
+# C14-S02: restore (ADR-023 §7)
+# ---------------------------------------------------------------------------
+psql_install() { dc exec -T postgres psql -U postgres -d "${2:-kitbase}" -At -c "$1"; }
+databases() { psql_install "select string_agg(datname, ',' order by datname) from pg_database where datname like 'kitbase%'" postgres; }
+mail_total() { curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/messages?limit=1" | json 'v.total'; }
+vn_of() { node -e 'const d=new Date(Date.parse(process.argv[1])+7*3600e3),p=(n)=>String(n).padStart(2,"0");console.log(`${p(d.getUTCDate())}/${p(d.getUTCMonth()+1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`)' "$1"; }
+without_sessions() { grep -v -E '^auth\.(session|verification)=' "$1"; }
+started_at() { docker inspect --format '{{.State.StartedAt}}' "$(container "$1")"; }
+confirm="$(tr '[:upper:]' '[:lower:]' <<<"$typed_domain")"
+: >"$work/restore-output.log"
+
+step "C14-S02: reference backup of a settled install"
+settled_counts >"$work/counts.ref.before"
+kb backup >"$work/ref-backup.log" 2>&1 || die "reference backup: $(cat "$work/ref-backup.log")"
+settled_counts >"$work/counts.ref"
+diff "$work/counts.ref.before" "$work/counts.ref" || die "data changed while taking the reference backup"
+ref="$(sed -n 's/^Backup created: //p' "$work/ref-backup.log")"
+[[ -f "$ref" && -f "${ref%.dump}.json" ]] || die "reference backup: '$ref'"
+ref_vn="$(vn_of "$(json 'v.created_at' <"${ref%.dump}.json")")"
+pass "$(basename "$ref") taken at $ref_vn (Vietnam time)"
+
+step "C14-S02 AC4: a damaged, foreign or wrong-version backup is refused before anything changes"
+expect_restore_refused() {
+  local code="$1" file="$2" output="$work/restore-refused.log"
+  shift 2
+  if printf '%s\n' "$confirm" | kb restore "$file" >"$output" 2>&1; then die "restore accepted $(basename "$file"), expected $code"; fi
+  cat "$output" >>"$work/restore-output.log"
+  grep -q "^restore: $code: " "$output" || die "expected $code: $(cat "$output")"
+  grep -q 'nothing was changed' "$output" || die "$code: does not say nothing changed: $(cat "$output")"
+  ! grep -q 'Type the domain' "$output" || die "$code: asked for confirmation before refusing"
+  local text
+  for text in "$@"; do grep -qF -- "$text" "$output" || die "$code: missing '$text' in: $(cat "$output")"; done
+  [[ "$(databases)" == kitbase ]] || die "$code: databases now $(databases)"
+}
+mkdir "$work/restore-copies"
+copy_of() {
+  cp "$ref" "$work/restore-copies/$1.dump"
+  json "JSON.stringify({ ...v, file: '$1.dump' }, null, 2)" <"${ref%.dump}.json" >"$work/restore-copies/$1.json"
+  printf '%s' "$work/restore-copies/$1.dump"
+}
+cut_copy="$(copy_of truncated)"
+head -c "$(($(wc -c <"$ref") / 2))" "$ref" >"$cut_copy"
+expect_restore_refused restore.checksum "$cut_copy" 'truncated or changed'
+lone="$(copy_of no-json)"
+rm "${lone%.dump}.json"
+expect_restore_refused restore.not_kitbase "$lone" 'no-json.json is missing'
+newer="$(copy_of newer)"
+json "JSON.stringify({ ...v, data_version: '99.0.0' }, null, 2)" <"${newer%.dump}.json" >"$work/newer.json"
+mv "$work/newer.json" "${newer%.dump}.json"
+expect_restore_refused restore.backup_newer "$newer" 'install Kitbase 99.0.0'
+cp "$install/release.json" "$work/release.json.saved"
+printf '{\n  "version": "%s",\n  "minUpgradeFrom": "0.0.1"\n}\n' "$KITBASE_VERSION" >"$install/release.json"
+expect_restore_refused restore.backup_too_old "$ref" "install Kitbase $KITBASE_VERSION, restore there" 'Kitbase 0.0.1 or newer'
+cp "$work/release.json.saved" "$install/release.json"
+# A real pg_dump with a matching .json, but of a database that is not Kitbase.
+foreign="$work/restore-copies/foreign.dump"
+dc exec -T postgres pg_dump -U postgres -Fc -d postgres >"$foreign"
+json "JSON.stringify({ ...v, file: 'foreign.dump', size: $(wc -c <"$foreign" | tr -d ' '), sha256: '$(sha256_of "$foreign")' }, null, 2)" \
+  <"${ref%.dump}.json" >"${foreign%.dump}.json"
+expect_restore_refused restore.not_kitbase "$foreign" 'does not hold a Kitbase database'
+settled_counts >"$work/counts.refused"
+diff "$work/counts.ref" "$work/counts.refused" || die "data changed after refused restores"
+session_ok || die "session lost after refused restores"
+pass "restore.checksum, restore.not_kitbase (no .json, foreign dump), restore.backup_newer, restore.backup_too_old; data, session and services untouched"
+
+step "C14-S02 AC2: the command names the point in time and changes nothing without the domain"
+for answer in "wrong.example.test" ""; do
+  before_files="$(listing)"
+  if printf '%s\n' "$answer" | kb restore "$ref" >"$work/restore-decline.log" 2>&1; then die "restore ran with answer '$answer'"; fi
+  cat "$work/restore-decline.log" >>"$work/restore-output.log"
+  grep -q 'REPLACES ALL CURRENT DATA' "$work/restore-decline.log" || die "no replace warning: $(cat "$work/restore-decline.log")"
+  grep -qF "with the data of $ref_vn (Vietnam time)" "$work/restore-decline.log" || die "backup time $ref_vn not shown: $(cat "$work/restore-decline.log")"
+  grep -q '2 workspace(s)' "$work/restore-decline.log" || die "workspace count not shown"
+  grep -q '^kitbase: restore.not_confirmed: ' "$work/restore-decline.log" || die "not refused: $(cat "$work/restore-decline.log")"
+  [[ "$(listing)" == "$before_files" ]] || die "files created without confirmation"
+done
+if kb restore "$ref" </dev/null >"$work/restore-decline.log" 2>&1; then die "restore ran without any input"; fi
+settled_counts >"$work/counts.declined"
+diff "$work/counts.ref" "$work/counts.declined" || die "data changed without confirmation"
+session_ok || die "session lost without confirmation"
+pass "backup time $ref_vn and workspace count shown; wrong, empty or no answer -> restore.not_confirmed, nothing changed"
+
+step "C14-S02 (ADR-023 §7): --drill restores into a throwaway database while Kitbase keeps running"
+api_started="$(started_at api)"
+kb restore --drill "$ref" >"$work/drill.log" 2>&1 </dev/null || die "drill: $(cat "$work/drill.log")"
+cat "$work/drill.log" | tee -a "$work/restore-output.log"
+grep -q '^Drill passed in [0-9]* s: workspaces=2 tables=[0-9]* migrations=[0-9]*; migrate and startup check ok' "$work/drill.log" ||
+  die "drill output: $(cat "$work/drill.log")"
+[[ "$(started_at api)" == "$api_started" ]] || die "drill restarted the api"
+[[ "$(databases)" == kitbase ]] || die "drill left databases: $(databases)"
+session_ok || die "session lost during the drill"
+psql_install "select kind || '|' || outcome from platform.ops_run where kind = 'drill'" | grep -qx 'drill|ok' || die "no drill row in ops_run"
+pass "drill ok, api not restarted, no database left, ops_run drill|ok"
+
+step "C14-S02 AC5: a restore failing after the stop puts Kitbase back on the current data"
+# A backup whose data is newer than this build in a way the .json does not
+# say (an unknown migration): checks pass, migrate refuses the copy.
+psql_install 'create database kitbase_forge' postgres >/dev/null
+dc exec -T postgres pg_restore -U postgres -d kitbase_forge --exit-on-error <"$ref" || die "forge restore"
+psql_install "insert into platform.kysely_migration (name, timestamp) values ('9999_from_the_future', now())" kitbase_forge >/dev/null
+forged="$work/restore-copies/forged.dump"
+dc exec -T postgres pg_dump -U postgres -Fc -d kitbase_forge >"$forged"
+psql_install 'drop database kitbase_forge' postgres >/dev/null
+json "JSON.stringify({ ...v, file: 'forged.dump', size: $(wc -c <"$forged" | tr -d ' '), sha256: '$(sha256_of "$forged")' }, null, 2)" \
+  <"${ref%.dump}.json" >"${forged%.dump}.json"
+if printf '%s\n' "$confirm" | kb restore "$forged" >"$work/restore-failed.log" 2>&1; then die "forged restore succeeded"; fi
+cat "$work/restore-failed.log" >>"$work/restore-output.log"
+grep -q '^kitbase: restore.failed: .*the current data is unchanged$' "$work/restore-failed.log" || die "failed restore: $(cat "$work/restore-failed.log")"
+grep -q 'corrupted migrations' "$work/restore-failed.log" || die "migrate reason not shown: $(cat "$work/restore-failed.log")"
+for service in api workers backup caddy; do
+  [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" == running ]] || die "$service not running again"
+done
+[[ "$(databases)" == kitbase ]] || die "failed restore left databases: $(databases)"
+settled_counts >"$work/counts.failed"
+diff "$work/counts.ref" "$work/counts.failed" || die "data changed after a failed restore"
+session_ok || die "session lost after a failed restore"
+psql_install "select outcome || '|' || code from platform.ops_run where kind = 'restore'" | grep -qx 'failed|restore.failed' ||
+  die "no failed restore row in ops_run"
+pass "restore.failed, kitbase_restore removed, services and session back on the unchanged data"
+
+step "C14-S02 AC1, AC3, AC7: restore on the same server after more work"
+# Work after the reference backup: lost by the restore, kept in pre-restore.
+[[ "$(command_a contacts.create_contact '{"name":"After backup probe"}' "$work/after.json")" == 200 ]] || die "contact after backup"
+contacts_after="$(psql_install 'select count(*) from contacts.contact')"
+# A login code issued before the restore (AC7): must not work afterwards.
+admin_mails() { curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/search?query=to:$admin" | json 'v.messages_count'; }
+admin_before="$(admin_mails)"
+api_post --fail --output /dev/null --data "{\"email\":\"$admin\"}" "$(url /api/auth/login/start)" || die "login/start before restore"
+for _ in $(seq 1 30); do
+  (($(admin_mails) > admin_before)) && break
+  sleep 1
+done
+old_otp="$(mail_text "$admin" | grep -o '[0-9]\{6\}' | head -n 1)" || true
+[[ "$old_otp" =~ ^[0-9]{6}$ ]] || die "no login code before the restore"
+mails_before="$(mail_total)"
+
+# AC5 again: the command is killed after the stop, before the switch.
+printf '%s\n' "$confirm" | "$install/kitbase" restore "$ref" >"$work/restore-killed.log" 2>&1 &
+restore_pid=$!
+deadline=$((SECONDS + 300))
+until [[ "$(databases)" == *kitbase_restore* ]]; do
+  ((SECONDS < deadline)) || die "kitbase_restore never appeared: $(cat "$work/restore-killed.log")"
+  kill -0 "$restore_pid" 2>/dev/null || die "restore ended before it could be killed: $(cat "$work/restore-killed.log")"
+  sleep 0.2
+done
+kill -9 "$restore_pid"
+wait "$restore_pid" 2>/dev/null || true
+# Its one-off container (pg_restore or migrate) finishes on its own.
+deadline=$((SECONDS + 180))
+while [[ -n "$(docker ps --quiet --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.oneoff=True)" ]]; do
+  ((SECONDS < deadline)) || die "one-off containers still running"
+  sleep 1
+done
+cat "$work/restore-killed.log" >>"$work/restore-output.log"
+for service in api caddy; do
+  [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" != running ]] || die "$service is open with a half-done restore"
+done
+! https --max-time 5 --output /dev/null "$(url /login)" 2>/dev/null || die "the login page answers during a half-done restore"
+[[ "$(psql_install 'select count(*) from contacts.contact')" == "$contacts_after" ]] || die "kitbase changed by the killed restore"
+pass "killed after the stop: nothing open to users, kitbase unchanged"
+
+mark="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+start=$SECONDS
+printf '%s\n' "$confirm" | kb restore "$ref" >"$work/restore.log" 2>&1 || die "restore: $(cat "$work/restore.log")"
+restore_seconds=$((SECONDS - start))
+cat "$work/restore.log" | tee -a "$work/restore-output.log"
+grep -q "^Restore finished in [0-9]* s: data of $ref_vn (Vietnam time), Kitbase $KITBASE_VERSION.$" "$work/restore.log" || die "restore summary"
+pre="$(sed -n 's/^  Data before the restore: //p' "$work/restore.log")"
+[[ "$pre" == "$backups/kitbase-"*"-pre-restore"*.dump && -f "$pre" ]] || die "pre-restore backup: '$pre'"
+grep -q '^New reference backup:$' "$work/restore.log" || die "no reference backup after the restore"
+[[ "$(grep -c '^Backup created: ' "$work/restore.log")" == 2 ]] || die "pre-restore and reference backups not both created"
+# AC1: the data of the backup, every table; sessions and login codes revoked.
+settled_counts >"$work/counts.restored"
+diff <(without_sessions "$work/counts.ref") <(without_sessions "$work/counts.restored") || die "restored rows differ from the backup"
+grep -qx 'auth.session=0' "$work/counts.restored" || die "sessions not revoked"
+grep -qx 'auth.verification=0' "$work/counts.restored" || die "login codes not revoked"
+# AC3: the pre-restore backup holds the work done after the reference backup.
+psql_install 'create database kitbase_pre_check' postgres >/dev/null
+dc exec -T postgres pg_restore -U postgres -d kitbase_pre_check --exit-on-error <"$pre" || die "pre-restore backup does not restore"
+[[ "$(psql_install 'select count(*) from contacts.contact' kitbase_pre_check)" == "$contacts_after" ]] || die "pre-restore backup lacks the later work"
+psql_install 'drop database kitbase_pre_check' postgres >/dev/null
+[[ "$(databases)" =~ ^kitbase,kitbase_before_restore_[0-9]{8}_[0-9]{6}$ ]] || die "databases after restore: $(databases)"
+# AC7: old session and old login code refused; nothing sent again.
+[[ "$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/a.jar" "$(url /api/me)")" == 401 ]] || die "old session still works"
+otp_status="$(api_post --output /dev/null --write-out '%{http_code}' --data "{\"email\":\"$admin\",\"otp\":\"$old_otp\"}" "$(url /api/auth/sign-in/email-otp)")"
+[[ "$otp_status" != 200 ]] || die "login code from before the restore still works"
+sleep 20
+[[ "$(mail_total)" == "$mails_before" ]] || die "emails sent again after the restore: $mails_before -> $(mail_total)"
+# The owner signs in again by email and finds the workspace.
+sign_in "$admin" "$work/a2.jar"
+[[ "$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/a2.jar" "$(url "/api/w/${workspaces[0]}/me")")" == 200 ]] || die "owner lost workspace A"
+psql_install "select kind || '|' || outcome from platform.ops_run where kind = 'restore' order by finished_at desc limit 1" | grep -qx 'restore|ok' ||
+  die "no restore row in ops_run"
+dc logs --no-color --since "$mark" migrate api workers backup >>"$work/restore-output.log" 2>&1
+pass "restored in $restore_seconds s: same rows as the backup, pre-restore backup has the later work, sessions and login codes revoked, no email sent again, owner signs in by email"
+
+step "C14-S02 AC6: isolation checks on the restored database"
+(
+  cd "$root"
+  KITBASE_INSTALL_DATABASE_URL="$(pg_url postgres "$(env_value POSTGRES_PASSWORD)")" \
+    KITBASE_INSTALL_APP_DATABASE_URL="$(pg_url kitbase_app "$(env_value KITBASE_APP_DB_PASSWORD)")" \
+    KITBASE_INSTALL_WORKSPACES="${workspaces[0]},${workspaces[1]}" \
+    KITBASE_INSTALL_SNAPSHOTS="$snapshots" \
+    pnpm exec vitest run --config tests/selfhost/vitest.config.ts
+) || die "isolation checks after restore"
+pass "install database checks on the restored data"
+
+step "C14-S02 AC1, AC6: restore on a fresh server from a copy kept elsewhere"
+mkdir "$work/offsite"
+cp "$ref" "${ref%.dump}.json" "$work/offsite/"
+kb down >/dev/null 2>&1
+first_install="$install"
+install="$work/kitbase-fresh"
+mkdir "$install"
+export COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME-fresh"
+export COMPOSE_FILE="$install/compose.yaml:$install/compose.ci.yaml"
+installs+=("$COMPOSE_PROJECT_NAME|$install")
+cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/compose.ci.yaml" \
+  "$first_install/Caddyfile.ci" "$first_install/release.json" "$install/"
+cp -R "$first_install/smoke-tls" "$install/"
+install -m 755 "$here/kitbase" "$here/kitbase-backup.sh" "$here/kitbase-restore.sh" "$install/"
+kb init >/dev/null
+for name in KITBASE_DOMAIN KITBASE_ADMIN_EMAIL SMTP_HOST SMTP_PORT SMTP_SECURITY SMTP_USER SMTP_PASSWORD MAIL_FROM_ADDRESS MAIL_FROM_NAME; do
+  set_env "$name" "$(sed -n "s/^$name=//p" "$first_install/kitbase.env" | tail -n 1)"
+done
+[[ "$(env_value POSTGRES_PASSWORD)" != "$(sed -n 's/^POSTGRES_PASSWORD=//p' "$first_install/kitbase.env")" ]] || die "fresh server reuses secrets"
+start=$SECONDS
+printf '%s\n' "$confirm" | kb restore "$work/offsite/$(basename "$ref")" >"$work/restore-fresh.log" 2>&1 ||
+  die "restore on a fresh server: $(cat "$work/restore-fresh.log")"
+fresh_seconds=$((SECONDS - start))
+cat "$work/restore-fresh.log" | tee -a "$work/restore-output.log"
+grep -q 'This install has no data yet' "$work/restore-fresh.log" || die "fresh server not recognised"
+! grep -q 'Data before the restore' "$work/restore-fresh.log" || die "pre-restore backup of an empty install"
+[[ "$(databases)" == kitbase ]] || die "databases on the fresh server: $(databases)"
+settled_counts >"$work/counts.fresh"
+diff <(without_sessions "$work/counts.ref") <(without_sessions "$work/counts.fresh") || die "fresh server rows differ from the backup"
+dc cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null
+sign_in "$admin" "$work/fresh.jar"
+[[ "$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/fresh.jar" "$(url "/api/w/${workspaces[0]}/me")")" == 200 ]] || die "owner lost workspace A on the fresh server"
+for path in members me; do
+  status="$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/fresh.jar" "$(url "/api/w/${workspaces[1]}/$path")")"
+  [[ "$status" == 403 || "$status" == 404 ]] || die "A read B /$path on the fresh server: $status"
+done
+(
+  cd "$root"
+  KITBASE_ISOLATION_SERVER_URL="$(pg_url postgres "$(env_value POSTGRES_PASSWORD)" postgres)" \
+    KITBASE_ISOLATION_APP_PASSWORD="$(env_value KITBASE_APP_DB_PASSWORD)" \
+    KITBASE_ISOLATION_SYS_PASSWORD="$(env_value KITBASE_SYS_DB_PASSWORD)" \
+    KITBASE_ISOLATION_BACKUP_PASSWORD="$(env_value KITBASE_BACKUP_DB_PASSWORD)" \
+    pnpm exec vitest run tests/contract/tenant-isolation.test.ts
+  KITBASE_INSTALL_DATABASE_URL="$(pg_url postgres "$(env_value POSTGRES_PASSWORD)")" \
+    KITBASE_INSTALL_APP_DATABASE_URL="$(pg_url kitbase_app "$(env_value KITBASE_APP_DB_PASSWORD)")" \
+    KITBASE_INSTALL_WORKSPACES="${workspaces[0]},${workspaces[1]}" \
+    KITBASE_INSTALL_SNAPSHOTS="$snapshots" \
+    pnpm exec vitest run --config tests/selfhost/vitest.config.ts
+) || die "isolation checks on the fresh server"
+dc logs --no-color migrate api workers backup >>"$work/restore-output.log" 2>&1
+pass "fresh server (new secrets) restored in $fresh_seconds s: same rows, owner signs in by email, A cannot read B, C01-S09 suite and install checks pass"
+
+step "C14-S02 AC8: no personal data or secret in restore output, logs or ops_run"
+psql_install "select kind, outcome, coalesce(code, '-'), details from platform.ops_run where kind in ('restore', 'drill') order by finished_at" \
+  >>"$work/restore-output.log"
+for marker in "$probe_name" "$probe_mail" "$probe_phone" "smoke-a@kitbase.test" "smoke-b@kitbase.test" "Smoke a" "Smoke b" "Backup probe task" "After backup probe"; do
+  ! grep -qiF -- "$marker" "$work/restore-output.log" || die "'$marker' appears in restore output, logs or ops_run"
+done
+! secrets_in "$work/restore-output.log" || die "a secret value of the fresh server was printed"
+install="$first_install"
+! secrets_in "$work/restore-output.log" || die "a secret value of the first server was printed"
+install="$work/kitbase-fresh"
+pass "file names, versions, counts and codes only"
 
 step "Memory (ADR-022 §1: record the peak on a 2 GB server)"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' \

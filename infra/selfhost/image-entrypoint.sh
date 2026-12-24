@@ -9,7 +9,18 @@ run() {
 command="${1:-}"
 [ "$#" -gt 0 ] && shift
 case "$command" in
-  migrate) run apps/api/src/migrate.ts migrate ;;
+  # migrate [migrate | bootstrap] [--database <name>]: restore and drill run
+  # them on a second database of the same server (ADR-023 §7).
+  migrate)
+    [ "$#" -gt 0 ] || set -- migrate
+    case "$1" in
+      migrate | bootstrap) run apps/api/src/migrate.ts "$@" ;;
+      *)
+        echo "Usage: kitbase-image migrate [migrate | bootstrap] [--database <name>]" >&2
+        exit 64
+        ;;
+    esac
+    ;;
   api) run apps/api/src/index.ts ;;
   workers) run apps/workers/src/index.ts ;;
   # Reads kitbase.env on stdin: `docker run --rm -i kitbase:<v> check-config < kitbase.env`
