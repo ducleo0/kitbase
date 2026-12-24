@@ -210,7 +210,7 @@ export function StateIcon({
 export function WorkspaceIcon({
   kind = 'apps',
 }: {
-  kind?: 'apps' | 'down' | 'check' | 'plus' | 'shield';
+  kind?: 'apps' | 'down' | 'updown' | 'check' | 'plus' | 'shield';
 }) {
   return (
     <svg
@@ -232,6 +232,11 @@ export function WorkspaceIcon({
         </>
       ) : kind === 'down' ? (
         <path d="m6 9 6 6 6-6" />
+      ) : kind === 'updown' ? (
+        <>
+          <path d="m7 15 5 5 5-5" />
+          <path d="m7 9 5-5 5 5" />
+        </>
       ) : kind === 'check' ? (
         <path d="M20 6 9 17l-5-5" />
       ) : kind === 'shield' ? (

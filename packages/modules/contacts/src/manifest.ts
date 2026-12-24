@@ -31,7 +31,7 @@ const editable = {
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.4.0',
+  version: '1.5.0',
   labelKey: 'contacts.module.label',
   dependsOn: {},
   permissions: [
@@ -49,6 +49,8 @@ export const contactsManifest = defineModule({
       titleField: 'name',
       labelKey: 'contacts.module.label',
       aggregateRoot: true,
+      // ADR-021 §3: workspaces may add their own fields (C16).
+      custom: true,
       columns: {
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },
