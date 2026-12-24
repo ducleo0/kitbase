@@ -22,6 +22,7 @@
 | Thành viên | `users` | Điều hướng C01, lời mời C01 |
 | Liên hệ | `contact-round` | Dòng ứng dụng C06 |
 | Công việc | `list-checks` | Dòng ứng dụng C06 |
+| Sản phẩm, Đơn hàng, Kho, Nhà cung cấp, Thu chi, Khuyến mãi (kit Bán lẻ giả) | `shopping-bag`, `receipt`, `warehouse`, `truck`, `wallet`, `ticket-percent` | Chỉ demo #232 vòng 2; cần vào danh sách icon manifest khi có kit (Q5) |
 | Nhật ký | `history` | Chưa dùng: mục Nhật ký ở điều hướng hiện chưa có icon |
 | Cài đặt | `settings` | Điều hướng C01 |
 | Tài khoản, phiên đăng nhập | `monitor-smartphone` | Đăng xuất mọi thiết bị C01 |
@@ -51,6 +52,16 @@
 | Mở trang đầy đủ | `maximize-2` | Đầu side panel xem nhanh (#232, KP14) |
 | Mở điều hướng | `menu` | Nút mở điều hướng ở điện thoại (thay ký tự ☰ của prototype C05) |
 | Quay về | `arrow-left` | "Về danh sách", nút lùi ở form (#232) |
+| Chọn doanh nghiệp | `chevrons-up-down` | Nút doanh nghiệp đầu thanh bên (#232 vòng 2, KP18) |
+| Cột (bật tắt, thứ tự) | `columns-3` | Nút Cột trên thanh chế độ xem, mục "Trường dữ liệu" trong "…" (KP17) |
+| Kéo đổi thứ tự | `grip-vertical` | Tay kéo trong menu Cột (KP17) |
+| Ẩn cột | `eye-off` | Menu tiêu đề cột |
+| Sắp tăng dần / giảm dần | `arrow-up-narrow-wide` / `arrow-down-wide-narrow` | Menu tiêu đề cột |
+| Sửa trường | `pencil` | Menu tiêu đề cột, "…" ở trang Trường dữ liệu |
+| Lưu trữ, ẩn lựa chọn | `archive` | Lưu trữ trường, ẩn lựa chọn đã lưu |
+| Khôi phục, hiện lại | `archive-restore` | Khôi phục trường, hiện lại lựa chọn |
+| Chuyển lên / xuống | `arrow-up` / `arrow-down` | Thứ tự trường ở trang Trường dữ liệu |
+| Dữ liệu cá nhân | `shield` | Dấu ở trang Trường dữ liệu (cùng icon với thiếu quyền: cả hai là "được bảo vệ") |
 
 ## Kiểu trường (đầu cột bảng lưới, nhãn trường ở side panel)
 
@@ -67,6 +78,9 @@ Thêm 24/12/2026 (#232, KP2). Icon theo **kiểu trường** của manifest, kh�
 | Ngày giờ (`datetime`) | `calendar-clock` |
 | Liên kết bản ghi (`ref`) | `link-2` |
 | Thành viên (`member`) | `circle-user-round` |
+| Số (`int`) | `hash` |
+| Tiền (`money`) | `banknote` |
+| Có/Không (`bool`) | `square-check` (giá trị Có); giá trị Không là `square` |
 
 ## Thông báo và trạng thái
 

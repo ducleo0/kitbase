@@ -95,3 +95,25 @@ Phạm vi soát: chỉ phần mới (`screens/C05-twenty-demo.html`, mục #232 
 Lỗi tìm thấy và đã sửa trong lượt: đổi token px sai đơn vị làm cột ô chọn rộng 704px; ô chọn-tất-cả còn hiện lúc đang tải; câu lỗi trong ô sửa rớt icon xuống dòng riêng; khung xem thử ở điện thoại thật bị chân trang đè (nay cả trang cuộn). Cặp màu mới đã đo, ghi trong `components/C05.md`.
 
 Cố ý khác luật, đã ghi mã: KT2 (tên màn `lg` trong thanh 56px), KV4 (chữ gợi ý ô tìm là nhãn, có `aria-label`), KO6 (bấm ra ngoài ô sửa là lưu), KS7 (vòng focus thu vào ô, vùng chạm chip nới). Còn mở: Q1 lệnh hàng loạt / ô chọn đầu dòng, Q2 `sorts` của Liên hệ (flow C05 mục #232). Chưa làm: `generated i18n` chưa sinh lại cho khoá mới (vùng Dev).
+
+## Soát #232 vòng 2 · trường tự thêm, cột, nhiều module · 24/12/2026
+
+Phạm vi: phần vòng 2 trong `screens/C05-twenty-demo.html`, `flows/C05.md` (T11–T19, Q3–Q6), `components/C05.md` (vòng 2), KP17, KP18, KM15, token `--kb-tag-1..6`, `icons.md`.
+
+| Yêu cầu product owner (#232) | Thể hiện ở |
+|---|---|
+| Nút + cuối hàng tiêu đề, chọn tên và kiểu | Liên hệ ≥768px → ô +; T13 |
+| 9 kiểu: văn bản ngắn, dài, SĐT, email, lựa chọn (danh sách + màu), ngày, số, tiền, có/không | Danh sách kiểu; trường có sẵn Hạng khách, Ngày sinh, Điểm tích luỹ, Chi phí dự kiến; Sản phẩm (tiền, số, lựa chọn, có/không) |
+| Hỏi dữ liệu cá nhân (pii) | Form trường; dấu ở trang Trường dữ liệu |
+| Sửa tên, đổi thứ tự, lưu trữ (không xoá) | Menu tiêu đề cột; "…" ở trang Trường dữ liệu; khối Đã lưu trữ (Số Zalo) |
+| Quyền theo ADR-021 (chỉ Chủ) | Quyền xem thử "Chỉ xem": không +, trang Trường dữ liệu chỉ đọc |
+| Mỗi kiểu có ô hiển thị và ô sửa ở bảng, side panel, form điện thoại | Bảng kiểu trong flow; 360px → Liên hệ → bản ghi → Sửa bản ghi |
+| Dưới 768px chỉ quản lý trường trong cài đặt module | 360px: "…" → Trường dữ liệu; không có ô + |
+| Menu Cột: bật tắt, kéo thứ tự, lưu trình duyệt | Nút Cột; T17 |
+| Thanh bên 8 module, chuyển doanh nghiệp, một doanh nghiệp một kit | Nút doanh nghiệp đầu thanh bên; Spa Hoa Sen · bộ Khởi đầu |
+
+Kiểm: Chromium không giao diện ở 360, 768, 900, 1280, sáng và tối; 8 module × 6 trạng thái × 2 quyền × 3 khổ không lỗi JS, 360px không cuộn ngang trang. Bàn phím: dòng đầu → ↑ tiêu đề → End ô + → Enter → chọn Có/Không → gõ tên → Enter → focus ở tiêu đề cột mới → ↓ → Space đổi giá trị, toast Hoàn tác. `python3 scripts/check.py repo` đạt. `generate-i18n --check` báo "Stale i18n" đúng như dự kiến (khoá mới; Dev chạy `pnpm i18n:generate`, ngoài vùng UX).
+
+Lỗi tìm thấy và đã sửa trong lượt: lớp nổi mới mở bị đóng do bảng cuộn khi focus ô (bỏ qua cuộn 400ms đầu, focus không cuộn); bấm ô bị che một phần mở nhầm (nhấn chuột không cuộn bảng); ô đánh dấu trong lớp nổi bị kéo rộng 100%; form trường cao hơn khung (giới hạn chiều cao, tự cuộn); menu Cột tràn mép phải (đặt lại sau khi đổi rộng); "Sắp xếp" xuống hai dòng khi panel mở (không ngắt); 768–1023 thanh chế độ xem chật (Lọc, Sắp xếp, Cột chỉ còn icon, nhãn cho trình đọc màn hình); lỗi dưới ô tên trường không mất khi sửa; Esc không đóng menu Cột.
+
+Cố ý khác luật, đã ghi mã: KO6 (form trường không đóng khi bấm ra ngoài, theo đúng KO6); KI8 (`shield` dùng cho cả thiếu quyền và dữ liệu cá nhân: cùng ý "được bảo vệ", ghi ở `icons.md`). Chỗ chờ quyết: Q3 màu lựa chọn (ADR-021 chưa có `color`), Q4 kiểu số/tiền/có-không (ADR-019 §5), Q5 icon module Bán lẻ, Q6 hai thứ tự cột.

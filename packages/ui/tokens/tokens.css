@@ -34,6 +34,15 @@
   --kb-focus: #1f5f55;           /* vòng focus (7.43 trên surface, 6.83 trên bg) */
   --kb-scrim: rgb(16 22 19 / 0.45);
 
+  /* ===== Màu nhận diện lựa chọn do doanh nghiệp đặt (KM15): chỉ tô chấm nhỏ, không tô chữ hay khối.
+     Đo với nền: surface / surface-2 (≥ 3:1 cho hình): 1 5.17/4.37 · 2 5.70/4.82 · 3 4.71/3.99 · 4 5.08/4.30 · 5 5.05/4.27 · 6 4.69/3.96 ===== */
+  --kb-tag-1: #2f6fb5; /* xanh dương */
+  --kb-tag-2: #7a52b3; /* tím */
+  --kb-tag-3: #b35c14; /* cam */
+  --kb-tag-4: #4f7a1f; /* xanh lá */
+  --kb-tag-5: #167a85; /* xanh ngọc */
+  --kb-tag-6: #6b7580; /* xám */
+
   /* ===== Màu: lớp phủ tương tác (phủ theo màu chữ, đúng trên mọi nền) ===== */
   --kb-hover: rgb(24 32 28 / 0.06);    /* nền rê của dòng, mục menu, nút ghost, nút chỉ biểu tượng */
   --kb-pressed: rgb(24 32 28 / 0.10);  /* lúc nhấn giữ; ô bấm được nằm trong dòng đang rê */
@@ -152,6 +161,12 @@
     --kb-danger-soft-hover: #4a2520;
     --kb-focus: #86d0c2;
     --kb-scrim: rgb(0 0 0 / 0.6);
+    --kb-tag-1: #7eaee6; /* tối, trên surface / surface-2: 7.31/6.43 */
+    --kb-tag-2: #b49ae3; /* 6.98/6.14 */
+    --kb-tag-3: #e39a5c; /* 7.28/6.40 */
+    --kb-tag-4: #9cc46a; /* 8.46/7.45 */
+    --kb-tag-5: #5fc2cc; /* 8.11/7.14 */
+    --kb-tag-6: #a4aeb8; /* 7.50/6.60 */
     --kb-hover: rgb(230 235 231 / 0.08);
     --kb-pressed: rgb(230 235 231 / 0.12);
     --kb-skeleton: rgb(230 235 231 / 0.08);
@@ -184,6 +199,12 @@
   --kb-danger-soft-hover: #4a2520;
   --kb-focus: #86d0c2;
   --kb-scrim: rgb(0 0 0 / 0.6);
+  --kb-tag-1: #7eaee6; /* tối, trên surface / surface-2: 7.31/6.43 */
+  --kb-tag-2: #b49ae3; /* 6.98/6.14 */
+  --kb-tag-3: #e39a5c; /* 7.28/6.40 */
+  --kb-tag-4: #9cc46a; /* 8.46/7.45 */
+  --kb-tag-5: #5fc2cc; /* 8.11/7.14 */
+  --kb-tag-6: #a4aeb8; /* 7.50/6.60 */
   --kb-hover: rgb(230 235 231 / 0.08);
   --kb-pressed: rgb(230 235 231 / 0.12);
   --kb-skeleton: rgb(230 235 231 / 0.08);

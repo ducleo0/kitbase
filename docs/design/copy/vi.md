@@ -27,6 +27,9 @@
 | công việc, việc | task, nhiệm vụ | "Công việc" là tên ứng dụng; trong câu dùng "việc" |
 | chế độ xem | view, góc nhìn, khung nhìn | Cách lọc có tên sẵn của một danh sách, do ứng dụng khai: "Tất cả", "Của tôi", "Trễ hạn" (#232) |
 | xem nhanh | side panel, quick view, bảng bên | Khung bên phải mở bản ghi mà vẫn giữ bảng (#232) |
+| trường | field, thuộc tính, cột (khi nói về dữ liệu) | Một thông tin của bản ghi: Tên, Số điện thoại. "Cột" chỉ dùng khi nói về cách hiện trên bảng (#232) |
+| lưu trữ (trường) | xoá, archive | Ẩn trường khỏi mọi nơi, dữ liệu vẫn giữ, khôi phục được (ADR-021) |
+| dữ liệu cá nhân | PII, thông tin nhạy cảm | Theo Nghị định 13/2023: tên, SĐT, địa chỉ, ngày sinh… của một người |
 
 ## C01 · Chung (`common.*`, `nav.*`)
 
@@ -559,7 +562,128 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.undo_stale` | Chưa hoàn tác được vì {name} đã được sửa tiếp sau lần này. Sửa lại trực tiếp trên ô nếu cần. |
 | `admin.stale_notice` | Có dòng vừa sửa không còn đúng thứ tự hoặc bộ lọc đang xem. Làm mới danh sách để sắp lại. |
 | `admin.row_outside` | Ngoài bộ lọc |
+| `admin.add_field` | Thêm trường |
+| `admin.field_kind_choose` | Chọn kiểu dữ liệu |
+| `admin.field_kind_back` | Chọn kiểu khác |
+| `admin.field_name` | Tên trường |
+| `admin.field_name_hint` | Tối đa 80 ký tự. Đổi tên sau được, dữ liệu vẫn giữ. |
+| `admin.field_name_required` | Nhập tên trường. |
+| `admin.field_name_too_long` | Tên trường không được quá 80 ký tự. |
+| `admin.kind_locked` | Kiểu dữ liệu không đổi được sau khi tạo. Cần kiểu khác thì tạo trường mới. |
+| `admin.kind.text` | Văn bản ngắn |
+| `admin.kind.text_hint` | Một dòng, tối đa 500 ký tự |
+| `admin.kind.longtext` | Văn bản dài |
+| `admin.kind.longtext_hint` | Nhiều dòng, tối đa 5.000 ký tự |
+| `admin.kind.phone` | Số điện thoại |
+| `admin.kind.phone_hint` | Số di động hoặc số bàn ở Việt Nam |
+| `admin.kind.email` | Email |
+| `admin.kind.email_hint` | Một địa chỉ email |
+| `admin.kind.enum` | Lựa chọn |
+| `admin.kind.enum_hint` | Chọn một trong danh sách bạn đặt |
+| `admin.kind.date` | Ngày |
+| `admin.kind.date_hint` | Ngày, tháng, năm |
+| `admin.kind.int` | Số |
+| `admin.kind.int_hint` | Số nguyên, ví dụ số lượng |
+| `admin.kind.money` | Tiền |
+| `admin.kind.money_hint` | Số tiền theo đồng, ví dụ 1.250.000 ₫ |
+| `admin.kind.bool` | Có/Không |
+| `admin.kind.bool_hint` | Chỉ có hai giá trị: có hoặc không |
+| `admin.options` | Các lựa chọn |
+| `admin.option_label` | Lựa chọn {n} |
+| `admin.option_add` | Thêm lựa chọn |
+| `admin.option_remove` | Bỏ lựa chọn {n} |
+| `admin.option_archive` | Ẩn lựa chọn {n} |
+| `admin.option_archived` | {name} · đã ẩn |
+| `admin.option_restore` | Hiện lại lựa chọn {n} |
+| `admin.option_color` | Màu của lựa chọn {n} |
+| `admin.options_required` | Thêm ít nhất một lựa chọn có tên. |
+| `admin.color.none` | Không màu |
+| `admin.color.1` | Xanh dương |
+| `admin.color.2` | Tím |
+| `admin.color.3` | Cam |
+| `admin.color.4` | Xanh lá |
+| `admin.color.5` | Xanh ngọc |
+| `admin.color.6` | Xám |
+| `admin.pii_question` | Trường này có chứa dữ liệu cá nhân không? |
+| `admin.pii_hint` | Ví dụ ngày sinh, địa chỉ, số CCCD của khách. Kitbase đánh dấu để bảo vệ dữ liệu này khi gửi cho trợ lý. |
+| `admin.pii_yes` | Có, chứa dữ liệu cá nhân |
+| `admin.pii_no` | Không |
+| `admin.pii_badge` | dữ liệu cá nhân |
+| `admin.field_created` | Đã thêm trường {name} |
+| `admin.field_saved` | Đã lưu trường {name} |
+| `admin.field_save` | Lưu trường |
+| `admin.field_cancel` | Huỷ |
+| `admin.field_kind` | Kiểu dữ liệu |
+| `admin.field_save_error` | Chưa lưu được trường. Nội dung bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm lưu lại. |
+| `admin.field_edit` | Sửa trường |
+| `admin.field_archive` | Lưu trữ trường |
+| `admin.field_archived` | Đã lưu trữ trường {name}. Dữ liệu vẫn được giữ. |
+| `admin.field_restore` | Khôi phục trường |
+| `admin.field_restored` | Đã khôi phục trường {name} |
+| `admin.field_move_up` | Chuyển lên |
+| `admin.field_move_down` | Chuyển xuống |
+| `admin.field_limit` | Đã đủ {max} trường tự thêm. Lưu trữ bớt trường không dùng rồi thêm mới. |
+| `admin.field_count` | {count}/{max} trường tự thêm |
+| `admin.field_actions` | Việc khác với trường {name} |
+| `admin.field_owner_only` | Chỉ Chủ doanh nghiệp thêm, sửa và lưu trữ được trường. |
+| `admin.fields_manage` | Trường dữ liệu |
+| `admin.fields_title` | Trường dữ liệu · {entity} |
+| `admin.fields_builtin` | Có sẵn trong ứng dụng |
+| `admin.fields_custom` | Doanh nghiệp tự thêm |
+| `admin.fields_archived` | Đã lưu trữ |
+| `admin.fields_empty` | Chưa có trường tự thêm. Thêm trường khi cần ghi thêm thông tin riêng của doanh nghiệp. |
+| `admin.fields_archived_empty` | Chưa có trường nào bị lưu trữ. |
+| `admin.page_more` | Việc khác |
+| `admin.columns` | Cột |
+| `admin.columns_title` | Cột trên bảng |
+| `admin.columns_hint` | Chỉ đổi cách hiện trên trình duyệt này, không đổi dữ liệu. |
+| `admin.column_drag` | Đổi thứ tự cột {name}. Dùng phím mũi tên lên xuống. |
+| `admin.column_fixed` | luôn hiện |
+| `admin.column_hide` | Ẩn cột |
+| `admin.column_menu` | Tuỳ chọn cột {name} |
+| `admin.columns_reset` | Về mặc định |
+| `admin.column_moved` | Đã chuyển cột {name} tới vị trí {n} |
+| `admin.bool_yes` | Có |
+| `admin.bool_no` | Không |
+| `admin.bool_label` | {field} của {name} |
+| `admin.invalid_int` | Nhập số nguyên, chỉ gồm chữ số. |
+| `admin.invalid_money` | Nhập số tiền theo đồng, chỉ gồm chữ số. |
+| `admin.invalid_long` | Không được quá {max} ký tự. |
+| `admin.kit_group` | bộ {kit} |
 | `admin.demo.twenty_title` | C05 · Admin kiểu bảng tính (đề xuất #232) |
+| `admin.demo.retail.kit` | Bán lẻ |
+| `admin.demo.retail.products` | Sản phẩm |
+| `admin.demo.retail.products.name` | Tên sản phẩm |
+| `admin.demo.retail.products.price` | Giá bán |
+| `admin.demo.retail.products.stock` | Tồn kho |
+| `admin.demo.retail.products.category` | Danh mục |
+| `admin.demo.retail.products.selling` | Đang bán |
+| `admin.demo.retail.orders` | Đơn hàng |
+| `admin.demo.retail.orders.code` | Mã đơn |
+| `admin.demo.retail.orders.customer` | Khách |
+| `admin.demo.retail.orders.total` | Tổng tiền |
+| `admin.demo.retail.orders.state` | Tình trạng |
+| `admin.demo.retail.orders.date` | Ngày đặt |
+| `admin.demo.retail.stock` | Kho |
+| `admin.demo.retail.stock.item` | Nguyên liệu |
+| `admin.demo.retail.stock.qty` | Số lượng |
+| `admin.demo.retail.stock.unit` | Đơn vị |
+| `admin.demo.retail.stock.checked` | Ngày kiểm |
+| `admin.demo.retail.suppliers` | Nhà cung cấp |
+| `admin.demo.retail.suppliers.name` | Tên nhà cung cấp |
+| `admin.demo.retail.suppliers.phone` | Số điện thoại |
+| `admin.demo.retail.suppliers.email` | Email |
+| `admin.demo.retail.cashbook` | Thu chi |
+| `admin.demo.retail.cashbook.desc` | Nội dung |
+| `admin.demo.retail.cashbook.type` | Loại |
+| `admin.demo.retail.cashbook.amount` | Số tiền |
+| `admin.demo.retail.cashbook.date` | Ngày |
+| `admin.demo.retail.promos` | Khuyến mãi |
+| `admin.demo.retail.promos.name` | Tên chương trình |
+| `admin.demo.retail.promos.code` | Mã giảm giá |
+| `admin.demo.retail.promos.percent` | Giảm (%) |
+| `admin.demo.retail.promos.end` | Ngày kết thúc |
+| `admin.demo.retail.promos.active` | Đang chạy |
 | `admin.demo.width` | Khổ xem thử |
 | `admin.demo.width_auto` | Theo cửa sổ |
 | `admin.demo.undo_stale` | Hoàn tác khi đã sửa tiếp |
