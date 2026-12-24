@@ -303,7 +303,7 @@ export function WorkspaceApp({
       const result = await request<AccountOverview>('/api/me');
       setOverview(result);
       const route =
-        /^\/w\/([^/]+)(\/(?:collections\/[^/]+(?:\/[^/]+(?:\/edit)?)?|apps|settings|members|history))?(?:\/.*)?$/.exec(
+        /^\/w\/([^/]+)(\/(?:collections\/[^/]+(?:\/new\/[^/]+|\/[^/]+(?:\/edit(?:\/[^/]+)?)?)?|apps|settings|members|history))?(?:\/.*)?$/.exec(
           window.location.pathname,
         );
       const id = route?.[1] ?? result.lastWorkspaceId;
@@ -358,7 +358,7 @@ export function WorkspaceApp({
   useEffect(() => {
     const restore = () => {
       const route =
-        /^\/w\/([^/]+)\/(collections\/[^/]+(?:\/[^/]+(?:\/edit)?)?)$/.exec(
+        /^\/w\/([^/]+)\/(collections\/[^/]+(?:\/new\/[^/]+|\/[^/]+(?:\/edit(?:\/[^/]+)?)?)?)$/.exec(
           window.location.pathname,
         );
       if (route?.[1] === selected.current && route[2])

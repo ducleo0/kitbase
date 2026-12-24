@@ -280,6 +280,11 @@ test('K01-P3 create: lines, quote, limits and line errors', async ({
   await addLine(page, items[1]?.title ?? '');
   await addLine(page, items[0]?.title ?? '');
   await expect(lineCards(page)).toHaveCount(4);
+  // Wait for the quote that fills the new lines' default quantity.
+  for (const n of [1, 2, 3])
+    await expect(
+      lineCards(page).nth(n).locator('[data-field="quantity"] input'),
+    ).toHaveValue('1');
   await page.getByRole('button', { name: vi['admin.save'] }).click();
   await expect(lines.getByRole('alert')).toHaveText(
     fill(vi['admin.lines_max'], { max: '3' }),

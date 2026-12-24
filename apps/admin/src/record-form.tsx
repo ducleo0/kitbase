@@ -207,6 +207,11 @@ export function RecordForm({
   const scheduler = useRef<QuoteScheduler<QuoteRequest, QuoteData>>(undefined);
   const quoteStarted = useRef(false);
   const focusAfter = useRef<string>(undefined);
+  /** Lines as last rendered, so a quote reply can tell which inputs it fills. */
+  const shownLines = useRef<LineState[]>([]);
+  useEffect(() => {
+    shownLines.current = lines;
+  }, [lines]);
   const register = (key: string, element: HTMLElement | null) => {
     inputs.current.set(key, element);
   };
@@ -237,7 +242,29 @@ export function RecordForm({
       if (key !== undefined && found[key] === undefined) found[key] = text;
     }
     setIssues(found);
-    if (linesMeta)
+    if (linesMeta) {
+      // An input a default fills is no longer empty: drop its error.
+      const filled = new Set<string>();
+      for (const line of shownLines.current) {
+        const index = sent.uids.indexOf(line.uid);
+        const next = applyDefaults(
+          line,
+          index < 0 ? undefined : data.lines[index]?.defaults,
+          linesMeta,
+        );
+        for (const field of linesMeta.fields)
+          if (next.values[field.input] !== line.values[field.input])
+            filled.add(lineKey(line.uid, field.input));
+      }
+      if (filled.size)
+        setErrors((current) => {
+          const kept = Object.entries(current).filter(
+            ([key]) => !filled.has(key),
+          );
+          return kept.length === Object.keys(current).length
+            ? current
+            : Object.fromEntries(kept);
+        });
       setLines((current) => {
         const next = current.map((line) => {
           const index = sent.uids.indexOf(line.uid);
@@ -251,6 +278,7 @@ export function RecordForm({
           ? next
           : current;
       });
+    }
   }
 
   useEffect(() => {
