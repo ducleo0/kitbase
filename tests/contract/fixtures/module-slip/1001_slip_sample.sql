@@ -8,7 +8,7 @@ CREATE TABLE slip_sample.item (
   active boolean NOT NULL DEFAULT true,
   PRIMARY KEY (workspace_id, id)
 );
-CREATE INDEX item_title ON slip_sample.item (workspace_id, title, id);
+CREATE INDEX item_title ON slip_sample.item (workspace_id, title COLLATE "vi-x-icu", id);
 SELECT platform.register_business_table('slip_sample.item'::regclass, 'workspace_id', ARRAY['price', 'active']);
 CREATE TABLE slip_sample.slip (
   workspace_id uuid NOT NULL REFERENCES identity.workspace(id),
@@ -19,7 +19,7 @@ CREATE TABLE slip_sample.slip (
   total integer NOT NULL DEFAULT 0,
   PRIMARY KEY (workspace_id, id)
 );
-CREATE INDEX slip_title ON slip_sample.slip (workspace_id, title, id);
+CREATE INDEX slip_title ON slip_sample.slip (workspace_id, title COLLATE "vi-x-icu", id);
 SELECT platform.register_business_table('slip_sample.slip'::regclass, 'workspace_id', ARRAY['rush', 'subtotal', 'total']);
 CREATE TABLE slip_sample.slip_line (
   workspace_id uuid NOT NULL REFERENCES identity.workspace(id),
