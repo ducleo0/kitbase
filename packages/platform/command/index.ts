@@ -212,8 +212,10 @@ export function rejectionFieldDetails(
   const checked = (
     field: string | undefined,
     reference: { entity: string; id: string } | undefined,
+    // Line paths come only as a typed field (ADR-026 §6.5), not legacy paths.
+    accept: (field: string) => boolean = inputField.test.bind(inputField),
   ) =>
-    field && fieldPath(field)
+    field && accept(field)
       ? {
           field,
           ...(reference &&
@@ -223,7 +225,8 @@ export function rejectionFieldDetails(
             : {}),
         }
       : {};
-  if (details?.field) return checked(details.field, details.reference);
+  if (details?.field)
+    return checked(details.field, details.reference, fieldPath);
   const legacy =
     paths?.length === 2 ? legacyReference.exec(paths[1] ?? '') : null;
   if (legacy?.[1] && legacy[2])

@@ -26,7 +26,7 @@ CREATE TABLE slip_sample.slip_line (
   id uuid NOT NULL,
   slip_id uuid NOT NULL,
   item_id uuid NOT NULL,
-  quantity text NOT NULL CHECK (quantity ~ '^[1-9][0-9]{0,3}$'),
+  quantity text NOT NULL CHECK (quantity <> ''),
   note text,
   position integer NOT NULL CHECK (position >= 0),
   item_title text NOT NULL,
