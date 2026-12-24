@@ -42,6 +42,11 @@ const neverSchema = canonical({ not: {} });
 type EnumAllowance = ReadonlyMap<string, ReadonlySet<string>>;
 const namedFilterInput = '/properties/namedFilter';
 const matchesOutput = '/properties/items/items/properties/matches/items';
+// ADR-009 §9, ADR-024 §3: a collection may add `fields` and `sorts`; the
+// generated `select` and `sort.field` enums grow by exactly those additions.
+const selectInput = '/properties/select/items';
+const sortInput = '/properties/sort/properties/field';
+const additive = ['fields', 'sorts'] as const;
 
 /** Compare JSON Schema nodes: only optional additions are compatible. */
 function schemaChange(
@@ -126,14 +131,31 @@ function operationChange(before: JsonObject, after: JsonObject): Change {
     input: new Set(),
     output: new Set(),
   };
+  const additions = new Map<string, Set<string>>(
+    additive.map((key) => [key, new Set()]),
+  );
   if (before.collection !== undefined || after.collection !== undefined) {
     const previous = before.collection,
       current = after.collection;
     if (!isObject(previous) || !isObject(current)) return 'major';
     if (
-      !same(without(previous, 'namedFilters'), without(current, 'namedFilters'))
+      !same(
+        without(previous, 'namedFilters', ...additive),
+        without(current, 'namedFilters', ...additive),
+      )
     )
       return 'major';
+    for (const key of additive) {
+      if (same(previous[key], current[key])) continue;
+      const kept = stringSet(previous[key] ?? []),
+        next = stringSet(current[key] ?? []);
+      if (!kept || !next || [...kept].some((field) => !next.has(field)))
+        return 'major';
+      const added = [...next].filter((field) => !kept.has(field));
+      // A reorder alone is not an addition; position carries no contract.
+      if (added.length) change = 'minor';
+      additions.set(key, new Set(added));
+    }
     const previousFilters = previous.namedFilters ?? {},
       currentFilters = current.namedFilters ?? {};
     if (!isObject(previousFilters) || !isObject(currentFilters)) return 'major';
@@ -149,7 +171,7 @@ function operationChange(before: JsonObject, after: JsonObject): Change {
     const added = Object.entries(currentFilters).filter(
       ([key]) => !Object.hasOwn(previousFilters, key),
     );
-    if (added.length) change = 'minor';
+    if (added.length) change = highest(change, 'minor');
     filters = {
       input: new Set(added.map(([key]) => key)),
       output: new Set(
@@ -164,7 +186,11 @@ function operationChange(before: JsonObject, after: JsonObject): Change {
     schemaChange(
       before.input,
       after.input,
-      new Map([[namedFilterInput, filters.input]]),
+      new Map([
+        [namedFilterInput, filters.input],
+        [selectInput, additions.get('fields') ?? new Set<string>()],
+        [sortInput, additions.get('sorts') ?? new Set<string>()],
+      ]),
     ),
   );
   if (change === 'major') return change;

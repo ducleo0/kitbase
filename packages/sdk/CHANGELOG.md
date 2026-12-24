@@ -69,3 +69,8 @@
 - Lọc `docref` chỉ `eq` với `{ entity, id }` (`docRefFilterSchema`); `include.refs` trả `{ entity, id, title, hidden }` cho cột `docref`.
 - `inverse: { kind: 'caller' }` cho lệnh `internal` (lệnh `public` bị `defineCommand` từ chối). `inverse.build` nhận thêm `nested: NestedRun[]` (`name`, `depth`, `input`, `output`, `changes` theo thứ tự chạy; `input`/`output` là trường nhật ký vô hướng theo `audit`).
 - `CommandContext`: `callerModule` (module lệnh cha, `null` ở cấp trên cùng), `execute(call, { checkPermission })`, `nextNumber(series, { prefix })`. `docRefSchema`, `DocRef`, `checkDocRefSource(ctx, source)` (từ chối `command.invalid_source`).
+
+### C05-S16 · sắp xếp chữ tiếng Việt
+
+- `textSortCollation` (`vi-x-icu`) là collation dùng chung cho bộ chạy danh sách và kiểm index của cột chữ trong `sorts` (ADR-024 §3).
+- Workspace schema: view `list` có thêm `sorts` (`field`, `kind`, `labelKey`) và `defaultSort` (tuỳ chọn, tương thích). Thêm phần tử vào `collection.fields`/`sorts` là minor của module. Không migration, lệnh hay sự kiện mới.

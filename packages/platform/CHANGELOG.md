@@ -6,6 +6,14 @@
 - Chi tiết từ chối (ADR-026 §6.5): `details.field` nhận đường dẫn dòng `<lines>.<i>` và `<lines>.<i>.<input>`; `fieldCodes` thêm khoá cấp dòng từ lỗi schema, không sâu hơn. Khoá cấp đầu giữ như cũ.
 - `platform.get_workspace_schema`: form sửa có dòng chỉ hiện khi actor đọc được `lines.query`; `quote` chỉ có khi actor chạy được truy vấn tính thử. Không migration, không đổi lệnh, sự kiện.
 
+## C05-S16 · sắp xếp chữ theo thứ tự tiếng Việt
+
+- Bộ chạy truy vấn danh sách sắp cột `kind: 'text'` bằng `COLLATE "vi-x-icu"` ở cả `ORDER BY` lẫn so sánh keyset (ADR-024 §3); cột khác giữ nguyên. Con trỏ không đổi dạng.
+- `inspectModuleContract` bắt buộc index của cột chữ trong `sorts` là `(workspace_id, <cột> COLLATE "vi-x-icu")`; thiếu collation thì báo `requires btree index (workspace_id, <cột> COLLATE "vi-x-icu")`.
+- `contract-check`: thêm phần tử vào `collection.fields`/`collection.sorts` (kèm đúng các giá trị mới ở enum `select`/`sort.field`) là minor; bỏ phần tử hoặc enum lệch khai báo vẫn là major (ADR-009 §9).
+- Metadata admin (`platform.get_workspace_schema`): view `list` có thêm `sorts` (chỉ cột trong `sorts` của truy vấn có `labelKey`) và `defaultSort`. Thêm trường tuỳ chọn, tương thích.
+- `tenancy/collation.ts`: `inspectCollationDrift` báo collation (ICU dùng trong index, và collation mặc định của database) có phiên bản lệch sau khi đổi image Postgres, kèm index bị ảnh hưởng; `collationRepairStatements` trả lệnh `REINDEX` rồi `REFRESH VERSION`. Công cụ nâng cấp (C14-S04) gọi trước khi chạy migration. Không migration nền tảng.
+
 ## K01-P2 · Lớp lệnh cho chứng từ
 
 - Migration `0023_document_sequence`: bảng tenant `platform.document_sequence (workspace_id, series, last_value)`, khoá chính `(workspace_id, series)`, RLS qua `register_tenant_table`, không trigger nhật ký (ADR-026 §4). Chỉ thêm, không đổi bảng cũ, không backfill; sao lưu (`pg_dump` cả database, `kitbase_backup` đọc qua `pg_read_all_data`) có bảng mới.
