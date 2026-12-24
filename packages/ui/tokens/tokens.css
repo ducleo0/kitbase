@@ -95,6 +95,12 @@
   --kb-w-auth: 25rem;     /* 400: khối đăng nhập, màn trạng thái đứng riêng */
   --kb-w-dialog: 28rem;   /* 448: hộp thoại trên máy tính */
   --kb-w-form: 35rem;     /* 560: cột form, cột cài đặt */
+  --kb-w-panel: 25rem;    /* 400: side panel xem nhanh bản ghi từ 768px (KP14, #232) */
+  --kb-h-bar: 3.5rem;     /* 56: thanh đầu cột điều hướng, đầu trang, đầu side panel: cùng một chiều cao (KD9) */
+  --kb-col-min: 6rem;     /* 96: cột bảng lưới hẹp nhất khi kéo đổi độ rộng (KP15) */
+  --kb-col-default: 11.25rem; /* 180: cột bảng lưới mặc định */
+  --kb-col-name: 15rem;   /* 240: cột tên (dính trái) mặc định */
+  --kb-col-max: 30rem;    /* 480: cột bảng lưới rộng nhất */
   --kb-ratio-product: 1 / 1; /* ảnh sản phẩm */
   --kb-ratio-cover: 16 / 9;  /* ảnh bìa, banner */
   /* Điểm ngắt (không dùng được var() trong @media, ghi để tra): 360 thiết kế gốc · 768 · 1280. */

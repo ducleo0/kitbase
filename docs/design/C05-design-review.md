@@ -73,3 +73,25 @@ Người dùng bấm thử và duyệt năm quyết định trong flow. TL chố
 | KM1, KS1, KS3 | Chỉ token; bo ô chữ cái bản ghi cố ý `--kb-radius-sm` trong chip tròn (ghi lý do ở `components/C05.md`) |
 
 Lệnh: `python3 docs/design/tools/build_screen.py C05-demo` (0 khoá thiếu); `node docs/design/tools/check-C05.mjs <checkout có node_modules>` → **PASS 532 kiểm** (thêm 8 kiểm chip/ô chọn mỗi khổ), ba khổ 360/768/1280, 0 lỗi JS. Ảnh mới: `screens/C05-evidence/detail-chip-360.png` (đã xem: chip đúng hình, không tràn, dấu tiếng Việt đúng).
+
+## Soát #232 · admin kiểu bảng tính từ 768px · 24/12/2026
+
+Phạm vi soát: chỉ phần mới (`screens/C05-twenty-demo.html`, mục #232 trong `flows/C05.md` và `components/C05.md`, luật đổi trong `principles.md`, token mới, khoá chữ mới). Vì `principles.md` và `tokens.css` đổi, đã đi lại toàn bộ checklist cuối `principles.md` cho màn mới; màn C05 cũ không đổi nên không soát lại. Kiểm bằng Chromium headless ở 360, 900 và 1280px, sáng và tối, không có lỗi JS; trang 360px không cuộn ngang (scrollWidth 360).
+
+| Quyết định #232 / ADR-024 | Thể hiện ở |
+|---|---|
+| Bảng lưới, kéo độ rộng cột, cột tên dính, icon đầu cột | Liên hệ, Công việc ≥768px; KP1, KP2 |
+| Sửa trên ô, lưu ngay, Hoàn tác, lỗi giữ giá trị đã gõ | Bấm ô bất kỳ; trạng thái xem thử Lỗi khi lưu, Giá trị trùng, Hết phiên; KP15 |
+| Đổi trạng thái trên dòng (moveWith) | Ô Trạng thái của Công việc; menu chỉ chuyển hợp lệ |
+| Người lưu sau thắng | Không có hình riêng (flow, bảng nhánh lỗi) |
+| Hoàn tác bị chặn khi đã sửa tiếp | Trạng thái xem thử Hoàn tác khi đã sửa tiếp |
+| Dòng lệch thứ tự/bộ lọc sau khi sửa | Chế độ xem Trễ hạn → đổi một việc sang Xong; flow T8 |
+| Sắp chữ tiếng Việt | Sắp xếp → Tên công việc / Tên liên hệ |
+| Side panel = view chi tiết | Bấm ô tên; Mở trang đầy đủ; KP14 |
+| Khung tấm, thanh cùng chiều cao | KR8, KD9 |
+| Thanh chế độ xem mức A | Công việc: Tất cả / Của tôi / Trễ hạn; Liên hệ: chỉ Tất cả |
+| Dưới 768px giữ dòng hai tầng | Khổ 360: danh sách, chi tiết, form, ô chọn dạng sheet |
+
+Lỗi tìm thấy và đã sửa trong lượt: đổi token px sai đơn vị làm cột ô chọn rộng 704px; ô chọn-tất-cả còn hiện lúc đang tải; câu lỗi trong ô sửa rớt icon xuống dòng riêng; khung xem thử ở điện thoại thật bị chân trang đè (nay cả trang cuộn). Cặp màu mới đã đo, ghi trong `components/C05.md`.
+
+Cố ý khác luật, đã ghi mã: KT2 (tên màn `lg` trong thanh 56px), KV4 (chữ gợi ý ô tìm là nhãn, có `aria-label`), KO6 (bấm ra ngoài ô sửa là lưu), KS7 (vòng focus thu vào ô, vùng chạm chip nới). Còn mở: Q1 lệnh hàng loạt / ô chọn đầu dòng, Q2 `sorts` của Liên hệ (flow C05 mục #232). Chưa làm: `generated i18n` chưa sinh lại cho khoá mới (vùng Dev).
