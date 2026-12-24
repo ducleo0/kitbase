@@ -8,6 +8,7 @@ File trong thư mục này là nguồn của gói cài giao cho khách. Hướng
 | `compose.yaml`                                                                        | Có                  | Năm dịch vụ: `postgres`, `migrate`, `api`, `workers`, `caddy`; chỉ `caddy` mở cổng 80/443          |
 | `Caddyfile`                                                                           | Có                  | HTTPS Let's Encrypt theo `KITBASE_DOMAIN`                                                          |
 | `kitbase.env.example`                                                                 | Có                  | Mẫu cấu hình; `./kitbase init` sinh bí mật                                                         |
+| `HUONG-DAN-CAI.md`                                                                    | Có                  | Hướng dẫn cài tiếng Việt, mục "Khi gặp lỗi", mẫu biên bản diễn tập (C15-S05)                       |
 | `kitbase`                                                                             | Có                  | `init`, `check`, `up`, `down`, `status`, `logs`, `jobs`, `mail-test`                               |
 | `release.json`                                                                        | Có (sinh lúc build) | Phiên bản, build, ngày, `minUpgradeFrom`, digest image (ADR-023 §1)                                |
 | `compose.ci.yaml`, `smoke.sh`                                                         | Không               | Chạy thử trong CI và trên máy: Caddy `tls internal`, Mailpit, cổng loopback riêng                  |
