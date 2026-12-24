@@ -322,6 +322,70 @@ describe('C06-S06 task collection', () => {
       first,
     ]);
   });
+  it('C05-S16 sorts titles in Vietnamese order and by last update, and rejects undeclared sorts (AC1,2,4,6)', async () => {
+    const id = await workspace();
+    const ids = new Map<string, string>();
+    for (const title of ['Đặng', 'Ấn', 'Duy', 'Anh', 'Dũng', 'Ánh'])
+      ids.set(title, await task(id, { title }));
+    const titles = async (input: unknown) =>
+      (
+        (await read(id, input)) as unknown as {
+          items: { title: string }[];
+        }
+      ).items.map((item) => item.title);
+    expect(await titles({ sort: { field: 'title', dir: 'asc' } })).toEqual([
+      'Anh',
+      'Ánh',
+      'Ấn',
+      'Dũng',
+      'Duy',
+      'Đặng',
+    ]);
+    expect(await titles({ sort: { field: 'title', dir: 'desc' } })).toEqual([
+      'Đặng',
+      'Duy',
+      'Dũng',
+      'Ấn',
+      'Ánh',
+      'Anh',
+    ]);
+    expect(
+      await run(id, 'tasks.update_task', {
+        taskId: ids.get('Duy'),
+        note: 'touched',
+      }),
+    ).toMatchObject({ status: 'applied' });
+    expect(
+      (await titles({ sort: { field: 'updated_at', dir: 'desc' } }))[0],
+    ).toBe('Duy');
+    for (const sort of [
+      { field: 'note', dir: 'asc' },
+      { field: 'contact_id', dir: 'asc' },
+      { field: 'assignee_member_id', dir: 'desc' },
+    ])
+      expect(
+        await access.executeQueries(tenancy, id, await actorFor(id), [
+          { name: 'tasks.list_tasks', input: { sort } },
+        ]),
+      ).toEqual({
+        results: [
+          {
+            ok: false,
+            code: 'query.invalid_input',
+            paths: [expect.stringMatching(/^sort\./)],
+          },
+        ],
+      });
+    const collection = tasksManifest.queries.find(
+      (query) => query.name === 'tasks.list_tasks',
+    )?.collection;
+    expect(collection?.sorts).toEqual([
+      'queue_rank',
+      'due_date',
+      'title',
+      'updated_at',
+    ]);
+  });
 });
 
 describe('C06-S04 contact links', () => {

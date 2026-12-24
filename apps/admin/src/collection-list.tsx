@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   Button,
   Input,
   Dialog,
+  Menu,
   NavIcon,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
@@ -14,6 +15,7 @@ import { vi } from './i18n/vi.js';
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type Column = NonNullable<View['columns']>[number];
 type Row = Record<string, unknown>;
+type Sort = { field: string; dir: 'asc' | 'desc' };
 export type ListMemory = {
   search: string;
   rows: Row[];
@@ -24,6 +26,8 @@ export type ListMemory = {
   filter?: Record<string, { eq?: string; me?: true }>;
   filterLabels?: Record<string, string>;
   namedFilter?: string;
+  // C05-S16: an explicit sort from `view.sorts`; absent means the query default.
+  sort?: Sort;
   // Set after a save elsewhere so the list reloads on return (ADR-019 §3, G7).
   stale?: boolean;
 };
@@ -126,6 +130,9 @@ export function CollectionList({
   const [filter, setFilter] = useState(memory.filter ?? {});
   const [filterLabels, setFilterLabels] = useState(memory.filterLabels ?? {});
   const [namedFilter, setNamedFilter] = useState(memory.namedFilter ?? '');
+  const [sort, setSort] = useState<Sort | undefined>(memory.sort);
+  // '' lists every sortable field; a field name comes from its column title.
+  const [sortPicker, setSortPicker] = useState<string>();
   const [picker, setPicker] = useState<NonNullable<View['filters']>[number]>();
   const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
   const [choiceSearch, setChoiceSearch] = useState('');
@@ -137,14 +144,25 @@ export function CollectionList({
   const [selected, setSelected] = useState<Row>();
   const inDetail = useRef(false);
   const state = useRef(memory);
-  const criteria = useRef({ filter, filterLabels, namedFilter });
-  criteria.current = { filter, filterLabels, namedFilter };
+  const criteria = useRef({ filter, filterLabels, namedFilter, sort });
+  criteria.current = { filter, filterLabels, namedFilter, sort };
+  const sorts = view.sorts ?? [];
+  const sortLabel = (value: Sort) =>
+    vi['admin.sort_chip']
+      .replace(
+        '{field}',
+        adminLabel(sorts.find((item) => item.field === value.field)?.labelKey),
+      )
+      .replace(
+        '{direction}',
+        vi[value.dir === 'asc' ? 'admin.sort_asc' : 'admin.sort_desc'],
+      );
   const controller = useRef<AbortController | null>(null);
   const columns = (view.columns ?? []).slice(0, 6);
   const title =
     columns.find((column) => column.field === view.titleField) ?? columns[0];
   async function load(term: string, append = false) {
-    const { filter, filterLabels, namedFilter } = criteria.current;
+    const { filter, filterLabels, namedFilter, sort } = criteria.current;
     controller.current?.abort();
     const active = new AbortController();
     controller.current = active;
@@ -164,6 +182,7 @@ export function CollectionList({
                   ...(term.length >= 2 ? { q: term } : {}),
                   filter,
                   ...(namedFilter ? { namedFilter } : {}),
+                  ...(sort ? { sort } : {}),
                   ...(append && state.current.cursor
                     ? { cursor: state.current.cursor }
                     : {}),
@@ -188,6 +207,7 @@ export function CollectionList({
         filter,
         filterLabels,
         namedFilter,
+        ...(sort ? { sort } : {}),
         rows: append
           ? [...state.current.rows, ...result.data.items]
           : result.data.items,
@@ -212,6 +232,7 @@ export function CollectionList({
       search !== state.current.search ||
       JSON.stringify(filter) !== JSON.stringify(state.current.filter ?? {}) ||
       namedFilter !== (state.current.namedFilter ?? '') ||
+      JSON.stringify(sort) !== JSON.stringify(state.current.sort) ||
       controller.current?.signal.aborted
     ) {
       const timer = window.setTimeout(
@@ -224,7 +245,7 @@ export function CollectionList({
     }
     return undefined;
     // A view is mounted with a stable workspace/entity key.
-  }, [search, filter, namedFilter]);
+  }, [search, filter, namedFilter, sort]);
   useEffect(() => {
     if (!picker) return;
     const active = new AbortController();
@@ -421,6 +442,15 @@ export function CollectionList({
         <Button disabled={busy} onClick={() => void load(search)}>
           {vi['admin.refresh']}
         </Button>
+        {!!sorts.length && (
+          <Button
+            onClick={() => {
+              setSortPicker('');
+            }}
+          >
+            {vi['admin.sort']}
+          </Button>
+        )}
         {onBoard && <Button onClick={onBoard}>{vi['admin.board']}</Button>}
       </div>
       {!!(
@@ -479,6 +509,63 @@ export function CollectionList({
           )}
           <Button onClick={clear}>{vi['admin.clear']}</Button>
         </div>
+      )}
+      {sort && (
+        <div className="collection-sort">
+          <span>{sortLabel(sort)}</span>
+          <Button
+            onClick={() => {
+              setSort(undefined);
+            }}
+          >
+            {vi['admin.sort_remove']}
+          </Button>
+        </div>
+      )}
+      {sortPicker !== undefined && (
+        <Menu
+          label={
+            sortPicker
+              ? adminLabel(
+                  sorts.find((item) => item.field === sortPicker)?.labelKey,
+                )
+              : vi['admin.sort_by']
+          }
+          onClose={() => {
+            setSortPicker(undefined);
+          }}
+        >
+          {sorts
+            .filter((item) => !sortPicker || item.field === sortPicker)
+            .map((item, index) => (
+              <Fragment key={item.field}>
+                {!sortPicker && (
+                  <>
+                    {index > 0 && <hr />}
+                    <b className="collection-sort-field">
+                      {adminLabel(item.labelKey)}
+                    </b>
+                  </>
+                )}
+                {(['asc', 'desc'] as const).map((dir) => (
+                  <Button
+                    key={dir}
+                    role="menuitemradio"
+                    aria-label={sortLabel({ field: item.field, dir })}
+                    aria-checked={
+                      sort?.field === item.field && sort.dir === dir
+                    }
+                    onClick={() => {
+                      setSort({ field: item.field, dir });
+                      setSortPicker(undefined);
+                    }}
+                  >
+                    {vi[dir === 'asc' ? 'admin.sort_asc' : 'admin.sort_desc']}
+                  </Button>
+                ))}
+              </Fragment>
+            ))}
+        </Menu>
       )}
       {picker && (
         <Dialog
@@ -611,9 +698,27 @@ export function CollectionList({
         )}
         {!!memory.rows.length && (
           <>
-            <div className="collection-table-head" aria-hidden="true">
+            <div className="collection-table-head">
               {columns.map((column) => (
-                <span key={column.field}>{adminLabel(column.labelKey)}</span>
+                <span key={column.field}>
+                  {sorts.some((item) => item.field === column.field) ? (
+                    // T14: only `sorts` columns open the sort menu.
+                    <button
+                      type="button"
+                      className="collection-head-button"
+                      aria-haspopup="menu"
+                      onClick={() => {
+                        setSortPicker(column.field);
+                      }}
+                    >
+                      {adminLabel(column.labelKey)}
+                    </button>
+                  ) : (
+                    <span aria-hidden="true">
+                      {adminLabel(column.labelKey)}
+                    </span>
+                  )}
+                </span>
               ))}
             </div>
             <div className="collection-rows">

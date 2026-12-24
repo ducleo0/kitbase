@@ -68,7 +68,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.2.0',
+  version: '4.3.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -87,7 +87,11 @@ export const tasksManifest = defineModule({
         queue_rank: { kind: 'int', readOnly: true },
         revision: { kind: 'int', readOnly: true },
         created_at: { kind: 'datetime', readOnly: true },
-        updated_at: { kind: 'datetime', readOnly: true },
+        updated_at: {
+          kind: 'datetime',
+          labelKey: 'admin.updated_at',
+          readOnly: true,
+        },
       },
     },
     task_snapshot: {

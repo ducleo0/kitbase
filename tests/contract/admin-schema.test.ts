@@ -229,3 +229,36 @@ it('C05-S13 projects admin.icon only when the manifest declares it', () => {
   expect(second).toBeDefined();
   expect(second && 'icon' in second).toBe(false);
 });
+
+it('C05-S16 offers only labelled sorts of the list query, with the query default', async () => {
+  const { contactsManifest } =
+    await import('../../packages/modules/contacts/src/manifest.js');
+  const { tasksManifest } =
+    await import('../../packages/modules/tasks/src/manifest.js');
+  const schema = workspaceSchema([contactsManifest, tasksManifest], {
+    kind: 'user',
+    accountId: crypto.randomUUID(),
+    role: 'owner',
+    permissions: new Set(['contacts.view_contacts', 'tasks.view_tasks']),
+  });
+  const list = (module: string) =>
+    schema.modules
+      .find((candidate) => candidate.id === module)
+      ?.views.find((view) => view.kind === 'list');
+  expect(list('contacts')).toMatchObject({
+    sorts: [
+      { field: 'name', kind: 'text', labelKey: 'contacts.field.name' },
+      { field: 'updated_at', kind: 'datetime', labelKey: 'admin.updated_at' },
+    ],
+    defaultSort: { field: 'updated_at', dir: 'desc' },
+  });
+  // queue_rank is the unlabelled default order, so it has no menu entry.
+  expect(list('tasks')?.sorts).toEqual([
+    { field: 'due_date', kind: 'date', labelKey: 'tasks.field.due_date' },
+    { field: 'title', kind: 'text', labelKey: 'tasks.field.title' },
+    { field: 'updated_at', kind: 'datetime', labelKey: 'admin.updated_at' },
+  ]);
+  for (const module of schema.modules)
+    for (const view of module.views)
+      if (view.kind !== 'list') expect(view).not.toHaveProperty('sorts');
+});

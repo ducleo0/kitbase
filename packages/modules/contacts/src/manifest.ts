@@ -31,7 +31,7 @@ const editable = {
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.3.0',
+  version: '1.4.0',
   labelKey: 'contacts.module.label',
   dependsOn: {},
   permissions: [
@@ -72,7 +72,11 @@ export const contactsManifest = defineModule({
         },
         revision: { kind: 'int', readOnly: true },
         created_at: { kind: 'datetime', readOnly: true },
-        updated_at: { kind: 'datetime', readOnly: true },
+        updated_at: {
+          kind: 'datetime',
+          labelKey: 'admin.updated_at',
+          readOnly: true,
+        },
       },
     },
     contact_snapshot: {

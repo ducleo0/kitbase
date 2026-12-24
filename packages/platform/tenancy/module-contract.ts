@@ -1,5 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import type { ModuleManifest } from '../../sdk/src/module.js';
+import { textSortCollation } from '../../sdk/src/collection-schema.js';
 import { inspectBusinessTables } from './business-catalog.js';
 
 /** Compare public metadata with the deployed catalog, independent of installs. */
@@ -62,11 +63,14 @@ export async function inspectModuleContract(
     method: string;
     unique: boolean;
     columns: string[];
+    collations: string[];
     opclasses: string[];
   }>`select t.relname as table_name, am.amname as method, i.indisunique as unique,
     array(select a.attname::text from unnest(i.indkey) with ordinality k(num,pos)
       left join pg_attribute a on a.attrelid=t.oid and a.attnum=k.num
       where k.pos<=i.indnkeyatts order by k.pos) as columns,
+    array(select coalesce(c.collname::text, '') from unnest(i.indcollation) with ordinality k(oid,pos)
+      left join pg_collation c on c.oid=k.oid order by k.pos) as collations,
     array(select o.opcname::text from unnest(i.indclass) with ordinality k(num,pos)
       join pg_opclass o on o.oid=k.num order by k.pos) as opclasses
     from pg_index i join pg_class t on t.oid=i.indrelid
@@ -84,19 +88,28 @@ export async function inspectModuleContract(
       ...(collection.filters ?? []).filter(
         (field) => metadata?.columns[field]?.kind === 'ref',
       ),
-    ]))
+    ])) {
+      // A sorted text column is ordered with the Vietnamese ICU collation, so
+      // only an index built with that collation serves it (ADR-024 §3).
+      const collation =
+        metadata?.columns[field]?.kind === 'text' &&
+        collection.sorts?.includes(field)
+          ? textSortCollation
+          : undefined;
       if (
         !indexes.rows.some(
           (index) =>
             index.table_name === table &&
             index.method === 'btree' &&
             index.columns[0] === 'workspace_id' &&
-            index.columns[1] === field,
+            index.columns[1] === field &&
+            (!collation || index.collations[1] === collation),
         )
       )
         errors.push(
-          `${collection.entity}.${field}: requires btree index (workspace_id, ${field})`,
+          `${collection.entity}.${field}: requires btree index (workspace_id, ${field}${collation ? ` COLLATE "${collation}"` : ''})`,
         );
+    }
     if (!collection.search) continue;
     const search = await sql<{
       generated: string;
