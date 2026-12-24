@@ -178,7 +178,7 @@ async function workspace(install = true, accountId = ownerAccount) {
         batch(id, await actorFor(id, 'owner', accountId), [
           {
             name: 'platform.install_module',
-            input: { moduleId: 'contacts', version: '1.3.0' },
+            input: { moduleId: 'contacts', version: contactsManifest.version },
           },
         ]),
       ),
@@ -265,7 +265,9 @@ async function footprint(workspaceId: string) {
 describe('manifest (AC8)', () => {
   it('declares personal fields, view/edit keys and agent drafts, and matches the database', async () => {
     // The registry accepted the manifest (validator C02) under its declared version.
-    expect(registry.get('contacts', '1.3.0')?.id).toBe('contacts');
+    expect(registry.get('contacts', contactsManifest.version)?.id).toBe(
+      'contacts',
+    );
     const columns = contactsManifest.tables.contact.columns;
     for (const field of ['name', 'phone', 'email', 'note'] as const)
       expect(columns[field]).toMatchObject({ pii: true });
@@ -473,6 +475,142 @@ describe('C06-S05 shared contact collection', () => {
     expect(await read(a, {}, owner)).toMatchObject({
       results: [{ ok: false, code: 'query.unavailable' }],
     });
+  });
+});
+
+describe('C05-S16 Vietnamese name sort', () => {
+  type Page = {
+    items: { id: string; name: string }[];
+    nextCursor: string | null;
+  };
+  async function page(workspaceId: string, input: unknown): Promise<Page> {
+    const result = (
+      await access.executeQueries(
+        tenancy,
+        workspaceId,
+        await actorFor(workspaceId),
+        [{ name: 'contacts.search_contacts', input }],
+      )
+    ).results[0];
+    if (!result?.ok) throw new Error(`query failed: ${JSON.stringify(result)}`);
+    return result.data as Page;
+  }
+  async function createMany(workspaceId: string, names: readonly string[]) {
+    expect(
+      await bus.applyDirect(
+        batch(
+          workspaceId,
+          await actorFor(workspaceId),
+          names.map((name) => ({
+            name: 'contacts.create_contact',
+            input: { name },
+          })),
+        ),
+      ),
+    ).toMatchObject({ status: 'applied' });
+  }
+
+  it('declares name and last update sorts backed by vi-x-icu indexes (AC4)', async () => {
+    const query = contactsManifest.queries.find(
+      (candidate) => candidate.name === 'contacts.search_contacts',
+    );
+    expect(query?.collection?.sorts).toEqual(['name', 'updated_at']);
+    const indexes = await sql<{ definition: string }>`
+      select pg_get_indexdef(i.indexrelid) as definition from pg_index i
+      join pg_class t on t.oid=i.indrelid join pg_namespace n on n.oid=t.relnamespace
+      where n.nspname='contacts' and t.relname='contact'`.execute(admin);
+    expect(indexes.rows.map((row) => row.definition)).toContainEqual(
+      expect.stringContaining('(workspace_id, name COLLATE "vi-x-icu", id)'),
+    );
+    expect(await inspectModuleContract(admin, contactsManifest)).toEqual([]);
+  });
+
+  it('orders accented names in Vietnamese alphabet order both ways (AC1,2)', async () => {
+    const id = await workspace();
+    const names = ['Đặng', 'Ấn', 'Duy', 'Anh', 'Dũng', 'Ánh'];
+    await createMany(id, names);
+    const asc = await page(id, { sort: { field: 'name', dir: 'asc' } });
+    expect(asc.items.map((row) => row.name)).toEqual([
+      'Anh',
+      'Ánh',
+      'Ấn',
+      'Dũng',
+      'Duy',
+      'Đặng',
+    ]);
+    const desc = await page(id, { sort: { field: 'name', dir: 'desc' } });
+    expect(desc.items.map((row) => row.name)).toEqual(
+      asc.items.map((row) => row.name).reverse(),
+    );
+  });
+
+  it('pages over accented boundaries without duplicates or gaps (AC3)', async () => {
+    const id = await workspace();
+    const stems = ['An', 'Ân', 'Ấn', 'Anh', 'Ánh', 'Dũng', 'Duy', 'Đặng'];
+    // Equal names straddle page edges, so the id tie-break is exercised too.
+    const names = Array.from(
+      { length: 61 },
+      (_, index) =>
+        `${stems[index % stems.length] ?? 'An'} ${String(index % 3)}`,
+    );
+    await createMany(id, names);
+    for (const dir of ['asc', 'desc'] as const) {
+      const seen: Page['items'] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const next = await page(id, {
+          sort: { field: 'name', dir },
+          ...(cursor ? { cursor } : {}),
+        });
+        seen.push(...next.items);
+        cursor = next.nextCursor;
+        pages++;
+      } while (cursor);
+      expect(pages).toBe(3);
+      expect(new Set(seen.map((row) => row.id)).size).toBe(61);
+      const collator = new Intl.Collator('vi');
+      const ordered = seen.map((row) => row.name);
+      const expected = [...names].sort((a, b) =>
+        dir === 'asc' ? collator.compare(a, b) : collator.compare(b, a),
+      );
+      expect(ordered).toEqual(expected);
+    }
+  });
+
+  it('rejects sorts outside the declared list without returning rows (AC6)', async () => {
+    const id = await workspace();
+    await create(id);
+    for (const sort of [
+      { field: 'phone', dir: 'asc' },
+      { field: 'note', dir: 'asc' },
+      { field: 'search_text', dir: 'desc' },
+      { field: 'name collate "C"', dir: 'asc' },
+      { field: 'name', dir: 'sideways' },
+    ])
+      expect(
+        await access.executeQueries(tenancy, id, await actorFor(id), [
+          { name: 'contacts.search_contacts', input: { sort } },
+        ]),
+      ).toEqual({
+        results: [
+          {
+            ok: false,
+            code: 'query.invalid_input',
+            paths: [expect.stringMatching(/^sort\./)],
+          },
+        ],
+      });
+  });
+
+  it('keeps sorted pages inside the workspace (AC3)', async () => {
+    const a = await workspace();
+    const b = await workspace();
+    await createMany(a, ['Ánh']);
+    await createMany(b, ['Anh', 'Ấn']);
+    const sorted = await page(a, { sort: { field: 'name', dir: 'asc' } });
+    expect(sorted.items.map((row) => row.name)).toEqual(['Ánh']);
+    expect(sorted.nextCursor).toBeNull();
   });
 });
 

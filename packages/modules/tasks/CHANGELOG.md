@@ -1,5 +1,10 @@
 # Công việc
 
+## 4.3.0 · C05-S16
+
+- `tasks.list_tasks` thêm `sorts` `title` và `updated_at` (giữ `queue_rank`, `due_date`; mặc định vẫn `queue_rank asc`) và thêm `updated_at` vào `fields`. Sắp theo tiêu đề dùng collation ICU `vi-x-icu` (ADR-024 §3). Thêm trường/sắp là minor (ADR-009 §9); công cụ đọc của agent nhận thêm hai giá trị `sort.field`.
+- Migration `1005_task_sorts.sql` chỉ thêm index `(workspace_id, title COLLATE "vi-x-icu", id)` và `(workspace_id, updated_at, id)`. Cột `updated_at` có nhãn `admin.updated_at`. Không đổi lệnh, sự kiện.
+
 ## 4.2.0 · C06 (#207)
 
 - View danh sách `tasks.task` khai thêm cột `status`, `assignee_member_id`, `contact_id` (trước đó chỉ `title`, `due_date` do chờ #187). Thay đổi khai báo admin không phá vỡ nên tăng minor (ADR-019 §6.1). Không đổi lệnh, sự kiện, migration.
