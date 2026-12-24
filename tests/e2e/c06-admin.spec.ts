@@ -210,7 +210,7 @@ test('C06-S09 AC2-4,7: owner adds a contact, assigns a task to staff, moves it t
     await page
       .locator(`.board-column[data-state="${from}"]`)
       .getByRole('button', {
-        name: `${vi['admin.change_state']} · Gọi lại báo giá`,
+        name: `${vi['admin.change_state']}: Gọi lại báo giá`,
       })
       .click();
     await page.getByRole('option', { name: status(to), exact: true }).click();

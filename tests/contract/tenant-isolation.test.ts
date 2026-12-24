@@ -72,6 +72,7 @@ const tenantFixtures = new Set([
   'platform.dispatch_cursor',
   'platform.processed_event',
   'platform.consumer_cursor',
+  'platform.document_sequence',
 ]);
 
 async function request(
@@ -346,6 +347,9 @@ beforeAll(async () => {
         values (${workspaceId},'tenant_probe.fixture','record',${crypto.randomUUID()},1)`.execute(
         db,
       );
+      // K01-P2 (ADR-026 §4): one document number series per workspace.
+      await sql`insert into platform.document_sequence(workspace_id,series,last_value)
+        values (${workspaceId},'tenant_probe.fixture',1)`.execute(db);
     });
 });
 afterAll(async () => {

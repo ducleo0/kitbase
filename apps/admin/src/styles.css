@@ -1096,6 +1096,41 @@ h1 {
   flex: 0 0 auto;
   white-space: nowrap;
 }
+/* C05-S16 · Sắp xếp (T3, T14): chip điều kiện sắp và menu Tăng/Giảm dần */
+.collection-sort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+  align-items: center;
+  padding-block: var(--kb-space-2);
+  min-width: 0;
+}
+.collection-sort > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.collection-sort-field {
+  padding-inline: var(--kb-space-3);
+  overflow-wrap: anywhere;
+}
+.collection-head-button {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.collection-head-button:hover {
+  color: var(--kb-text);
+}
+.collection-head-button:focus-visible {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: var(--kb-focus-offset);
+}
 /* C05 · Form bản ghi (KF3, KF11, KP6, KR6): một cột 560px, Lưu dính đáy */
 .record-form {
   display: grid;
@@ -1271,9 +1306,20 @@ select.record-input {
   border-radius: var(--kb-radius-full);
   border: 2px solid currentColor;
 }
-.board-count {
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kb-space-5);
+  height: var(--kb-space-5);
+  margin-inline-start: var(--kb-space-1-5);
+  padding-inline: var(--kb-space-1-5);
+  background: var(--kb-surface-2);
+  border-radius: var(--kb-radius-full);
   color: var(--kb-text-muted);
-  font-weight: var(--kb-weight-regular);
+  font-size: var(--kb-text-xs);
+  font-weight: var(--kb-weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 .board-card {
   display: grid;

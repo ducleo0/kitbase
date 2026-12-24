@@ -313,7 +313,10 @@ export function MembersPage({
           )}
           <section>
             <h2>
-              {t('members.section_active')} · {list.active.length}
+              {t('members.section_active')}
+              <span className="count" aria-hidden="true">
+                {list.active.length}
+              </span>
             </h2>
             <div className="member-list">
               {list.active.map((member) => (
@@ -324,7 +327,7 @@ export function MembersPage({
                   <div className="member-who">
                     <span className="member-name">
                       {member.email.split('@')[0]}
-                      {member.isMe && <small> · {t('members.you')}</small>}
+                      {member.isMe && <small> ({t('members.you')})</small>}
                     </span>
                     <span className="member-email" title={member.email}>
                       {emailParts(member.email)}
@@ -357,7 +360,10 @@ export function MembersPage({
           </section>
           <section>
             <h2>
-              {t('members.section_pending')} · {pending.length}
+              {t('members.section_pending')}
+              <span className="count" aria-hidden="true">
+                {pending.length}
+              </span>
             </h2>
             <div className="member-list">
               {pending.length ? (
@@ -384,12 +390,17 @@ export function MembersPage({
                         {emailParts(invitation.email)}
                       </span>
                       <span className="member-detail">
-                        {t(`workspace.role.${invitation.role}`)} ·{' '}
                         {t('members.pending_expires', {
                           date: date(invitation.expiresAt),
                         })}
                       </span>
+                      <span className="member-role-mobile">
+                        {t(`workspace.role.${invitation.role}`)}
+                      </span>
                     </div>
+                    <span className="member-role">
+                      {t(`workspace.role.${invitation.role}`)}
+                    </span>
                     {canManage && (
                       <Button
                         className="member-actions"
@@ -402,7 +413,7 @@ export function MembersPage({
                           setMenu(invitation);
                         }}
                       >
-                        ···
+                        ⋯
                       </Button>
                     )}
                   </div>

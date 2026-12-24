@@ -32,7 +32,13 @@ export interface CollectionColumn {
   kind: string;
   pii?: boolean | undefined;
   enumValues?: readonly string[] | undefined;
+  docref?: { readonly entityColumn: string } | undefined;
 }
+/** ADR-026 §5: a docref filter value names both the entity and the id. */
+export const docRefFilterSchema = z.strictObject({
+  entity: z.string().regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/),
+  id: z.uuid(),
+});
 
 export const filterOperators: Readonly<Record<string, readonly string[]>> = {
   id: ['eq', 'in', 'isNull'],
@@ -47,7 +53,10 @@ export const filterOperators: Readonly<Record<string, readonly string[]>> = {
   date: ['eq', 'gt', 'gte', 'lt', 'lte', 'isNull'],
   enum: ['eq', 'in'],
   bool: ['eq'],
+  docref: ['eq'],
 };
+/** ICU collation for sortable text columns and their required indexes (ADR-024 §3). */
+export const textSortCollation = 'vi-x-icu';
 export const sortableKinds = new Set([
   'text',
   'int',
@@ -62,6 +71,7 @@ export function columnSchema(column: CollectionColumn): z.ZodType {
     case 'id':
     case 'ref':
     case 'member':
+    case 'docref':
       return z.uuid();
     case 'int':
     case 'money':
@@ -92,7 +102,9 @@ export function collectionInputSchema(
     const value =
       column.kind === 'date'
         ? z.union([columnSchema(column), z.literal('today')])
-        : columnSchema(column);
+        : column.kind === 'docref'
+          ? docRefFilterSchema
+          : columnSchema(column);
     const operators: Record<string, z.ZodType> = {};
     for (const operator of filterOperators[column.kind] ?? [])
       operators[operator] = (

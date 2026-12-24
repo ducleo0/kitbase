@@ -2,12 +2,30 @@
 
 ## C16-S01 · platform 1.4.0 · trường tự thêm: định nghĩa
 
-- Migration `0023_custom_field`: bảng `platform.custom_field` (ADR-021 §1 + cột `scale`, `target`, `multiple` của ADR-025 §1, ràng buộc theo `kind`, unique `(workspace_id, entity, key)`, index theo thực thể và theo `target` của Relation) và `platform.custom_field_snapshot`. Cả hai có `workspace_id`, RLS, guard lệnh, nhật ký; danh sách ngoại lệ schema `platform` của `register_business_table` thêm hai bảng (theo cách `0010_registry.sql`). Cột nhật ký: `entity`, `key`, `kind`, `status`, `revision`, `target`, `multiple`, `scale`; nhãn và lựa chọn không vào nhật ký, hoàn tác lấy từ snapshot.
+- Migration `0024_custom_field`: bảng `platform.custom_field` (ADR-021 §1 + cột `scale`, `target`, `multiple` của ADR-025 §1, ràng buộc theo `kind`, unique `(workspace_id, entity, key)`, index theo thực thể và theo `target` của Relation) và `platform.custom_field_snapshot`. Cả hai có `workspace_id`, RLS, guard lệnh, nhật ký; danh sách ngoại lệ schema `platform` của `register_business_table` thêm hai bảng (theo cách `0010_registry.sql`). Cột nhật ký: `entity`, `key`, `kind`, `status`, `revision`, `target`, `multiple`, `scale`; nhãn và lựa chọn không vào nhật ký, hoàn tác lấy từ snapshot.
 - Quyền mới `platform.manage_custom_fields`, `owner_only`: kit không cấp được cho Nhân viên.
 - Lệnh công khai, `agent: propose`: `platform.define_custom_field({entity,label,kind,pii,enumValues?,scale?,target?,multiple?}) → {fieldId,key}`, `platform.update_custom_field({fieldId,label?,position?,pii?,enumValues?}) → {fieldId,snapshotId}`, `platform.archive_custom_field({fieldId})`, `platform.restore_custom_field({fieldId})`. Lệnh nội bộ chỉ dùng khi hoàn tác: `platform.revert_custom_field_update({fieldId,snapshotId})`. Đảo ngược: tạo → lưu trữ, lưu trữ ↔ khôi phục, sửa → về snapshot (lựa chọn thêm sau snapshot được giữ ở dạng ẩn).
 - 14 kiểu ADR-025 §2. `key` sinh từ nhãn (bỏ dấu, `đ` → `d`, chữ thường, gạch dưới, hậu tố `_2`, `_3`… khi trùng), bất biến. Tối đa 30 trường active mỗi thực thể. Mã từ chối `platform.custom_field.*`; lỗi đầu vào theo trường trả `command.invalid_input` kèm `fieldCodes`.
 - Sự kiện v1 `platform.custom_field_defined|updated|archived|restored`, aggregate `custom_field`, payload `{fieldId,entity,key,kind,pii,scale?,target?,multiple?}`, không có nhãn.
 - SDK manifest: `TableMeta.custom?: true` (chuẩn 1.3, ADR-021 §3); validator đòi bảng có truy vấn danh sách. `contract_hash` gồm danh sách bảng `custom` khi có (module khác giữ hash cũ); thêm là minor, bỏ là major.
+
+## C05-S16 · sắp xếp chữ theo thứ tự tiếng Việt
+
+- Bộ chạy truy vấn danh sách sắp cột `kind: 'text'` bằng `COLLATE "vi-x-icu"` ở cả `ORDER BY` lẫn so sánh keyset (ADR-024 §3); cột khác giữ nguyên. Con trỏ không đổi dạng.
+- `inspectModuleContract` bắt buộc index của cột chữ trong `sorts` là `(workspace_id, <cột> COLLATE "vi-x-icu")`; thiếu collation thì báo `requires btree index (workspace_id, <cột> COLLATE "vi-x-icu")`.
+- `contract-check`: thêm phần tử vào `collection.fields`/`collection.sorts` (kèm đúng các giá trị mới ở enum `select`/`sort.field`) là minor; bỏ phần tử hoặc enum lệch khai báo vẫn là major (ADR-009 §9).
+- Metadata admin (`platform.get_workspace_schema`): view `list` có thêm `sorts` (chỉ cột trong `sorts` của truy vấn có `labelKey`) và `defaultSort`. Thêm trường tuỳ chọn, tương thích.
+- `tenancy/collation.ts`: `inspectCollationDrift` báo collation (ICU dùng trong index, và collation mặc định của database) có phiên bản lệch sau khi đổi image Postgres, kèm index bị ảnh hưởng; `collationRepairStatements` trả lệnh `REINDEX` rồi `REFRESH VERSION`. Công cụ nâng cấp (C14-S04) gọi trước khi chạy migration. Không migration nền tảng.
+
+## K01-P2 · Lớp lệnh cho chứng từ
+
+- Migration `0023_document_sequence`: bảng tenant `platform.document_sequence (workspace_id, series, last_value)`, khoá chính `(workspace_id, series)`, RLS qua `register_tenant_table`, không trigger nhật ký (ADR-026 §4). Chỉ thêm, không đổi bảng cũ, không backfill; sao lưu (`pg_dump` cả database, `kitbase_backup` đọc qua `pg_read_all_data`) có bảng mới.
+- `ctx.nextNumber(series, { prefix })`: `series` phải là `<module của lệnh>.<tên>`, `prefix` A–Z 1–5 ký tự; sai thì `command.invalid_series` / `command.invalid_prefix`. Trả `prefix` + tối thiểu 6 chữ số (`documentNumber`). Chạy thử và lô bị rollback không tiêu số.
+- Hoàn tác (ADR-026 §3.1, §3.2): kiểm xung đột bỏ qua cột `derived` của manifest (tra registry theo tên bảng), vẫn chạy trên mọi `audit_change` của lần chạy. Lệnh `inverse: caller` không tự dựng lệnh ngược; lệnh gọi nó nhận `nested`. Lệnh `caller` ở cấp trên cùng: `command.caller_at_top_level` (khi chạy và khi hoàn tác). Lệnh lồng kiểu `command` giữ hành vi cũ (tự dựng lệnh ngược) để test C01 hiện có đạt nguyên trạng; `none` vẫn chặn cả lần chạy.
+- Dấu vân tay bản nháp (ADR-026 Q2 a): `previewFingerprint(preview, ignored?)` bỏ thêm cột `derived` và `autoNumber` theo bảng; `CommandBus` truyền từ registry.
+- `ctx.execute(call, { checkPermission: true })` kiểm khoá quyền của lệnh lồng như lệnh cấp trên cùng; thiếu thì `workspace.forbidden`, cả lô không lưu. `ctx.callerModule`.
+- Truy vấn: `include.refs` cho `docref` gom id theo entity, mỗi entity một câu đọc qua `admin.referenceQueries` của module sở hữu với quyền người xem; không quyền, module tắt hoặc không có truy vấn tham chiếu thì `{ hidden: true, title: null }`. Lọc `docref` `eq` theo `{ entity, id }`.
+- `inspectModuleContract` đòi index unique `(workspace_id, <cột autoNumber>)` và index `(workspace_id, <cột entity>, <cột docref>)`.
 
 ## C14-S01 · sao lưu một lệnh
 

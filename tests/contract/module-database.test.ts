@@ -11,6 +11,10 @@ import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import type { DB as FixtureDB } from './fixtures/module-base/database.js';
 import { migrateDatabase } from '../../packages/platform/tenancy/migrations/runner.js';
 import { inspectModuleContract } from '../../packages/platform/tenancy/module-contract.js';
+import {
+  collationRepairStatements,
+  inspectCollationDrift,
+} from '../../packages/platform/tenancy/collation.js';
 import { validateModuleMigration } from '../../packages/platform/tenancy/module-migration.js';
 import {
   assertModuleTypes,
@@ -271,6 +275,108 @@ it('checks collection indexes and exact generated searchable source columns on P
     await sql`drop function contract_base.vn_fold(text)`.execute(tx);
   });
 });
+it('requires the vi-x-icu collation on indexes of sorted text columns (C05-S16 AC4)', async () => {
+  await db
+    .transaction()
+    .execute(async (tx) => {
+      await sql`alter table contract_base.record add column title text`.execute(
+        tx,
+      );
+      const manifest = defineModule({
+        ...base,
+        queries: [
+          defineCollectionQuery({
+            name: 'contract_base.sorted',
+            entity: 'contract_base.record',
+            permission: 'contract_base.view',
+            fields: ['title', 'value'],
+            sorts: ['title', 'value'],
+          }),
+        ],
+        tables: {
+          record: {
+            ...base.tables.record,
+            columns: { ...base.tables.record.columns, title: { kind: 'text' } },
+          },
+        },
+      });
+      const missing =
+        'contract_base.record.title: requires btree index (workspace_id, title COLLATE "vi-x-icu")';
+      await sql`create index record_value on contract_base.record (workspace_id, value)`.execute(
+        tx,
+      );
+      expect(await inspectModuleContract(tx, manifest)).toEqual([missing]);
+      // Default and other ICU collations do not serve the Vietnamese order.
+      await sql`create index record_title_default on contract_base.record (workspace_id, title, id)`.execute(
+        tx,
+      );
+      await sql`create index record_title_c on contract_base.record (workspace_id, title collate "C")`.execute(
+        tx,
+      );
+      await sql`create index record_title_und on contract_base.record (workspace_id, title collate "und-x-icu")`.execute(
+        tx,
+      );
+      expect(await inspectModuleContract(tx, manifest)).toEqual([missing]);
+      await sql`create index record_title on contract_base.record (workspace_id, title collate "vi-x-icu", id)`.execute(
+        tx,
+      );
+      expect(await inspectModuleContract(tx, manifest)).toEqual([]);
+      throw new Error('rollback');
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof Error) || error.message !== 'rollback')
+        throw error;
+    });
+});
+
+it('reports collation version drift with the indexes to rebuild (C05-S16 AC5)', async () => {
+  expect(await inspectCollationDrift(db)).toEqual([]);
+  await db
+    .transaction()
+    .execute(async (tx) => {
+      await sql`create table contract_base.drift_probe (workspace_id uuid, name text)`.execute(
+        tx,
+      );
+      await sql`create index drift_probe_name on contract_base.drift_probe (workspace_id, name collate "vi-x-icu")`.execute(
+        tx,
+      );
+      const actual = (
+        await sql<{
+          version: string;
+        }>`select collversion as version from pg_collation where collname='vi-x-icu'`.execute(
+          tx,
+        )
+      ).rows[0]?.version;
+      // Simulates an image upgrade whose ICU differs from the one the index used.
+      await sql`update pg_catalog.pg_collation set collversion='0.0.1' where collname='vi-x-icu'`.execute(
+        tx,
+      );
+      const drift = await inspectCollationDrift(tx);
+      expect(drift).toEqual([
+        {
+          kind: 'collation',
+          collation: 'pg_catalog."vi-x-icu"',
+          recorded: '0.0.1',
+          actual,
+          indexes: ['contract_base.drift_probe_name'],
+        },
+      ]);
+      const repair = collationRepairStatements(drift);
+      expect(repair).toEqual([
+        'REINDEX INDEX contract_base.drift_probe_name;',
+        'ALTER COLLATION pg_catalog."vi-x-icu" REFRESH VERSION;',
+      ]);
+      for (const statement of repair) await sql.raw(statement).execute(tx);
+      expect(await inspectCollationDrift(tx)).toEqual([]);
+      throw new Error('rollback');
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof Error) || error.message !== 'rollback')
+        throw error;
+    });
+  expect(await inspectCollationDrift(db)).toEqual([]);
+});
+
 it('reports exact table/column mismatches in both directions', async () => {
   const changed = {
     ...base,

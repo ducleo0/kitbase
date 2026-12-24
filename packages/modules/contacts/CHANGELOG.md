@@ -1,8 +1,13 @@
 # Thay đổi hợp đồng module Liên hệ
 
-## 1.4.0 · C16-S01
+## 1.5.0 · C16-S01
 
 - Bảng `contacts.contact` khai `custom: true` (ADR-021 §3): Chủ tạo được trường tự thêm cho Liên hệ bằng `platform.define_custom_field`. Chưa có cột `custom` và chưa nhận giá trị: cột, migration và input `custom` của lệnh tạo/sửa thuộc C16-S02. Không đổi lệnh, truy vấn, sự kiện; không migration.
+
+## 1.4.0 · C05-S16
+
+- `contacts.search_contacts` thêm `sorts: ['name', 'updated_at']` (trước chỉ `updated_at`); mặc định vẫn `updated_at desc`. Sắp theo tên dùng collation ICU `vi-x-icu` nên xếp `Anh < Ánh < Ấn`, `Dũng < Duy < Đặng` (ADR-024 §3). Thêm sắp là minor (ADR-009 §9); công cụ đọc của agent nhận thêm `sort.field: 'name'` qua cùng schema.
+- Migration `1003_contact_name_sort.sql` chỉ thêm index `(workspace_id, name COLLATE "vi-x-icu", id)`. Cột `updated_at` có nhãn `admin.updated_at` để admin hiện mục sắp "Lần cập nhật". Không đổi lệnh, sự kiện.
 
 ## 1.3.0 · C06-S09
 
