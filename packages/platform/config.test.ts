@@ -122,6 +122,57 @@ describe('installer configuration (kitbase.env)', () => {
     }
   });
 
+  // C14-S03 AC3 / ADR-023 §6: backup hours (Vietnam time) and the number of
+  // scheduled backups kept; empty means the default (03:00, 14 backups).
+  it('accepts backup hours and a number of backups to keep', () => {
+    const config = checkInstallerConfig({
+      ...installer,
+      KITBASE_BACKUP_HOURS: '3,14',
+      KITBASE_BACKUP_KEEP: '30',
+    });
+    expect(config.KITBASE_BACKUP_HOURS).toEqual([3, 14]);
+    expect(config.KITBASE_BACKUP_KEEP).toBe(30);
+    for (const hours of ['0', '23', '03,9', '0,1,2,22,23'])
+      expect(
+        checkInstallerConfig({ ...installer, KITBASE_BACKUP_HOURS: hours })
+          .KITBASE_BACKUP_HOURS,
+      ).toBeDefined();
+    const defaults = checkInstallerConfig({
+      ...installer,
+      KITBASE_BACKUP_HOURS: '',
+      KITBASE_BACKUP_KEEP: '',
+    });
+    expect(defaults.KITBASE_BACKUP_HOURS).toBeUndefined();
+    expect(defaults.KITBASE_BACKUP_KEEP).toBeUndefined();
+  });
+
+  it.each([
+    ['24', 'invalid_format'],
+    ['3,', 'invalid_format'],
+    ['3 ,14', 'invalid_format'],
+    ['3h', 'invalid_format'],
+    ['03:00', 'invalid_format'],
+    ['-1', 'invalid_format'],
+    ['3,03', 'invalid_value'],
+  ])('refuses backup hours %j with %s', (value, code) => {
+    expect(
+      problems(() =>
+        checkInstallerConfig({ ...installer, KITBASE_BACKUP_HOURS: value }),
+      ),
+    ).toEqual({ KITBASE_BACKUP_HOURS: code });
+  });
+
+  it.each(['0', '-1', '1.5', '14 ', 'abc', '1e1', '1000'])(
+    'refuses %j as the number of backups to keep',
+    (value) => {
+      expect(
+        problems(() =>
+          checkInstallerConfig({ ...installer, KITBASE_BACKUP_KEEP: value }),
+        ),
+      ).toEqual({ KITBASE_BACKUP_KEEP: 'invalid_format' });
+    },
+  );
+
   it.each([
     'https://app.tiemlan.vn',
     'app.tiemlan.vn/',

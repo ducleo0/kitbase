@@ -302,6 +302,15 @@ export function loadMigrationConfig(source: Source): MigrationConfig {
 
 const hexSecret = secret.regex(/^[0-9a-f]+$/i);
 
+/** `3` or `3,14`: hours 0-23 in Vietnam time, comma-separated, no repeats. */
+const backupHours = z
+  .string()
+  .regex(/^(?:0?[0-9]|1[0-9]|2[0-3])(?:,(?:0?[0-9]|1[0-9]|2[0-3]))*$/)
+  .transform((value) => value.split(',').map(Number))
+  .refine((hours) => new Set(hours).size === hours.length, {
+    params: problemCode('invalid_value'),
+  });
+
 /**
  * `kitbase.env` as the installer fills it (ADR-022 §4 table). Secrets come from
  * `./kitbase init` (`openssl rand -hex 32`); database passwords stay hex so
@@ -325,6 +334,16 @@ export const installerConfig = z.object({
   // next to the kitbase script). Plain characters only: the script and
   // compose both read it.
   KITBASE_BACKUP_DIR: optional(z.string().regex(/^\/[A-Za-z0-9._/-]*$/)),
+  // ADR-023 §6 (C14-S03): scheduled backup hours in Vietnam time (default 3)
+  // and scheduled backups kept (default 14). kitbase-backup.sh applies the
+  // same rules when the service starts.
+  KITBASE_BACKUP_HOURS: optional(backupHours),
+  KITBASE_BACKUP_KEEP: optional(
+    z
+      .string()
+      .regex(/^[1-9][0-9]{0,2}$/)
+      .transform(Number),
+  ),
   POSTGRES_PASSWORD: secret,
   KITBASE_APP_DB_PASSWORD: hexSecret,
   KITBASE_SYS_DB_PASSWORD: hexSecret,

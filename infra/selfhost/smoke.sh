@@ -159,6 +159,10 @@ COMPOSE_FILE="$install/compose.yaml" docker compose \
     // kitbase_backup password reaches the backup service and migrate (which
     // creates the role) only, never api, workers or caddy.
     if (c.services.backup.image !== c.services.postgres.image) throw new Error("backup image " + c.services.backup.image);
+    // C14-S03: empty schedule lines in kitbase.env mean 03:00 and 14 backups.
+    const schedule = c.services.backup.environment;
+    if (schedule.KITBASE_BACKUP_HOURS !== "3" || schedule.KITBASE_BACKUP_KEEP !== "14")
+      throw new Error("backup schedule defaults " + schedule.KITBASE_BACKUP_HOURS + "/" + schedule.KITBASE_BACKUP_KEEP);
     for (const [name, s] of Object.entries(c.services)) {
       const holds = Object.values(s.environment ?? {}).some((v) => String(v).includes("backup-role-placeholder"));
       if (holds !== ["backup", "migrate"].includes(name)) throw new Error(name + " backup password: " + holds);
@@ -217,6 +221,14 @@ set_env MAIL_FROM_NAME "'Kitbase Smoke'"
 set_env SMTP_SECURITY none
 expect_refused 'SMTP_SECURITY: invalid_value'
 set_env SMTP_SECURITY starttls
+# C14-S03 AC3: a wrong backup schedule stops the install, naming the item.
+set_env KITBASE_BACKUP_HOURS '3,25'
+set_env KITBASE_BACKUP_KEEP 0
+expect_refused 'KITBASE_BACKUP_HOURS: invalid_format' 'KITBASE_BACKUP_KEEP: invalid_format'
+set_env KITBASE_BACKUP_HOURS '3,03'
+set_env KITBASE_BACKUP_KEEP ''
+expect_refused 'KITBASE_BACKUP_HOURS: invalid_value'
+set_env KITBASE_BACKUP_HOURS ''
 saved_auth="$(env_value AUTH_SECRET)"
 set_env AUTH_SECRET 7f3a9c1e
 expect_refused 'KITBASE_DOMAIN: invalid_format' 'AUTH_SECRET: too_short'
@@ -247,6 +259,24 @@ for service in postgres api workers backup caddy; do
   policy="$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$(container "$service")")"
   [[ "$policy" == unless-stopped ]] || die "$service restart policy $policy"
 done
+
+# C14-S03: what the backup service prints when it starts.
+vn_at() { node -e 'const d=new Date(Number(process.argv[1])*1000+7*3600e3),p=(n)=>String(n).padStart(2,"0");console.log(`${p(d.getUTCDate())}/${p(d.getUTCMonth()+1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`)' "$1"; }
+iso_at() { node -p "new Date($1 * 1000).toISOString().replace('.000Z', 'Z')"; }
+backup_log_has() {
+  local since="$1" text="$2" deadline=$((SECONDS + 30))
+  until dc logs --no-color --since "$since" backup 2>&1 | grep -qF -- "$text"; do
+    ((SECONDS < deadline)) || die "backup service log has no '$text': $(dc logs --no-color --since "$since" backup 2>&1 | tail -n 5)"
+    sleep 1
+  done
+}
+step "C14-S03 AC1: with the default configuration the backup service runs at 03:00 Vietnam time"
+backup_log_has 2000-01-01T00:00:00Z 'backup: schedule: every day at 03:00 (Vietnam time), keeping 14 scheduled backups'
+now_s="$(date -u +%s)"
+next_s=$(((now_s + 25200) / 86400 * 86400 - 25200 + 3 * 3600))
+((next_s > now_s)) || next_s=$((next_s + 86400))
+backup_log_has 2000-01-01T00:00:00Z "backup: next scheduled backup at $(vn_at "$next_s") (Vietnam time)"
+pass "next scheduled backup at $(vn_at "$next_s") (Vietnam time, 20:00 UTC), keeping 14"
 
 step "AC3: login page over HTTPS through Caddy"
 dc cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null
@@ -391,12 +421,19 @@ session_ok() {
 settled_counts >"$work/counts.1"
 
 step "AC5: second up on an install with data"
+# C14-S03 AC3: the second up also changes the backup schedule. The hour is
+# 12 h away so no scheduled run fires during the rest of the smoke test.
+far_hour=$(((($(date -u +%s) + 25200) / 3600 + 12) % 24))
+set_env KITBASE_BACKUP_HOURS "$far_hour"
+set_env KITBASE_BACKUP_KEEP 20
 mark="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 sleep 1
 kb up >"$work/up2.log" 2>&1 || {
   cat "$work/up2.log"
   die "second up"
 }
+backup_log_has "$mark" "backup: schedule: every day at $(printf '%02d:00' "$far_hour") (Vietnam time), keeping 20 scheduled backups"
+pass "C14-S03 AC3: backup service follows KITBASE_BACKUP_HOURS=$far_hour, KITBASE_BACKUP_KEEP=20"
 docker logs --since "$mark" "$(container migrate)" 2>&1 | grep -q 'Database is up to date' ||
   die "second migrate applied something: $(docker logs --since "$mark" "$(container migrate)" 2>&1 | tail -n 5)"
 settled_counts >"$work/counts.2"
@@ -462,7 +499,9 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 owner_of() { stat -c %u "$1" 2>/dev/null || stat -f %u "$1"; }
 sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
 backups="$install/backups"
-listing() { (cd "$backups" && ls -A | grep -v '^\.lock$' | sort) || true; }
+# Backups and anything that could look like one; dot files (.lock, the
+# pending ops_run rows of C14-S03) are bookkeeping.
+listing() { (cd "$backups" && ls | sort) || true; }
 : >"$work/backup-output.log"
 
 step "C14-S01 AC1, AC2: ./kitbase backup while owner A keeps creating contacts and tasks"
@@ -606,6 +645,123 @@ grep -q "^backup|ok|-|$KITBASE_VERSION|" "$work/ops-run.txt" || die "no ok backu
 grep -q '^backup|failed|backup.disk_low|' "$work/ops-run.txt" || die "no failed disk_low run in ops_run"
 grep -q "^migrate|ok|-|$KITBASE_VERSION|" "$work/ops-run.txt" || die "no migrate run in ops_run"
 pass "file names, sizes, versions and codes only"
+
+step "C14-S03 AC4: a failure recorded while the database was down reaches ops_run once it is back"
+# The backup.db_unreachable run above could not write its ops_run row; it
+# waited in .ops_run-pending and the running backup service writes it.
+sql() { dc exec -T postgres psql -U postgres -d kitbase -At -c "$1"; }
+deadline=$((SECONDS + 150))
+until [[ ! -e "$backups/.ops_run-pending" ]] &&
+  [[ "$(sql "select count(*) from platform.ops_run where kind = 'backup' and code = 'backup.db_unreachable' and details->>'backup_kind' = 'manual'")" -ge 1 ]]; do
+  ((SECONDS < deadline)) || die "db_unreachable run not recorded: $(ls -A "$backups")"
+  sleep 3
+done
+pass "backup.db_unreachable recorded in ops_run, pending file gone"
+
+step "C14-S03 AC1, AC2: a scheduled run backs up like S01 and keeps only the newest scheduled backups"
+dc stop backup >/dev/null 2>&1
+# Older backups of each kind: three scheduled, one pre-upgrade (copies of the
+# S01 backup with their own .json).
+seed() {
+  local base="kitbase-$1-v$KITBASE_VERSION-$2"
+  cp "$dump" "$backups/$base.dump"
+  node -e 'const [f, file, kind, at] = process.argv.slice(1); const v = JSON.parse(require("fs").readFileSync(f, "utf8"));
+    console.log(JSON.stringify({ ...v, file, kind, created_at: at }, null, 2))' \
+    "${dump%.dump}.json" "$base.dump" "$2" "$3" >"$backups/$base.json"
+  chmod 600 "$backups/$base.dump" "$backups/$base.json"
+}
+seed 20260101T2000Z scheduled 2026-01-01T20:00:00Z
+seed 20260102T2000Z scheduled 2026-01-02T20:00:00Z
+seed 20260103T2000Z scheduled 2026-01-03T20:00:00Z
+seed 20260101T1900Z pre-upgrade 2026-01-01T19:00:00Z
+scheduler_name="$COMPOSE_PROJECT_NAME-scheduler"
+# The backup service with times of day in seconds (KITBASE_BACKUP_TEST_SLOTS,
+# test only) instead of hours; same image, script, role and folder.
+scheduler() {
+  local slots="$1" keep="$2"
+  shift 2
+  KITBASE_BACKUP_UID="$(id -u)" KITBASE_BACKUP_GID="$(id -g)" dc run -d --rm --no-deps --name "$scheduler_name" \
+    -e KITBASE_BACKUP_TEST_SLOTS="$slots" -e KITBASE_BACKUP_KEEP="$keep" -e KITBASE_BACKUP_HOST_DIR="$backups" \
+    "$@" backup serve >/dev/null
+}
+stop_scheduler() {
+  docker logs "$scheduler_name" >"$1" 2>&1 || true
+  docker rm -f "$scheduler_name" >/dev/null 2>&1 || true
+  cat "$1" >>"$work/backup-output.log"
+}
+sod() { echo $((($1 + 25200) % 86400)); }
+wait_run() {
+  local where="$1" deadline=$((SECONDS + ${2:-120}))
+  until [[ "$(sql "select count(*) from platform.ops_run where kind = 'backup' and $where")" -ge 1 ]]; do
+    ((SECONDS < deadline)) || die "no ops_run row where $where: $(docker logs "$scheduler_name" 2>&1 | tail -n 5)"
+    sleep 2
+  done
+}
+slot=$(($(date -u +%s) + 25))
+scheduler "$(sod "$slot")" 2
+wait_run "outcome = 'ok' and details->>'backup_kind' = 'scheduled' and details->>'slot' = '$(iso_at "$slot")'"
+deadline=$((SECONDS + 30))
+until docker logs "$scheduler_name" 2>&1 | grep -q 'Removed old scheduled backup: kitbase-20260101T2000Z'; do
+  ((SECONDS < deadline)) || die "old scheduled backups not removed: $(docker logs "$scheduler_name" 2>&1 | tail -n 8)"
+  sleep 1
+done
+stop_scheduler "$work/scheduler1.log"
+grep -qF "backup: next scheduled backup at $(vn_at "$slot") (Vietnam time)" "$work/scheduler1.log" || die "scheduler log: $(cat "$work/scheduler1.log")"
+scheduled="$(sed -n "s|^Backup created: $backups/||p" "$work/scheduler1.log")"
+[[ "$scheduled" =~ ^kitbase-[0-9]{8}T[0-9]{4}Z-v.*-scheduled\.dump$ ]] || die "scheduled backup name: '$scheduled'"
+expected="$(printf '%s\n' "$(basename "$dump")" "$(basename "${dump%.dump}.json")" \
+  "kitbase-20260101T1900Z-v$KITBASE_VERSION-pre-upgrade.dump" "kitbase-20260101T1900Z-v$KITBASE_VERSION-pre-upgrade.json" \
+  "kitbase-20260103T2000Z-v$KITBASE_VERSION-scheduled.dump" "kitbase-20260103T2000Z-v$KITBASE_VERSION-scheduled.json" \
+  "$scheduled" "${scheduled%.dump}.json" | sort)"
+[[ "$(listing)" == "$expected" ]] || die "after the scheduled run: $(diff <(printf '%s\n' "$expected") <(listing))"
+for file in "$backups/$scheduled" "$backups/${scheduled%.dump}.json"; do
+  [[ "$(mode_of "$file")" == 600 && "$(owner_of "$file")" == "$(owner_of "$install")" ]] || die "$(basename "$file") mode/owner"
+done
+[[ "$(json 'v.kind' <"$backups/${scheduled%.dump}.json")" == scheduled ]] || die "scheduled .json kind"
+kb backup verify "$backups/$scheduled" >"$work/verify.log" 2>&1 || die "verify scheduled: $(cat "$work/verify.log")"
+[[ "$(sql "select details->>'file' from platform.ops_run where kind = 'backup' and details->>'slot' = '$(iso_at "$slot")'")" == "$scheduled" ]] ||
+  die "ops_run row of the scheduled run"
+pass "scheduled backup $scheduled at $(vn_at "$slot") verified; 2 oldest scheduled removed; manual and pre-upgrade kept"
+
+step "C14-S03 AC4, AC5: a failed scheduled run is recorded and deletes nothing"
+before="$(listing)"
+slot=$(($(date -u +%s) + 20))
+# Floor raised so the disk counts as below the safe level and then full;
+# keep 1, so a deletion after the failure would show.
+scheduler "$(sod "$slot")" 1 -e KITBASE_BACKUP_FLOOR_MB=100000000
+wait_run "outcome = 'failed' and code = 'backup.disk_low' and details->>'slot' = '$(iso_at "$slot")'" 90
+sleep 2
+stop_scheduler "$work/scheduler2.log"
+grep -q '^backup: backup.disk_low: ' "$work/scheduler2.log" || die "scheduler log: $(cat "$work/scheduler2.log")"
+[[ "$(listing)" == "$before" ]] || die "files changed after a failed run: $(diff <(printf '%s\n' "$before") <(listing))"
+[[ "$(sql "select details->>'file' from platform.ops_run where kind = 'backup' and outcome = 'ok' order by finished_at desc limit 1")" == "$scheduled" ]] ||
+  die "last successful backup in ops_run is not $scheduled"
+session_ok || die "Kitbase stopped working after the failed scheduled run"
+pass "backup.disk_low recorded with its scheduled time; last success still $scheduled; no file removed; Kitbase works"
+
+step "C14-S03 AC6: a scheduled time missed while the service was down is recorded, not run late"
+# A time of day just passed, after the failed run's time above (the last one
+# recorded), so exactly one scheduled time was missed.
+failed_slot="$slot"
+sleep 3
+now_s="$(date -u +%s)"
+missed_slot=$((now_s - 2))
+((missed_slot > failed_slot)) || die "missed time $missed_slot is not after $failed_slot"
+far_slot=$((now_s + 43200))
+scheduler "$(sod "$missed_slot"),$(sod "$far_slot")" 14
+wait_run "outcome = 'failed' and code = 'backup.missed' and details->>'slot' = '$(iso_at "$missed_slot")' and details->>'missed' = '1'" 30
+sleep 3
+stop_scheduler "$work/scheduler3.log"
+[[ "$(listing)" == "$before" ]] || die "a backup ran late: $(diff <(printf '%s\n' "$before") <(listing))"
+grep -q '^backup: backup.missed: ' "$work/scheduler3.log" || die "scheduler log: $(cat "$work/scheduler3.log")"
+grep -qF "backup: next scheduled backup at $(vn_at "$far_slot") (Vietnam time)" "$work/scheduler3.log" ||
+  die "next run is not the next scheduled time: $(cat "$work/scheduler3.log")"
+dc start backup >/dev/null 2>&1
+for marker in "$probe_name" "$probe_mail" "$probe_phone" "smoke-a@kitbase.test" "smoke-b@kitbase.test" "Smoke a" "Smoke b" "Backup probe task"; do
+  ! grep -qiF -- "$marker" "$work/backup-output.log" || die "'$marker' appears in scheduler output"
+done
+! secrets_in "$work/backup-output.log" || die "a secret value was printed"
+pass "backup.missed (1) recorded for $(vn_at "$missed_slot"); no late backup; next run at $(vn_at "$far_slot")"
 
 step "./kitbase jobs lists background job failures"
 kb jobs >"$work/jobs.json" 2>"$work/jobs.err" || die "jobs: $(cat "$work/jobs.err")"

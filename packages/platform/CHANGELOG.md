@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## C14-S03 · sao lưu theo lịch
+
+- `checkInstallerConfig` nhận thêm `KITBASE_BACKUP_HOURS` (giờ Việt Nam 0–23, cách nhau dấu phẩy, không lặp; mặc định `3`) và `KITBASE_BACKUP_KEEP` (1–999, mặc định `14`), đều không bắt buộc (ADR-023 §6). Sai dạng báo `invalid_format`, giờ lặp báo `invalid_value`; dịch vụ `backup` kiểm cùng luật khi khởi động (`backup.config`).
+- `platform.ops_run` không đổi schema. Dòng `backup` thêm khoá `slot` trong `details` cho lần sao lưu theo lịch, mã mới `backup.missed` (`details.missed` = số lần lỡ), `ops.busy`, `backup.dir_unwritable` cho lần theo lịch. Dòng không ghi được lúc database dừng được giữ ở `<thư mục sao lưu>/.ops_run-pending` và ghi lại khi database chạy lại (kèm `finished_at` gốc). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).
