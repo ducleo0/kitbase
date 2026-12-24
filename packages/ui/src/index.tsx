@@ -39,10 +39,13 @@ export function Dialog({
   title,
   children,
   onClose,
+  className = '',
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  /** `sheet-full`: whole screen below 768px (K01 picker, ADR-026 §6.6). */
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -55,7 +58,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      className={`sheet ${className}`}
       aria-labelledby="dialog-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -196,6 +199,39 @@ export function StateIcon({
         )}
       </svg>
     </span>
+  );
+}
+
+// K01 document line icons (components/K01.md §1, Lucide `trash-2`, `circle-alert`).
+export function LineIcon({ kind }: { kind: 'trash-2' | 'circle-alert' }) {
+  return (
+    <svg
+      className="action-icon"
+      data-icon={kind}
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {kind === 'trash-2' ? (
+        <>
+          <path d="M3 6h18" />
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+          <line x1="10" x2="10" y1="11" y2="17" />
+          <line x1="14" x2="14" y1="11" y2="17" />
+        </>
+      ) : (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" x2="12" y1="8" y2="12" />
+          <line x1="12" x2="12.01" y1="16" y2="16" />
+        </>
+      )}
+    </svg>
   );
 }
 

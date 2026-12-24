@@ -690,10 +690,12 @@ export function WorkspaceApp({
                 <p role="status">{t('common.loading')}</p>
               ) : (
                 (() => {
-                  const [entity = '', segment, action] = page
+                  const [entity = '', segment, action, formKey] = page
                     .slice('collections/'.length)
                     .split('/');
-                  const creating = segment === 'new' && !action;
+                  // ADR-026 §6.4: `new/<key>` and `<id>/edit/<key>` open a
+                  // keyed form; without a key the unkeyed form opens.
+                  const creating = segment === 'new' && !formKey;
                   const boarding = segment === 'board' && !action;
                   const recordId = creating || boarding ? undefined : segment;
                   const module = schema.modules.find(
@@ -718,11 +720,21 @@ export function WorkspaceApp({
                       entry.kind === 'form' &&
                       entry.form !== undefined,
                   );
-                  const createForm = forms?.find(
-                    (entry) => entry.formMode === 'create',
+                  const pickForm = (mode: string, key: string | undefined) =>
+                    forms?.find(
+                      (entry) =>
+                        entry.formMode === mode && entry.form?.key === key,
+                    ) ??
+                    (key === undefined
+                      ? forms?.find((entry) => entry.formMode === mode)
+                      : undefined);
+                  const createForm = pickForm(
+                    'create',
+                    creating ? action : undefined,
                   );
-                  const editForm = forms?.find(
-                    (entry) => entry.formMode === 'edit',
+                  const editForm = pickForm(
+                    'edit',
+                    action === 'edit' ? formKey : undefined,
                   );
                   const navigate = (
                     target: string,

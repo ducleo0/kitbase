@@ -1226,6 +1226,130 @@ select.record-input {
     max-width: var(--kb-w-form);
   }
 }
+/* K01-P3 · Dòng chứng từ (components/K01.md §1): điện thoại là thẻ xếp dọc,
+   từ 768px các ô của một dòng nằm trên một hàng; số canh phải */
+.record-lines {
+  display: grid;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.record-lines:focus {
+  outline: none;
+}
+.record-lines-title {
+  margin: 0;
+  font-size: var(--kb-text-md);
+}
+.record-line-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-lg);
+  background: var(--kb-surface);
+}
+.record-line {
+  display: grid;
+  gap: var(--kb-space-3);
+  padding: var(--kb-space-3) var(--kb-space-4);
+  min-width: 0;
+}
+.record-line + .record-line {
+  border-top: 1px solid var(--kb-line);
+}
+.record-line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-2);
+  min-width: 0;
+}
+.record-line-head h3 {
+  margin: 0;
+  font-size: var(--kb-text-sm);
+  font-weight: var(--kb-weight-medium);
+}
+.record-line-fields {
+  display: grid;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.record-line-values,
+.record-quote-values {
+  display: grid;
+  gap: var(--kb-space-1);
+  margin: 0;
+  min-width: 0;
+}
+.record-line-values > div,
+.record-quote-values > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.record-line-values dt,
+.record-quote-values dt {
+  color: var(--kb-text-muted);
+  overflow-wrap: anywhere;
+}
+.record-line-values dd,
+.record-quote-values dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--kb-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.record-error p:has(> .action-icon) {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kb-space-1);
+}
+.record-error:focus {
+  outline: none;
+}
+.record-issue {
+  color: var(--kb-warning);
+}
+.record-quote {
+  display: grid;
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-3) var(--kb-space-4);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-lg);
+  min-width: 0;
+}
+.record-quote-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.record-lines .record-input {
+  font-size: var(--kb-text-md);
+}
+@media (min-width: 768px) {
+  .record-line-fields {
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    align-items: start;
+  }
+}
+/* Bộ chọn trong dòng chứng từ: toàn màn trên điện thoại (ADR-026 §6.6) */
+@media (max-width: 767px) {
+  .sheet.sheet-full {
+    inset: 0;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+  .sheet.sheet-full::before {
+    display: none;
+  }
+}
 /* C05 · Bảng theo trạng thái (KP9, KR4, KTT7): cột không tô nền, cuộn ngang có hít */
 .board-scroll {
   max-width: 100%;

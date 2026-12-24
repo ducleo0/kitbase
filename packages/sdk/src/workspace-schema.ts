@@ -2,6 +2,23 @@ import { z } from 'zod';
 import { adminFieldKinds } from './admin-form.js';
 import { moduleIconNames } from './module.js';
 
+const formField = z.object({
+  input: z.string(),
+  field: z.string(),
+  kind: z.enum(adminFieldKinds),
+  labelKey: z.string().optional(),
+  required: z.boolean(),
+  nullable: z.boolean(),
+  maxLength: z.number().int().positive().optional(),
+  enumLabels: z.record(z.string(), z.string()).optional(),
+  ref: z.string().optional(),
+});
+/** A read-only column shown from the quote output (ADR-026 §6.2). */
+const quoteColumn = z.object({
+  field: z.string(),
+  kind: z.string(),
+  labelKey: z.string().optional(),
+});
 export const workspaceSchemaOutput = z.object({
   schemaHash: z.string(),
   modules: z.array(
@@ -21,21 +38,34 @@ export const workspaceSchemaOutput = z.object({
           // ADR-019 §3: present only for forms declared with full metadata.
           form: z
             .object({
+              // ADR-026 §6.4: present when several forms share entity + mode.
+              key: z.string().optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
-              fields: z.array(
-                z.object({
+              fields: z.array(formField),
+              // ADR-026 §6.1: child lines of the document.
+              lines: z
+                .object({
                   input: z.string(),
-                  field: z.string(),
-                  kind: z.enum(adminFieldKinds),
-                  labelKey: z.string().optional(),
-                  required: z.boolean(),
-                  nullable: z.boolean(),
-                  maxLength: z.number().int().positive().optional(),
-                  enumLabels: z.record(z.string(), z.string()).optional(),
-                  ref: z.string().optional(),
-                }),
-              ),
+                  entity: z.string(),
+                  labelKey: z.string(),
+                  query: z.string(),
+                  parentColumn: z.string(),
+                  lineIdInput: z.string(),
+                  min: z.number().int().nonnegative(),
+                  max: z.number().int().positive(),
+                  fields: z.array(formField),
+                })
+                .optional(),
+              // ADR-026 §6.2: only when the actor may run the quote query.
+              quote: z
+                .object({
+                  query: z.string(),
+                  inputs: z.array(z.string()),
+                  values: z.array(quoteColumn),
+                  lineValues: z.array(quoteColumn),
+                })
+                .optional(),
             })
             .optional(),
           titleField: z.string().optional(),

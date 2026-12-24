@@ -126,7 +126,21 @@ export interface AdminFormColumn {
   kind: string;
   ref?: string | undefined;
   readOnly?: boolean | undefined;
+  derived?: true | undefined;
+  autoNumber?: true | undefined;
   enumValues?: readonly string[] | undefined;
+}
+/** ADR-026 §6.1: child lines edited inside a document form. */
+export interface AdminFormLines {
+  input: string;
+  entity: string;
+  parentColumn: string;
+  query: string;
+  lineIdInput: string;
+  fields: readonly string[];
+  bindings: Readonly<Record<string, string>>;
+  min: number;
+  max: number;
 }
 export interface AdminFormDefinition {
   entity: string;
@@ -136,12 +150,20 @@ export interface AdminFormDefinition {
   form?:
     | {
         mode: 'create' | 'edit';
+        key?: string | undefined;
         bindings: Readonly<Record<string, string>>;
         idInput?: string | undefined;
         idOutput: string;
+        lines?: AdminFormLines | undefined;
+        quote?: string | undefined;
       }
     | undefined;
 }
+/** Problem path prefix of a form: `key` tells forms of one entity + mode apart. */
+export const adminFormPath = (view: AdminFormDefinition) =>
+  view.form
+    ? `admin.views.form.${view.entity}.${view.form.mode}${view.form.key ? `.${view.form.key}` : ''}`
+    : `admin.views.form.${view.entity}`;
 
 /**
  * Returns `[path, detail]` problems for a form declared with ADR-019 metadata.
@@ -156,8 +178,10 @@ export function adminFormProblems(
   const problems: [string, string][] = [];
   const form = view.form;
   if (!form) return problems;
-  const base = `admin.views.form.${view.entity}.${form.mode}`;
+  const base = adminFormPath(view);
   const fields = view.fields ?? [];
+  // ADR-026 §6.1: the line array is bound by `form.lines`, not by `fields`.
+  const linesInput = form.lines?.input;
   if (!fields.length) problems.push([`${base}.fields`, 'form requires fields']);
   const input = jsonObjectShape(command.input, 'input');
   const output = jsonObjectShape(command.output, 'output');
@@ -210,7 +234,7 @@ export function adminFormProblems(
       problems.push([`${base}.bindings.${extra}`, 'binding without field']);
   if (form.mode === 'create') {
     for (const required of input.required)
-      if (!fields.includes(required))
+      if (!fields.includes(required) && required !== linesInput)
         problems.push([
           `${base}.fields.${required}`,
           'required input not bound',
@@ -237,7 +261,7 @@ export function adminFormProblems(
         problems.push([`${base}.idInput`, 'requires top-level uuid input']);
     }
     for (const required of input.required)
-      if (required !== idInput)
+      if (required !== idInput && required !== linesInput)
         problems.push([
           `${base}.fields.${required}`,
           'required input not bound',
@@ -303,4 +327,327 @@ export function adminFormFields(
       },
     ];
   });
+}
+
+/** `{ properties, required }` of the object items of an array input, else undefined. */
+export function arrayItemShape(
+  value: unknown,
+): (JsonObjectShape & { minItems?: number; maxItems?: number }) | undefined {
+  const schema = record(value);
+  if (!schema || schema.type !== 'array') return undefined;
+  const items = record(schema.items);
+  if (!items || items.type !== 'object') return undefined;
+  return {
+    properties: record(items.properties) ?? {},
+    required: new Set(
+      Array.isArray(items.required)
+        ? items.required.filter((key): key is string => typeof key === 'string')
+        : [],
+    ),
+    ...(typeof schema.minItems === 'number'
+      ? { minItems: schema.minItems }
+      : {}),
+    ...(typeof schema.maxItems === 'number'
+      ? { maxItems: schema.maxItems }
+      : {}),
+  };
+}
+
+/** Largest number of lines a form may hold (ADR-026 §6.1). */
+export const adminLinesLimit = 100;
+
+export interface AdminLinesContext {
+  /** Columns of `lines.entity`, undefined when it is not a table of the module. */
+  columns: Readonly<Record<string, AdminFormColumn>> | undefined;
+  /** `lines.query` when it is a collection query of the module. */
+  query:
+    | {
+        entity: string;
+        fields: readonly string[];
+        filters: readonly string[];
+        list: boolean;
+      }
+    | undefined;
+}
+
+/**
+ * ADR-026 §6.1: `form.lines` checks. Every line binding follows ADR-019 §3 like
+ * a header binding; the parent column is a `ref` to the form entity the line
+ * query filters on; elements are flat (no nested objects or arrays).
+ */
+export function adminLinesProblems(
+  view: AdminFormDefinition,
+  command: { input: z.ZodType },
+  context: AdminLinesContext,
+): [string, string][] {
+  const problems: [string, string][] = [];
+  const form = view.form;
+  const lines = form?.lines;
+  if (!form || !lines) return problems;
+  const base = `${adminFormPath(view)}.lines`;
+  if (!Number.isInteger(lines.min) || lines.min < 0)
+    problems.push([`${base}.min`, 'requires integer >= 0']);
+  if (
+    !Number.isInteger(lines.max) ||
+    lines.max < 1 ||
+    lines.max > adminLinesLimit
+  )
+    problems.push([
+      `${base}.max`,
+      `requires integer 1..${String(adminLinesLimit)}`,
+    ]);
+  if (lines.min > lines.max) problems.push([`${base}.min`, 'exceeds max']);
+  if ((view.fields ?? []).includes(lines.input))
+    problems.push([`${base}.input`, 'line input is not a header field']);
+  const input = jsonObjectShape(command.input, 'input');
+  const property = input.properties[lines.input];
+  const items =
+    property === undefined
+      ? undefined
+      : describeJsonProperty(property).nullable
+        ? undefined
+        : arrayItemShape(property);
+  if (!items) {
+    problems.push([`${base}.input`, 'requires array of objects input']);
+    return problems;
+  }
+  if (form.mode === 'edit' && input.required.has(lines.input))
+    problems.push([`${base}.input`, 'edit line input must be optional']);
+  if (items.maxItems !== undefined && items.maxItems < lines.max)
+    problems.push([`${base}.max`, 'exceeds input maxItems']);
+  if (items.minItems !== undefined && items.minItems > lines.min)
+    problems.push([`${base}.min`, 'below input minItems']);
+  // Flat elements only: a nested object or array is a second level.
+  for (const [name, value] of Object.entries(items.properties)) {
+    const types = describeJsonProperty(value).types;
+    if (types.has('object') || types.has('array'))
+      problems.push([`${base}.fields.${name}`, 'nested line input']);
+  }
+  const lineId = items.properties[lines.lineIdInput];
+  const describedId = describeJsonProperty(lineId);
+  if (
+    lineId === undefined ||
+    items.required.has(lines.lineIdInput) ||
+    !uuid(describedId) ||
+    lines.fields.includes(lines.lineIdInput) ||
+    Object.hasOwn(lines.bindings, lines.lineIdInput)
+  )
+    problems.push([`${base}.lineIdInput`, 'requires optional uuid element']);
+  const columns = context.columns;
+  if (!columns) {
+    problems.push([`${base}.entity`, 'requires a table of the module']);
+    return problems;
+  }
+  const parent = columns[lines.parentColumn];
+  if (parent?.kind !== 'ref' || parent.ref !== view.entity)
+    problems.push([`${base}.parentColumn`, `requires ref to ${view.entity}`]);
+  const query = context.query;
+  if (!query || query.entity !== lines.entity || !query.list)
+    problems.push([`${base}.query`, 'requires list collection on entity']);
+  else if (!query.filters.includes(lines.parentColumn))
+    problems.push([`${base}.query`, `filters lack ${lines.parentColumn}`]);
+  const seenColumns = new Set<string>();
+  const seenFields = new Set<string>();
+  if (!lines.fields.length) problems.push([`${base}.fields`, 'required']);
+  for (const field of lines.fields) {
+    const path = `${base}.bindings.${field}`;
+    if (seenFields.has(field)) problems.push([path, 'duplicate field']);
+    seenFields.add(field);
+    const columnName = lines.bindings[field];
+    if (!columnName) {
+      problems.push([path, 'missing binding']);
+      continue;
+    }
+    const column = columns[columnName];
+    if (!column) {
+      problems.push([path, `unknown column ${columnName}`]);
+      continue;
+    }
+    if (column.readOnly)
+      problems.push([path, `read-only column ${columnName}`]);
+    if (column.derived) problems.push([path, `derived column ${columnName}`]);
+    if (column.autoNumber)
+      problems.push([path, `auto-number column ${columnName}`]);
+    if (columnName === lines.parentColumn)
+      problems.push([path, 'parent column is set by the command']);
+    if (!isAdminFieldKind(column.kind)) {
+      problems.push([path, `unsupported admin kind ${column.kind}`]);
+      continue;
+    }
+    if (seenColumns.has(columnName))
+      problems.push([path, `duplicate binding to ${columnName}`]);
+    seenColumns.add(columnName);
+    if (!Object.hasOwn(items.properties, field)) {
+      problems.push([path, `unknown element property ${field}`]);
+      continue;
+    }
+    if (
+      !compatibleWithKind(
+        describeJsonProperty(items.properties[field]),
+        column.kind,
+        column.enumValues,
+      )
+    )
+      problems.push([path, `input type incompatible with ${column.kind}`]);
+    if (query && !query.fields.includes(columnName))
+      problems.push([path, `query fields lack ${columnName}`]);
+  }
+  for (const extra of Object.keys(lines.bindings))
+    if (!lines.fields.includes(extra))
+      problems.push([`${base}.bindings.${extra}`, 'binding without field']);
+  for (const required of items.required)
+    if (!lines.fields.includes(required))
+      problems.push([`${base}.fields.${required}`, 'required input not bound']);
+  return problems;
+}
+
+/** Properties of a JSON Schema object node, or undefined when it has none. */
+const objectProperties = (value: unknown) => {
+  const node = record(value);
+  return node && node.type === 'object'
+    ? (record(node.properties) ?? {})
+    : undefined;
+};
+
+/**
+ * ADR-026 §6.2: the quote query is a read of the same module, under the form's
+ * view permission, taking the command's inputs and returning the fixed shape
+ * `{ values, lines: [{ values, defaults? }], issues: [{ code, field }] }`.
+ */
+export function adminQuoteProblems(
+  view: AdminFormDefinition & { permission: string },
+  quote:
+    | {
+        name: string;
+        permission: string;
+        input: z.ZodType;
+        output: z.ZodType;
+        collection?: unknown;
+      }
+    | undefined,
+  columns: {
+    form: Readonly<Record<string, AdminFormColumn>>;
+    lines: Readonly<Record<string, AdminFormColumn>> | undefined;
+  },
+): [string, string][] {
+  const problems: [string, string][] = [];
+  const form = view.form;
+  if (!form?.quote) return problems;
+  const path = `${adminFormPath(view)}.quote`;
+  if (!quote || quote.collection !== undefined) {
+    problems.push([path, 'requires a query of the module']);
+    return problems;
+  }
+  if (quote.permission !== view.permission)
+    problems.push([path, `requires permission ${view.permission}`]);
+  const input = jsonObjectShape(quote.input, 'input');
+  if (form.lines && !Object.hasOwn(input.properties, form.lines.input))
+    problems.push([path, `input lacks ${form.lines.input}`]);
+  if (form.mode === 'edit' && form.idInput)
+    if (!Object.hasOwn(input.properties, form.idInput))
+      problems.push([path, `input lacks ${form.idInput}`]);
+  const output = jsonObjectShape(quote.output, 'output');
+  for (const key of ['values', 'lines', 'issues'])
+    if (!output.required.has(key))
+      problems.push([path, `output requires ${key}`]);
+  const values = objectProperties(output.properties.values);
+  if (!values) problems.push([path, 'output values must be an object']);
+  else
+    for (const field of Object.keys(values))
+      if (!columns.form[field])
+        problems.push([`${path}.values.${field}`, 'unknown column']);
+  const lineSchema = record(record(output.properties.lines)?.items);
+  if (record(output.properties.lines)?.type !== 'array' || !lineSchema)
+    problems.push([path, 'output lines must be an array']);
+  else {
+    const lineValues = objectProperties(record(lineSchema.properties)?.values);
+    if (!lineValues) problems.push([path, 'line values must be an object']);
+    else
+      for (const field of Object.keys(lineValues))
+        if (!columns.lines?.[field])
+          problems.push([`${path}.lines.values.${field}`, 'unknown column']);
+    const defaults = record(lineSchema.properties)?.defaults;
+    if (defaults !== undefined) {
+      const fields = objectProperties(defaults);
+      if (!fields) problems.push([path, 'line defaults must be an object']);
+      else
+        for (const field of Object.keys(fields))
+          if (!form.lines?.fields.includes(field))
+            problems.push([
+              `${path}.lines.defaults.${field}`,
+              'unknown line field',
+            ]);
+    }
+  }
+  const issue = record(record(output.properties.issues)?.items);
+  const issueFields = objectProperties(issue);
+  if (
+    record(output.properties.issues)?.type !== 'array' ||
+    !issueFields ||
+    !Object.hasOwn(issueFields, 'code') ||
+    !Object.hasOwn(issueFields, 'field')
+  )
+    problems.push([path, 'output issues must be { code, field }[]']);
+  return problems;
+}
+
+/** Element field metadata of `form.lines`, same shape as header fields. */
+export function adminFormLineFields(
+  view: AdminFormDefinition,
+  columns: Readonly<
+    Record<string, AdminFormColumn & { labelKey?: string | undefined }>
+  >,
+  command: { input: z.ZodType },
+): AdminFormField[] {
+  const lines = view.form?.lines;
+  if (!lines) return [];
+  const items = arrayItemShape(
+    jsonObjectShape(command.input, 'input').properties[lines.input],
+  );
+  if (!items) return [];
+  return lines.fields.flatMap((field) => {
+    const columnName = lines.bindings[field] ?? '';
+    const column = columns[columnName];
+    if (!column || !isAdminFieldKind(column.kind)) return [];
+    const property = describeJsonProperty(items.properties[field]);
+    return [
+      {
+        input: field,
+        field: columnName,
+        kind: column.kind,
+        ...(column.labelKey ? { labelKey: column.labelKey } : {}),
+        required: items.required.has(field),
+        nullable: property.nullable,
+        ...(property.maxLength !== undefined
+          ? { maxLength: property.maxLength }
+          : {}),
+        ...(column.kind === 'ref' && column.ref ? { ref: column.ref } : {}),
+        ...(column.kind === 'enum'
+          ? {
+              enumValues: [...(property.enumValues ?? column.enumValues ?? [])],
+            }
+          : {}),
+      },
+    ];
+  });
+}
+
+/** Top-level input names the quote query takes (ADR-026 §6.2). */
+export function adminQuoteInputs(quote: { input: z.ZodType }): string[] {
+  return Object.keys(jsonObjectShape(quote.input, 'input').properties);
+}
+
+/** Column names the quote output fills: header `values` and line `values`. */
+export function adminQuoteColumns(quote: { output: z.ZodType }): {
+  values: string[];
+  lineValues: string[];
+} {
+  const output = jsonObjectShape(quote.output, 'output');
+  const line = record(record(output.properties.lines)?.items);
+  return {
+    values: Object.keys(objectProperties(output.properties.values) ?? {}),
+    lineValues: Object.keys(
+      objectProperties(record(line?.properties)?.values) ?? {},
+    ),
+  };
 }

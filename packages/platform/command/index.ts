@@ -143,6 +143,11 @@ class Rejection extends Error {
   }
 }
 const inputField = /^[A-Za-z][A-Za-z0-9_]*$/;
+// ADR-026 §6.5: `<lines>.<index>` or `<lines>.<index>.<input>`, never deeper.
+const linePath =
+  /^[A-Za-z][A-Za-z0-9_]*\.(?:0|[1-9][0-9]*)(?:\.[A-Za-z][A-Za-z0-9_]*)?$/;
+const fieldPath = (field: string) =>
+  inputField.test(field) || linePath.test(field);
 const rejectionCode = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
 /**
  * ADR-002 §11, ADR-019 §4: a schema rejection keeps `command.invalid_input`
@@ -159,15 +164,18 @@ export function schemaFieldCodes(
   const prefix = `${commandName.split('.')[0] ?? ''}.`;
   const codes: Record<string, string> = {};
   for (const issue of issues) {
-    const field = issue.path[0];
-    if (
-      typeof field !== 'string' ||
-      !inputField.test(field) ||
-      Object.hasOwn(codes, field)
-    )
+    if (!rejectionCode.test(issue.message) || !issue.message.startsWith(prefix))
       continue;
-    if (rejectionCode.test(issue.message) && issue.message.startsWith(prefix))
-      codes[field] = issue.message;
+    const [field, index, element] = issue.path;
+    if (typeof field !== 'string' || !inputField.test(field)) continue;
+    if (!Object.hasOwn(codes, field)) codes[field] = issue.message;
+    // ADR-026 §6.5: line-level keys too, at most `<lines>.<i>.<input>`.
+    if (typeof index !== 'number' || !Number.isInteger(index)) continue;
+    const line =
+      typeof element === 'string' && inputField.test(element)
+        ? `${field}.${String(index)}.${element}`
+        : `${field}.${String(index)}`;
+    if (!Object.hasOwn(codes, line)) codes[line] = issue.message;
   }
   return Object.keys(codes).length ? codes : undefined;
 }
@@ -202,7 +210,7 @@ export function rejectionFieldDetails(
     field: string | undefined,
     reference: { entity: string; id: string } | undefined,
   ) =>
-    field && inputField.test(field)
+    field && fieldPath(field)
       ? {
           field,
           ...(reference &&
