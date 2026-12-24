@@ -28,8 +28,7 @@ import { quoteInput, quoteOutput, slipModule } from './fixtures/slip-module.js';
 type View = NonNullable<ModuleManifest['admin']>['views'][number];
 type Form = NonNullable<View['form']>;
 type Lines = NonNullable<Form['lines']>;
-const clone = (): View[] =>
-  structuredClone([...slipModule.admin.views]) as View[];
+const clone = (): View[] => structuredClone([...slipModule.admin.views]);
 const formAt = (views: View[], index: number): Form => {
   const form = views[index]?.form;
   if (!form) throw new Error(`no form at ${String(index)}`);
@@ -55,7 +54,7 @@ function variant(
     ...slipModule,
     ...extra,
     admin: { ...slipModule.admin, views },
-  } as ModuleManifest;
+  };
 }
 const validate = (manifest: ModuleManifest) => () =>
   validateModuleManifest(manifest);
@@ -687,9 +686,7 @@ describe('contract-check for document forms (AC8, ADR-026 §6.6)', () => {
 
   it('keeps the contract hash of modules whose forms have no key, lines or quote', () => {
     for (const manifest of [contactsManifest, tasksManifest]) {
-      const forms = (manifest.admin?.views ?? []).filter(
-        (view) => view.kind === 'form',
-      );
+      const forms = manifest.admin.views.filter((view) => view.kind === 'form');
       expect(forms.length).toBeGreaterThan(0);
       const projected = JSON.stringify(snapshotModule(manifest).manifest);
       for (const key of ['"key"', '"lines"', '"quote"'])
