@@ -11,6 +11,7 @@
 > **23/12/2026 (đêm, sau):** PM viết spec **C14 · Vận hành bản tự host** (`epics/C14-van-hanh-tu-host/`, 8 story sau khi PM soát độc lập, PR #209) cùng N56–N62. C14-Q1–Q5 chốt theo đề xuất (chat chính duyệt theo uỷ quyền 23/12/2026 của product owner). ADR #167 Tech Lead viết song song. C14 chỉ code được sau C15-S02 (M1b mở lại 23/12/2026, C14-Q5).
 >
 > **24/12/2026:** spec C14 (PR #209) và ADR-023 (PR #212) đã duyệt. PM sửa S04 ca 2 (dừng → sao lưu) và ca 6 (bản đầu chỉ nâng thẳng từ bản ngay trước) theo ADR-023, tạo issue #217–#224 (PR #216).
+> **24/12/2026 (chiều):** product owner chọn kit ngành đầu tiên là **K01 · Quản lý bán hàng** (chat 24/12/2026, tham khảo mô hình dữ liệu Haravan) và **kéo C16 lên** cùng đợt admin kiểu Twenty (#232; ADR-024 đã duyệt, ADR-025 duyệt 24/12/2026 ở PR #236). PM viết spec K01 (`epics/K01-quan-ly-ban-hang/`, 18 story); **product owner duyệt cùng ngày, K01-Q1–Q9 theo đề xuất** (K01 song song M1b/M2, xong trước M3). Issue story K01, C05 (#232) và C16 tạo 24/12/2026 (§8).
 > Quyết định nền: PDR-004, PDR-005. Kiến trúc: ADR-001–006, 009, 014–021. Không làm: `non-goals.md`.
 >
 > **Lưu ý số ADR:** ADR-021 là "trường do workspace tự thêm" (PR #186, đã merge). ADR tự host ở PR #172 trước mang số 021, Tech Lead đã đổi thành **ADR-022** (23/12/2026, comment ở #166). Trong file này, "ADR tự host" là ADR-022 ở PR #172.
@@ -134,13 +135,31 @@ Lý do không gộp vào M1: M1 là để dùng thử và kiểm giả định; 
 
 ### M3 · Trợ lý (agent)
 
-C07 (cổng LLM, **khoá do khách tự cấp**, Q5) → C08 (agent đọc dữ liệu, soạn bản nháp). Trước C08: chọn kit ngành đầu tiên (C06 Q5). ADR trường do workspace tự thêm đã có (ADR-021, PR #186, duyệt 23/12/2026); C08 chỉ áp dụng ADR-021 §9: công cụ đọc của agent sinh từ metadata, không liệt kê cột cố định (PM ghi thành tiêu chí khi spec C08). Thứ tự M2 trước M3 là câu hỏi Q4.
+C07 (cổng LLM, **khoá do khách tự cấp**, Q5) → C08 (agent đọc dữ liệu, soạn bản nháp). Kit ngành đầu tiên đã chọn 24/12/2026: K01 Quản lý bán hàng (C06 Q5); C08 viết công cụ cho đơn, tồn, thu chi của K01. ADR trường do workspace tự thêm đã có (ADR-021, PR #186, duyệt 23/12/2026); C08 chỉ áp dụng ADR-021 §9: công cụ đọc của agent sinh từ metadata, không liệt kê cột cố định (PM ghi thành tiêu chí khi spec C08). Thứ tự M2 trước M3 là câu hỏi Q4.
+
+### K01 · Kit "Quản lý bán hàng" (spec đã duyệt 24/12/2026)
+
+[brief](epics/K01-quan-ly-ban-hang/brief.md), [stories](epics/K01-quan-ly-ban-hang/stories.md). 7 module: Liên hệ, Công việc (có sẵn), Sản phẩm, Kho, Đơn hàng, Nhập hàng, Thu chi. Luồng: bán tại quầy, đơn online, giao hàng (ghi tay), trả hàng, nhập kho, tồn kho, sổ quỹ. Không nối hãng vận chuyển, sàn, hoá đơn điện tử (N63–N65).
+
+**Vị trí (K01-Q9, đã duyệt):** chạy **song song M1b và M2**, xong **trước M3**. Lý do: code nằm ở module và kit, ít đụng gói cài và sao lưu; C08 cần kit ngành để viết công cụ đúng (C06 Q5). Ràng buộc: khách chỉ nhập đơn và tiền thật sau khi **M2 xong** (sao lưu, khôi phục). Release K01 là `v0.6.0` (số cụ thể chốt khi release, tuỳ M1b/M2 xong trước hay sau).
+
+**Quan hệ với C16 và #232:** K01 dùng bảng lưới, sửa trên ô (ADR-024) và kiểu tiền/số/đúng sai của đợt #232. C16 (trường tự thêm, ADR-021, ADR-025) cho phép Chủ tự thêm thông tin riêng (chất liệu, xuất xứ) thay vì kit thêm cột; bảng Sản phẩm, Đơn hàng, Nhà cung cấp bật trường tự thêm khi C16 bước 1–4 xong (K01-S01 ca 9). K01 không chờ C16 để bắt đầu.
+
+| Đợt | Story | Chờ | Dùng được sau đợt |
+|---|---|---|---|
+| 0 · cổng | ADR-026 **đã duyệt** 24/12/2026 (#274); 4 story lõi P1 #280, P2 #281 (ready), P3 #282, P4 #283 (chờ UX #275); UX luồng K01 #275; khoá chữ #276 | Spec K01 (đã duyệt) | — |
+| 1 | S01–S05 sản phẩm, biến thể, kit, tồn kho, kiểm kho | P1 (S01), P2 (S04) | Quản lý hàng và tồn |
+| 2 | S06–S11 đơn, giữ hàng, giao hàng, thu tiền, bán tại quầy | P2, P3 (S06), P4 (S08–S10); UX #275 | Bán online và tại quầy |
+| 3 | S13–S15 nhà cung cấp, phiếu nhập, công nợ | Đợt 1, S10 | Nhập hàng |
+| 4 | S12, S16–S18 trả hàng, sổ quỹ, lịch sử mua, tổng quan | Đợt 2 | Trọn kit, đi lại ví dụ nghiệm thu |
 
 ### Sau ba mốc
 
-C09 tự động hoá, C10 khung kết nối, C13 dữ liệu cá nhân và tuân thủ, C11 website, C12 onboarding qua chat **cùng C16 trường do workspace tự thêm**, đăng nhập Google (C01-S02), kit ngành K01. Thứ tự chốt khi M3 xong và có phản hồi từ khách đầu tiên.
+C09 tự động hoá, C10 khung kết nối (mở đường cho N63 hãng vận chuyển, N64 sàn), C13 dữ liệu cá nhân và tuân thủ, C11 website, C12 onboarding qua chat, đăng nhập Google (C01-S02). Thứ tự chốt khi M3 xong và có phản hồi từ khách đầu tiên.
 
-#### C16 · Trường do workspace tự thêm (product owner duyệt 23/12/2026, Q9)
+#### C16 · Trường do workspace tự thêm (product owner duyệt 23/12/2026, Q9; **kéo lên 24/12/2026**)
+
+> **24/12/2026:** product owner kéo C16 lên làm cùng đợt admin kiểu Twenty (#232): thêm cột từ bảng, 14 kiểu trường gồm Relation. ADR-025 (PR #236) duyệt 24/12/2026, thứ tự hiện thực theo ADR-025 §5. Phần dưới đây (cùng C12) là lịch cũ, giữ làm lịch sử; PR #234 và #236 đã merge; story C16 ở `epics/C16-truong-tu-them/` (#265–#273), story bảng lưới ở C05-S14–S20 (#258–#264).
 
 Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-021 "Quyết định người dùng đã chốt" mục 5.
 
@@ -177,7 +196,7 @@ Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-
 | C02 | Module, kit và manifest | 005, 016 | Module/kit khai báo bằng manifest, cài/gỡ không sửa lõi | — | **xong** (v0.2.0) |
 | C03 | Lớp lệnh | 002 | Nháp, duyệt, nhật ký, hoàn tác, chống trùng | — | **xong** (v0.1.0) |
 | C04 | Sự kiện và việc nền | 004, 017 | Outbox, subscriber, việc nền thử lại, việc theo lịch | — | **xong** (v0.3.0) |
-| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **đã release** `v0.4.0` (23/12/2026): S01–S13 (S10 PR #179, S11 PR #180, S13 PR #184), #187 (PR #195). #197 bảng trạng thái xong sau tag (PR #205) |
+| C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **đã release** `v0.4.0` (23/12/2026): S01–S13 (S10 PR #179, S11 PR #180, S13 PR #184), #187 (PR #195). #197 bảng trạng thái xong sau tag (PR #205). **Đợt #232** (admin kiểu Twenty từ 768px, ADR-024, thiết kế PR #234): S14–S20 (#258–#264), tạo 24/12/2026 |
 | C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1a | **đã release** `v0.4.0` (23/12/2026): S01–S09 (S09 PR #188); S10 hoãn |
 | C15 | **Cài đặt tự host (bản đầu)** | **ADR-022 đã duyệt (PR #172)** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1a (S01), M1b (S02–S05) | spec đã duyệt 22/12/2026 (`epics/C15-cai-dat-tu-host/`); S01 **xong** (PR #173); S02–S05 tạm dừng rồi **mở lại 23/12/2026** (M1b đang làm) |
 | C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | **ADR-023 đã duyệt (PR #212)** | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | **spec đã duyệt** (PR #209, `epics/C14-van-hanh-tu-host/`, 8 story, issue #217–#224); ADR-023 đã duyệt (PR #212); code chờ C15-S02 (#162) |
@@ -188,7 +207,8 @@ Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-
 | C11 | Bộ dựng website | cần 010 | Website từ dữ liệu và section của kit | Sau | chưa |
 | C12 | Onboarding qua chat | | Từ workspace trống tới kit chạy được bằng một cuộc trò chuyện | Sau | chưa |
 | C13 | Dữ liệu cá nhân và tuân thủ | | Đánh dấu dữ liệu cá nhân, nhật ký xem, xuất/xoá theo yêu cầu | Sau | chưa |
-| C16 | Trường do workspace tự thêm | 021 (đã duyệt) | Chủ thêm, sửa, ẩn trường riêng cho liên hệ, việc; lọc được; agent đọc được và soạn bản nháp thêm trường (cùng C12) | Sau, cùng C12 | **lịch đã duyệt** (Q9, 23/12/2026), chưa spec; spec cùng C12 (§2 "C16", N55) |
+| C16 | Trường do workspace tự thêm | 021, 025 (đã duyệt) | Chủ thêm, sửa, ẩn trường riêng cho liên hệ, việc (sau đó sản phẩm, đơn); 14 kiểu gồm Relation; lọc, sắp được; agent đọc được | Đợt #232 (kéo lên 24/12/2026) | ADR-025 (PR #236) và UX (PR #234) đã merge; 9 story #265–#273 (`epics/C16-truong-tu-them/`) |
+| K01 | **Kit "Quản lý bán hàng"** | 005, 015, 016, 018, 024, **026** (đã duyệt) | Sản phẩm, biến thể, tồn kho, đơn online và tại quầy, giao hàng ghi tay, trả hàng, nhập hàng, công nợ nhà cung cấp, sổ quỹ | Song song M1b/M2, trước M3 (K01-Q9) | **spec đã duyệt** 24/12/2026 (`epics/K01-quan-ly-ban-hang/`, 18 story); issue ở §8 |
 
 ## 5. Câu hỏi đã trả lời
 
@@ -200,6 +220,7 @@ Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-
 | R4 | Brainstorm kit ngành khi nào? | Trong đợt B · 24/10/2026; giữ: trước C08 |
 | R5 | Epic nào spec đầu tiên? | C01, rồi C02, C03 · 24/10/2026 |
 | R6 | SaaS hay tự host? | **Tự host**, một bản cài vẫn chia nhiều workspace · product owner 22/12/2026 (PDR-005) |
+| R7 | Kit ngành đầu tiên? | **Quản lý bán hàng (K01)** cho shop nhỏ Việt Nam, tham khảo mô hình dữ liệu Haravan · product owner 24/12/2026 (chat). K01-Q1–Q9 duyệt theo đề xuất cùng ngày |
 
 ## 6. Câu hỏi cho product owner (đã trả lời 22/12/2026)
 
@@ -242,4 +263,9 @@ Mô tả mọi issue đang mở đã viết lại theo khuôn dễ đọc ngày 
 | M2 · story (tạo 24/12/2026) | `status:ready`: #217 C14-S01 (chờ C15-S02 merge). `status:draft` tới khi story đứng trước merge: #218 C14-S02, #219 C14-S03, #220 C14-S04, #221 C14-S05, #222 C14-S06, #223 C14-S07, #224 C14-S08 |
 | Đã đóng 22/12/2026 | #149 khoá icon trong manifest: ADR-019 §7 đã duyệt, C05-S12 merge PR #154 |
 | Đã đóng 23/12/2026 | #134 C05-S09 (PR #159), #161 C15-S01 (PR #173), #156 icon "đã hoàn tác" (PR #171), #169 CI e2e quá giờ (PR #170), #135 C05-S10 (PR #179), #136 C05-S11 (PR #180), #183 C05-S13 (PR #184), #105 C06-S09 (PR #188), #187 (PR #195), #189 (PR #198), #126 đầu mối C05, #144 lịch trường tự thêm (Q9), #197 bảng trạng thái khoá lúc đang gửi (PR #205) |
+| K01 · story (tạo 24/12/2026, `status:draft` chờ cổng) | S01 #240, S02 #241, S03 #242, S04 #243, S05 #244, S06 #245, S07 #246, S08 #247, S09 #248, S10 #249, S11 #250, S12 #251, S13 #252, S14 #253, S15 #254, S16 #255, S17 #256, S18 #257 |
+| K01 · cổng | #274 ADR-026 (**đã duyệt, đã merge** 24/12/2026), #275 UX luồng K01, #276 UX-lite khoá chữ |
+| K01 · story lõi ADR-026 (tạo 24/12/2026) | #280 P1, #281 P2 (`status:ready`); #282 P3, #283 P4 (`status:draft`, chờ UX #275) |
+| C05 · đợt #232 admin kiểu Twenty (tạo 24/12/2026) | S14 #258, S15 #259, S16 #260, S17 #261, S18 #262, S19 #263, S20 #264; `status:ready`: S14, S16, S20 |
+| C16 · trường tự thêm (tạo 24/12/2026) | S01 #265, S02 #266, S03 #267, S04 #268, S05 #269, S06 #270, S07 #271, S08 #272, S09 #273; `status:ready`: S01 |
 | Đã đóng 24/12/2026 | #167 ADR cập nhật và sao lưu (ADR-023, PR #212) |

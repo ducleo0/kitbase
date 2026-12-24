@@ -276,7 +276,7 @@ export function RecordDetail({
           {(view.related ?? []).map((block, index) => (
             <section key={block.entity} aria-label={adminLabel(block.labelKey)}>
               <h2>
-                {vi['admin.related']} · {adminLabel(block.labelKey)}
+                {vi['admin.related']}: {adminLabel(block.labelKey)}
               </h2>
               {!related[index] ? (
                 <p role="alert">{vi['admin.load_error']}</p>

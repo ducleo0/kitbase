@@ -162,8 +162,11 @@ async function findEpicFile(root, dir, epic, name) {
 
 export async function storyPack(options, run = command) {
   const code = options.story ?? '';
-  const parsed = /^([A-Z]\d{2})-(S\d{2})$/.exec(code);
-  if (!parsed) throw new Error('Use --story EPIC-SNN, for example C01-S05.');
+  const parsed = /^([A-Z]\d{2})-(S\d{2}|P\d+)$/.exec(code);
+  if (!parsed)
+    throw new Error(
+      'Use --story EPIC-SNN or EPIC-PN, for example C01-S05 or K01-P2.',
+    );
   const [, epic, story] = parsed;
   const root =
     options.root ?? (await run('git', ['rev-parse', '--show-toplevel']));

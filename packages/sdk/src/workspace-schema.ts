@@ -96,6 +96,20 @@ export const workspaceSchemaOutput = z.object({
               }),
             )
             .optional(),
+          // ADR-024 §3 (C05-S16): list views only. Labelled fields of the
+          // query's `sorts`; the query's own default applies without a sort.
+          sorts: z
+            .array(
+              z.object({
+                field: z.string(),
+                kind: z.string(),
+                labelKey: z.string(),
+              }),
+            )
+            .optional(),
+          defaultSort: z
+            .object({ field: z.string(), dir: z.enum(['asc', 'desc']) })
+            .optional(),
           columns: z
             .array(
               z.object({

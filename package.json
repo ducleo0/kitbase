@@ -10,7 +10,7 @@
     "lint": "eslint . && depcruise apps packages --config packages/config/dependency-cruiser.cjs && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "node scripts/resource-gate.mjs test --slots 2 -- vitest run",
     "build": "pnpm --filter @kitbase/admin build",
     "dev:api": "pnpm --filter @kitbase/api dev",
     "dev:workers": "pnpm --filter @kitbase/workers dev",
@@ -22,12 +22,12 @@
     "admin:allowlist": "tsx packages/platform/identity/allowlist-cli.ts",
     "ops:jobs": "tsx packages/platform/events/operations-cli.ts",
     "mail:test": "tsx packages/platform/mail/mail-test-cli.ts",
-    "e2e": "playwright test --config packages/config/playwright.config.ts",
+    "e2e": "node scripts/resource-gate.mjs e2e -- playwright test --config packages/config/playwright.config.ts",
     "story:preflight": "node scripts/story-preflight.mjs",
     "story:pack": "node scripts/story-pack.mjs",
     "verify:story": "node scripts/verify-story.mjs",
     "ci:result": "node scripts/ci-result.mjs",
-    "test:workflow": "node --test scripts/workflow-tools.test.mjs"
+    "test:workflow": "node --test scripts/workflow-tools.test.mjs scripts/resource-gate.test.mjs"
   },
   "dependencies": {
     "tsx": "4.23.15"

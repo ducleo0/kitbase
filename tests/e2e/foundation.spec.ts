@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 
 test.describe('C01-S00 foundation', () => {
   test('the running API serves a JSON health response', async ({ request }) => {
-    const response = await request.get('http://127.0.0.1:3001/healthz');
+    const response = await request.get(
+      `http://127.0.0.1:${process.env.E2E_API_PORT ?? '3001'}/healthz`,
+    );
 
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toMatch(/^application\/json\b/);

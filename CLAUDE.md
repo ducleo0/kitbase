@@ -8,7 +8,7 @@ Quy tắc và nội dung vai trong repo dùng chung cho **Claude Code và Codex*
 
 Phần mềm cho doanh nghiệp nhỏ ở Việt Nam, **khách tự cài (self-host) trên máy chủ của mình, không phải SaaS** (PDR-005). Một bản cài vẫn chia nhiều workspace, cách ly như cũ. Chủ doanh nghiệp chat với agent; agent thao tác trên dữ liệu có cấu trúc; admin và website tự sinh từ dữ liệu; App Kit đóng gói kinh nghiệm theo ngành. Lõi không được biết gì về một ngành cụ thể.
 
-**Ưu tiên hiện tại** (`docs/product/roadmap.md`): M1 Dùng cơ bản (nền tảng + kit "Khởi đầu" dùng được, cài được lên máy chủ thật) → M2 Giao khách đầu tiên (cập nhật phiên bản, sao lưu, khôi phục) → M3 Trợ lý (agent, khoá LLM do khách tự cấp). Kit ngành đầu tiên chọn sau.
+**Ưu tiên hiện tại** (`docs/product/roadmap.md`): M1 Dùng cơ bản (nền tảng + kit "Khởi đầu" dùng được, cài được lên máy chủ thật) → M2 Giao khách đầu tiên (cập nhật phiên bản, sao lưu, khôi phục) → M3 Trợ lý (agent, khoá LLM do khách tự cấp). Kit ngành đầu tiên: **K01 Quản lý bán hàng** (`docs/product/epics/K01-quan-ly-ban-hang/`), làm song song M1b/M2, xong trước M3. Song song: admin kiểu Twenty và trường tự thêm (#232, ADR-024, ADR-025).
 
 Hệ quả của tự host khi làm việc: mỗi bản cài là một máy chủ của khách mà mình không trực tiếp vận hành. Cấu hình (email, tên miền, khoá LLM, bí mật) do người cài khai; migration phải chạy an toàn khi khách tự nâng cấp; không dựa vào dịch vụ tập trung của Kitbase (giám sát, thanh toán thuê bao, đăng ký công khai).
 
@@ -60,6 +60,8 @@ Quyết định, hợp đồng và kết quả bàn giao nằm trong file, issue
 
 Sản phẩm dùng `pnpm verify:story` trên commit sạch (workflow, i18n, lint, typecheck, test, build, e2e), lưu bằng chứng trong `.workflow-results/`. Dùng `pnpm ci:result` để chờ CI và lấy log/artifact đúng attempt; CI đỏ phải điều tra trước khi rerun. CI đủ trên đúng SHA được tái sử dụng; QA vẫn kiểm tiêu chí độc lập.
 
+**Tài nguyên máy:** chạy test trên máy bằng `pnpm test <file>` / `pnpm e2e <file>` (đi qua `scripts/resource-gate.mjs`: một bộ e2e, tối đa hai bộ vitest trên cả máy, chờ khi CPU/RAM quá tải), không gọi thẳng `pnpm exec playwright|vitest`. Chi tiết ở `AGENTS.md` mục 2.4.
+
 Dùng `python3 scripts/github.py pr <số>` lấy PR/SHA/CI chỉ đọc và `python3 scripts/check.py repo|product` chạy kiểm tra/lưu log. Xem `scripts/README.md`. Script không kết luận QA, không phân loại rủi ro theo tên file và không tự ghi GitHub.
 
 ## Repo là nguồn sự thật
@@ -96,12 +98,12 @@ Những luật này đến từ ADR đã duyệt. Muốn thay đổi thì Tech L
 
 ## Môi trường máy
 
-GitHub (`ducleo0/kitbase`, private) là bản chính. Trên máy chỉ có một thư mục làm việc: `~/Documents/Claude/Projects/kitbase-app`.
+GitHub (`ducleo0/kitbase`, **public** từ 24/12/2026) là bản chính. Mọi thứ đẩy lên (code, issue, PR, lịch sử commit) ai cũng đọc được: không đưa bí mật, dữ liệu khách hay thông tin cá nhân vào repo. Trên máy chỉ có một thư mục làm việc: `~/Documents/Claude/Projects/kitbase-app`.
 
 - **Công cụ:** máy không có Homebrew, không có quyền admin. `gh` và `pnpm` nằm ở `~/.local/bin` (thêm vào PATH trong `~/.zprofile`). Shell không phải login thì chạy `export PATH="$HOME/.local/bin:$PATH"` trước. Node 24 ở `/usr/local/bin/node`.
 - **Chạy local:** Docker Desktop phải đang mở (Postgres, Mailpit). Email đăng nhập và lời mời gửi ở local xem tại Mailpit `http://localhost:8025`.
 - **Token GitHub:** repo bật `credential.useHttpPath=true`, Keychain giữ một token chỉ dùng cho repo này. Token github.com chung của máy thuộc việc khác: không xoá, không thay. Agent không bao giờ hỏi, đọc hay gõ giá trị token; cần token mới thì người dùng tự nhập.
-- **CI:** đọc bằng `gh run list` / `gh run view --log`. `gh pr checks` báo 403 vì token không có quyền đó.
+- **CI:** GitHub Actions chạy bộ đầy đủ trên mọi SHA được push (repo public, runner chuẩn miễn phí). CI xanh đủ job trên đúng SHA là bằng chứng bộ tự động; Dev và QA **không** chạy lại e2e/bộ đầy đủ trên máy, chỉ chạy ca liên quan (`AGENTS.md` mục 2.4). Đọc bằng `pnpm ci:result`, `gh run list` / `gh run view --log`. `gh pr checks` báo 403 vì token không có quyền đó.
 - **Danh tính commit:** `ducleo0 <184094411+ducleo0@users.noreply.github.com>`, cấu hình riêng trong repo.
 - **Chỉ ở máy, không đưa lên GitHub:** `.env`, token, dữ liệu Docker. Agent không đọc `.env`.
 

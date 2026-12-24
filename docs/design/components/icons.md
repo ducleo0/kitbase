@@ -22,6 +22,13 @@
 | Thành viên | `users` | Điều hướng C01, lời mời C01 |
 | Liên hệ | `contact-round` | Dòng ứng dụng C06 |
 | Công việc | `list-checks` | Dòng ứng dụng C06 |
+| Sản phẩm | `shopping-bag` | Điều hướng K01 (#275, ADR-026 §8); vào danh sách icon manifest |
+| Đơn hàng | `receipt` | Điều hướng, tiêu đề màn K01 |
+| Kho (tồn kho) | `warehouse` | Điều hướng, tiêu đề màn K01 |
+| Nhập hàng, nhà cung cấp | `truck` | Điều hướng, tiêu đề màn K01; chỉ khái niệm nhập hàng, việc "Giao đi" không dùng icon (KI4) |
+| Thu chi (sổ quỹ) | `wallet` | Điều hướng, tiêu đề màn K01 |
+| Bán tại quầy | `store` | Nút "Bán tại quầy" K01 |
+| Khuyến mãi (kit Bán lẻ giả) | `ticket-percent` | Chỉ demo #232 vòng 2 |
 | Nhật ký | `history` | Chưa dùng: mục Nhật ký ở điều hướng hiện chưa có icon |
 | Cài đặt | `settings` | Điều hướng C01 |
 | Tài khoản, phiên đăng nhập | `monitor-smartphone` | Đăng xuất mọi thiết bị C01 |
@@ -47,18 +54,61 @@
 | Mở, đi tiếp | `arrow-right` | Dòng dẫn sang màn khác |
 | Mở rộng, chọn trong danh sách | `chevron-down` | Ô chọn, menu |
 | Đã chọn trong menu | `check` | KO11 |
+| Sắp xếp | `arrow-up-down` | Nút Sắp xếp trên thanh chế độ xem (#232) |
+| Mở trang đầy đủ | `maximize-2` | Đầu side panel xem nhanh (#232, KP14) |
+| Mở điều hướng | `menu` | Nút mở điều hướng ở điện thoại (thay ký tự ☰ của prototype C05) |
+| Mở liên kết ngoài | `external-link` | Cạnh giá trị Link ở panel, điện thoại (#232 vòng 3) |
+| Quay về | `arrow-left` | "Về danh sách", nút lùi ở form (#232) |
+| Chọn doanh nghiệp | `chevrons-up-down` | Nút doanh nghiệp đầu thanh bên (#232 vòng 2, KP18) |
+| Cột (bật tắt, thứ tự) | `columns-3` | Nút Cột trên thanh chế độ xem, mục "Trường dữ liệu" trong "…" (KP17) |
+| Kéo đổi thứ tự | `grip-vertical` | Tay kéo trong menu Cột (KP17) |
+| Ẩn cột | `eye-off` | Menu tiêu đề cột |
+| Sắp tăng dần / giảm dần | `arrow-up-narrow-wide` / `arrow-down-wide-narrow` | Menu tiêu đề cột |
+| Sửa trường | `pencil` | Menu tiêu đề cột, "…" ở trang Trường dữ liệu |
+| Lưu trữ, ẩn lựa chọn | `archive` | Lưu trữ trường, ẩn lựa chọn đã lưu |
+| Khôi phục, hiện lại | `archive-restore` | Khôi phục trường, hiện lại lựa chọn |
+| Chuyển lên / xuống | `arrow-up` / `arrow-down` | Thứ tự trường ở trang Trường dữ liệu |
+| Giảm số lượng | `minus` | Nút trừ ở dòng chứng từ K01 (đi cặp `plus`) |
+| Bỏ dòng | `trash-2` | Bỏ một dòng khỏi đơn, phiếu nhập K01 |
+| Dữ liệu cá nhân | `shield` | Dấu ở trang Trường dữ liệu (cùng icon với thiếu quyền: cả hai là "được bảo vệ") |
+
+## Kiểu trường (đầu cột bảng lưới, nhãn trường ở side panel)
+
+Thêm 24/12/2026 (#232, KP2). Icon theo **kiểu trường** của manifest, không theo tên trường; module không chọn icon riêng cho cột. Cố ý khác icon việc làm cùng chủ đề để một icon không mang hai khái niệm (KI8): trường số điện thoại là `smartphone`, việc gọi điện là `phone`; trường email là `at-sign`, việc gửi thư là `mail`.
+
+| Kiểu trường | Icon Lucide |
+|---|---|
+| Chữ ngắn (`text`), gồm cột tên | `type` |
+| Chữ dài (`textarea`, `longtext`) | `align-left` |
+| Số điện thoại (`tel`) | `smartphone` |
+| Email (`email`) | `at-sign` |
+| Lựa chọn, trạng thái (`choice`, trường của máy trạng thái) | `square-chevron-down` |
+| Ngày (`date`) | `calendar` |
+| Ngày giờ (`datetime`) | `calendar-clock` |
+| Liên kết bản ghi (`ref`) | `link-2` |
+| Thành viên (`member`) | `circle-user-round` |
+| Number (`number`, `int`) | `hash` |
+| Currency (`money`) | `banknote` |
+| Boolean (`bool`) | `square-check` (giá trị Có); giá trị Không là `square` |
+| Date and Time (`datetime`) | `calendar-clock` (cùng ngày giờ có sẵn) |
+| Multi-select (`multi`) | `tags` |
+| Link (`link`) | `globe` (không dùng `link`, dễ lẫn `link-2` của Relation) |
+| Rating (`rating`) | `star`; giá trị là sao đặc/rỗng |
+| Relation (`relation`) | `link-2` (cùng `ref`) |
 
 ## Thông báo và trạng thái
 
 | Khái niệm | Icon Lucide | Ghi chú |
 |---|---|---|
-| Thông tin | `info` | Hộp lưu ý thông tin |
+| Thông tin | `info` | Hộp lưu ý thông tin; dải "danh sách đã lệch" sau khi sửa ô (#232) |
 | Lỗi, cần chú ý, quá hạn | `circle-alert` | Đi cùng tông KM5 |
 | Xong | `circle-check` | Vòng tick (KM7) |
 | Chưa làm, đang chờ | `circle` | Vòng rỗng (KM7) |
 | Đang làm | `circle-dot` | Vòng có lõi (KM7) |
 | Đã dừng, đã tắt, đã huỷ | `ban` | Vòng gạch chéo (KM7) |
-| Hẹn giờ, sắp hết hạn | `clock` | C06 |
+| Hẹn giờ, sắp hết hạn, sắp hết hàng | `clock` | C06; "Sắp hết" ở Kho K01 (cùng ý: sắp chạm ngưỡng) |
+| Đang giao | `circle-ellipsis` | Trạng thái đơn K01: đã rời shop, chưa có kết quả; khác `circle-dot` (Đã xác nhận) |
+| Đã hoàn tiền, có trả hàng | `circle-arrow-left` | Trạng thái thanh toán "Đã hoàn tiền" K01 |
 | Mất kết nối | `wifi-off` | Toast lỗi C06 |
 | Chưa có quyền xem màn | `shield` | Màn thiếu quyền trong khung app C01 (KTT10) |
 | Bị chặn, không vào được | `lock` | Email ngoài danh sách, đã bị gỡ khỏi doanh nghiệp C01 |

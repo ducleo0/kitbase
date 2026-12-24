@@ -16,7 +16,8 @@ export const searchContacts = defineCollectionQuery({
   entity: 'contacts.contact',
   permission: 'contacts.view_contacts',
   fields: ['name', 'phone', 'email', 'note', 'created_at', 'updated_at'],
-  sorts: ['updated_at'],
+  // Text sorts use the Vietnamese ICU collation (ADR-024 §3, C05-S16).
+  sorts: ['name', 'updated_at'],
   defaultSort: { field: 'updated_at', dir: 'desc' },
   search: true,
 });

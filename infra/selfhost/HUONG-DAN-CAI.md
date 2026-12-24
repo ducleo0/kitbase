@@ -1,0 +1,377 @@
+# Hướng dẫn cài Kitbase lên máy chủ của bạn
+
+Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nhập SSH, gõ lệnh, sửa file văn bản). Làm theo thứ tự, cài xong trong khoảng một giờ.
+
+> **Cảnh báo dữ liệu thật.** Bản cài này mới có **sao lưu bằng tay** (mục "Sao lưu"), **chưa có khôi phục và sao lưu theo lịch** (sẽ có ở giai đoạn M2, epic C14). Cho tới lúc đó, chỉ dùng để thử và đánh giá: **không nhập dữ liệu thật của khách hàng hay doanh nghiệp** (danh bạ khách, đơn hàng, thông tin cá nhân). Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu mất, không lấy lại được.
+
+## Mục lục
+
+1. [Máy chủ tối thiểu](#1-máy-chủ-tối-thiểu)
+2. [Chuẩn bị tên miền](#2-chuẩn-bị-tên-miền)
+3. [Chuẩn bị máy chủ](#3-chuẩn-bị-máy-chủ)
+4. [Tải gói và kiểm tra](#4-tải-gói-và-kiểm-tra)
+5. [Điền cấu hình](#5-điền-cấu-hình)
+6. [Khởi chạy](#6-khởi-chạy)
+7. [Gửi thử email](#7-gửi-thử-email)
+8. [Đăng nhập lần đầu, tạo doanh nghiệp, mời thành viên, cài bộ Khởi đầu](#8-đăng-nhập-lần-đầu)
+9. [Lệnh dùng hằng ngày](#9-lệnh-dùng-hằng-ngày)
+10. [Khi gặp lỗi](#khi-gặp-lỗi)
+
+## 1. Máy chủ tối thiểu
+
+| Mục          | Yêu cầu                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hệ điều hành | **Ubuntu 24.04 LTS 64-bit**. Đây là bản duy nhất được kiểm và hỗ trợ. Linux khác có Docker như dưới có thể chạy nhưng không được hỗ trợ                                                                 |
+| CPU          | x86_64 (amd64). Máy ARM chưa hỗ trợ                                                                                                                                                                     |
+| Tối thiểu    | 2 vCPU, 2 GB RAM, 20 GB SSD                                                                                                                                                                             |
+| Khuyến nghị  | 2 vCPU, 4 GB RAM, 40 GB SSD                                                                                                                                                                             |
+| Phần mềm     | Docker Engine từ 27 trở lên kèm Docker Compose v2, `openssl`, `curl`; tài khoản có quyền `sudo`                                                                                                         |
+| Mạng         | Có **địa chỉ IP công khai**. Cổng **80 và 443 mở chiều vào** từ Internet. Chiều ra mở cổng **443** (xin chứng chỉ HTTPS, tải Docker Hub) và **cổng SMTP** của nhà cung cấp email của bạn (587 hoặc 465) |
+
+Không hỗ trợ: Windows, máy không có Docker, dùng Postgres có sẵn của bạn (Kitbase tự dựng database riêng), máy chỉ có IP nội bộ không nhận kết nối từ Internet.
+
+## 2. Chuẩn bị tên miền
+
+Bắt buộc có một tên miền (hoặc tên miền con) công khai, ví dụ `app.tiemlan.vn`. Chưa có thì mua một tên miền (khoảng vài trăm nghìn đồng một năm) hoặc dùng tên miền con của tên miền bạn đã có.
+
+1. Vào trang quản lý tên miền, thêm **bản ghi A**: tên `app` (hoặc tên bạn chọn), giá trị là **địa chỉ IP công khai** của máy chủ.
+2. **Chỉ khai bản ghi A (IPv4). Đừng khai bản ghi AAAA (IPv6)** nếu bạn chưa bật IPv6 cho Docker (xem mục "Khi gặp lỗi", lỗi "nhiều người cùng bị báo thử lại sau").
+3. Chờ vài phút tới vài giờ cho bản ghi có hiệu lực. Kiểm tra từ máy khác:
+
+   ```sh
+   dig +short app.tiemlan.vn
+   ```
+
+   Kết quả phải đúng IP của máy chủ. Chưa đúng thì chưa cài tiếp, vì Kitbase không xin được chứng chỉ HTTPS.
+
+Cũng nên mở cổng 80 và 443 ở bảng điều khiển của nhà cung cấp máy chủ (tường lửa đám mây) nếu có.
+
+## 3. Chuẩn bị máy chủ
+
+Đăng nhập SSH vào máy chủ.
+
+**Cài Docker Engine và Compose v2** theo trang chính thức cho Ubuntu: <https://docs.docker.com/engine/install/ubuntu/> (cách "apt repository"). Rồi cài thêm công cụ cần dùng và cho tài khoản của bạn quyền dùng Docker:
+
+```sh
+sudo apt-get install -y openssl curl
+sudo usermod -aG docker "$USER"
+```
+
+Đăng xuất SSH rồi đăng nhập lại (để quyền nhóm `docker` có hiệu lực), kiểm tra:
+
+```sh
+docker --version
+docker compose version
+docker info > /dev/null && echo "Docker chạy tốt"
+```
+
+`docker --version` phải từ 27 trở lên.
+
+Nếu máy chủ bật tường lửa `ufw`:
+
+```sh
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+Máy chủ có thể tự khởi động lại; Docker tự chạy lại cùng máy, Kitbase tự chạy lại theo (không cần làm gì thêm).
+
+## 4. Tải gói và kiểm tra
+
+Đội Kitbase giao cho bạn ba file của một bản phát hành (thay `<v>` bằng số phiên bản, ví dụ `0.5.0`):
+
+- `kitbase-<v>-image-amd64.tar.gz`: chương trình Kitbase.
+- `kitbase-<v>-install.tar.gz`: file cài đặt và hướng dẫn này.
+- `SHA256SUMS`: mã kiểm để biết file tải về không bị hỏng hay bị sửa.
+
+Đặt cả ba vào cùng một thư mục trên máy chủ (ví dụ `~/kitbase-tai-ve`), rồi:
+
+```sh
+cd ~/kitbase-tai-ve
+sha256sum -c SHA256SUMS
+```
+
+Mỗi file phải ghi `OK`. Có file `FAILED` thì tải lại file đó, đừng cài tiếp.
+
+Giải nén vào thư mục cài `/opt/kitbase` và đặt file chương trình cạnh đó:
+
+```sh
+sudo mkdir -p /opt/kitbase
+sudo chown "$USER" /opt/kitbase
+tar -xzf kitbase-<v>-install.tar.gz --strip-components=1 -C /opt/kitbase
+cp kitbase-<v>-image-amd64.tar.gz /opt/kitbase/
+cd /opt/kitbase
+ls
+```
+
+Phải thấy: `Caddyfile`, `HUONG-DAN-CAI.md`, `compose.yaml`, `kitbase`, `kitbase.env.example`, `release.json` và file image. Mọi lệnh `./kitbase ...` dưới đây chạy trong thư mục `/opt/kitbase`.
+
+## 5. Điền cấu hình
+
+Tạo file cấu hình. Lệnh này tự sinh các mật khẩu và khoá bí mật (database, đăng nhập, lời mời):
+
+```sh
+./kitbase init
+```
+
+Mở file `kitbase.env` bằng trình soạn thảo (ví dụ `nano kitbase.env`) và điền **mười** mục sau. Mỗi dòng dạng `TÊN=giá trị`, **không có khoảng trắng quanh dấu `=`**.
+
+| Mục                   | Ý nghĩa bằng lời thường                                                                                                                                                                                                                       | Ví dụ                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `KITBASE_DOMAIN`      | Tên miền bạn đã trỏ về máy chủ ở bước 2. Không có `https://`, không phải địa chỉ IP                                                                                                                                                           | `app.tiemlan.vn`         |
+| `KITBASE_ADMIN_EMAIL` | Email của người quản trị bản cài, thường là chủ doanh nghiệp. Đây là **email duy nhất đăng ký được mà không cần lời mời**; người khác vào bằng lời mời                                                                                        | `lan@tiemlan.vn`         |
+| `SMTP_HOST`           | Tên máy chủ gửi email của nhà cung cấp email bạn dùng (Google Workspace, Zoho, máy chủ email riêng...). Lấy trong phần hướng dẫn "SMTP" của nhà cung cấp                                                                                      | `smtp.gmail.com`         |
+| `SMTP_PORT`           | Cổng gửi email. Thường 587 (đi với `starttls`) hoặc 465 (đi với `tls`)                                                                                                                                                                        | `587`                    |
+| `SMTP_SECURITY`       | Cách mã hoá: `starttls` hoặc `tls`. Không có chế độ không mã hoá                                                                                                                                                                              | `starttls`               |
+| `SMTP_USER`           | Tên đăng nhập máy chủ email, thường là địa chỉ email                                                                                                                                                                                          | `no-reply@tiemlan.vn`    |
+| `SMTP_PASSWORD`       | Mật khẩu máy chủ email (với Gmail/Google Workspace là "mật khẩu ứng dụng"). Mật khẩu có ký tự `$`, `#` hoặc khoảng trắng thì đặt trong dấu nháy đơn: `SMTP_PASSWORD='mat khau#$'`                                                             |                          |
+| `MAIL_FROM_ADDRESS`   | Địa chỉ hiện ở ô "Từ" của email đăng nhập và lời mời. Thường trùng `SMTP_USER`; có nhà cung cấp chỉ cho gửi từ địa chỉ của chính họ                                                                                                           | `no-reply@tiemlan.vn`    |
+| `MAIL_FROM_NAME`      | Tên người gửi hiện ra (không bắt buộc, để trống thì là `Kitbase`)                                                                                                                                                                             | `Tiệm Lan`               |
+| `KITBASE_BACKUP_DIR`  | Thư mục chứa bản sao lưu (không bắt buộc). Để trống thì dùng thư mục `backups` cạnh `kitbase.env`. Muốn để sang ổ gắn thêm thì ghi đường dẫn tuyệt đối, chỉ gồm chữ không dấu, số, `.`, `_`, `-`, `/`. Bản sao lưu chứa toàn bộ dữ liệu khách | `/mnt/o-sao-luu/kitbase` |
+
+**Không sửa** các dòng `POSTGRES_PASSWORD`, `KITBASE_APP_DB_PASSWORD`, `KITBASE_SYS_DB_PASSWORD`, `KITBASE_BACKUP_DB_PASSWORD`, `AUTH_SECRET`, `INVITATION_TOKEN_SECRET` do `init` sinh. Đổi mật khẩu database sau khi đã chạy sẽ làm bản cài không kết nối được database. Chạy `./kitbase init` lần nữa không ghi đè file đã có.
+
+File `kitbase.env` chứa bí mật: quyền `600`, **đừng gửi qua chat, email, đừng đưa lên kho mã**.
+
+Kiểm tra cấu hình (chưa khởi chạy gì):
+
+```sh
+./kitbase check
+```
+
+Kết quả `kitbase.env: ok` là đạt. Lỗi thì in `TÊN_BIẾN: mã_lỗi` (không in giá trị); tra mã ở mục "Khi gặp lỗi".
+
+## 6. Khởi chạy
+
+```sh
+./kitbase up
+```
+
+Lệnh tự: kiểm cấu hình, nạp chương trình vào Docker (lần đầu mất vài phút), kéo Postgres và Caddy từ Docker Hub, chạy migration, rồi mở cho người dùng. Lần đầu Caddy xin chứng chỉ HTTPS nên có thể chờ thêm một chút. Xong sẽ in:
+
+```
+Kitbase is running: https://app.tiemlan.vn
+```
+
+Kiểm tra:
+
+```sh
+./kitbase status
+```
+
+Các dịch vụ `postgres`, `api`, `workers`, `caddy` phải ở trạng thái chạy (`running`/`Up`); `migrate` ở trạng thái đã thoát (`exited (0)`), đó là bình thường. Mở `https://<tên miền của bạn>` bằng **điện thoại** (dùng 4G/5G để chắc chắn đi qua Internet): thấy trang "Đăng nhập Kitbase", ổ khoá HTTPS, không có cảnh báo chứng chỉ.
+
+Chạy `./kitbase up` lần nữa trên bản cài đang chạy là an toàn, không mất dữ liệu.
+
+## 7. Gửi thử email
+
+Kitbase gửi mã đăng nhập và lời mời bằng email, nên thử trước:
+
+```sh
+./kitbase mail-test lan@tiemlan.vn
+```
+
+(thay bằng email của bạn). Kết quả là một trong bốn mã:
+
+| Mã            | Nghĩa                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| `sent`        | Máy chủ email đã nhận thư. Kiểm hộp thư (cả thư rác)                                                    |
+| `auth_failed` | Sai tên đăng nhập hoặc mật khẩu: kiểm `SMTP_USER`, `SMTP_PASSWORD`                                      |
+| `unreachable` | Không kết nối được máy chủ email: kiểm `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, cổng chiều ra bị chặn |
+| `rejected`    | Máy chủ email từ chối người gửi, người nhận hoặc nội dung: kiểm `MAIL_FROM_ADDRESS`                     |
+
+Sửa `kitbase.env` rồi chạy lại `./kitbase mail-test ...` (không cần `up` lại để thử). Khi đã `sent` và nhận được thư, sửa xong thì chạy `./kitbase up` để các dịch vụ nhận cấu hình mới.
+
+## 8. Đăng nhập lần đầu
+
+Làm trên **điện thoại** hoặc máy tính, mở `https://<tên miền của bạn>`.
+
+1. **Đăng nhập:** nhập email đã khai ở `KITBASE_ADMIN_EMAIL`, Kitbase gửi một mã đăng nhập (không có mật khẩu). Mở email, nhập mã (hết hạn sau 15 phút; hết hạn thì bấm "Gửi mã mới"). Lần đầu là đăng ký luôn.
+2. **Tạo doanh nghiệp:** nhập tên doanh nghiệp (tối đa 80 ký tự, ví dụ "Tiệm Bánh Cô Ba") rồi bấm "Tạo doanh nghiệp". Bạn là **Chủ** của doanh nghiệp này.
+3. **Cài bộ Khởi đầu:** vào màn **Ứng dụng** (từ trang chủ bấm "Xem bộ ứng dụng"), chọn bộ **Khởi đầu**, bấm "Xem trước khi cài" để xem sẽ thêm gì (Liên hệ và Công việc), rồi bấm "Duyệt và cài bộ Khởi đầu". Lần cài này không hoàn tác được. Chỉ Chủ cài được.
+4. **Mời thành viên:** vào mục thành viên, bấm "Mời thành viên", nhập email người được mời rồi "Gửi lời mời". Người được mời nhận email, bấm "Nhận lời mời" và phải đăng nhập bằng **đúng email đó**. Lời mời có hạn 7 ngày.
+5. **Thử nhanh:** Chủ và một Nhân viên cùng tạo một liên hệ và một công việc trên điện thoại.
+
+Người không có tài khoản và không có lời mời, hoặc email khác `KITBASE_ADMIN_EMAIL`, sẽ thấy "Bản cài này chỉ dành cho người được mời": đúng như thiết kế, đăng ký luôn đóng. Người đã có tài khoản trong bản cài thì tạo thêm doanh nghiệp được.
+
+## 9. Lệnh dùng hằng ngày
+
+Chạy trong `/opt/kitbase`:
+
+| Lệnh                             | Việc làm                                                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `./kitbase status`               | Xem các dịch vụ đang chạy                                                                                         |
+| `./kitbase logs`                 | Xem nhật ký; thêm tên dịch vụ (`api`, `workers`, `backup`, `caddy`, `postgres`, `migrate`) và `--tail 100` để lọc |
+| `./kitbase check`                | Kiểm lại `kitbase.env`                                                                                            |
+| `./kitbase down`                 | Dừng Kitbase, **giữ dữ liệu**                                                                                     |
+| `./kitbase up`                   | Chạy (lại) sau khi sửa cấu hình                                                                                   |
+| `./kitbase jobs`                 | Xem việc nền đang lỗi chưa xử lý (ví dụ email mời chưa gửi được)                                                  |
+| `./kitbase mail-test <email>`    | Gửi thử email                                                                                                     |
+| `./kitbase backup`               | Sao lưu toàn bộ database ngay (xem mục "Sao lưu")                                                                 |
+| `./kitbase backup verify <file>` | Kiểm một bản sao lưu còn đọc được                                                                                 |
+
+**Không bao giờ** chạy `docker compose down -v`, `docker volume rm` hay `docker system prune --volumes`: sẽ xoá database (`postgres-data`) và chứng chỉ HTTPS (`caddy-data`). Mất chứng chỉ thì phải xin lại, mà Let's Encrypt giới hạn số lần xin mỗi tuần. Không dùng `docker compose config` vì lệnh này in ra bí mật.
+
+## Khi gặp lỗi
+
+Bắt đầu bằng `./kitbase status` và `./kitbase logs --tail 100`. Nhật ký không in bí mật hay địa chỉ email của người dùng.
+
+### Thiếu hoặc sai cấu hình
+
+**Dấu hiệu:** `./kitbase check` hoặc `./kitbase up` dừng ngay, in các dòng `TÊN_BIẾN: mã_lỗi`, **không có container nào được tạo**. Sửa `kitbase.env`, chạy lại `./kitbase check` rồi `./kitbase up`.
+
+| Mã                          | Nghĩa                                                                                                      | Cách sửa                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `missing`                   | Chưa điền                                                                                                  | Điền giá trị cho biến đó                                                                                             |
+| `invalid_format`            | Sai dạng (email không có `@`, tên miền có `https://` hoặc là địa chỉ IP, dòng không phải `TÊN=giá trị`...) | Sửa theo ví dụ ở mục 5. Mật khẩu có ký tự đặc biệt thì đặt trong dấu nháy đơn                                        |
+| `invalid_value`             | Giá trị không nằm trong các lựa chọn cho phép                                                              | `SMTP_SECURITY` chỉ nhận `starttls` hoặc `tls`                                                                       |
+| `too_short`                 | Quá ngắn (thường với các khoá bí mật)                                                                      | Đừng tự gõ các khoá do `init` sinh; xoá dòng sai rồi nhờ người hỗ trợ, hoặc dùng bản `kitbase.env` gốc do `init` tạo |
+| `too_long`                  | Quá dài                                                                                                    | Rút gọn (ví dụ `MAIL_FROM_NAME` tối đa 100 ký tự)                                                                    |
+| `out_of_range`              | Số ngoài khoảng cho phép                                                                                   | `SMTP_PORT` từ 1 đến 65535                                                                                           |
+| `not_allowed_in_production` | Giá trị chỉ dùng được khi chạy thử trên máy dev (địa chỉ `localhost`, IP, chế độ đăng ký mở)               | Dùng tên miền công khai thật; bỏ `SIGNUP_ALLOWLIST_ENABLED=false` nếu có                                             |
+| `must_differ`               | Hai khoá bí mật trùng nhau (`INVITATION_TOKEN_SECRET` và `AUTH_SECRET`)                                    | Dùng đúng file do `init` tạo, không chép khoá này sang khoá kia                                                      |
+| `e2e_only`                  | Biến chỉ dành cho kiểm thử tự động                                                                         | Xoá dòng đó khỏi `kitbase.env`                                                                                       |
+
+### Email không gửi được
+
+**Dấu hiệu:** `./kitbase mail-test` ra `auth_failed`, `unreachable` hoặc `rejected`; hoặc màn đăng nhập báo chưa gửi được mã; hoặc lời mời báo "Đã lưu lời mời nhưng chưa gửi được email".
+
+- Chạy `./kitbase mail-test <email>` và làm theo bảng ở mục 7.
+- `unreachable` thường do cổng SMTP chiều ra bị nhà cung cấp máy chủ chặn (nhiều nhà cung cấp chặn cổng 25 và có khi cả 587/465 trên máy mới). Hỏi nhà cung cấp mở cổng, hoặc dùng cổng khác của nhà cung cấp email.
+- Lời mời chưa gửi được: Kitbase tự thử lại; xem `./kitbase jobs`. Khi đã sửa được SMTP, Chủ bấm "Gửi lại" ở lời mời.
+- Mã đăng nhập không được thử lại tự động (mã chỉ sống 15 phút): sửa SMTP rồi bấm gửi lại mã trên màn đăng nhập.
+
+### Tên miền chưa trỏ đúng
+
+**Dấu hiệu:** `./kitbase up` dừng ở bước chờ `caddy`, hoặc trình duyệt báo không kết nối được / chứng chỉ không hợp lệ; `./kitbase logs caddy` có dòng nói không xin được chứng chỉ.
+
+- `dig +short <tên miền>` phải ra đúng IP công khai của máy chủ (và không có bản ghi AAAA trỏ nơi khác).
+- Bản ghi mới tạo có thể cần chờ tới vài giờ.
+- Sửa xong chạy lại `./kitbase up`. Caddy tự thử lại; đừng xoá volume `caddy-data` (xem mục 9).
+
+### Cổng mạng bị chặn
+
+**Dấu hiệu:** mở `https://<tên miền>` từ điện thoại 4G bị treo rồi hết giờ; hoặc `./kitbase logs caddy` báo không xin được chứng chỉ dù tên miền đã đúng.
+
+- Cổng **80 và 443 chiều vào** phải mở cả ở `ufw` (`sudo ufw status`) lẫn ở tường lửa của nhà cung cấp máy chủ. Cổng 80 cần để Let's Encrypt xác nhận tên miền.
+- Chiều ra: cổng **443** (Let's Encrypt, Docker Hub) và cổng SMTP.
+- Kiểm từ máy khác: `curl -I http://<tên miền>` phải trả về chuyển hướng sang `https://`.
+
+### Nhiều người cùng bị báo "thử lại sau" dù mỗi người chỉ thử ít lần
+
+**Dấu hiệu:** nhiều người dùng đăng nhập qua IPv6 cùng bị chặn xin mã (báo hết lượt, mã lỗi 429) khi một người bấm nhiều lần.
+
+**Nguyên nhân:** khi máy chủ nhận kết nối IPv6, Docker chuyển vào Caddy qua `docker-proxy` và Caddy thấy địa chỉ của mạng Docker thay cho IP thật, nên mọi người vào bằng IPv6 dùng chung một hạn mức.
+
+**Cách xử lý:** chỉ khai bản ghi A (IPv4) cho tên miền, không khai bản ghi AAAA (khuyến nghị). Dev/Tech Lead chưa xác nhận cách bật IPv6 cho Docker (`ipv6`, `ip6tables` trong `daemon.json`), nên chưa dùng cách đó.
+
+### Việc khác
+
+| Dấu hiệu                                                                                                      | Cách xử lý                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `./kitbase up` báo `Docker is not installed`, `Docker Compose v2 is not installed` hoặc `cannot reach Docker` | Cài Docker (mục 3); đăng nhập SSH lại sau khi `usermod -aG docker`; hoặc thử `sudo systemctl start docker` |
+| `image kitbase:<v> not found and no kitbase-<v>-image-*.tar.gz here`                                          | Chép file `kitbase-<v>-image-amd64.tar.gz` vào `/opt/kitbase`                                              |
+| `api did not become ready` (hoặc `workers`, `caddy`)                                                          | Đọc các dòng nhật ký script in ngay phía trên; xem thêm `./kitbase logs api --tail 100`                    |
+| Máy chủ khởi động lại                                                                                         | Không cần làm gì, Kitbase tự chạy lại; kiểm bằng `./kitbase status`                                        |
+| Sửa `kitbase.env` mà không thấy đổi                                                                           | Chạy `./kitbase up` lại để dịch vụ nhận cấu hình mới                                                       |
+
+Vẫn không xử lý được: gửi cho đội hỗ trợ kết quả `./kitbase status` và 100 dòng cuối của `./kitbase logs`. **Đừng gửi file `kitbase.env`.**
+
+## Sao lưu
+
+Chạy trong `/opt/kitbase` khi Kitbase đang chạy:
+
+```sh
+./kitbase backup
+```
+
+Lệnh sao lưu toàn bộ database (mọi doanh nghiệp trên bản cài) vào thư mục `KITBASE_BACKUP_DIR` (mặc định `/opt/kitbase/backups`), không dừng Kitbase. Xong sẽ in đường dẫn file `.dump`, giờ Việt Nam, phiên bản và dung lượng, kèm lệnh kiểm:
+
+```sh
+./kitbase backup verify /opt/kitbase/backups/<tên file>.dump
+```
+
+`Backup is valid` là bản sao lưu đọc lại được. Mỗi file `.dump` đi kèm một file `.json` cùng tên; chép hoặc chuyển thì chép cả hai. Thư mục sao lưu chỉ người quản trị máy chủ đọc được (quyền `700`, file `600`): bản sao lưu chứa toàn bộ dữ liệu khách, **đừng gửi qua chat, email**.
+
+Lỗi thì in `backup: <mã>: <lý do>`:
+
+| Mã                      | Nghĩa                                                             | Cách sửa                                                                          |
+| ----------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `backup.db_unreachable` | Không kết nối được database                                       | Chạy `./kitbase status`; Kitbase chưa chạy thì `./kitbase up` rồi sao lưu lại     |
+| `backup.disk_low`       | Ổ chứa thư mục sao lưu gần đầy; lệnh dừng, không xoá file nào     | Giải phóng chỗ trống hoặc đặt `KITBASE_BACKUP_DIR` sang ổ khác rồi `./kitbase up` |
+| `backup.dump_failed`    | Đọc database không thành công                                     | Xem `./kitbase logs postgres --tail 100`, gửi cho đội hỗ trợ                      |
+| `backup.verify_failed`  | Bản sao lưu không đọc lại được, thiếu file `.json` hoặc đã bị đổi | Không dùng bản đó; sao lưu lại bằng `./kitbase backup`                            |
+
+Khôi phục từ bản sao lưu, sao lưu theo lịch và chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản cũng thuộc giai đoạn M2, không làm tay.
+
+---
+
+## Phụ lục: biên bản diễn tập cài
+
+Dùng khi diễn tập hướng dẫn này (C15-S05, issue #165). Người diễn tập là người **không viết code Kitbase**, trên máy chủ **đúng mức tối thiểu** (2 vCPU, 2 GB RAM, 20 GB SSD, Ubuntu 24.04 LTS) với tên miền thật. Người quan sát chỉ ghi, không chỉ dẫn; mỗi lần người diễn tập phải hỏi là một dòng ghi vào cột "Chỗ phải hỏi". Dán biên bản đã điền vào issue #165.
+
+**Thông tin chung**
+
+| Mục                                                            | Ghi |
+| -------------------------------------------------------------- | --- |
+| Ngày diễn tập                                                  |     |
+| Người diễn tập / người quan sát                                |     |
+| Nhà cung cấp máy chủ, cấu hình (vCPU / RAM / ổ)                |     |
+| Tên miền, nhà cung cấp tên miền, nhà cung cấp email (SMTP)     |     |
+| Phiên bản Kitbase (`release.json`)                             |     |
+| Giờ bắt đầu / giờ Chủ đăng nhập được trên điện thoại qua HTTPS | /   |
+| **Tổng thời gian (đạt nếu ≤ 60 phút)**                         |     |
+
+**Từng bước**
+
+| #   | Bước (mục hướng dẫn)                                                             | Phút | Chỗ vướng hoặc phải hỏi | Sửa hướng dẫn thế nào |
+| --- | -------------------------------------------------------------------------------- | ---- | ----------------------- | --------------------- |
+| 1   | Chuẩn bị tên miền, bản ghi A có hiệu lực (2)                                     |      |                         |                       |
+| 2   | Cài Docker, kiểm phiên bản (3)                                                   |      |                         |                       |
+| 3   | Tải gói, `sha256sum -c`, giải nén (4)                                            |      |                         |                       |
+| 4   | `./kitbase init`, điền cấu hình, `./kitbase check` ra `ok` (5)                   |      |                         |                       |
+| 5   | `./kitbase up` chạy xong, in địa chỉ HTTPS (6)                                   |      |                         |                       |
+| 6   | `./kitbase mail-test` ra `sent`, nhận được thư (7)                               |      |                         |                       |
+| 7   | Mở trên điện thoại: HTTPS không cảnh báo (6)                                     |      |                         |                       |
+| 8   | Chủ đăng nhập bằng mã email (8.1)                                                |      |                         |                       |
+| 9   | Tạo doanh nghiệp (8.2)                                                           |      |                         |                       |
+| 10  | Cài bộ Khởi đầu (8.3)                                                            |      |                         |                       |
+| 11  | Mời một Nhân viên, Nhân viên nhận lời mời (8.4)                                  |      |                         |                       |
+| 12  | Chủ và Nhân viên cùng tạo liên hệ, công việc trên điện thoại (8.5, C06-S09 ca 2) |      |                         |                       |
+
+**Kiểm chạy lại và tắt mở**
+
+| Việc                                                                          | Kết quả (đạt / không, ghi chú) |
+| ----------------------------------------------------------------------------- | ------------------------------ |
+| Mọi lệnh trong hướng dẫn gõ nguyên văn chạy được (tiêu chí 5)                 |                                |
+| `./kitbase up` lần hai: không lỗi, dữ liệu còn nguyên                         |                                |
+| Khởi động lại máy chủ (`sudo reboot`): Kitbase tự chạy lại, dữ liệu còn       |                                |
+| Thử cố ý để sai một mục cấu hình: báo đúng `TÊN: mã_lỗi`, không tạo container |                                |
+
+**Đo tài nguyên (máy tối thiểu 2 GB RAM)**
+
+Đo ở các thời điểm: ngay sau `up`, lúc Chủ và Nhân viên đang thao tác, và lúc cài bộ Khởi đầu. Gợi ý lệnh (chỉ đọc):
+
+```sh
+free -m
+docker stats --no-stream
+```
+
+| Thời điểm                            | RAM dùng toàn máy (MB) | Ghi chú theo dịch vụ |
+| ------------------------------------ | ---------------------- | -------------------- |
+| Sau `up`                             |                        |                      |
+| Khi thao tác                         |                        |                      |
+| Cài bộ Khởi đầu                      |                        |                      |
+| **Đỉnh RAM đo được**                 | **MB**                 |                      |
+| Dung lượng ổ đĩa đã dùng (`df -h /`) |                        |                      |
+
+Quy tắc (ADR-022 §1, C15-S05 tiêu chí 7): đỉnh RAM **> 1,4 GB (1434 MB)** trên máy 2 GB thì **nâng mức tối thiểu lên 4 GB RAM** trong mục 1 và ADR trước khi phát hành.
+
+**Kết luận**
+
+| Mục                                                      | Ghi |
+| -------------------------------------------------------- | --- |
+| Đạt ≤ 60 phút, Chủ đăng nhập trên điện thoại qua HTTPS?  |     |
+| Đỉnh RAM vượt 1,4 GB? Đã nâng mức tối thiểu?             |     |
+| Các chỗ vướng đã sửa vào hướng dẫn (liệt kê)             |     |
+| Phần đã diễn tập lại sau khi sửa và kết quả (tiêu chí 3) |     |

@@ -57,3 +57,16 @@ Job `changes` so file đổi (base...head) rồi quyết định job nào chạy
 - `concurrency`: PR có push mới thì huỷ run cũ; push lên `main` không bị huỷ.
 
 QA: PR chỉ đổi tài liệu sẽ không có bằng chứng `quality`; điều này là chủ ý, không phải CI thiếu.
+
+## resource-gate.mjs
+
+Cổng chung cả máy cho test nặng, để nhiều phiên/agent không chạy e2e cùng lúc làm máy tràn swap. `pnpm e2e` (1 slot) và `pnpm test` (2 slot) đã đi qua cổng.
+
+```
+node scripts/resource-gate.mjs <tên> [--slots N] -- <lệnh> [tham số...]
+```
+
+- Khoá nằm ở `~/.cache/kitbase/locks/<tên>-<i>/` (đổi bằng `KITBASE_GATE_DIR`); slot của tiến trình đã chết được thu hồi tự động.
+- Lấy được slot rồi vẫn chờ khi load 1 phút > `KITBASE_GATE_MAX_LOAD` (mặc định 1,5) × số CPU, hoặc RAM/swap trống < `KITBASE_GATE_MIN_FREE_MIB` (mặc định 1536). Quá `KITBASE_GATE_LOAD_WAIT_MIN` (15) phút thì chạy kèm cảnh báo.
+- Chờ slot quá `KITBASE_GATE_LOCK_WAIT_MIN` (60) phút thì thoát mã 75.
+- Bỏ qua khi có `CI` hoặc `KITBASE_GATE=off`.

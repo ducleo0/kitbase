@@ -7,9 +7,13 @@ import { writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+const apiPort = process.env.E2E_API_PORT ?? '3001';
+const adminPort = process.env.E2E_ADMIN_PORT ?? '5174';
+const mailpitPort = Number(process.env.E2E_MAILPIT_PORT ?? 8026);
+const workersHealthPort = process.env.E2E_WORKERS_HEALTH_PORT ?? '3002';
 const postgres = await new PostgreSqlContainer('postgres:18').start();
 // Only credentials for this disposable test container; never production env.
-const databaseFixture = join(tmpdir(), 'kitbase-e2e-database-3001.json');
+const databaseFixture = join(tmpdir(), `kitbase-e2e-database-${apiPort}.json`);
 let smtp: Awaited<ReturnType<GenericContainer['start']>> | undefined;
 let api: ChildProcess | undefined;
 let workers: ChildProcess | undefined;
@@ -21,7 +25,7 @@ async function cleanup() {
 }
 try {
   smtp = await new GenericContainer('axllent/mailpit:v1.29')
-    .withExposedPorts(1025, { container: 8025, host: 8026 })
+    .withExposedPorts(1025, { container: 8025, host: mailpitPort })
     .start();
   const adminUrl = postgres.getConnectionUri();
   const roleUrl = (role: string) => {
@@ -51,8 +55,8 @@ try {
     env: {
       ...process.env,
       API_HOST: '127.0.0.1',
-      API_PORT: process.env.E2E_API_PORT ?? '3001',
-      APP_ORIGIN: 'http://127.0.0.1:5174',
+      API_PORT: apiPort,
+      APP_ORIGIN: `http://127.0.0.1:${adminPort}`,
       DATABASE_SYS_URL: sysUrl,
       DATABASE_APP_URL: roleUrl('kitbase_app'),
       SMTP_HOST: smtp.getHost(),
@@ -74,10 +78,10 @@ try {
       ...process.env,
       DATABASE_SYS_URL: sysUrl,
       DATABASE_APP_URL: roleUrl('kitbase_app'),
-      APP_ORIGIN: 'http://127.0.0.1:5174',
+      APP_ORIGIN: `http://127.0.0.1:${adminPort}`,
       SMTP_HOST: smtp.getHost(),
       SMTP_PORT: String(smtp.getMappedPort(1025)),
-      WORKERS_HEALTH_PORT: '3002',
+      WORKERS_HEALTH_PORT: workersHealthPort,
       INVITATION_TOKEN_SECRET: 'e2e-invitation-secret-at-least-32-characters',
     },
   });

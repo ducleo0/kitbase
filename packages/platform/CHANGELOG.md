@@ -1,5 +1,30 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S16 · sắp xếp chữ theo thứ tự tiếng Việt
+
+- Bộ chạy truy vấn danh sách sắp cột `kind: 'text'` bằng `COLLATE "vi-x-icu"` ở cả `ORDER BY` lẫn so sánh keyset (ADR-024 §3); cột khác giữ nguyên. Con trỏ không đổi dạng.
+- `inspectModuleContract` bắt buộc index của cột chữ trong `sorts` là `(workspace_id, <cột> COLLATE "vi-x-icu")`; thiếu collation thì báo `requires btree index (workspace_id, <cột> COLLATE "vi-x-icu")`.
+- `contract-check`: thêm phần tử vào `collection.fields`/`collection.sorts` (kèm đúng các giá trị mới ở enum `select`/`sort.field`) là minor; bỏ phần tử hoặc enum lệch khai báo vẫn là major (ADR-009 §9).
+- Metadata admin (`platform.get_workspace_schema`): view `list` có thêm `sorts` (chỉ cột trong `sorts` của truy vấn có `labelKey`) và `defaultSort`. Thêm trường tuỳ chọn, tương thích.
+- `tenancy/collation.ts`: `inspectCollationDrift` báo collation (ICU dùng trong index, và collation mặc định của database) có phiên bản lệch sau khi đổi image Postgres, kèm index bị ảnh hưởng; `collationRepairStatements` trả lệnh `REINDEX` rồi `REFRESH VERSION`. Công cụ nâng cấp (C14-S04) gọi trước khi chạy migration. Không migration nền tảng.
+
+## K01-P2 · Lớp lệnh cho chứng từ
+
+- Migration `0023_document_sequence`: bảng tenant `platform.document_sequence (workspace_id, series, last_value)`, khoá chính `(workspace_id, series)`, RLS qua `register_tenant_table`, không trigger nhật ký (ADR-026 §4). Chỉ thêm, không đổi bảng cũ, không backfill; sao lưu (`pg_dump` cả database, `kitbase_backup` đọc qua `pg_read_all_data`) có bảng mới.
+- `ctx.nextNumber(series, { prefix })`: `series` phải là `<module của lệnh>.<tên>`, `prefix` A–Z 1–5 ký tự; sai thì `command.invalid_series` / `command.invalid_prefix`. Trả `prefix` + tối thiểu 6 chữ số (`documentNumber`). Chạy thử và lô bị rollback không tiêu số.
+- Hoàn tác (ADR-026 §3.1, §3.2): kiểm xung đột bỏ qua cột `derived` của manifest (tra registry theo tên bảng), vẫn chạy trên mọi `audit_change` của lần chạy. Lệnh `inverse: caller` không tự dựng lệnh ngược; lệnh gọi nó nhận `nested`. Lệnh `caller` ở cấp trên cùng: `command.caller_at_top_level` (khi chạy và khi hoàn tác). Lệnh lồng kiểu `command` giữ hành vi cũ (tự dựng lệnh ngược) để test C01 hiện có đạt nguyên trạng; `none` vẫn chặn cả lần chạy.
+- Dấu vân tay bản nháp (ADR-026 Q2 a): `previewFingerprint(preview, ignored?)` bỏ thêm cột `derived` và `autoNumber` theo bảng; `CommandBus` truyền từ registry.
+- `ctx.execute(call, { checkPermission: true })` kiểm khoá quyền của lệnh lồng như lệnh cấp trên cùng; thiếu thì `workspace.forbidden`, cả lô không lưu. `ctx.callerModule`.
+- Truy vấn: `include.refs` cho `docref` gom id theo entity, mỗi entity một câu đọc qua `admin.referenceQueries` của module sở hữu với quyền người xem; không quyền, module tắt hoặc không có truy vấn tham chiếu thì `{ hidden: true, title: null }`. Lọc `docref` `eq` theo `{ entity, id }`.
+- `inspectModuleContract` đòi index unique `(workspace_id, <cột autoNumber>)` và index `(workspace_id, <cột entity>, <cột docref>)`.
+
+## C14-S01 · sao lưu một lệnh
+
+- Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).
+- Role mới `kitbase_backup` (ADR-023 §6, ngoại lệ có giới hạn của ADR-003): `BYPASSRLS`, thành viên `pg_read_all_data`, không superuser/owner/DDL, chỉ ghi `platform.ops_run`. `migrateDatabase` tạo role một lần với mật khẩu trong `backupUrl` (`DATABASE_BACKUP_URL`); không có thì tạo `NOLOGIN` để quyền trong migration trỏ được. Role đã có mà thiếu `BYPASSRLS` hoặc có quyền quá mức thì migrate dừng.
+- `migrateDatabase` ghi một dòng `migrate`/`ok` vào `platform.ops_run` sau mỗi lần chạy thành công, kèm `kitbaseVersion` (`KITBASE_VERSION`) và build: sao lưu lấy đây làm phiên bản dữ liệu.
+- `loadMigrationConfig` nhận thêm `DATABASE_BACKUP_URL`, `KITBASE_VERSION` (không bắt buộc). `checkInstallerConfig` bắt buộc `KITBASE_BACKUP_DB_PASSWORD` (hex, `init` sinh), nhận `KITBASE_BACKUP_DIR` (đường dẫn tuyệt đối, không bắt buộc). Không đổi lệnh, sự kiện, truy vấn hay manifest.
+
 ## C15-S04 · người quản trị đầu tiên, đăng ký đóng
 
 - Biến mới `KITBASE_ADMIN_EMAIL` (ADR-022 §4, §6): bắt buộc trong `kitbase.env` (`checkInstallerConfig`) và trong `loadMigrationConfig` khi `NODE_ENV=production`; tuỳ chọn khi dev. Thiếu thì báo `KITBASE_ADMIN_EMAIL: missing`, sai dạng thì `invalid_format`; không in giá trị. Chỉ dịch vụ `migrate` nhận biến này.
