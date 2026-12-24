@@ -28,7 +28,8 @@ function Diff({ changes }: { changes: HistoryDetail['changes'] }) {
           key={`${change.row_id}-${String(index)}`}
         >
           <h3>
-            {change.table_name} · {change.row_id}
+            <span>{change.table_name}</span>{' '}
+            <span className="history-mono">{change.row_id}</span>
           </h3>
           <p>{change.op}</p>
           {Array.from(
@@ -96,9 +97,8 @@ const sourceKey = (run: HistoryRun) =>
 function Meta({ run }: { run: HistoryRun }) {
   return (
     <span className="history-meta">
-      <span>
-        {actorName(run)} · {date(run.started_at)}
-      </span>
+      <span>{actorName(run)}</span>
+      <span>{date(run.started_at)}</span>
       <span>
         {run.source.startsWith('subscriber:') ? run.source : t(sourceKey(run))}
       </span>
@@ -335,8 +335,9 @@ export function HistoryPage({ workspaceId }: { workspaceId: string }) {
         </section>
       ) : draft ? (
         <section className="workspace-panel stack">
-          <p>
-            {draft.id} · {draft.status}
+          <p className="history-meta">
+            <span className="history-mono">{draft.id}</span>
+            <span>{draft.status}</span>
           </p>
           <Diff
             changes={draft.preview.changes.map((change) => ({

@@ -31,6 +31,25 @@
 | tên kiểu trường (Text, Number, Select…) | dịch sang tiếng Việt | Giữ tên tiếng Anh như Twenty, theo quyết định product owner 24/12/2026 (#232); câu xung quanh vẫn tiếng Việt |
 | lưu trữ (trường) | xoá, archive | Ẩn trường khỏi mọi nơi, dữ liệu vẫn giữ, khôi phục được (ADR-021) |
 | dữ liệu cá nhân | PII, thông tin nhạy cảm | Theo Nghị định 13/2023: tên, SĐT, địa chỉ, ngày sinh… của một người |
+| đơn, đơn hàng | order, hoá đơn | "Hoá đơn" để dành cho hoá đơn bán hàng, hoá đơn điện tử (N65, N71). "Đơn hàng" là tên ứng dụng; trong câu dùng "đơn" (K01) |
+| biến thể | variant, phân loại, mẫu mã | Một loại cụ thể của sản phẩm theo thuộc tính: "Áo thun basic (Đen / M)" (K01-S02) |
+| mã hàng (SKU) | SKU đứng một mình, mã sản phẩm | Nhãn trường viết "Mã hàng (SKU)"; trong câu dùng "mã hàng" (K01) |
+| tồn thực | tồn kho thực tế, on hand | Hàng đang nằm trong kho (K01) |
+| đang giữ | tạm giữ, committed, reserved | Hàng đã xác nhận cho đơn nhưng chưa giao đi (K01) |
+| có thể bán | khả dụng, available | Tồn thực trừ đang giữ (K01) |
+| sổ biến động tồn | lịch sử kho, thẻ kho | Mọi lần tồn thực hoặc đang giữ đổi, mỗi lần một dòng (K01) |
+| kiểm kho, điều chỉnh tồn | cân kho, stocktake, adjust | Kiểm kho: đặt theo số đếm thực tế. Điều chỉnh tồn: cộng hoặc trừ có lý do. Tên lệnh chung là "Điều chỉnh tồn" (K01-S05) |
+| giao đi | ship, xuất kho giao hàng | Đơn rời kho cho hãng giao hoặc người giao của shop (K01-S09) |
+| hãng giao | đơn vị vận chuyển, nhà vận chuyển | GHN, GHTK, Tự giao… (K01) |
+| tiền thu hộ (COD) | COD đứng một mình | Tiền hãng giao thu của khách rồi trả lại shop (K01) |
+| khách lẻ | khách vãng lai | Đơn không gắn liên hệ nào (K01-S07) |
+| bán tại quầy | POS, bán lẻ | Khách mua trực tiếp, xong đơn trong một lần lưu (K01-S11) |
+| phiếu trả | phiếu trả hàng, refund | Khách trả lại hàng của đơn đã hoàn thành (K01-S12) |
+| phiếu nhập | phiếu nhập kho, purchase receipt | Hàng về từ nhà cung cấp hoặc mua lẻ (K01-S14) |
+| nhà cung cấp | NCC, vendor, supplier | Không viết tắt trên giao diện (K01) |
+| còn nợ | công nợ (trên nhãn), dư nợ | Số tiền shop còn phải trả nhà cung cấp (K01-S15) |
+| sổ quỹ, tồn quỹ, số dư đầu | quỹ tiền, số dư, opening balance | Sổ quỹ: danh sách khoản thu chi. Tồn quỹ: tiền còn theo phương thức. Số dư đầu: tiền có lúc bắt đầu dùng sổ (K01-S16) |
+| khoản thu, khoản chi | giao dịch, transaction, phiếu thu, phiếu chi | Mã khoản thu bắt đầu PT, khoản chi PC (K01) |
 
 ## C01 · Chung (`common.*`, `nav.*`)
 
@@ -743,3 +762,650 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.demo.other` | Màn lõi dùng mẫu đã duyệt C01, C03 và C06. Mở Liên hệ hoặc Công việc để thử admin tự sinh. |
 | `admin.demo.no_modules_body` | Chưa có ứng dụng đang bật. Vào Ứng dụng để bắt đầu. |
 | `admin.demo.signs` | Ước lượng tổng đơn hàng, Ỷ, ỹ |
+
+## K01 · Quản lý bán hàng: luồng và màn mới (`sales.*`, `orders.*`, `inventory.*`, `purchasing.*`, `cashbook.*`, `catalog.*`)
+
+Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn trường của danh sách, bộ lọc còn lại, lỗi từng lệnh và quyền do khoá chữ K01 (#276) bổ sung vào mục này; giữ đúng khoá đã có ở đây. Không dùng `·` nối chữ (KV10). Khoá `k01.demo.*` chỉ cho khung xem thử.
+
+| Khoá | Chữ |
+|---|---|
+| `kits.sales.name` | Quản lý bán hàng |
+| `kits.sales.summary` | Ghi đơn, giữ hàng, nhập hàng và thu chi cho shop nhỏ. |
+| `catalog.module.label` | Sản phẩm |
+| `inventory.module.label` | Kho |
+| `orders.module.label` | Đơn hàng |
+| `purchasing.module.label` | Nhập hàng |
+| `cashbook.module.label` | Thu chi |
+| `catalog.variant_name` | {product} ({values}) |
+| `catalog.field.sku` | Mã hàng (SKU) |
+| `catalog.field.price` | Giá bán |
+| `catalog.field.cost` | Giá vốn |
+| `catalog.status.stopped` | Ngừng bán |
+| `sales.overview.period` | Khoảng thời gian |
+| `sales.overview.period.today` | Hôm nay |
+| `sales.overview.period.week` | 7 ngày |
+| `sales.overview.period.month` | Tháng này |
+| `sales.overview.sales` | Bán hàng |
+| `sales.overview.revenue` | Doanh thu |
+| `sales.overview.revenue_hint` | Tổng tiền đơn hoàn thành, đã trừ tiền hoàn khách. |
+| `sales.overview.orders_done` | Đơn hoàn thành |
+| `sales.overview.collected` | Tiền đã thu |
+| `sales.overview.todo` | Cần xử lý |
+| `sales.overview.money` | Tiền |
+| `sales.overview.cash` | Tồn quỹ tiền mặt |
+| `sales.overview.bank` | Tồn quỹ chuyển khoản |
+| `sales.overview.supplier_debt` | Còn nợ nhà cung cấp |
+| `sales.overview.open` | Mở danh sách {name}: {count} |
+| `sales.overview.as_of` | Số liệu lúc {time} ngày {date} |
+| `sales.overview.empty` | Chưa có đơn nào. Tạo đơn đầu tiên, số liệu sẽ hiện ở đây. |
+| `sales.overview.load_error` | Chưa tải được số liệu. Kiểm tra kết nối rồi thử lại. |
+| `orders.view.pending` | Chờ xác nhận |
+| `orders.view.shipping` | Đang giao |
+| `orders.view.bounced` | Hoàn về |
+| `orders.view.unpaid` | Chưa thu đủ |
+| `inventory.view.low` | Sắp hết |
+| `inventory.view.out` | Hết hàng |
+| `purchasing.view.draft` | Nháp |
+| `purchasing.view.owing` | Còn nợ |
+| `orders.create` | Tạo đơn |
+| `orders.counter` | Bán tại quầy |
+| `orders.new_title` | Đơn mới |
+| `orders.code_on_save` | Mã cấp khi lưu |
+| `orders.view.customers` | Khách đã mua |
+| `orders.customers.orders_count` | Số đơn |
+| `orders.customers.total_spent` | Tổng mua |
+| `orders.customers.last_order` | Lần mua gần nhất |
+| `orders.edit_title` | Sửa đơn {code} |
+| `orders.save` | Lưu đơn |
+| `orders.mode` | Cách bán |
+| `orders.mode.delivery` | Giao hàng |
+| `orders.mode.counter` | Tại quầy |
+| `orders.field.code` | Mã đơn |
+| `orders.search` | Tìm theo mã đơn, mã vận đơn, tên hoặc số điện thoại |
+| `orders.field.channel` | Kênh bán |
+| `orders.channel.counter` | Tại quầy |
+| `orders.channel.facebook` | Facebook |
+| `orders.channel.zalo` | Zalo |
+| `orders.channel.shopee` | Shopee |
+| `orders.channel.tiktok` | TikTok |
+| `orders.channel.website` | Website |
+| `orders.channel.phone` | Điện thoại |
+| `orders.channel.other` | Khác |
+| `orders.field.customer` | Khách |
+| `orders.walk_in` | Khách lẻ |
+| `orders.pick_customer` | Chọn khách |
+| `orders.search_customer` | Tìm theo tên hoặc số điện thoại |
+| `orders.field.recipient` | Người nhận |
+| `orders.field.recipient_phone` | Số điện thoại người nhận |
+| `orders.field.address` | Địa chỉ giao |
+| `orders.address_hint` | Ghi đủ số nhà, đường, phường hoặc xã, tỉnh. Tối đa 500 ký tự. |
+| `orders.create_contact` | Lưu người nhận thành liên hệ mới |
+| `orders.contact_exists` | Số này đang là của liên hệ {name}. Đơn sẽ gắn với liên hệ đó. |
+| `orders.block.lines` | Hàng |
+| `orders.block.customer` | Khách và giao hàng |
+| `orders.block.money` | Tiền |
+| `orders.block.payments` | Các lần thu, hoàn tiền |
+| `orders.block.returns` | Phiếu trả |
+| `orders.block.history` | Lịch sử |
+| `orders.payments_empty` | Chưa thu lần nào. |
+| `orders.block.more` | Ghi chú, người phụ trách |
+| `orders.add_item` | Thêm hàng |
+| `orders.pick_items` | Chọn hàng |
+| `orders.search_items` | Tìm theo tên, mã hàng hoặc mã vạch |
+| `orders.available` | Có thể bán {n} |
+| `orders.untracked` | Không theo dõi tồn |
+| `orders.backorder` | Cho đặt khi hết hàng |
+| `orders.picked` | Đã chọn {n} |
+| `orders.pick_submit` | Thêm {n} món vào đơn |
+| `orders.pick_none` | Chạm vào một món để chọn. Chạm lần nữa để thêm số lượng. |
+| `orders.line.qty` | Số lượng |
+| `orders.line.price` | Đơn giá |
+| `orders.line.amount` | Thành tiền |
+| `orders.line.math` | {qty} × {price} |
+| `orders.line.decrease` | Bớt một {name} |
+| `orders.line.increase` | Thêm một {name} |
+| `orders.line.remove` | Bỏ {name} khỏi đơn |
+| `orders.line.edit_price` | Sửa đơn giá {name} |
+| `orders.line.list_price` | Giá bán {price} |
+| `orders.line.held` | Đang giữ {n} |
+| `orders.line.short` | Không đủ hàng: có thể bán {n} |
+| `orders.lines_empty` | Đơn chưa có hàng. Bấm Thêm hàng để chọn. |
+| `orders.field.subtotal` | Tiền hàng |
+| `orders.field.discount` | Giảm giá |
+| `orders.discount_unit` | Giảm theo |
+| `orders.discount.amount` | Số tiền |
+| `orders.discount.percent` | Phần trăm |
+| `orders.discount_note` | Giảm {percent}%, làm tròn xuống: {amount} |
+| `orders.field.shipping_fee` | Phí giao thu khách |
+| `orders.field.total` | Tổng tiền |
+| `orders.field.paid` | Đã thu |
+| `orders.field.refunded` | Đã hoàn |
+| `orders.field.due` | Còn phải thu |
+| `orders.overpaid` | Thu thừa {amount} |
+| `orders.field.assignee` | Người phụ trách |
+| `orders.field.note` | Ghi chú |
+| `orders.field.status` | Trạng thái đơn |
+| `orders.field.payment` | Thanh toán |
+| `orders.field.placed_at` | Thời điểm đặt |
+| `orders.status.new` | Mới |
+| `orders.status.confirmed` | Đã xác nhận |
+| `orders.status.shipping` | Đang giao |
+| `orders.status.completed` | Hoàn thành |
+| `orders.status.bounced` | Hoàn về |
+| `orders.status.cancelled` | Đã huỷ |
+| `orders.payment.unpaid` | Chưa thanh toán |
+| `orders.payment.partial` | Thanh toán một phần |
+| `orders.payment.paid` | Đã thanh toán |
+| `orders.payment.refunded` | Đã hoàn tiền |
+| `orders.has_return` | Có trả hàng |
+| `orders.pay.title` | Thu tiền |
+| `orders.pay.cash_given` | Khách đưa |
+| `orders.pay.received` | Số tiền nhận |
+| `orders.pay.exact` | Vừa đủ |
+| `orders.pay.change` | Trả lại khách |
+| `orders.pay.short` | Khách còn nợ {amount}. Đơn vẫn hoàn thành và nằm trong Chưa thu đủ. |
+| `orders.submit_counter` | Thu {amount} và xong đơn |
+| `orders.cmd.confirm` | Xác nhận đơn |
+| `orders.cmd.unconfirm` | Bỏ xác nhận |
+| `orders.cmd.ship` | Giao đi |
+| `orders.cmd.pickup` | Khách nhận tại chỗ |
+| `orders.cmd.delivered` | Giao thành công |
+| `orders.cmd.bounced` | Giao không thành công |
+| `orders.cmd.reship` | Giao lại |
+| `orders.cmd.collect` | Thu tiền |
+| `orders.cmd.edit` | Sửa đơn |
+| `orders.cmd.return` | Trả hàng |
+| `orders.cmd.refund` | Hoàn tiền |
+| `orders.cmd.cancel` | Huỷ đơn |
+| `orders.more` | Việc khác với đơn {code} |
+| `orders.done.created` | Đã tạo đơn {code} |
+| `orders.done.saved` | Đã lưu đơn {code} |
+| `orders.done.counter` | Đã bán xong đơn {code} |
+| `orders.done.change` | Trả lại khách {amount}. |
+| `orders.done.confirm` | Đã xác nhận đơn {code} |
+| `orders.done.confirm_body` | Đang giữ {n} món cho đơn này. |
+| `orders.done.unconfirm` | Đã bỏ xác nhận đơn {code}. Hàng giữ đã được nhả. |
+| `orders.done.ship` | Đã giao đi đơn {code} |
+| `orders.done.pickup` | Đơn {code} đã hoàn thành |
+| `orders.done.delivered` | Đơn {code} đã giao thành công |
+| `orders.done.bounced` | Đơn {code} hoàn về. Hàng đã về kho. |
+| `orders.done.reship` | Đã giao lại đơn {code} |
+| `orders.done.collect` | Đã thu {amount} cho đơn {code} |
+| `orders.done.cancel` | Đã huỷ đơn {code} |
+| `orders.done.cancel_paid` | Đơn đã thu {amount}. Chủ hoàn tiền cho khách bằng Hoàn tiền trên đơn. |
+| `orders.done.refund` | Đã hoàn {amount} cho đơn {code} |
+| `orders.ship.title` | Giao đơn {code} |
+| `orders.field.carrier` | Hãng giao |
+| `orders.carrier.self` | Tự giao |
+| `orders.carrier.ghn` | GHN |
+| `orders.carrier.ghtk` | GHTK |
+| `orders.carrier.vtp` | Viettel Post |
+| `orders.carrier.jt` | J&T |
+| `orders.carrier.ahamove` | Ahamove |
+| `orders.carrier.other` | Khác |
+| `orders.field.tracking` | Mã vận đơn |
+| `orders.tracking_hint` | Không bắt buộc khi tự giao. |
+| `orders.field.cod` | Tiền thu hộ (COD) |
+| `orders.cod_hint` | Mặc định là số còn phải thu. Từ 0 ₫ đến {max}. |
+| `orders.field.carrier_fee` | Phí trả hãng giao |
+| `orders.carrier_fee_hint` | Chỉ để biết chi phí, không tự ghi vào sổ quỹ. |
+| `orders.collect.title` | Thu tiền đơn {code} |
+| `orders.collect.submit` | Thu {amount} |
+| `orders.cancel.title` | Huỷ đơn {code}? |
+| `orders.cancel.body` | Đơn chuyển sang Đã huỷ và không mở lại được. Hàng đang giữ được nhả cho đơn khác. |
+| `orders.field.cancel_reason` | Lý do huỷ |
+| `orders.cancel_reason.customer` | Khách huỷ |
+| `orders.cancel_reason.out_of_stock` | Hết hàng |
+| `orders.cancel_reason.unreachable` | Không liên lạc được |
+| `orders.cancel_reason.other` | Khác |
+| `orders.cancel.paid_note` | Đơn đã thu {amount}. Huỷ xong, Chủ hoàn tiền cho khách bằng Hoàn tiền trên đơn. |
+| `orders.refund.title` | Hoàn tiền đơn {code} |
+| `orders.refund.submit` | Hoàn {amount} |
+| `orders.refund.hint` | Tối đa {max}, là số đã thu còn lại của đơn. |
+| `orders.return.title` | Trả hàng đơn {code} |
+| `orders.return.unit_price` | Đơn giá {price} |
+| `orders.return.bought` | Đã mua {bought}, đã trả {returned} |
+| `orders.return.qty` | Số lượng trả của {name} |
+| `orders.return.restock` | Hàng trả về |
+| `orders.return.restock_yes` | Nhập lại kho |
+| `orders.return.restock_no` | Không nhập, hàng hỏng |
+| `orders.return.reason` | Lý do trả |
+| `orders.return_reason.defect` | Lỗi hàng |
+| `orders.return_reason.wrong` | Sai mẫu, size |
+| `orders.return_reason.changed_mind` | Khách đổi ý |
+| `orders.return_reason.other` | Khác |
+| `orders.return.refund` | Tiền hoàn khách |
+| `orders.return.refund_hint` | Tính theo đơn giá: {amount}. Tối đa {max}. Để 0 ₫ nếu đổi hàng hoặc hoàn sau. |
+| `orders.return.method` | Hoàn bằng |
+| `orders.return.submit` | Lập phiếu trả, hoàn {amount} |
+| `orders.return.submit_zero` | Lập phiếu trả |
+| `orders.return.done` | Đã lập phiếu trả {code} |
+| `orders.return.line` | Trả {qty} {name} |
+| `orders.history.created` | {who} tạo đơn |
+| `orders.history.confirmed` | {who} xác nhận đơn, giữ {n} món |
+| `orders.history.shipped` | {who} giao đi qua {carrier} |
+| `orders.history.delivered` | {who} đánh dấu giao thành công |
+| `orders.history.bounced` | {who} đánh dấu giao không thành công |
+| `orders.history.collected` | {who} thu {amount}, {method} |
+| `orders.history.refunded` | {who} hoàn {amount}, {method} |
+| `orders.history.returned` | {who} lập phiếu trả {code} |
+| `orders.history.cancelled` | {who} huỷ đơn, lý do: {reason} |
+| `orders.history.counter` | {who} bán tại quầy |
+| `orders.empty` | Chưa có đơn nào |
+| `orders.empty_body` | Tạo đơn khi khách nhắn đặt hàng. Khách mua trực tiếp thì dùng Bán tại quầy. |
+| `orders.error.out_of_stock` | Chưa xác nhận được đơn {code} vì không đủ hàng |
+| `orders.error.out_of_stock_line` | {name}: cần {need}, có thể bán {available} |
+| `orders.error.out_of_stock_body` | Đơn vẫn ở trạng thái Mới. Bớt số lượng, đổi món hoặc nhập thêm hàng rồi xác nhận lại. |
+| `orders.error.counter_stock` | Chưa bán được vì không đủ hàng. Chưa có đơn hay khoản thu nào được ghi. |
+| `orders.error.no_lines` | Thêm ít nhất một món vào đơn. |
+| `orders.error.qty` | Số lượng phải là số nguyên lớn hơn 0. |
+| `orders.error.price` | Đơn giá không được âm. |
+| `orders.error.stopped` | {name} đã ngừng bán. Bỏ món này hoặc chọn món khác. |
+| `orders.error.discount_over` | Giảm giá không được lớn hơn tiền hàng {amount}. |
+| `orders.error.percent` | Nhập phần trăm từ 0 đến 100. |
+| `orders.error.fee` | Phí giao không được âm. |
+| `orders.error.address_long` | Địa chỉ không được quá 500 ký tự. |
+| `orders.error.ship_missing` | Điền {fields} trước khi giao đi. Hoặc chọn Tự giao, Khách nhận tại chỗ nếu khách lấy ở shop. |
+| `orders.error.pay_over` | Số tiền vượt số còn phải thu {amount}. |
+| `orders.error.amount` | Nhập số tiền lớn hơn 0, theo đồng. |
+| `orders.error.future_date` | Ngày không được sau hôm nay. |
+| `orders.error.reason_note` | Ghi rõ lý do khi chọn Khác. |
+| `orders.error.return_qty` | Chỉ còn trả được {n}. |
+| `orders.error.return_none` | Chọn ít nhất một món để trả. |
+| `orders.error.refund_over` | Tiền hoàn không được vượt {max}. |
+| `orders.error.offline` | Chưa gửi được. Nội dung bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm lại, Kitbase không ghi trùng. |
+| `orders.error.undo_conflict` | Chưa hoàn tác được vì đơn {code} đã chuyển sang {status}. |
+| `inventory.field.variant` | Hàng |
+| `inventory.field.on_hand` | Tồn thực |
+| `inventory.field.reserved` | Đang giữ |
+| `inventory.field.available` | Có thể bán |
+| `inventory.available_short` | có thể bán |
+| `inventory.row_sub` | Tồn thực {on}, đang giữ {res} |
+| `inventory.on_hand_hint` | Hàng đang nằm trong kho. |
+| `inventory.reserved_hint` | Đã xác nhận cho đơn, chưa giao đi. |
+| `inventory.available_hint` | Tồn thực trừ đang giữ. Số còn nhận đơn được. |
+| `inventory.threshold` | Ngưỡng sắp hết: {n} |
+| `inventory.low` | Sắp hết |
+| `inventory.out` | Hết hàng |
+| `inventory.ledger` | Sổ biến động tồn |
+| `inventory.ledger_after` | Tồn sau {n} |
+| `inventory.ledger_reserved` | Đang giữ {n} |
+| `inventory.reason.opening` | Tồn ban đầu |
+| `inventory.reason.receipt` | Nhập hàng |
+| `inventory.reason.receipt_cancel` | Huỷ phiếu nhập |
+| `inventory.reason.reserve` | Giữ cho đơn |
+| `inventory.reason.release` | Nhả giữ |
+| `inventory.reason.ship` | Xuất giao đơn |
+| `inventory.reason.counter` | Bán tại quầy |
+| `inventory.reason.bounced` | Hàng giao không thành công về kho |
+| `inventory.reason.customer_return` | Khách trả hàng |
+| `inventory.reason.stocktake` | Kiểm kho |
+| `inventory.reason.damaged` | Hàng hỏng |
+| `inventory.reason.lost` | Hàng mất |
+| `inventory.reason.internal` | Tặng, dùng nội bộ |
+| `inventory.reason.other` | Khác |
+| `inventory.adjust` | Điều chỉnh tồn |
+| `inventory.adjust.title` | Điều chỉnh tồn {name} |
+| `inventory.adjust.mode` | Cách điều chỉnh |
+| `inventory.adjust.count` | Đặt theo số đếm |
+| `inventory.adjust.delta` | Cộng hoặc trừ |
+| `inventory.adjust.current` | Tồn thực hiện tại: {n} |
+| `inventory.adjust.counted` | Số đếm thực tế |
+| `inventory.adjust.delta_field` | Số thay đổi |
+| `inventory.adjust.delta_hint` | Ví dụ −2 khi hỏng 2 món, 1 khi tìm thấy thêm 1 món. |
+| `inventory.adjust.diff` | Chênh lệch: {n} |
+| `inventory.adjust.no_diff` | Số đếm bằng tồn thực hiện tại, không có chênh lệch để ghi. |
+| `inventory.adjust.below_reserved` | Đang giữ {reserved} món cho đơn, nhiều hơn số đếm. Có thể bán sẽ thành {available}. |
+| `inventory.adjust.reason` | Lý do |
+| `inventory.adjust.note` | Ghi chú |
+| `inventory.adjust.submit` | Lưu điều chỉnh |
+| `inventory.adjust.done` | Đã điều chỉnh {name}: {change}, tồn thực còn {n} |
+| `inventory.adjust.error_count` | Nhập số nguyên từ 0 trở lên. |
+| `inventory.adjust.error_delta` | Nhập số nguyên khác 0, ví dụ −2 hoặc 3. |
+| `inventory.empty` | Chưa có hàng nào theo dõi tồn |
+| `inventory.empty_body` | Thêm sản phẩm ở Sản phẩm, tồn của từng biến thể sẽ hiện ở đây. |
+| `purchasing.create` | Lập phiếu nhập |
+| `purchasing.search` | Tìm theo mã phiếu hoặc nhà cung cấp |
+| `purchasing.new_title` | Phiếu nhập mới |
+| `purchasing.field.code` | Mã phiếu |
+| `purchasing.field.supplier` | Nhà cung cấp |
+| `purchasing.no_supplier` | Mua lẻ, không có nhà cung cấp |
+| `purchasing.pick_supplier` | Chọn nhà cung cấp |
+| `purchasing.field.date` | Ngày nhập |
+| `purchasing.field.status` | Trạng thái |
+| `purchasing.field.total` | Tổng tiền hàng |
+| `purchasing.field.paid` | Đã trả |
+| `purchasing.field.owing` | Còn nợ |
+| `purchasing.owing_text` | Còn nợ {amount} |
+| `purchasing.field.note` | Ghi chú |
+| `purchasing.status.draft` | Nháp |
+| `purchasing.status.received` | Đã nhập |
+| `purchasing.status.cancelled` | Đã huỷ |
+| `purchasing.line.cost` | Giá nhập |
+| `purchasing.line.cost_now` | Giá vốn hiện tại {cost} |
+| `purchasing.line.remove` | Bỏ {name} khỏi phiếu |
+| `purchasing.lines_empty` | Phiếu chưa có hàng. Bấm Thêm hàng để chọn. |
+| `purchasing.pick_submit` | Thêm {n} món vào phiếu |
+| `purchasing.prepay` | Trả trước |
+| `purchasing.prepay_hint` | Không bắt buộc. Trả sau được ở phiếu. |
+| `purchasing.receive` | Nhập kho |
+| `purchasing.save_draft` | Lưu nháp |
+| `purchasing.done.draft` | Đã lưu nháp phiếu {code} |
+| `purchasing.done.receive` | Đã nhập kho phiếu {code} |
+| `purchasing.done.receive_body` | Tồn tăng {n} món, giá vốn đổi theo giá nhập. |
+| `purchasing.cmd.pay` | Trả tiền |
+| `purchasing.cmd.cancel` | Huỷ phiếu |
+| `purchasing.more` | Việc khác với phiếu {code} |
+| `purchasing.pay.title` | Trả tiền phiếu {code} |
+| `purchasing.pay.submit` | Trả {amount} |
+| `purchasing.done.pay` | Đã trả {amount} cho phiếu {code} |
+| `purchasing.cancel.title` | Huỷ phiếu nhập {code}? |
+| `purchasing.cancel.body` | Tồn giảm lại {n} món đã nhập. Giá vốn giữ nguyên. |
+| `purchasing.cancel.draft_body` | Phiếu nháp chưa đổi tồn. Huỷ xong vẫn xem lại được phiếu. |
+| `purchasing.cancel.blocked` | Phiếu đã trả {amount} cho nhà cung cấp nên chưa huỷ được. Hoàn tác các lần trả, hoặc ghi thu lại số đã trả, rồi huỷ phiếu. |
+| `purchasing.done.cancel` | Đã huỷ phiếu nhập {code} |
+| `purchasing.block.payments` | Các lần trả tiền |
+| `purchasing.payments_empty` | Chưa trả lần nào. |
+| `purchasing.error.no_lines` | Thêm ít nhất một món vào phiếu. |
+| `purchasing.error.pay_over` | Số tiền vượt số còn nợ {amount}. |
+| `purchasing.error.prepay_over` | Trả trước không được lớn hơn tổng tiền hàng {amount}. |
+| `purchasing.empty` | Chưa có phiếu nhập nào |
+| `purchasing.empty_body` | Lập phiếu nhập khi hàng về để tồn và giá vốn luôn đúng. |
+| `cashbook.title` | Thu chi |
+| `cashbook.create` | Ghi thu chi |
+| `cashbook.new_title` | Ghi khoản thu chi |
+| `cashbook.balance` | Tồn quỹ |
+| `cashbook.method.cash` | Tiền mặt |
+| `cashbook.method.bank` | Chuyển khoản |
+| `cashbook.opening_line` | Số dư đầu: tiền mặt {cash}, chuyển khoản {bank} |
+| `cashbook.opening.title` | Khai số dư đầu |
+| `cashbook.opening.body` | Nhập số tiền đang có lúc bắt đầu dùng sổ quỹ. Chỉ khai một lần; sau đó tồn quỹ tự tính từ các khoản thu chi. |
+| `cashbook.opening.cash` | Tiền mặt đang có |
+| `cashbook.opening.bank` | Tiền trong tài khoản |
+| `cashbook.opening.submit` | Lưu số dư đầu |
+| `cashbook.opening.done` | Đã lưu số dư đầu |
+| `cashbook.period_in` | Tổng thu |
+| `cashbook.period_out` | Tổng chi |
+| `cashbook.field.code` | Mã |
+| `cashbook.field.date` | Ngày |
+| `cashbook.field.type` | Loại |
+| `cashbook.type.in` | Thu |
+| `cashbook.type.out` | Chi |
+| `cashbook.field.category` | Hạng mục |
+| `cashbook.field.method` | Phương thức |
+| `cashbook.field.amount` | Số tiền |
+| `cashbook.field.ref` | Gắn với |
+| `cashbook.field.party_in` | Người nộp |
+| `cashbook.field.party_out` | Người nhận |
+| `cashbook.field.note` | Ghi chú |
+| `cashbook.category.order` | Thu tiền đơn |
+| `cashbook.category.other_in` | Thu khác |
+| `cashbook.category.refund` | Hoàn tiền khách |
+| `cashbook.category.supplier` | Trả nhà cung cấp |
+| `cashbook.category.shipping` | Phí giao hàng |
+| `cashbook.category.ads` | Quảng cáo |
+| `cashbook.category.salary` | Lương |
+| `cashbook.category.rent` | Mặt bằng |
+| `cashbook.category.other_out` | Chi khác |
+| `cashbook.submit_in` | Ghi khoản thu |
+| `cashbook.submit_out` | Ghi khoản chi |
+| `cashbook.edit_title` | Sửa khoản {code} |
+| `cashbook.save` | Lưu khoản {code} |
+| `cashbook.done` | Đã ghi {code}: {amount} |
+| `cashbook.done_saved` | Đã lưu {code} |
+| `cashbook.linked_note` | Khoản này gắn với {ref}. Sửa hoặc hoàn tác ở chứng từ đó. |
+| `cashbook.open_ref` | Mở {ref} |
+| `cashbook.empty` | Chưa có khoản thu chi nào trong khoảng này. |
+| `k01.demo.title` | K01: Quản lý bán hàng (đề xuất #275) |
+| `k01.demo.screen` | Màn xem thử |
+| `k01.demo.s.overview` | Tổng quan |
+| `k01.demo.s.orders` | Đơn hàng |
+| `k01.demo.s.create` | Tạo đơn |
+| `k01.demo.s.counter` | Bán tại quầy |
+| `k01.demo.s.order` | Chi tiết đơn |
+| `k01.demo.s.return` | Trả hàng |
+| `k01.demo.s.stock` | Tồn kho |
+| `k01.demo.s.variant` | Tồn một biến thể |
+| `k01.demo.s.receipts` | Phiếu nhập |
+| `k01.demo.s.receipt_new` | Phiếu nhập mới |
+| `k01.demo.s.receipt` | Chi tiết phiếu nhập |
+| `k01.demo.s.cashbook` | Sổ quỹ |
+| `k01.demo.out_of_stock` | Không đủ hàng khi xác nhận |
+| `k01.demo.no_opening` | Sổ quỹ chưa khai số dư |
+| `k01.demo.undo_conflict` | Hoàn tác khi đơn đã đi tiếp |
+| `k01.demo.owner` | Chủ (Lan) |
+| `k01.demo.staff` | Nhân viên (Hoa) |
+| `k01.demo.workspace` | Tiệm Lan |
+| `k01.demo.c05` | Màn này theo mẫu C05 đã duyệt (bảng, xem nhanh, sửa trên ô, form). Mở C05-twenty-demo.html để thử. |
+
+### K01 · Khoá chữ bổ sung (#276)
+
+Bổ sung cho 18 story K01 và P1 đến P4. Khoá ở bảng trên giữ nguyên. Chỗ cùng chữ đã có khoá thì dùng khoá có sẵn, xem bảng "Dùng khoá có sẵn" cuối mục. Tên khoá quyền `permissions.*` theo manifest do Dev đặt (ADR-026 §7): đổi tên khoá quyền thì đổi khoá chữ cùng PR.
+
+Lõi P1 đến P4 (`admin.*`, chữ chung cho module khác dùng lại, không nhắc K01):
+
+| Khoá | Chữ |
+|---|---|
+| `admin.invalid_int` | Nhập số nguyên, chỉ gồm chữ số, ví dụ 1.096. |
+| `admin.derived_hint` | Số này tự tính, không sửa trực tiếp. |
+| `admin.lines_min` | Thêm ít nhất {min} dòng. |
+| `admin.lines_max` | Tối đa {max} dòng. Tách phần còn lại sang một chứng từ khác. |
+| `admin.line_title` | Dòng {n} |
+| `admin.line_error` | Dòng {n}: {message} |
+| `admin.quote_loading` | Đang tính lại tiền… |
+| `admin.quote_error` | Chưa tính được tiền. Kiểm tra kết nối. Khi bạn lưu, tiền sẽ được tính lại. |
+| `admin.action_conflict` | Chưa làm được vì {name} đã chuyển sang {status}. Tải lại trang rồi thử lại. |
+| `admin.action_denied` | Bạn chưa có quyền làm việc này. Nhờ Chủ cấp quyền. |
+| `admin.parent_done` | Đã lưu vào {parent} |
+| `admin.parent_back` | Về {parent} |
+| `admin.board_reverted` | Chưa chuyển {name}. Thẻ về lại cột {status}. |
+
+Chung cho K01 (`sales.*`):
+
+| Khoá | Chữ |
+|---|---|
+| `sales.overview.title` | Tổng quan bán hàng |
+| `sales.overview.todo_zero` | Không có việc cần xử lý. |
+| `sales.ref.order` | đơn hàng |
+| `sales.ref.receipt` | phiếu nhập |
+| `sales.ref.ledger` | sổ biến động tồn |
+| `sales.ref.return` | phiếu trả |
+| `sales.ref.cashbook` | khoản thu chi |
+| `catalog.module.summary` | Sản phẩm, giá bán, giá vốn, nhóm hàng và biến thể theo màu, size. |
+| `inventory.module.summary` | Tồn thực, đang giữ, có thể bán của từng loại hàng, kèm sổ biến động. |
+| `orders.module.summary` | Ghi đơn, giữ hàng, giao, thu tiền, bán tại quầy và trả hàng. |
+| `purchasing.module.summary` | Nhà cung cấp, phiếu nhập hàng và công nợ. |
+| `cashbook.module.summary` | Khoản thu chi, tồn quỹ tiền mặt và chuyển khoản. |
+| `permissions.catalog.view` | Xem sản phẩm |
+| `permissions.catalog.view_cost` | Xem giá vốn |
+| `permissions.catalog.edit` | Thêm và sửa sản phẩm |
+| `permissions.inventory.view` | Xem tồn kho |
+| `permissions.inventory.adjust` | Nhập tồn đầu và điều chỉnh tồn |
+| `permissions.orders.view` | Xem đơn hàng |
+| `permissions.orders.edit` | Tạo, sửa và xử lý đơn hàng |
+| `permissions.orders.refund` | Trả hàng và hoàn tiền |
+| `permissions.purchasing.view` | Xem phiếu nhập và nhà cung cấp |
+| `permissions.purchasing.edit` | Lập phiếu nhập, sửa nhà cung cấp, trả tiền nhà cung cấp |
+| `permissions.cashbook.view` | Xem sổ quỹ |
+| `permissions.cashbook.edit` | Ghi thu chi khác |
+| `kits.sales.config.title` | Cấu hình của bộ |
+| `kits.sales.config.order_prefix` | Tiền tố mã đơn |
+| `kits.sales.config.return_prefix` | Tiền tố phiếu trả |
+| `kits.sales.config.receipt_prefix` | Tiền tố phiếu nhập |
+| `kits.sales.config.in_prefix` | Tiền tố phiếu thu |
+| `kits.sales.config.out_prefix` | Tiền tố phiếu chi |
+| `kits.sales.config.channels` | Kênh bán |
+| `kits.sales.config.carriers` | Hãng giao |
+| `kits.sales.config.categories` | Hạng mục thu chi |
+| `kits.sales.config.low_stock` | Ngưỡng sắp hết mặc định |
+| `kits.sales.error.has_kit` | Doanh nghiệp đã cài một bộ ứng dụng nên chưa cài thêm bộ Quản lý bán hàng được. Mỗi doanh nghiệp hiện dùng một bộ. |
+
+Sản phẩm và biến thể, S01 và S02 (`catalog.*`):
+
+| Khoá | Chữ |
+|---|---|
+| `catalog.product` | Sản phẩm |
+| `catalog.category` | Nhóm hàng |
+| `catalog.variant` | Biến thể |
+| `catalog.search` | Tìm theo tên, mã hàng hoặc mã vạch |
+| `catalog.field.name` | Tên sản phẩm |
+| `catalog.field.category` | Nhóm hàng |
+| `catalog.field.status` | Trạng thái |
+| `catalog.field.barcode` | Mã vạch |
+| `catalog.field.track_stock` | Theo dõi tồn |
+| `catalog.field.backorder` | Cho đặt khi hết hàng |
+| `catalog.field.variants` | Biến thể |
+| `catalog.field.variant_count` | Số biến thể |
+| `catalog.category.name` | Tên nhóm hàng |
+| `catalog.category.pick` | Chọn nhóm hàng |
+| `catalog.category.create` | Thêm nhóm hàng “{name}” |
+| `catalog.status.selling` | Đang bán |
+| `catalog.cost_note` | Giá vốn chỉ Chủ xem được. |
+| `catalog.empty` | Chưa có sản phẩm nào |
+| `catalog.empty_body` | Thêm sản phẩm đầu tiên để ghi giá và theo dõi tồn. |
+| `catalog.done.created` | Đã thêm {name} |
+| `catalog.done.saved` | Đã lưu {name} |
+| `catalog.done.price` | Đã đổi giá {name}: {price} |
+| `catalog.done.status` | Đã chuyển {name} sang {status} |
+| `catalog.stopped_note` | Ngừng bán: xem được và còn trong đơn cũ, nhưng không chọn được khi tạo đơn mới. |
+| `catalog.option.title` | Thuộc tính |
+| `catalog.option.name` | Tên thuộc tính |
+| `catalog.option.name_hint` | Ví dụ Màu, Size. Tối đa hai thuộc tính. |
+| `catalog.option.values` | Giá trị |
+| `catalog.option.add` | Thêm thuộc tính |
+| `catalog.option.add_value` | Thêm giá trị |
+| `catalog.option.remove_value` | Bỏ giá trị {value} |
+| `catalog.option.preview` | Sẽ có {total} biến thể: thêm {added}, giữ nguyên {kept}. |
+| `catalog.option.first_variant` | Loại hiện có thành {name}, giữ nguyên đơn và tồn cũ. |
+| `catalog.done.options` | Đã tạo {n} biến thể cho {name} |
+| `catalog.variant.remove` | Xoá biến thể {name} |
+| `catalog.variant.in_use` | {name} đã có {type}, không xoá được. Chuyển sang Ngừng bán. |
+| `catalog.error.name_required` | Nhập tên sản phẩm. |
+| `catalog.error.name_too_long` | Tên sản phẩm không được quá 200 ký tự. |
+| `catalog.error.price_required` | Nhập giá bán, theo đồng. |
+| `catalog.error.price_negative` | Giá bán không được âm. |
+| `catalog.error.cost_negative` | Giá vốn không được âm. |
+| `catalog.error.category_taken` | Đã có nhóm hàng tên {name}. Dùng nhóm đó hoặc đặt tên khác. |
+| `catalog.error.category_required` | Nhập tên nhóm hàng. |
+| `catalog.error.category_too_long` | Tên nhóm hàng không được quá 200 ký tự. |
+| `catalog.error.sku_taken` | Mã hàng này đang là của {name}. Dùng mã khác hoặc để trống. |
+| `catalog.error.barcode_taken` | Mã vạch này đang là của {name}. Dùng mã khác hoặc để trống. |
+| `catalog.error.option_third` | Chỉ có tối đa hai thuộc tính. |
+| `catalog.error.option_name` | Nhập tên thuộc tính. |
+| `catalog.error.value_dup` | Giá trị “{value}” bị trùng trong {option}. Không phân biệt chữ hoa, chữ thường. |
+| `catalog.error.variants_max` | Một sản phẩm có tối đa 100 biến thể. Bớt giá trị hoặc tách thành sản phẩm khác. |
+
+Tồn kho, S04 và S05 (`inventory.*`):
+
+| Khoá | Chữ |
+|---|---|
+| `inventory.opening` | Nhập tồn đầu |
+| `inventory.opening.title` | Nhập tồn đầu {name} |
+| `inventory.opening.hint` | Chỉ nhập một lần. Lần sau dùng Điều chỉnh tồn để đặt lại theo số đếm. |
+| `inventory.opening.field` | Số lượng tồn đầu |
+| `inventory.opening.submit` | Lưu tồn đầu |
+| `inventory.opening.done` | Đã nhập tồn đầu {name}: {n} |
+| `inventory.opening.suggest` | Biến thể này chưa có tồn. Nhập tồn đầu để bắt đầu theo dõi. |
+| `inventory.ledger.when` | Thời gian |
+| `inventory.ledger.reason` | Lý do |
+| `inventory.ledger.change` | Thay đổi |
+| `inventory.ledger.doc` | Chứng từ |
+| `inventory.ledger.actor` | Người làm |
+| `inventory.ledger_empty` | Chưa có biến động nào. |
+| `inventory.ledger_note` | Sổ chỉ ghi thêm, không sửa hay xoá được. Ghi sai thì điều chỉnh bằng một dòng mới. |
+| `inventory.error.opening_exists` | {name} đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm. |
+| `inventory.error.untracked` | {name} đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước. |
+| `inventory.untracked_note` | Biến thể này không theo dõi tồn nên không có số tồn. |
+| `inventory.error.opening_qty` | Nhập số nguyên lớn hơn 0. |
+| `inventory.adjust.reason_required` | Chọn lý do điều chỉnh. |
+
+Đơn hàng, S06 đến S12 (`orders.*`):
+
+| Khoá | Chữ |
+|---|---|
+| `orders.error.line_invalid` | {name} không còn chọn được. Tải lại rồi chọn món khác. |
+| `orders.error.contact_denied` | Bạn chưa có quyền tạo liên hệ. Bỏ chọn Lưu người nhận thành liên hệ mới, đơn vẫn lưu được. |
+| `orders.done.contact` | Đã tạo liên hệ mới cùng đơn. |
+| `orders.error.status_locked` | Đơn {code} đang ở trạng thái {status} nên không sửa dòng được. |
+| `orders.error.cancelled_final` | Đơn đã huỷ không chuyển sang trạng thái khác được. |
+| `orders.error.cod` | Tiền thu hộ phải từ 0 ₫ đến {max}. |
+| `orders.error.cod_locked` | Đơn đã hoàn thành nên không sửa tiền thu hộ được. |
+| `orders.cmd.edit_shipping` | Sửa thông tin giao |
+| `orders.done.shipping_saved` | Đã lưu thông tin giao đơn {code} |
+| `orders.field.completed_at` | Hoàn thành lúc |
+| `orders.field.pay_date` | Ngày thu |
+| `orders.error.collect_cancelled` | Đơn đã huỷ nên không ghi thu thêm được. |
+| `orders.error.return_not_completed` | Chỉ trả hàng được khi đơn đã hoàn thành. Đơn chưa giao thì huỷ hoặc sửa dòng. |
+| `orders.error.refund_unpaid` | Đơn chưa thu đồng nào nên không có gì để hoàn. |
+| `orders.customers.empty` | Chưa có khách nào mua xong |
+| `orders.customers.empty_body` | Khách xuất hiện ở đây khi có đơn hoàn thành. |
+| `orders.customers.row_sub` | {count} đơn, {date} |
+| `orders.customers.open` | Mở liên hệ {name} |
+| `orders.customers.read_only` | Số này tự tính từ đơn hoàn thành, không sửa được. |
+| `orders.customer_block.title` | Mua hàng |
+| `orders.customer_block.list` | Đơn của khách |
+| `orders.customer_block.empty` | Khách chưa có đơn nào. |
+
+Nhập hàng và nhà cung cấp, S13 đến S15 (`purchasing.*`):
+
+| Khoá | Chữ |
+|---|---|
+| `purchasing.supplier.title` | Nhà cung cấp |
+| `purchasing.supplier.create` | Thêm nhà cung cấp |
+| `purchasing.supplier.name` | Tên nhà cung cấp |
+| `purchasing.supplier.phone` | Số điện thoại |
+| `purchasing.supplier.email` | Email |
+| `purchasing.supplier.address` | Địa chỉ |
+| `purchasing.supplier.note` | Ghi chú |
+| `purchasing.supplier.owing` | Còn nợ |
+| `purchasing.supplier.empty` | Chưa có nhà cung cấp nào |
+| `purchasing.supplier.empty_body` | Thêm nhà cung cấp để chọn khi lập phiếu nhập và biết còn nợ ai. |
+| `purchasing.supplier.done` | Đã lưu nhà cung cấp {name} |
+| `purchasing.error.supplier_name` | Nhập tên nhà cung cấp. |
+| `purchasing.error.supplier_name_long` | Tên nhà cung cấp không được quá 200 ký tự. |
+| `purchasing.block.lines` | Hàng nhập |
+| `purchasing.error.cost` | Giá nhập không được âm. |
+| `purchasing.error.not_draft` | Phiếu {code} đã nhập nên không sửa dòng được. Nhập sai thì huỷ phiếu rồi lập phiếu mới. |
+| `purchasing.cancel.negative` | Sau khi huỷ, {names} sẽ có thể bán âm vì hàng đã bán bớt. Vẫn huỷ được. |
+| `purchasing.error.undo_conflict` | Chưa hoàn tác được vì {name} đã có biến động tồn sau phiếu này. Dùng Huỷ phiếu. |
+| `purchasing.done.receive_paid` | Đã nhập kho phiếu {code} và trả trước {amount} |
+| `purchasing.pay.hint` | Tối đa {max}, là số còn nợ của phiếu. |
+| `purchasing.error.pay_status` | Chỉ trả tiền được cho phiếu đã nhập. Phiếu nháp hoặc đã huỷ thì chưa. |
+
+Thu chi, S16 (`cashbook.*`):
+
+| Khoá | Chữ |
+|---|---|
+| `cashbook.field.from` | Từ ngày |
+| `cashbook.field.to` | Đến ngày |
+| `cashbook.period.custom` | Chọn khoảng ngày |
+| `cashbook.error.opening_exists` | Sổ quỹ đã có số dư đầu. Muốn đổi thì hoàn tác lần khai hoặc ghi thêm khoản thu chi. |
+| `cashbook.error.opening_negative` | Số dư không được âm. |
+| `cashbook.error.category` | Chọn hạng mục trong danh sách. |
+| `cashbook.error.linked` | Khoản này gắn với {ref} nên không sửa hay xoá ở đây được. Mở {ref} để xử lý. |
+
+Dùng khoá có sẵn, không thêm khoá mới (cùng chữ, một nơi giữ):
+
+| Chỗ cần chữ | Dùng khoá |
+|---|---|
+| Lỗi mất mạng khi gửi form thao tác (P4) | `orders.error.offline` |
+| Thiếu ô bắt buộc khi gửi form thao tác (P4) | `admin.required_error` |
+| Hoàn tác bị chặn vì bản ghi đã sửa tiếp hoặc còn bản ghi đang gắn (S01, S02, S04, S05, S06, S07, S11, S12, S13, S14, S16) | `admin.undo_stale`, `admin.undo_blocked` với {type} lấy từ `sales.ref.*` |
+| Số điện thoại hoặc email sai (S07, S13) | `contacts.error.invalid_phone`, `contacts.error.invalid_email` |
+| Số lượng không hợp lệ (S06, S14) | `orders.error.qty` |
+| Số tiền không hợp lệ (S10, S15, S16) | `orders.error.amount` |
+| Ngày ở tương lai (S10, S16) | `orders.error.future_date` |
+| Lý do Khác thiếu ghi chú (S05, S08, S12) | `orders.error.reason_note` |
+| Không đủ hàng (S04, S08, S09, S11) | `orders.error.out_of_stock_line`, `orders.error.counter_stock` |
+| Thiếu hàng khi lập phiếu nhập hoặc đơn | `orders.error.no_lines`, `purchasing.error.no_lines` |
+| Mã vạch, SKU, tìm trong Kho và picker | `orders.search_items` |
+| Tìm khách, nhà cung cấp theo tên hoặc số điện thoại (S07, S13) | `orders.search_customer` |
+| Phương thức trên phiếu thu, chi, trả tiền | `cashbook.field.method`, `cashbook.method.*` |
+| Nhãn Sắp hết, Hết hàng ở danh sách Kho | `inventory.view.low`, `inventory.view.out`; nhãn trạng thái trên từng hàng dùng `inventory.low`, `inventory.out` |
+| Nháp, Còn nợ ở danh sách Nhập hàng | `purchasing.view.draft`, `purchasing.view.owing`; nhãn trạng thái phiếu dùng `purchasing.status.draft` |
+| Chờ xác nhận, Đang giao, Hoàn về, Chưa thu đủ ở Tổng quan | `orders.view.*` |
+| Thiếu quyền, rỗng, lỗi tải, không có kết quả | `admin.denied`, `admin.empty`, `admin.load_error`, `admin.no_results` |
+| Khai báo P2 (số chứng từ, cột suy ra, hoàn tác lồng) | Không có chữ giao diện mới; lỗi `workspace.forbidden` dùng `workspace.forbidden.*` |
+| Nhãn đã có đủ cho S18 ca 5 (Nhân viên ẩn khối, không hiện số 0) | Không cần khoá mới |
+
+Khoá đổi hoặc bỏ: không bỏ khoá nào. Đổi chữ một khoá: `orders.search` thành "Tìm theo mã đơn, mã vận đơn, tên hoặc số điện thoại" (S09 ca 7 tìm theo mã vận đơn). Đã sửa cả demo `screens/K01-demo.html`.

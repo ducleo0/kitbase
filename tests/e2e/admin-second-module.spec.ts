@@ -362,8 +362,8 @@ test('C05-S11 AC8 second module: S09 create form and S11 board', async ({
       .locator('.board-column')
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-state'))),
   ).toEqual(['open', 'waiting', 'closed']);
-  await expect(column('open').locator('.board-count')).toHaveText('· 28');
-  await expect(column('waiting').locator('.board-count')).toHaveText('· 3');
+  await expect(column('open').locator('.count')).toHaveText('28');
+  await expect(column('waiting').locator('.count')).toHaveText('3');
   await expect(
     column('closed').getByText(vi['admin.column_empty']),
   ).toBeVisible();
@@ -374,13 +374,13 @@ test('C05-S11 AC8 second module: S09 create form and S11 board', async ({
     .locator('.board-card')
     .filter({ hasText: 'Phiếu 28' });
   await card
-    .getByRole('button', { name: `${vi['admin.change_state']} · Phiếu 28` })
+    .getByRole('button', { name: `${vi['admin.change_state']}: Phiếu 28` })
     .click();
   // waiting → open and waiting → closed are declared; waiting itself is not.
   await expect(page.getByRole('option')).toHaveCount(2);
   await page.getByRole('option').last().click();
-  await expect(column('closed').locator('.board-count')).toHaveText('· 1');
-  await expect(column('waiting').locator('.board-count')).toHaveText('· 2');
+  await expect(column('closed').locator('.count')).toHaveText('1');
+  await expect(column('waiting').locator('.count')).toHaveText('2');
   expect(state.commands.at(-1)).toEqual({
     name: 'ticket_sample.move_ticket',
     input: {
@@ -393,7 +393,7 @@ test('C05-S11 AC8 second module: S09 create form and S11 board', async ({
     .getByRole('status')
     .filter({ hasText: vi['admin.changed'] });
   await toast.getByRole('button', { name: vi['admin.undo'] }).click();
-  await expect(column('waiting').locator('.board-count')).toHaveText('· 3');
-  await expect(column('closed').locator('.board-count')).toHaveText('· 0');
+  await expect(column('waiting').locator('.count')).toHaveText('3');
+  await expect(column('closed').locator('.count')).toHaveText('0');
   await expectNoOverflow(page);
 });

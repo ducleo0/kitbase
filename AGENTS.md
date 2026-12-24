@@ -62,8 +62,8 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh, nên ch
 3. Test chạy riêng: giữ đầu ra ngắn bằng **reporter gọn** và `max_output_tokens`, **không** bằng pipe. Lệnh test cần Docker phải viết trơn để được duyệt tự động (mục 2.5):
 
    ```text
-   pnpm exec vitest run <file> --reporter=dot                 max_output_tokens: 3000
-   pnpm exec playwright test <file> --config packages/config/playwright.config.ts --reporter=line   max_output_tokens: 3000
+   pnpm test <file> --reporter=dot                 max_output_tokens: 3000
+   pnpm e2e <file> --reporter=line   max_output_tokens: 3000
    ```
 
    Cần log đầy đủ thì chạy `pnpm verify:story --only <bước> --allow-dirty`: script tự lưu log trong `.workflow-results/`.
@@ -81,10 +81,11 @@ Mỗi lần gọi công cụ đều gửi lại toàn bộ ngữ cảnh, nên ch
 
 ### 2.4 Chạy kiểm tra
 
-1. CI chạy bộ đầy đủ trên mọi SHA được push. Trên máy **không** chạy `pnpm verify:story` đầy đủ trước khi push; chỉ chạy lint, typecheck và ca liên quan tới phần đang sửa: `pnpm exec vitest run <file>`, `pnpm exec playwright test <file>`, hoặc `pnpm verify:story --only <bước> --allow-dirty`.
+1. CI chạy bộ đầy đủ trên mọi SHA được push. Trên máy **không** chạy `pnpm verify:story` đầy đủ trước khi push; chỉ chạy lint, typecheck và ca liên quan tới phần đang sửa: `pnpm test <file>`, `pnpm e2e <file>`, hoặc `pnpm verify:story --only <bước> --allow-dirty`.
 2. Push rồi chờ CI bằng `pnpm ci:result` (mục 5). CI đỏ: đọc đoạn lỗi đã lưu, tái hiện đúng ca đó trên máy.
 3. Chỉ chạy `pnpm verify:story` đầy đủ trên máy khi CI không chạy, bị skip hoặc thiếu job; tối đa **một lần cho mỗi SHA**.
 4. CI đầy đủ đã xanh trên đúng SHA thì không chạy lại local.
+5. **Tài nguyên máy:** nhiều phiên dùng chung một laptop. `pnpm e2e` và `pnpm test` đi qua `scripts/resource-gate.mjs`: cả máy chỉ một bộ e2e và tối đa hai bộ vitest cùng lúc, và chờ khi load > 1,5 × số CPU hoặc RAM/swap trống < 1,5 GB. Không gọi thẳng `pnpm exec playwright test` / `pnpm exec vitest run` (lách cổng). Thấy `[resource-gate] ... Waiting` là bình thường: chờ, không tắt cổng (`KITBASE_GATE=off` chỉ dùng khi người dùng bảo). Mã thoát 75 = chờ quá 60 phút, báo lại thay vì chạy lại ngay. Agent con không tự chạy e2e song song với nhau.
 
 ### 2.5 Quyền lệnh
 
@@ -98,10 +99,10 @@ Làm đúng như sau:
 
 1. **Lệnh cần Docker**, gửi kèm `require_escalated` **ngay lần đầu**, viết trơn, không pipe:
    - `pnpm verify:story`, `pnpm test`, `pnpm e2e`
-   - `pnpm exec vitest run <file> --reporter=dot` (test trong `tests/contract/` và mọi test dùng Postgres thật)
-   - `pnpm exec playwright test <file> --config packages/config/playwright.config.ts --reporter=line`
+   - `pnpm test <file> --reporter=dot` (test trong `tests/contract/` và mọi test dùng Postgres thật)
+   - `pnpm e2e <file> --reporter=line`
 
-   Ví dụ đúng: `exec_command({cmd: "pnpm exec vitest run tests/contract/tenant-isolation.test.ts --reporter=dot", sandbox_permissions: "require_escalated", justification: "Test Postgres thật cần Docker.", max_output_tokens: 3000})`
+   Ví dụ đúng: `exec_command({cmd: "pnpm test tests/contract/tenant-isolation.test.ts --reporter=dot", sandbox_permissions: "require_escalated", justification: "Test Postgres thật cần Docker.", max_output_tokens: 3000})`
    Sai: thêm `| tail -n 40`; chạy thử trong sandbox trước rồi mới xin quyền.
 2. **Ghi GitHub**, gửi kèm `require_escalated`, viết trơn, nội dung dài đưa qua `--body-file`:
    - `gh issue edit <số> --repo ducleo0/kitbase --add-label … --remove-label …` (đổi mọi nhãn trong **một** lệnh)

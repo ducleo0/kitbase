@@ -644,7 +644,7 @@ export function RecordBoard({
               <p>
                 {vi['admin.no_results'].replace(
                   '{conditions}',
-                  conditions.join(' · '),
+                  conditions.join(', '),
                 )}
               </p>
             )}
@@ -688,9 +688,9 @@ export function RecordBoard({
                     >
                       <h2 id={`board-${column.value}`} className="board-head">
                         <span className="board-dot" aria-hidden="true" />
-                        <span>{label(column.value)}</span>
-                        <span className="board-count">
-                          {` · ${countText(state)}`}
+                        <span>{label(column.value)}</span>{' '}
+                        <span className="count" aria-hidden="true">
+                          {countText(state)}
                         </span>
                       </h2>
                       {denied === column.value && (
@@ -800,7 +800,7 @@ export function RecordBoard({
                                       ? 'board-saving'
                                       : undefined
                                   }
-                                  aria-label={`${lockShown && pending === id ? vi['admin.saving'] : vi['admin.change_state']} · ${name}`}
+                                  aria-label={`${lockShown && pending === id ? vi['admin.saving'] : vi['admin.change_state']}: ${name}`}
                                   aria-disabled={
                                     pending && lockShown ? 'true' : undefined
                                   }
