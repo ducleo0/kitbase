@@ -32,9 +32,11 @@ CREATE TABLE slip_sample.slip_line (
   item_title text NOT NULL,
   amount integer NOT NULL,
   PRIMARY KEY (workspace_id, id),
-  FOREIGN KEY (workspace_id, slip_id) REFERENCES slip_sample.slip(workspace_id, id),
-  FOREIGN KEY (workspace_id, item_id) REFERENCES slip_sample.item(workspace_id, id)
+  FOREIGN KEY (workspace_id, slip_id) REFERENCES slip_sample.slip(workspace_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (workspace_id, item_id) REFERENCES slip_sample.item(workspace_id, id) ON DELETE RESTRICT
 );
 CREATE INDEX slip_line_slip ON slip_sample.slip_line (workspace_id, slip_id, position, id);
+CREATE INDEX slip_line_item ON slip_sample.slip_line (workspace_id, item_id);
+CREATE INDEX slip_line_position ON slip_sample.slip_line (workspace_id, position, id);
 -- The note is free text a customer may have dictated: never journal it.
 SELECT platform.register_business_table('slip_sample.slip_line'::regclass, 'workspace_id', ARRAY['slip_id', 'item_id', 'quantity', 'position', 'amount']);
