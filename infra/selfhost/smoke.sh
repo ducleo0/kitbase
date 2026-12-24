@@ -134,7 +134,8 @@ chmod 644 "$tls"/*
 
 step "AC6: compose.yaml ships five services, only caddy publishes ports"
 # Placeholder values only: `config` prints them.
-sed -e 's/^KITBASE_DOMAIN=$/KITBASE_DOMAIN=example.test/' -e 's/^SMTP_HOST=$/SMTP_HOST=smtp.example.test/' \
+sed -e 's/^KITBASE_DOMAIN=$/KITBASE_DOMAIN=example.test/' \
+  -e 's/^KITBASE_ADMIN_EMAIL=$/KITBASE_ADMIN_EMAIL=admin@example.test/' -e 's/^SMTP_HOST=$/SMTP_HOST=smtp.example.test/' \
   -e 's/^SMTP_USER=$/SMTP_USER=user/' -e 's/^SMTP_PASSWORD=$/SMTP_PASSWORD=placeholder/' \
   -e 's/^MAIL_FROM_ADDRESS=$/MAIL_FROM_ADDRESS=no-reply@example.test/' \
   "$install/kitbase.env.example" >"$work/shape.env"
@@ -162,6 +163,9 @@ COMPOSE_FILE="$install/compose.yaml" docker compose \
       if (smtp !== expected) throw new Error(name + " SMTP variables: " + smtp);
       if (["api", "workers"].includes(name) && keys.includes("POSTGRES_PASSWORD"))
         throw new Error(name + " receives POSTGRES_PASSWORD");
+      // C15-S04: only migrate needs the install admin (ADR-022 §4 table).
+      if (keys.includes("KITBASE_ADMIN_EMAIL") !== (name === "migrate"))
+        throw new Error(name + " KITBASE_ADMIN_EMAIL");
     }
   ' || die "compose.yaml shape"
 pass "postgres, migrate, api, workers, caddy; no Mailpit; database not published; SMTP only to api and workers"
@@ -187,9 +191,12 @@ expect_refused() {
     die "containers were created"
 }
 # Template as is: domain, SMTP server, login and sender empty.
-expect_refused 'KITBASE_DOMAIN: missing' 'SMTP_HOST: missing' 'SMTP_USER: missing' \
+expect_refused 'KITBASE_DOMAIN: missing' 'KITBASE_ADMIN_EMAIL: missing' 'SMTP_HOST: missing' 'SMTP_USER: missing' \
   'SMTP_PASSWORD: missing' 'MAIL_FROM_ADDRESS: missing' 'HUONG-DAN-CAI.md'
 set_env KITBASE_DOMAIN "https://$domain"
+# C15-S04: the install admin, typed with capitals and spaces like a person
+# might; migrate stores it normalised.
+set_env KITBASE_ADMIN_EMAIL "' Smoke-A@Kitbase.Test '"
 set_env SMTP_HOST mailpit
 set_env SMTP_PORT 1025
 set_env SMTP_SECURITY starttls
@@ -247,34 +254,95 @@ redirect="$(curl --silent --output /dev/null --write-out '%{http_code} %{redirec
 [[ "$redirect" =~ ^30[178]\ https://$domain ]] || die "http does not redirect to https: $redirect"
 pass "200 with a verified certificate, HSTS, no h3, http -> https, admin assets cached"
 
-step "Seed: two owners sign in by email and create a workspace each"
+step "C15-S04: the install admin signs up, strangers cannot, invited people can"
 pg_url() { printf 'postgres://%s:%s@127.0.0.1:%s/%s' "$1" "$2" "$SMOKE_POSTGRES_PORT" "${3:-kitbase}"; }
-sys_url="$(pg_url kitbase_sys "$(env_value KITBASE_SYS_DB_PASSWORD)")"
-workspaces=()
-for owner in a b; do
-  email="smoke-$owner@kitbase.test"
-  (cd "$root" && DATABASE_SYS_URL="$sys_url" pnpm --silent admin:allowlist add "$email" >/dev/null)
-  https --fail --output /dev/null -X POST -H "Origin: https://$domain" -H 'Content-Type: application/json' \
-    --data "{\"email\":\"$email\"}" "$(url /api/auth/login/start)" || die "login/start $owner (Origin in lower case, KITBASE_DOMAIN typed $typed_domain)"
-  otp=""
+admin="smoke-a@kitbase.test"
+invited="smoke-b@kitbase.test"
+stranger="smoke-stranger@kitbase.test"
+migrate_log="$(docker logs "$(container migrate)" 2>&1)"
+grep -q 'Install admin: on the signup allowlist' <<<"$migrate_log" || die "migrate did not add the install admin"
+! grep -qi 'smoke-a' <<<"$migrate_log" || die "migrate printed the install admin email"
+allowlist="$(dc exec -T postgres psql -U postgres -d kitbase -At -c 'select email from identity.signup_allowlist order by email')"
+[[ "$allowlist" == "$admin" ]] || die "signup allowlist after migrate: '$allowlist'"
+api_post() { https -X POST -H "Origin: https://$domain" -H 'Content-Type: application/json' "$@"; }
+mail_text() {
+  local id=""
   for _ in $(seq 1 30); do
-    otp="$(curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/search?query=to:$email" |
-      json 'v.messages?.[0]?.Subject?.match(/\d{6}/)?.[0] ?? ""')"
-    [[ -n "$otp" ]] && break
+    id="$(curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/search?query=to:$1" | json "v.messages?.[0]?.ID ?? ''")"
+    [[ -n "$id" ]] && break
     sleep 1
   done
-  [[ -n "$otp" ]] || die "no login email for $owner"
-  https --fail --output /dev/null --cookie-jar "$work/$owner.jar" -X POST -H "Origin: https://$domain" \
-    -H 'Content-Type: application/json' --data "{\"email\":\"$email\",\"otp\":\"$otp\"}" \
-    "$(url /api/auth/sign-in/email-otp)" || die "sign-in $owner"
-  workspace="$(https --fail --cookie "$work/$owner.jar" -X POST -H "Origin: https://$domain" \
-    -H 'Content-Type: application/json' \
-    --data "{\"name\":\"Smoke $owner\",\"idempotencyKey\":\"$(node -p 'crypto.randomUUID()')\"}" \
-    "$(url /api/workspaces)" | json 'v.workspaceId')"
-  [[ "$workspace" =~ ^[0-9a-f-]{36}$ ]] || die "create workspace $owner"
-  workspaces+=("$workspace")
-done
-pass "workspaces ${workspaces[*]}"
+  [[ -n "$id" ]] || return 1
+  curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/message/$id" | json "v.Subject + '\n' + v.Text"
+}
+sign_in() {
+  local email="$1" jar="$2" text otp
+  api_post --fail --output /dev/null --data "{\"email\":\"$email\"}" "$(url /api/auth/login/start)" ||
+    die "login/start $email (Origin in lower case, KITBASE_DOMAIN typed $typed_domain)"
+  text="$(mail_text "$email")" || die "no login email for $email"
+  otp="$(grep -o '[0-9]\{6\}' <<<"$text" | head -n 1)"
+  api_post --fail --output /dev/null --cookie-jar "$jar" --data "{\"email\":\"$email\",\"otp\":\"$otp\"}" \
+    "$(url /api/auth/sign-in/email-otp)" || die "sign-in $email"
+}
+create_workspace() {
+  api_post --fail --cookie "$1" --data "{\"name\":\"$2\",\"idempotencyKey\":\"$(node -p 'crypto.randomUUID()')\"}" \
+    "$(url /api/workspaces)" | json 'v.workspaceId'
+}
+workspaces=()
+
+# AC1: the admin signs up without an invitation and creates the first workspace.
+sign_in "$admin" "$work/a.jar"
+workspace="$(create_workspace "$work/a.jar" 'Smoke a')"
+[[ "$workspace" =~ ^[0-9a-f-]{36}$ ]] || die "admin could not create a workspace"
+workspaces+=("$workspace")
+pass "AC1: install admin signed up and created workspace $workspace"
+
+# AC2, AC7: a stranger gets no account, no email, no admin address; the log
+# has the event code and no email.
+mark="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+sleep 1
+refused="$(api_post --write-out ' %{http_code}' --data "{\"email\":\"$stranger\"}" "$(url /api/auth/login/start)")"
+[[ "$refused" == '{"code":"SIGNUP_NOT_ALLOWED"} 403' ]] || die "stranger login/start: $refused"
+! grep -qi 'smoke-a\|kitbase.test' <<<"$refused" || die "refusal reveals an address"
+sleep 2
+[[ "$(curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/search?query=to:$stranger" | json 'v.messages_count ?? v.messages.length')" == 0 ]] ||
+  die "a login email was sent to the stranger"
+users="$(dc exec -T postgres psql -U postgres -d kitbase -At -c "select count(*) from auth.\"user\" where email = '$stranger'")"
+[[ "$users" == 0 ]] || die "an account was created for the stranger"
+api_log="$(dc logs --no-color --since "$mark" api 2>&1)"
+grep -q '"result":"signup_not_allowed"' <<<"$api_log" || die "refusal not logged with its event code"
+! grep -qi 'smoke-stranger' <<<"$api_log" || die "api log contains the refused email"
+pass "AC2/AC7: stranger refused (403 SIGNUP_NOT_ALLOWED), no email sent, no account, log has the code only"
+
+# AC3: the admin invites someone; they sign up through the invitation.
+api_post --fail --output /dev/null --cookie "$work/a.jar" \
+  --data "{\"idempotencyKey\":\"$(node -p 'crypto.randomUUID()')\",\"commands\":[{\"name\":\"identity.invite_member\",\"input\":{\"email\":\"$invited\",\"role\":\"staff\"}}]}" \
+  "$(url "/api/w/${workspaces[0]}/commands")" || die "invite $invited"
+invite_text="$(mail_text "$invited")" || die "no invitation email for $invited"
+token="$(grep -o 'https://[^[:space:]]*/invite/[^[:space:]]*' <<<"$invite_text" | head -n 1 | sed 's#.*/invite/##')"
+[[ -n "$token" ]] || die "no invitation link in the email"
+sign_in "$invited" "$work/b.jar"
+api_post --fail --output /dev/null --cookie "$work/b.jar" --data '{}' "$(url "/api/invitations/$token/accept")" ||
+  die "accept invitation"
+status="$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/b.jar" "$(url "/api/w/${workspaces[0]}/me")")"
+[[ "$status" == 200 ]] || die "invited person is not a member: $status"
+pass "AC3: invited person signed up and joined"
+
+# AC4 (Q3 a): anyone with an account may create a workspace of their own.
+workspace="$(create_workspace "$work/b.jar" 'Smoke b')"
+[[ "$workspace" =~ ^[0-9a-f-]{36}$ ]] || die "invited person could not create a workspace"
+workspaces+=("$workspace")
+pass "AC4: workspaces ${workspaces[*]}"
+
+# ADR-022 §6: a production API never opens signup, even if someone adds the
+# dev switch to compose by hand.
+if dc run --rm --no-deps -e SIGNUP_ALLOWLIST_ENABLED=false api >"$work/open-signup.log" 2>&1; then
+  die "api started with SIGNUP_ALLOWLIST_ENABLED=false"
+fi
+grep -q 'SIGNUP_ALLOWLIST_ENABLED: not_allowed_in_production' "$work/open-signup.log" ||
+  die "open signup refusal: $(cat "$work/open-signup.log")"
+! secrets_in "$work/open-signup.log" || die "a secret value was printed"
+pass "api refuses SIGNUP_ALLOWLIST_ENABLED=false in production"
 
 step "AC7 (HTTP): owner A cannot read workspace B"
 for path in applications members me; do

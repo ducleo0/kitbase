@@ -4,7 +4,7 @@ import {
   type MigrationOptions,
 } from './runner.js';
 import type { Deployment } from '../../registry/deployment.js';
-import { loadMigrationConfig } from '../../config.js';
+import { loadMigrationConfig, type MigrationConfig } from '../../config.js';
 
 /**
  * Deploy-time entry point. The composition root (apps) supplies the registry and
@@ -14,6 +14,12 @@ export async function runMigrationCli(composition: {
   registry: Deployment['registry'];
   moduleMigrations: MigrationOptions['moduleMigrations'];
   argv: readonly string[];
+  /**
+   * Runs after a successful `migrate` (not `reset`), with the validated
+   * configuration: the composition root adds the install admin here (ADR-022
+   * §2 step 3), since platform tenancy does not depend on identity.
+   */
+  afterMigrate?: (config: MigrationConfig) => Promise<void>;
   /** Defaults to `process.env`; throws `EnvironmentError` naming bad variables. */
   env?: Readonly<Record<string, string | undefined>>;
 }): Promise<void> {
@@ -37,6 +43,7 @@ export async function runMigrationCli(composition: {
     for (const result of results)
       console.log(`${result.migrationName}: ${result.status}`);
     if (!results.length) console.log('Database is up to date');
+    await composition.afterMigrate?.(env);
   } else if (operation === 'reset') {
     await resetLocalDatabase(
       options,

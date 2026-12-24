@@ -54,6 +54,8 @@ services:
       NODE_ENV: production
       MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/kitbase
       DEPLOY_ACTOR: self-host
+      # Added to the signup allowlist after migrations (ADR-022 §2 step 3, §6).
+      KITBASE_ADMIN_EMAIL: ${KITBASE_ADMIN_EMAIL:?}
     logging: *logging
 
   api:
