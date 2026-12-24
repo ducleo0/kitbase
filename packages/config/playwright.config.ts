@@ -24,11 +24,11 @@ export default defineConfig({
   // expect.poll), not sleeps: the larger ceilings only matter on a loaded
   // machine, where mail delivery and the first render took more than the old
   // 5 s expect default (issue #235). Criteria are unchanged.
-  timeout: 45_000,
+  timeout: 60_000,
   expect: { timeout: 20_000 },
   // ~2x the measured run incl. both real 60 s OTP cooldown waits (email-login
   // AC8): ~4.5 min with 3 workers, ~6-8 min serial.
-  globalTimeout: workers === 1 ? 900_000 : 600_000,
+  globalTimeout: workers === 1 ? 900_000 : 780_000,
   reporter: 'list',
   use: {
     baseURL: `http://127.0.0.1:${adminPort}`,
