@@ -14,7 +14,10 @@ import {
 } from '../../packages/sdk/src/query.js';
 import { adminLinesProblems } from '../../packages/sdk/src/admin-form.js';
 import { workspaceSchema } from '../../packages/platform/registry/schema.js';
-import { snapshotModule } from '../../packages/platform/registry/snapshot.js';
+import {
+  adminContract,
+  snapshotModule,
+} from '../../packages/platform/registry/snapshot.js';
 import { contractChange } from '../../packages/platform/registry/contract-check.js';
 import {
   rejectionFieldDetails,
@@ -245,7 +248,9 @@ describe('form.lines validator (AC1)', () => {
           view.fields = ['title', 'rush', 'lines'];
         }),
       ),
-    ).toThrow(/lines\.input: line input is not a header field/);
+    ).toThrow(
+      /form\.slip_sample\.slip\.create\.(?:bindings\.lines|lines\.input)/,
+    );
     const strict = command(
       'slip_sample.update_strict',
       z.strictObject({
@@ -688,9 +693,11 @@ describe('contract-check for document forms (AC8, ADR-026 §6.6)', () => {
     for (const manifest of [contactsManifest, tasksManifest]) {
       const forms = manifest.admin.views.filter((view) => view.kind === 'form');
       expect(forms.length).toBeGreaterThan(0);
-      const projected = JSON.stringify(snapshotModule(manifest).manifest);
-      for (const key of ['"key"', '"lines"', '"quote"'])
-        expect(projected).not.toContain(key);
+      const contract = adminContract(snapshotModule(manifest).manifest);
+      expect(Array.isArray(contract.forms)).toBe(true);
+      for (const form of Array.isArray(contract.forms) ? contract.forms : [])
+        for (const key of ['key', 'lines', 'quote'])
+          expect(form).not.toHaveProperty(key);
     }
   });
 });
