@@ -304,11 +304,11 @@ const cardNamed = (page: Page, name: string) =>
   });
 const moveButton = (page: Page, value: string, name: string) =>
   columnOf(page, value).getByRole('button', {
-    name: `${vi['admin.change_state']} · ${name}`,
+    name: `${vi['admin.change_state']}: ${name}`,
   });
 const heading = (page: Page, value: keyof typeof labels, count: number) =>
   expect(columnOf(page, value).getByRole('heading')).toHaveText(
-    `${vi[labels[value]]} · ${String(count)}`,
+    `${vi[labels[value]]} ${String(count)}`,
   );
 async function openBoard(page: Page, state: Fake) {
   await page.goto(`/w/${workspaceId}/collections/sample.record`);
@@ -458,7 +458,7 @@ test('C05-S11 failed moves go back with a reason and retry; retry after a lost a
   await openBoard(page, state);
   const menuMove = async (name: string, target: string) => {
     await cardNamed(page, name)
-      .getByRole('button', { name: `${vi['admin.change_state']} · ${name}` })
+      .getByRole('button', { name: `${vi['admin.change_state']}: ${name}` })
       .click();
     await page.getByRole('option', { name: target, exact: true }).click();
   };
@@ -555,8 +555,8 @@ test('C05-S11 a read already in flight does not put a moved card back', async ({
   await heading(page, 'doing', 2);
   await heading(page, 'todo', 24);
   // Once moved, the card never went back to its old column.
-  const one = `${vi['admin.demo.doing']} · 1`;
-  const two = `${vi['admin.demo.doing']} · 2`;
+  const one = `${vi['admin.demo.doing']} 1`;
+  const two = `${vi['admin.demo.doing']} 2`;
   const seen = (
     (await page.evaluate(() => document.body.dataset.seen)) ?? ''
   ).split('|');
@@ -570,7 +570,7 @@ test('C05-S11 menu offers only allowed states; a reader has no menu and no drag'
   const state = await fake(page);
   await openBoard(page, state);
   await cardNamed(page, 'Việc 06')
-    .getByRole('button', { name: `${vi['admin.change_state']} · Việc 06` })
+    .getByRole('button', { name: `${vi['admin.change_state']}: Việc 06` })
     .click();
   const options = page.getByRole('option');
   await expect(options).toHaveText([vi['admin.demo.doing']]);
@@ -633,7 +633,7 @@ test('C05-S11 at 360px each column is nearly full width with snap scroll inside;
   });
   // AC2 on a phone: the menu path.
   await cardNamed(page, 'Việc 01')
-    .getByRole('button', { name: `${vi['admin.change_state']} · Việc 01` })
+    .getByRole('button', { name: `${vi['admin.change_state']}: Việc 01` })
     .click();
   await page
     .getByRole('option', { name: vi['admin.demo.doing'], exact: true })
