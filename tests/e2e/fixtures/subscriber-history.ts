@@ -77,7 +77,10 @@ export async function seedSubscriberHistory(workspaceId: string) {
     .parse(
       JSON.parse(
         await readFile(
-          join(tmpdir(), 'kitbase-e2e-database-3001.json'),
+          join(
+            tmpdir(),
+            `kitbase-e2e-database-${process.env.E2E_API_PORT ?? '3001'}.json`,
+          ),
           'utf8',
         ),
       ),
