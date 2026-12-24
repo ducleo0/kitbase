@@ -1,16 +1,14 @@
 import { z } from 'zod';
-import { exitOnEnvironmentError, parseEnvironment } from '../env.js';
-import { mailEnvironment, smtpConfig, type SmtpConfig } from './config.js';
+import { loadMailTestConfig } from '../config.js';
+import { exitOnEnvironmentError } from '../env.js';
+import { smtpConfig, type SmtpConfig } from './config.js';
 import { smtpMailer } from './index.js';
 import { formatMailTestResult, runMailTest } from './mail-test.js';
 
 // `pnpm mail:test <address>`; the install script wraps it as
 // `./kitbase mail-test <address>` (C15-S02). Exit 0 only when the server
-// accepted the message. Never prints the password or the recipient.
-const mailTestEnvironment = z.object({
-  NODE_ENV: z.string().optional(),
-  ...mailEnvironment,
-});
+// accepted the message. Never prints the password or the recipient. The
+// SMTP variables are validated by the schema shared with the API and worker.
 
 async function main(): Promise<number> {
   const args = process.argv.slice(2).filter((arg) => arg !== '--');
@@ -21,7 +19,7 @@ async function main(): Promise<number> {
   }
   let config: SmtpConfig;
   try {
-    config = smtpConfig(parseEnvironment(mailTestEnvironment, process.env));
+    config = smtpConfig(loadMailTestConfig(process.env));
   } catch (error) {
     exitOnEnvironmentError(error);
   }

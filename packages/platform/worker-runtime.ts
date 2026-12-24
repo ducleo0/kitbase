@@ -22,9 +22,9 @@ import {
   invitationSubscriberId,
 } from './identity/invitation-delivery.js';
 import { smtpMailer, type Mailer } from './mail/index.js';
-import { mailEnvironment, smtpConfig } from './mail/config.js';
+import { smtpConfig } from './mail/config.js';
 import { checkOutboxLag, cleanupInfrastructure } from './events/maintenance.js';
-import { parseEnvironment } from './env.js';
+import { loadWorkerConfig } from './config.js';
 export { PermanentJobError } from './events/errors.js';
 export { EnvironmentError, exitOnEnvironmentError } from './env.js';
 
@@ -90,20 +90,6 @@ export function installWorkerShutdownHandlers(
     });
   }
 }
-
-const workerEnv = z.object({
-  DATABASE_APP_URL: z
-    .url()
-    .default('postgres://kitbase_app:kitbase_app_local@127.0.0.1:5432/kitbase'),
-  DATABASE_SYS_URL: z
-    .url()
-    .default('postgres://kitbase_sys:kitbase_sys_local@127.0.0.1:5432/kitbase'),
-  WORKERS_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  INVITATION_TOKEN_SECRET: z.string().min(32),
-  APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
-  NODE_ENV: z.string().optional(),
-  ...mailEnvironment,
-});
 
 export async function startWorkerRuntime(
   options: WorkerRuntimeOptions,
@@ -408,8 +394,8 @@ export function startWorkersFromEnvironment(
   registry?: ModuleRegistry,
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<WorkerRuntime> {
-  const env = parseEnvironment(workerEnv, source);
   // Same SMTP and public-origin rules as the API (ADR-022 §4, §5).
+  const env = loadWorkerConfig(source);
   const mail = smtpConfig(env);
   return startWorkerRuntime({
     databaseUrl: env.DATABASE_SYS_URL,

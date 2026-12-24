@@ -107,7 +107,7 @@ describe('startup environment checks', { timeout: 60_000 }, () => {
         DATABASE_SYS_URL: unreachable('kitbase_sys'),
         INVITATION_TOKEN_SECRET: shortSecret,
       }),
-      ['INVITATION_TOKEN_SECRET: must be at least 32 characters'],
+      ['INVITATION_TOKEN_SECRET: too_short'],
       [shortSecret],
     );
   });
@@ -129,7 +129,7 @@ describe('startup environment checks', { timeout: 60_000 }, () => {
         DATABASE_SYS_URL: `not-a-url-${leak}`,
         INVITATION_TOKEN_SECRET: 'local-invitation-secret-at-least-32-chars',
       }),
-      ['DATABASE_SYS_URL: must be a URL'],
+      ['DATABASE_SYS_URL: invalid_format'],
       ['local-invitation-secret-at-least-32-chars'],
     );
   });

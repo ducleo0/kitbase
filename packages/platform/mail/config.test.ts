@@ -1,25 +1,28 @@
-import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { EnvironmentError, parseEnvironment } from '../env.js';
 import {
-  isPublicOrigin,
-  mailEnvironment,
-  mailEnvironmentProblems,
-  smtpConfig,
-} from './config.js';
+  isPublicHttpsOrigin,
+  loadMailTestConfig,
+  loadWorkerConfig,
+} from '../config.js';
+import { EnvironmentError } from '../env.js';
+import { smtpConfig } from './config.js';
 import { smtpTransportOptions } from './index.js';
 
-const schema = z.object({
-  NODE_ENV: z.string().optional(),
-  APP_ORIGIN: z.url().default('http://127.0.0.1:5173'),
-  ...mailEnvironment,
-});
-const load = (source: Record<string, string>) =>
-  parseEnvironment(schema, source);
+// The SMTP variables live in the shared configuration schema (ADR-022 §4);
+// `mail-test` loads them alone, the API and worker as part of theirs.
+const load = (source: Record<string, string>) => loadMailTestConfig(source);
+function problems(run: () => unknown): { variable: string; reason: string }[] {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof EnvironmentError) return [...error.problems];
+    throw error;
+  }
+  return [];
+}
 const secret = 'sentinel-smtp-password-must-not-leak';
 const production = {
   NODE_ENV: 'production',
-  APP_ORIGIN: 'https://kitbase.tiemlan.vn',
   SMTP_HOST: 'smtp.tiemlan.vn',
   SMTP_PORT: '587',
   SMTP_SECURITY: 'starttls',
@@ -42,10 +45,10 @@ describe('SMTP configuration in dev', () => {
     expect(
       smtpConfig(load({ SMTP_USER: '', SMTP_PASSWORD: '' })),
     ).not.toHaveProperty('auth');
-    expect(mailEnvironmentProblems(load({ SMTP_USER: 'u' }))).toEqual([
+    expect(problems(() => load({ SMTP_USER: 'u' }))).toEqual([
       { variable: 'SMTP_PASSWORD', reason: 'missing' },
     ]);
-    expect(mailEnvironmentProblems(load({ SMTP_PASSWORD: secret }))).toEqual([
+    expect(problems(() => load({ SMTP_PASSWORD: secret }))).toEqual([
       { variable: 'SMTP_USER', reason: 'missing' },
     ]);
   });
@@ -66,18 +69,17 @@ describe('SMTP configuration in production (ADR-022 §4)', () => {
   });
 
   it('names every missing variable at once, with no Mailpit fallback', () => {
-    expect(mailEnvironmentProblems(load({ NODE_ENV: 'production' }))).toEqual([
+    expect(problems(() => load({ NODE_ENV: 'production' }))).toEqual([
       { variable: 'SMTP_HOST', reason: 'missing' },
       { variable: 'SMTP_PORT', reason: 'missing' },
       { variable: 'SMTP_SECURITY', reason: 'missing' },
       { variable: 'SMTP_USER', reason: 'missing' },
       { variable: 'SMTP_PASSWORD', reason: 'missing' },
       { variable: 'MAIL_FROM_ADDRESS', reason: 'missing' },
-      { variable: 'APP_ORIGIN', reason: 'not_allowed_in_production' },
     ]);
     let caught: unknown;
     try {
-      smtpConfig(load({ ...production, SMTP_PASSWORD: '' }));
+      load({ ...production, SMTP_PASSWORD: '' });
     } catch (error) {
       caught = error;
     }
@@ -107,7 +109,7 @@ describe('SMTP configuration in production (ADR-022 §4)', () => {
   });
 
   it('AC4: email links must use the public https domain', () => {
-    expect(isPublicOrigin('https://kitbase.tiemlan.vn')).toBe(true);
+    expect(isPublicHttpsOrigin('https://kitbase.tiemlan.vn')).toBe(true);
     for (const origin of [
       'http://kitbase.tiemlan.vn',
       'https://localhost',
@@ -116,10 +118,21 @@ describe('SMTP configuration in production (ADR-022 §4)', () => {
       'https://192.168.1.20:5173',
       'https://[::1]',
     ])
-      expect(isPublicOrigin(origin)).toBe(false);
+      expect(isPublicHttpsOrigin(origin)).toBe(false);
+    // The worker sends the invitation links; the API is covered in env.test.ts.
+    const worker = {
+      ...production,
+      DATABASE_APP_URL: 'postgres://kitbase_app:a@postgres:5432/kitbase',
+      DATABASE_SYS_URL: 'postgres://kitbase_sys:s@postgres:5432/kitbase',
+      INVITATION_TOKEN_SECRET: 'invitation-secret-at-least-32-characters',
+    };
+    expect(
+      loadWorkerConfig({ ...worker, APP_ORIGIN: 'https://kitbase.tiemlan.vn' })
+        .APP_ORIGIN,
+    ).toBe('https://kitbase.tiemlan.vn');
     for (const origin of ['http://127.0.0.1:5173', 'https://10.0.0.5'])
       expect(
-        mailEnvironmentProblems(load({ ...production, APP_ORIGIN: origin })),
+        problems(() => loadWorkerConfig({ ...worker, APP_ORIGIN: origin })),
       ).toEqual([
         { variable: 'APP_ORIGIN', reason: 'not_allowed_in_production' },
       ]);

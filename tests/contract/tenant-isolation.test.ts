@@ -32,7 +32,13 @@ import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import { collectionLookup } from '../../packages/platform/query/collection.js';
 
 const origin = 'http://localhost:5173';
-let container: StartedPostgreSqlContainer;
+// C15-S02 AC7: with KITBASE_ISOLATION_SERVER_URL (superuser URL of a self-host
+// install's Postgres, see infra/selfhost/smoke.sh) the suite runs in a scratch
+// database on that server, logging in as the install's kitbase_app/kitbase_sys
+// roles, instead of on a fresh testcontainer.
+const installServer = process.env.KITBASE_ISOLATION_SERVER_URL;
+const scratchDatabase = `kitbase_isolation_${crypto.randomUUID().replaceAll('-', '')}`;
+let container: StartedPostgreSqlContainer | undefined;
 let admin: Kysely<unknown>;
 let authDb: Kysely<unknown>;
 let tenancy: Tenancy<unknown>;
@@ -116,12 +122,34 @@ async function activeCommand(db: Transaction<unknown>, workspaceId = a) {
 }
 
 beforeAll(async () => {
-  container = await new PostgreSqlContainer('postgres:18').start();
-  const adminUrl = container.getConnectionUri();
+  let adminUrl: string;
+  let password = (role: string) => `${role}_test`;
+  if (installServer) {
+    const server = new Kysely<unknown>({
+      dialect: new PostgresDialect({ pool: createPool(installServer) }),
+    });
+    await sql`create database ${sql.id(scratchDatabase)}`.execute(server);
+    await server.destroy();
+    const url = new URL(installServer);
+    url.pathname = `/${scratchDatabase}`;
+    adminUrl = url.toString();
+    // Roles are cluster-wide: the install created them with its own passwords.
+    password = (role: string) => {
+      const value =
+        process.env[
+          `KITBASE_ISOLATION_${role.replace('kitbase_', '').toUpperCase()}_PASSWORD`
+        ];
+      if (!value) throw new Error(`Missing install password for ${role}`);
+      return value;
+    };
+  } else {
+    container = await new PostgreSqlContainer('postgres:18').start();
+    adminUrl = container.getConnectionUri();
+  }
   const roleUrl = (role: string) => {
     const url = new URL(adminUrl);
     url.username = role;
-    url.password = `${role}_test`;
+    url.password = password(role);
     return url.toString();
   };
   const appUrl = roleUrl('kitbase_app');
@@ -310,7 +338,16 @@ afterAll(async () => {
   await tenancy.close();
   await authDb.destroy();
   await admin.destroy();
-  await container.stop();
+  await container?.stop();
+  if (installServer) {
+    const server = new Kysely<unknown>({
+      dialect: new PostgresDialect({ pool: createPool(installServer) }),
+    });
+    await sql`drop database if exists ${sql.id(scratchDatabase)} with (force)`.execute(
+      server,
+    );
+    await server.destroy();
+  }
 });
 
 describe('C01-S09 / PostgreSQL 18 tenant isolation', () => {

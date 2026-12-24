@@ -1,5 +1,13 @@
 # Thay đổi hợp đồng nền tảng
 
+## C15-S02 · gói cài tự host
+
+- Schema cấu hình dùng chung `config.ts` (`loadApiConfig`, `loadWorkerConfig`, `loadMigrationConfig`, `checkInstallerConfig`) thay cho ba schema rời ở API, worker và migration (ADR-022 §4). Chế độ dev (`NODE_ENV` khác `production`) giữ mặc định localhost, Mailpit, origin Vite như cũ. Chế độ production bắt buộc `APP_ORIGIN` (https, tên miền, không phải localhost/IP), `DATABASE_APP_URL`, `DATABASE_SYS_URL`, `AUTH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, không còn giá trị mặc định; `INVITATION_TOKEN_SECRET` phải khác `AUTH_SECRET`.
+- `EnvironmentError` in mã lỗi cố định thay cho câu tiếng Anh: `missing`, `invalid_format`, `invalid_value`, `too_short`, `too_long`, `out_of_range`, `not_allowed_in_production`, `must_differ`, `e2e_only`. Dòng cuối trỏ README khi dev, `HUONG-DAN-CAI.md` khi production. Vẫn không in giá trị.
+- Lệnh mới `check-config` (`check-config-cli.ts`) đọc `kitbase.env` từ stdin. API phục vụ admin đã build khi `NODE_ENV=production` (`createApp({ adminRoot })`).
+- Biến SMTP và người gửi của C15-S03 (`SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`) nằm trong schema chung: API, worker, `mail-test` (`loadMailTestConfig`) và `kitbase.env` (`checkInstallerConfig`). Bỏ `mailEnvironment`, `mailEnvironmentProblems`, `isPublicOrigin` của `mail/config.ts`; `smtpConfig` chỉ còn quy đổi cấu hình đã kiểm (mặc định Mailpit khi dev), kiểm origin công khai dùng `isPublicHttpsOrigin`. Mã lỗi giữ như S03 (`missing`, `not_allowed_in_production`).
+- `tsx` chuyển từ phụ thuộc dev sang phụ thuộc chạy, ghim `4.23.15` (ADR-022 §1). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C15-S03 · email qua SMTP của khách
 
 - `smtpMailer` nhận `SmtpConfig` (`host`, `port`, `security: plain|starttls|tls`, `auth?`, `from`) thay cho `{ host, port }`. `starttls` bắt buộc nâng TLS, `tls` mã hoá từ đầu, luôn kiểm chứng chỉ; `plain` chỉ ở dev. Lỗi gửi luôn là `MailDeliveryError` (`auth_failed` | `unreachable` | `rejected` + mã phản hồi SMTP), không mang chữ của nodemailer.

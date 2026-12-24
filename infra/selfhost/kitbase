@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# Kitbase self-host control script (ADR-022 §1, §2, §4).
+#
+#   ./kitbase init      create kitbase.env from the template with fresh secrets
+#   ./kitbase check     check kitbase.env (names and codes only, never values)
+#   ./kitbase up        check, load the image, migrate, then start everything
+#   ./kitbase down      stop Kitbase (data is kept)
+#   ./kitbase status    show the services
+#   ./kitbase logs [service] [--tail N]
+#   ./kitbase jobs [list [--unresolved] | retry|discard <id> --reason <text>]
+#   ./kitbase mail-test <email address>
+#
+# Run it from the install directory (for example /opt/kitbase) as a user that
+# may use Docker. It never prints kitbase.env or the container environment.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="$HERE/kitbase.env"
+TEMPLATE="$HERE/kitbase.env.example"
+RELEASE="$HERE/release.json"
+SERVICES=(postgres migrate api workers caddy)
+
+# One project name for every run, whatever the directory is called, so the
+# volumes (postgres-data, caddy-data) are found again (ADR-023).
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-kitbase}"
+
+say() { printf '%s\n' "$*"; }
+fail() {
+  printf 'kitbase: %s\n' "$*" >&2
+  exit 1
+}
+
+release_field() {
+  sed -n "s/^[[:space:]]*\"$1\":[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$RELEASE" | head -n 1
+}
+
+version() {
+  if [[ -n "${KITBASE_VERSION:-}" ]]; then
+    printf '%s' "$KITBASE_VERSION"
+    return
+  fi
+  [[ -f "$RELEASE" ]] || fail "release.json is missing next to this script"
+  local value
+  value="$(release_field version)"
+  [[ -n "$value" ]] || fail "release.json has no version"
+  printf '%s' "$value"
+}
+
+require_docker() {
+  command -v docker >/dev/null 2>&1 || fail "Docker is not installed"
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is not installed"
+  docker info >/dev/null 2>&1 || fail "cannot reach Docker (is it running, may this user use it?)"
+}
+
+compose() {
+  KITBASE_VERSION="$(version)" docker compose \
+    --project-directory "$HERE" --env-file "$ENV_FILE" "$@"
+}
+
+# The image ships as kitbase-<version>-image-<arch>.tar.gz next to this script;
+# load it unless Docker already has that tag (no registry, ADR-022 §1).
+load_image() {
+  local tag
+  tag="kitbase:$(version)"
+  if docker image inspect "$tag" >/dev/null 2>&1; then
+    return
+  fi
+  local archive
+  archive="$(ls "$HERE"/kitbase-"$(version)"-image-*.tar.gz 2>/dev/null | head -n 1 || true)"
+  [[ -n "$archive" ]] || fail "image $tag not found and no kitbase-$(version)-image-*.tar.gz here"
+  say "Loading image $tag ..."
+  docker load --input "$archive" >/dev/null
+  docker image inspect "$tag" >/dev/null 2>&1 || fail "$archive does not contain $tag"
+}
+
+cmd_init() {
+  if [[ -f "$ENV_FILE" ]]; then
+    say "kitbase.env already exists: left unchanged."
+    return
+  fi
+  [[ -f "$TEMPLATE" ]] || fail "kitbase.env.example is missing"
+  command -v openssl >/dev/null 2>&1 || fail "openssl is not installed"
+  local tmp
+  tmp="$(mktemp "$HERE/.kitbase.env.XXXXXX")"
+  chmod 600 "$tmp"
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == *=__GENERATED_BY_INIT__ ]]; then
+      printf '%s=%s\n' "${line%%=*}" "$(openssl rand -hex 32)" >>"$tmp"
+    else
+      printf '%s\n' "$line" >>"$tmp"
+    fi
+  done <"$TEMPLATE"
+  mv "$tmp" "$ENV_FILE"
+  say "Created kitbase.env with new secrets. Fill in KITBASE_DOMAIN and the SMTP settings, then run ./kitbase up"
+}
+
+cmd_check() {
+  [[ -f "$ENV_FILE" ]] || fail "kitbase.env not found: run ./kitbase init first"
+  require_docker
+  load_image
+  # The file is read on stdin so it can stay mode 600; the output lists
+  # variable names and codes only.
+  docker run --rm -i --network none "kitbase:$(version)" check-config <"$ENV_FILE"
+}
+
+service_state() {
+  local id
+  id="$(compose ps --all --quiet "$1" 2>/dev/null | head -n 1)"
+  [[ -n "$id" ]] || return 0
+  docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}} {{.State.ExitCode}}' "$id"
+}
+
+show_logs() {
+  say "--- last log lines of $1 ---" >&2
+  compose logs --no-color --tail 80 "$1" >&2 || true
+}
+
+wait_healthy() {
+  local service="$1" deadline=$((SECONDS + ${KITBASE_WAIT_SECONDS:-300})) state
+  while ((SECONDS < deadline)); do
+    state="$(service_state "$service")"
+    case "$state" in
+      "running healthy "* | "running - "*) return 0 ;;
+      "exited "* | "dead "*) break ;;
+    esac
+    sleep 2
+  done
+  show_logs "$service"
+  fail "$service did not become ready"
+}
+
+cmd_up() {
+  # Step 1: configuration first; nothing starts when it is wrong.
+  if ! cmd_check; then
+    fail "fix kitbase.env (see above), nothing was started"
+  fi
+  # Step 2-5: migrate runs before api/workers; caddy (ports 80/443) starts
+  # only once the API is healthy, so nobody reaches a half-ready install.
+  if ! compose up --detach --remove-orphans; then
+    local service state
+    for service in migrate api workers postgres caddy; do
+      state="$(service_state "$service")"
+      case "$state" in
+        "exited 0 "* | "running healthy "* | "running - "*) ;;
+        *) show_logs "$service" ;;
+      esac
+    done
+    fail "start failed, see the log lines above"
+  fi
+  wait_healthy api
+  wait_healthy workers
+  wait_healthy caddy
+  say "Kitbase is running: https://$(sed -n 's/^KITBASE_DOMAIN=//p' "$ENV_FILE" | tail -n 1 | tr '[:upper:]' '[:lower:]')"
+}
+
+cmd_down() {
+  # Never `down -v`: volumes hold the database and the certificates.
+  compose down
+}
+
+cmd_status() {
+  compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+}
+
+cmd_logs() {
+  local args=(--no-color)
+  local services=()
+  while (($#)); do
+    case "$1" in
+      --tail)
+        [[ $# -ge 2 ]] || fail "--tail needs a number"
+        args+=(--tail "$2")
+        shift 2
+        ;;
+      *)
+        [[ " ${SERVICES[*]} " == *" $1 "* ]] || fail "unknown service: $1 (${SERVICES[*]})"
+        services+=("$1")
+        shift
+        ;;
+    esac
+  done
+  compose logs "${args[@]}" "${services[@]}"
+}
+
+# One-off containers on the install network with the same configuration as
+# the long-running service (ADR-022 §5): never a second copy of a secret.
+cmd_jobs() {
+  (($#)) || set -- list --unresolved
+  compose run --rm --no-deps -T -e OPS_ACTOR=self-host workers jobs "$@"
+}
+
+cmd_mail_test() {
+  [[ $# -eq 1 ]] || fail "usage: ./kitbase mail-test <email address>"
+  compose run --rm --no-deps -T api mail-test "$1"
+}
+
+usage() {
+  sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
+main() {
+  local command="${1:-}"
+  [[ $# -gt 0 ]] && shift
+  case "$command" in
+    init) cmd_init ;;
+    check) cmd_check ;;
+    up) cmd_up ;;
+    down) require_docker && cmd_down ;;
+    status) require_docker && cmd_status ;;
+    logs) require_docker && cmd_logs "$@" ;;
+    jobs) require_docker && cmd_jobs "$@" ;;
+    mail-test) require_docker && cmd_mail_test "$@" ;;
+    -h | --help | help | '') usage ;;
+    *)
+      usage >&2
+      exit 64
+      ;;
+  esac
+}
+
+main "$@"

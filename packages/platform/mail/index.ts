@@ -56,12 +56,7 @@ export {
   mailFailureCode,
   type MailFailure,
 } from './errors.js';
-export {
-  mailEnvironment,
-  mailEnvironmentProblems,
-  smtpConfig,
-  type SmtpConfig,
-} from './config.js';
+export { smtpConfig, type SmtpConfig } from './config.js';
 const escapeHtml = (value: string): string =>
   value.replace(
     /[&<>"']/g,

@@ -1,0 +1,32 @@
+# Gói cài tự host (C15-S02, ADR-022)
+
+File trong thư mục này là nguồn của gói cài giao cho khách. Hướng dẫn cài cho người cài là `HUONG-DAN-CAI.md` (C15-S05).
+
+| File                                                                                  | Vào gói cài         | Vai trò                                                                                            |
+| ------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------- |
+| `Dockerfile`, `Dockerfile.dockerignore`, `image-entrypoint.sh`, `tsconfig.image.json` | Không (thành image) | Image `kitbase:<phiên bản>`, lệnh `migrate`, `api`, `workers`, `check-config`, `jobs`, `mail-test` |
+| `compose.yaml`                                                                        | Có                  | Năm dịch vụ: `postgres`, `migrate`, `api`, `workers`, `caddy`; chỉ `caddy` mở cổng 80/443          |
+| `Caddyfile`                                                                           | Có                  | HTTPS Let's Encrypt theo `KITBASE_DOMAIN`                                                          |
+| `kitbase.env.example`                                                                 | Có                  | Mẫu cấu hình; `./kitbase init` sinh bí mật                                                         |
+| `kitbase`                                                                             | Có                  | `init`, `check`, `up`, `down`, `status`, `logs`, `jobs`, `mail-test`                               |
+| `release.json`                                                                        | Có (sinh lúc build) | Phiên bản, build, ngày, `minUpgradeFrom`, digest image (ADR-023 §1)                                |
+| `compose.ci.yaml`, `smoke.sh`                                                         | Không               | Chạy thử trong CI và trên máy: Caddy `tls internal`, Mailpit, cổng loopback riêng                  |
+| `build-release.sh`                                                                    | Không               | Tạo `kitbase-<v>-image-amd64.tar.gz`, `kitbase-<v>-install.tar.gz`, `SHA256SUMS`                   |
+
+## Chạy thử trên máy dev
+
+Cần Docker đang chạy và `pnpm install`. Không đụng stack dev (`infra/docker-compose.yml`): dự án compose `kitbase-smoke-*`, cổng `127.0.0.1:18080/18443/15439/18025`, volume xoá khi xong.
+
+```sh
+infra/selfhost/smoke.sh                 # build image rồi chạy toàn bộ
+SMOKE_SKIP_BUILD=1 infra/selfhost/smoke.sh   # dùng lại image kitbase:0.0.0-smoke
+SMOKE_KEEP=1 infra/selfhost/smoke.sh    # giữ container và thư mục cài để xem
+```
+
+## Tạo gói cho máy chủ thật
+
+Bản phát hành chỉ build từ tag `v<phiên bản>` trên cây sạch. Gói thử từ nhánh: `KITBASE_ALLOW_UNTAGGED=1`, không giao cho khách.
+
+```sh
+KITBASE_ALLOW_UNTAGGED=1 infra/selfhost/build-release.sh 0.5.0-rc1 /tmp/kitbase-release
+```
