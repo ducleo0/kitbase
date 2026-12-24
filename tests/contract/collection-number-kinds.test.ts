@@ -324,9 +324,16 @@ describe('K01-P1 AC5 · sorts with cursor on int and money', () => {
       );
     expect(await missing()).toEqual(
       // Text sorts need the vi-x-icu collation since C05-S16 (ADR-024 §3).
-      ['name COLLATE "vi-x-icu"', 'price', 'stock', 'available'].map(
-        (column) =>
-          `stock_sample.item.${column.split(' ')[0]}: requires btree index (workspace_id, ${column})`,
+      (
+        [
+          ['name', 'name COLLATE "vi-x-icu"'],
+          ['price', 'price'],
+          ['stock', 'stock'],
+          ['available', 'available'],
+        ] as const
+      ).map(
+        ([field, column]) =>
+          `stock_sample.item.${field}: requires btree index (workspace_id, ${column})`,
       ),
     );
     await sql`create index on stock_sample.item(workspace_id, name collate "vi-x-icu", id);
