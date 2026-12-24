@@ -14,7 +14,7 @@ import {
 } from './lib.mjs';
 
 export function storyConflicts(issue, prs, branch, continuing) {
-  const code = /\b[A-Z]\d{2}-S\d{2}\b/.exec(issue.title)?.[0];
+  const code = /\b[A-Z]\d{2}-(?:S\d{2}|P\d+)\b/.exec(issue.title)?.[0];
   return prs.filter(
     (pr) =>
       (pr.headRefName === branch ||

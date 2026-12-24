@@ -88,7 +88,8 @@ export interface ModuleCommand {
   readonly emits: readonly string[];
   readonly inverse:
     | { readonly kind: 'none'; readonly reason: string }
-    | { readonly kind: 'command' };
+    | { readonly kind: 'command' }
+    | { readonly kind: 'caller' };
 }
 export interface ModuleQuery {
   readonly collection?: CollectionDefinition;
@@ -124,6 +125,7 @@ const column = z.strictObject({
     'email',
     'address',
     'json',
+    'docref',
   ]),
   labelKey: text.optional(),
   pii: z.boolean().optional(),
@@ -131,7 +133,22 @@ const column = z.strictObject({
   ref: name.optional(),
   searchable: z.boolean().optional(),
   readOnly: z.boolean().optional(),
+  // ADR-026 §3.1: maintained by the module's commands from other rows/columns.
+  derived: z.literal(true).optional(),
+  // ADR-026 §4: document number issued by ctx.nextNumber.
+  autoNumber: z.literal(true).optional(),
+  // ADR-026 §5: uuid of a document of another module; its entity in `entityColumn`.
+  docref: z.strictObject({ entityColumn: id }).optional(),
 });
+/** Column kinds a `derived` column may have (ADR-026 §3.1). */
+export const derivedColumnKinds: ReadonlySet<string> = new Set([
+  'int',
+  'money',
+  'bool',
+  'enum',
+  'date',
+  'datetime',
+]);
 const table = z.strictObject({
   labelKey: text,
   titleField: id.optional(),
@@ -447,6 +464,14 @@ export function validateModuleManifest(
         `queries.${query.name}.fields.search_text`,
         'technical search column is private',
       );
+    for (const field of definition.fields) {
+      const entityColumn = table?.columns[field]?.docref?.entityColumn;
+      if (entityColumn && !definition.fields.includes(entityColumn))
+        fail(
+          `queries.${query.name}.fields.${field}`,
+          `docref requires ${entityColumn} in fields`,
+        );
+    }
     if (definition.namedFilters) {
       if (definition.fields.includes('matches'))
         fail(
@@ -513,6 +538,37 @@ export function validateModuleManifest(
   for (const [name, table] of Object.entries(manifest.tables))
     if (table.titleField && !table.columns[table.titleField])
       fail(`tables.${name}.titleField`, 'unknown column');
+  // ADR-026 §3.1, §4, §5: derived, auto-number and docref columns.
+  for (const [tableName, table] of Object.entries(manifest.tables))
+    for (const [field, column] of Object.entries(table.columns)) {
+      const path = `tables.${tableName}.${field}`;
+      if (column.derived && !derivedColumnKinds.has(column.kind))
+        fail(`${path}.derived`, `unsupported derived kind ${column.kind}`);
+      if (column.autoNumber && column.kind !== 'text')
+        fail(`${path}.autoNumber`, 'requires text column');
+      if (column.derived && column.autoNumber)
+        fail(path, 'derived and autoNumber are exclusive');
+      if ((column.derived || column.autoNumber) && column.readOnly === false)
+        fail(
+          `${path}.readOnly`,
+          'derived and autoNumber columns are read-only',
+        );
+      if ((column.kind === 'docref') !== !!column.docref)
+        fail(`${path}.docref`, 'docref kind requires docref.entityColumn');
+      if (column.docref) {
+        const entity = table.columns[column.docref.entityColumn];
+        if (
+          column.docref.entityColumn === field ||
+          entity?.kind !== 'text' ||
+          entity.derived ||
+          entity.autoNumber
+        )
+          fail(
+            `${path}.docref.entityColumn`,
+            'requires text column of the same table',
+          );
+      }
+    }
   for (const [table, definition] of Object.entries(manifest.tables))
     for (const [field, column] of Object.entries(definition.columns)) {
       if (column.kind !== 'ref') continue;

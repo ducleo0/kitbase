@@ -60,3 +60,12 @@
 - Minor theo ADR-019 §2/§6: `StateMachineDef` (`entity`, `field`, `transitions[]` với `from`, `to`, `command`, `idInput`, `toInput`, `expectedFromInput`, `optional?`), `defineStateMachine`, `findTransition`/`transitionEnabled` để lệnh dùng chung một nguồn cạnh với manifest.
 - Validator view `kanban`: bắt buộc `groupBy` là cột enum có trong `filters` và `countsBy` của query, tối đa 19 giá trị; cột thẻ theo allowlist kiểu admin. Máy được `moveWith` của kanban tham chiếu phải đúng kiểu: entity/field khớp view, cạnh duy nhất và khác nhau thuộc enum, lệnh public của chính module nhận nguồn admin, `risk: 'write'`, inverse dạng command, ba input cấp đầu khác nhau, lệnh nhận đúng `{id, đích, nguồn}` và từ chối id không phải UUID; `configDefaults.stateMachines.<máy>.optional.<khoá>` nếu khai phải là boolean. Bản ghi máy cũ không được kanban tham chiếu vẫn là metadata trơ.
 - `CommandContext.config()`; workspace schema có `board` cho view kanban.
+
+## Chưa phát hành
+
+### K01-P2 · Lớp lệnh cho chứng từ (ADR-026 §3–§5)
+
+- Minor. Cột manifest nhận `derived: true` (chỉ `int`, `money`, `bool`, `enum`, `date`, `datetime`), `autoNumber: true` (chỉ `text`) và kiểu `docref` với `docref: { entityColumn }` (cột `text` cùng bảng). `derived`/`autoNumber` kéo theo chỉ đọc: `readOnly: false` bị từ chối, form không được bind vào. Collection có cột `docref` phải có cả cột entity trong `fields`. `derivedColumnKinds` export để dùng chung.
+- Lọc `docref` chỉ `eq` với `{ entity, id }` (`docRefFilterSchema`); `include.refs` trả `{ entity, id, title, hidden }` cho cột `docref`.
+- `inverse: { kind: 'caller' }` cho lệnh `internal` (lệnh `public` bị `defineCommand` từ chối). `inverse.build` nhận thêm `nested: NestedRun[]` (`name`, `depth`, `input`, `output`, `changes` theo thứ tự chạy; `input`/`output` là trường nhật ký vô hướng theo `audit`).
+- `CommandContext`: `callerModule` (module lệnh cha, `null` ở cấp trên cùng), `execute(call, { checkPermission })`, `nextNumber(series, { prefix })`. `docRefSchema`, `DocRef`, `checkDocRefSource(ctx, source)` (từ chối `command.invalid_source`).
