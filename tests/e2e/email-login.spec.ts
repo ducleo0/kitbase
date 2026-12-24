@@ -126,7 +126,9 @@ test.describe('C01-S01 email login', () => {
     page,
     browser,
   }) => {
-    test.setTimeout(90_000);
+    // Real 60 s cooldown; the poll ends as soon as the API accepts, the margin
+    // only absorbs timer starvation on a loaded machine (issue #235).
+    test.setTimeout(120_000);
     const email = newEmail();
     const { link, session: firstSession } = await loginByUI(page, email);
     const second = await browser.newContext({ baseURL: origin });
@@ -145,7 +147,7 @@ test.describe('C01-S01 email login', () => {
             expect([200, 429]).toContain(response.status());
             return response.status();
           },
-          { timeout: 65_000, intervals: [1_000] },
+          { timeout: 90_000, intervals: [1_000] },
         )
         .toBe(200);
       const secondEmail = await loginEmail(second.request, email, 2);

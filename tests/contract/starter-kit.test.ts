@@ -1,4 +1,5 @@
 import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
+import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
 import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
@@ -356,7 +357,11 @@ it('previews the dependency order and four staff grants, then applies only with 
           ok: true,
           output: {
             modules: [
-              { moduleId: 'contacts', version: '1.3.0', changed: true },
+              {
+                moduleId: 'contacts',
+                version: contactsManifest.version,
+                changed: true,
+              },
               {
                 moduleId: 'tasks',
                 version: tasksManifest.version,

@@ -44,6 +44,15 @@ export function bindCollectionOutput(
             : z.string();
     const value = scalar.nullable().optional();
     fields[field] = column.pii ? value.meta({ pii: true }) : value;
+    if (column.kind === 'docref')
+      refs[field] = z
+        .strictObject({
+          entity: z.string(),
+          id: z.uuid(),
+          title: z.string().nullable().meta({ pii: true }),
+          hidden: z.boolean(),
+        })
+        .optional();
     if (column.kind === 'ref' || column.kind === 'member')
       refs[field] = z
         .strictObject({

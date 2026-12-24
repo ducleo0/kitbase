@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.4.0 · C05-S16
+
+- `contacts.search_contacts` thêm `sorts: ['name', 'updated_at']` (trước chỉ `updated_at`); mặc định vẫn `updated_at desc`. Sắp theo tên dùng collation ICU `vi-x-icu` nên xếp `Anh < Ánh < Ấn`, `Dũng < Duy < Đặng` (ADR-024 §3). Thêm sắp là minor (ADR-009 §9); công cụ đọc của agent nhận thêm `sort.field: 'name'` qua cùng schema.
+- Migration `1003_contact_name_sort.sql` chỉ thêm index `(workspace_id, name COLLATE "vi-x-icu", id)`. Cột `updated_at` có nhãn `admin.updated_at` để admin hiện mục sắp "Lần cập nhật". Không đổi lệnh, sự kiện.
+
 ## 1.3.0 · C06-S09
 
 - Khai màn admin tự sinh theo hợp đồng C05 (ADR-019): danh sách, chi tiết, form tạo/sửa trên `contacts.search_contacts`; `admin.referenceQueries` cho `contacts.contact` để form báo SĐT trùng mở được liên hệ đang dùng số và để picker chọn liên hệ; icon `contact-round`.

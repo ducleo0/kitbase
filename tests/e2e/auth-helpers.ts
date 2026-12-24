@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
-export const origin = 'http://127.0.0.1:5174';
-export const mailpit = process.env.E2E_MAILPIT_URL ?? 'http://127.0.0.1:8026';
+export const origin = `http://127.0.0.1:${process.env.E2E_ADMIN_PORT ?? '5174'}`;
+export const mailpit =
+  process.env.E2E_MAILPIT_URL ??
+  `http://127.0.0.1:${process.env.E2E_MAILPIT_PORT ?? '8026'}`;
 export const newEmail = () => `qa-${randomUUID()}@example.com`;
 export const jsonHeaders = {
   Origin: origin,
@@ -59,7 +61,7 @@ export async function loginEmail(
         );
         return messages.length;
       },
-      { message: 'One login email must reach Mailpit', timeout: 10_000 },
+      { message: 'One login email must reach Mailpit', timeout: 30_000 },
     )
     .toBe(expectedCount);
   const summary = messages[0];

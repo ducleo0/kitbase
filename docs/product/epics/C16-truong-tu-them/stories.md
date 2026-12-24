@@ -1,0 +1,190 @@
+# C16 · Trường do doanh nghiệp tự thêm: stories và tiêu chí nghiệm thu
+
+> Trạng thái: **phạm vi đã duyệt** (product owner, 24/12/2026, #232) · PM · 24/12/2026 · Nguồn: [brief](brief.md), ADR-021, ADR-025, [flows/C05.md](../../../design/flows/C05.md) T13–T31.
+> **9 story:** 6 `size:core` (S01–S04 lõi, S06 tiền, S07 Relation), 3 `size:routine` (S05, S08, S09). Không cần UX hay ADR thêm: thiết kế và chữ đã duyệt ở PR #234, kỹ thuật ở ADR-021, ADR-025.
+> **Issue (24/12/2026):** S01 #265, S02 #266, S03 #267, S04 #268, S05 #269, S06 #270, S07 #271, S08 #272, S09 #273. S01 `status:ready`, còn lại `status:draft` tới khi story đứng trước merge.
+
+## Thứ tự (ADR-025 §5)
+
+```mermaid
+flowchart LR
+  S01["S01 · Định nghĩa trường, lệnh, quyền"] --> S02["S02 · Ghi giá trị 13 kiểu, Liên hệ + Công việc"]
+  S02 --> S03["S03 · Đọc, lọc, sắp"]
+  S02 & S03 --> S04["S04 · Relation (lõi)"]
+  S03 --> S05["S05 · Thêm cột, form trường"]
+  S03 --> S06["S06 · Hiện và sửa trên ô 13 kiểu"]
+  S04 & S06 --> S07["S07 · Relation trên admin"]
+  S06 --> S08["S08 · Lọc, sắp trên admin"]
+  S05 --> S09["S09 · Trang Trường dữ liệu, điện thoại"]
+```
+
+Mọi story kiểm chung: workspace A không thấy trường hay giá trị của B (RLS, test A↔B); Nhân viên không thêm, sửa, lưu trữ trường (quyền `owner_only`), vẫn nhập giá trị nếu có quyền sửa bản ghi; mọi thao tác có nhật ký và hoàn tác; nhãn trường là dữ liệu của doanh nghiệp, không phải khoá chữ; log không chứa giá trị của trường đánh dấu dữ liệu cá nhân; chữ giao diện lấy từ `docs/design/copy/vi.md`; giao diện không dùng dấu ` · ` (C05 T32).
+
+---
+
+### C16-S01 · Định nghĩa trường: thêm, sửa, lưu trữ, khôi phục
+
+**Là** Chủ, **tôi muốn** tạo trường mới cho một loại dữ liệu (ví dụ "Ngày sinh" cho Liên hệ) **để** ghi thông tin riêng của doanh nghiệp mình.
+
+**Tiêu chí chấp nhận**
+
+1. Given Chủ, When tạo trường cho `contacts.contact` với nhãn, kiểu (14 kiểu ADR-025 §2), có/không dữ liệu cá nhân, Then trường active, có `key` sinh từ nhãn (bỏ dấu, thêm hậu tố khi trùng), bất biến; có nhật ký, sự kiện; giá trị `scale` bắt buộc với Number, lựa chọn bắt buộc với Select/Multi-select, `target` và `multiple` bắt buộc với Relation (ràng buộc ADR-025 §1).
+2. Given trường, When sửa nhãn, vị trí, dữ liệu cá nhân, thêm/đổi nhãn/màu/ẩn lựa chọn, Then lưu; When đổi kiểu, `scale`, `target`, `multiple` hoặc xoá lựa chọn, Then bị từ chối.
+3. Given 30 trường active cho một loại dữ liệu, When tạo hoặc khôi phục thêm, Then bị từ chối với lỗi giới hạn.
+4. Given lưu trữ trường, When đọc bản ghi, Then trường không còn trong metadata, đọc, ghi; giá trị cũ còn trong bản ghi; khôi phục thì thấy lại nguyên giá trị.
+5. Given nhãn rỗng, > 80 ký tự, Select không có lựa chọn, hai lựa chọn trùng tên, `entity` không khai `custom` hoặc module tắt, When gọi, Then bị từ chối theo trường.
+6. Given Nhân viên, When gọi bất kỳ lệnh nào trong bốn lệnh, Then bị từ chối; kit không cấp được quyền này.
+7. Given hoàn tác tạo trường, Then trường bị lưu trữ; hoàn tác sửa, Then về giá trị snapshot; bản ghi đã sửa tiếp thì từ chối vì xung đột.
+
+**Agent:** bốn lệnh `agent: propose` (agent đề xuất thêm trường làm ở C12).
+**Ngoài phạm vi:** ghi giá trị (S02), Relation lõi (S04), màn (S05, S09).
+**Phụ thuộc:** ADR-021 §1, §6, §7; ADR-025 §1, §5 bước 1. **Size:** core.
+
+---
+
+### C16-S02 · Ghi giá trị 13 kiểu; Liên hệ và Công việc bật trường tự thêm
+
+**Là** Chủ hoặc Nhân viên có quyền sửa bản ghi, **tôi muốn** nhập giá trị cho trường tự thêm khi tạo hoặc sửa liên hệ, việc **để** dùng thông tin đó hằng ngày.
+
+**Tiêu chí chấp nhận**
+
+1. Given Liên hệ và Công việc khai `custom` (manifest 1.3), When tạo hoặc sửa với `custom: { key: giá trị }`, Then giá trị lưu đúng dạng ADR-025 §2 cho Text, Long text, Number, Currency, Boolean, Date, Date and Time, Select, Multi-select, Phone, Email, Link, Rating.
+2. Given giá trị sai kiểu (Number thừa chữ số thập phân, Currency không nguyên, Date and Time không múi giờ, Link `ftp:` hoặc có `user:pass@`, Rating 6, Multi-select > 20 mục hoặc lựa chọn đã ẩn mới thêm), When ghi, Then bị từ chối với `platform.custom_field.invalid_<kind>` gắn `custom.<key>`, không ghi gì.
+3. Given trống, `null`, mảng rỗng hoặc Boolean `false`, When ghi, Then xoá khoá khỏi bản ghi.
+4. Given trường lưu trữ hoặc key lạ, When ghi, Then bị từ chối; bản ghi cũ có giá trị đó không bị xoá.
+5. Given hoàn tác một lần sửa có đổi `custom`, Then về đúng giá trị cũ.
+6. Given trường đánh dấu dữ liệu cá nhân, When chạy mọi ca trên, Then log và payload sự kiện không chứa giá trị.
+7. Given nâng phiên bản module, When migration chạy, Then không động tới giá trị `custom` (ADR-021 §8).
+
+**Agent:** lệnh tạo/sửa liên hệ, việc nhận `custom` qua công cụ đã có.
+**Ngoài phạm vi:** Relation (S04).
+**Phụ thuộc:** S01; ADR-025 §5 bước 2, 4. **Size:** core.
+
+---
+
+### C16-S03 · Đọc, lọc và sắp theo trường tự thêm
+
+**Là** người dùng, **tôi muốn** lọc và sắp danh sách theo trường tự thêm **để** tìm đúng nhóm khách hay việc mình cần.
+
+**Tiêu chí chấp nhận**
+
+1. Given truy vấn danh sách và chi tiết, When đọc, Then có giá trị trường tự thêm và metadata `customFields` (nhãn, kiểu, `scale`, `multiple`, `target`, lựa chọn có màu, dữ liệu cá nhân); `schemaHash` đổi khi định nghĩa đổi.
+2. Given lọc theo bảng ADR-025 §2 (`eq`, `in`, `isNull` tuỳ kiểu; Boolean `eq: false` = không có khoá; Multi-select `in` khớp khi có ít nhất một), When gọi, Then đúng; toán tử không hợp kiểu bị từ chối.
+3. Given sắp theo ADR-025 §7 (Text theo thứ tự tiếng Việt, Number, Currency, Rating theo số, Date, Date and Time theo thời gian, Select theo thứ tự lựa chọn, Boolean), When gọi kèm Xem thêm qua nhiều trang, Then không trùng không sót; ô trống luôn cuối; Long text, Multi-select, Relation, Phone, Email, Link không sắp được.
+4. Given fixture ADR-009, When đo, Then p95 lọc và sắp theo trường tự thêm đạt mục tiêu ADR-009 §8 nhắc lại ở ADR-025 §7 (50.000 dòng một workspace), số đo ghi vào PR; lọc dùng index GIN.
+5. Given trường lưu trữ, When lọc hoặc sắp theo nó, Then bị từ chối với lỗi rõ để admin bỏ điều kiện.
+
+**Agent:** công cụ đọc sinh từ metadata (ADR-021 §9), thấy trường tự thêm.
+**Ngoài phạm vi:** tìm `q` theo trường tự thêm (ADR-021 §5).
+**Phụ thuộc:** S01, S02; ADR-025 §5 bước 3, §7. **Size:** core.
+
+---
+
+### C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
+
+**Là** Chủ, **tôi muốn** một trường liên kết liên hệ hoặc việc với một hay nhiều bản ghi khác (ví dụ "Người giới thiệu" là một liên hệ) **để** nối thông tin không phải nhập lại.
+
+**Tiêu chí chấp nhận**
+
+1. Given Liên hệ và Công việc khai `relationTarget` (có `resolve`, trigger đăng ký), When tạo trường Relation trỏ `contacts.contact` một hoặc nhiều, Then được; trỏ bảng không khai `relationTarget` hoặc module tắt thì bị từ chối.
+2. Given ghi id của workspace khác, đã xoá, hoặc Nhân viên không có quyền xem Liên hệ, When gắn, Then `platform.custom_field.relation_unavailable`, không lộ id hay tên.
+3. Given đích còn được liên kết (kể cả từ trường đã lưu trữ hoặc module nguồn đang tắt), When hoàn tác tạo đích, Then bị từ chối, nêu loại dữ liệu đang liên kết; liên kết tới chính mình không chặn.
+4. Given hai kết nối chen nhau trên Postgres thật (gắn giữ khoá / xoá chờ, và ngược lại), When chạy, Then không còn giá trị nào trỏ tới id đã xoá; `DELETE` thẳng bị trigger chặn thành `command.reference_conflict`.
+5. Given hoàn tác một lần sửa sẽ gắn lại tới đích đã bị xoá hoặc mất quyền, Then bị từ chối; hoàn tác chỉ bỏ liên kết thì qua.
+6. Given module đích tắt, When đọc, Then trường ẩn, ghi bị từ chối; bật lại thấy nguyên giá trị.
+7. Given đọc, When đích không xem được, Then `refs` trả `hidden: true`, không lộ tiêu đề; `referencing_entities` p95 < 50 ms với 30 trường Relation trỏ cùng bảng.
+
+**Agent:** agent đọc được tiêu đề bản ghi đích qua `refs` trong quyền người đang chat.
+**Ngoài phạm vi:** Relation tới thành viên (ADR-025 Q1), danh sách "Được liên kết từ" (Q3).
+**Phụ thuộc:** S02, S03; ADR-025 §3, §5 bước 5, §6. **Size:** core.
+
+---
+
+### C16-S05 · Thêm cột từ bảng và form trường
+
+**Là** Chủ dùng máy tính, **tôi muốn** bấm "+" cuối hàng tiêu đề để thêm cột với kiểu dữ liệu có sẵn **để** thêm thông tin mới ngay khi đang xem bảng.
+
+**Tiêu chí chấp nhận**
+
+1. Given Chủ từ 768px, When bấm ô "+" (hoặc phím: lên hàng tiêu đề, End), Then danh sách 14 kiểu có ô tìm, icon + tên tiếng Anh theo thứ tự T20, không có dòng giải thích.
+2. Given chọn kiểu, When điền form (T13, T21, T31): tên trường, lựa chọn có màu cho Select/Multi-select, số chữ số thập phân 0–4 kèm ví dụ cho Number, ứng dụng đích và Một/Nhiều cho Relation, câu hỏi dữ liệu cá nhân (mặc định Có cho Phone, Email), "n/30", Then **Thêm trường** tạo trường; cột mới ở cuối bảng, focus lên tiêu đề, toast + Hoàn tác (= lưu trữ).
+3. Given menu tiêu đề cột của trường tự thêm, When Chủ chọn **Sửa trường**, Then form T15 không đổi được kiểu, `scale`, đích, Một/Nhiều (có câu khoá); ẩn/hiện lựa chọn; **Lưu trữ trường** không hỏi lại, toast + Hoàn tác (T16).
+4. Given thiếu tên, > 80 ký tự, Select không có lựa chọn, đủ 30 trường, mất mạng, hết phiên, When lưu, Then đúng bảng "Nhánh lỗi, quyền vòng 2" của flow; form không đóng khi bấm ra ngoài.
+5. Given Nhân viên, When xem bảng, Then không có ô "+", không có Sửa/Lưu trữ trường; menu Cột không có Thêm trường.
+6. Given trường bị lưu trữ khi đang lọc hoặc sắp theo nó, Then bỏ điều kiện đó, danh sách tải lại.
+
+**Agent:** không thêm.
+**Ngoài phạm vi:** quản lý dưới 768px (S09).
+**Phụ thuộc:** S03, C05-S15; flow C05 T13–T16, T20, T21, T31. **Size:** routine.
+
+---
+
+### C16-S06 · Hiện và sửa trên ô 13 kiểu
+
+**Là** người dùng, **tôi muốn** mỗi kiểu trường hiện đúng định dạng và sửa được ngay trên ô **để** nhập nhanh mà không sai định dạng.
+
+**Tiêu chí chấp nhận**
+
+1. Given mỗi kiểu, When hiện trên bảng, panel, trang chi tiết, Then đúng bảng "Hiện và sửa theo kiểu" của flow và T22–T26: Number theo số chữ số thập phân, dấu phẩy thập phân, căn phải; Currency `1.250.000 ₫`; Boolean ô vuông + Có/Không; Date `22/10/2026`; Date and Time `22/10/2026 14:30` giờ Việt Nam; Select nhãn chấm màu; Multi-select nhiều nhãn; Link tên miền rút gọn mở tab mới (`noopener noreferrer nofollow`); Rating 1–5 sao.
+2. Given sửa trên ô (≥768) và form (mọi khổ), When nhập, Then đúng hành vi T22–T26 (Multi-select có tìm và **Tạo lựa chọn** chỉ cho Chủ; Boolean bấm là lưu; Link tự thêm `https://`; Rating 5…1 + Bỏ chọn, điện thoại 5 nút 44px).
+3. Given gõ sai (`admin.invalid_number`, `admin.invalid_decimals`, `admin.invalid_whole`, `admin.invalid_money`, `admin.invalid_link`), When lưu, Then lỗi tại ô, không gửi, chữ đã gõ còn.
+4. Given Currency gõ `1250000` hoặc `1.250.000`, When lưu, Then gửi số nguyên 1250000.
+5. Given lưu một ô trường tự thêm, When gửi, Then một lệnh sửa với `{ id, custom: { key: giá trị } }` (ADR-025 §4), toast + Hoàn tác.
+6. Given trường có lựa chọn đã ẩn, When xem bản ghi cũ, Then hiện "{tên} (đã ẩn)", không chọn mới được.
+
+**Agent:** không thêm.
+**Ngoài phạm vi:** Relation (S07).
+**Phụ thuộc:** S03, C05-S18; flow C05 vòng 2–4. **Size:** core (tiền).
+
+---
+
+### C16-S07 · Relation trên admin: chip và chọn bản ghi
+
+**Là** người dùng, **tôi muốn** thấy bản ghi liên kết dưới dạng chip bấm được và chọn một hay nhiều bản ghi **để** đi qua lại giữa các bản ghi liên quan.
+
+**Tiêu chí chấp nhận**
+
+1. Given trường Relation, When hiện, Then chip bản ghi đích (nhiều bản ghi thì nhiều chip, tràn thì cắt) (T27).
+2. Given sửa một bản ghi, When mở, Then danh sách có tìm + Bỏ chọn (picker C05-S10); nhiều bản ghi là lớp nổi chọn nhiều như Multi-select, không có Tạo.
+3. Given panel, trang chi tiết, điện thoại, When bấm chip, Then mở xem nhanh bản ghi đích; nút bút chì "Sửa {field}" cạnh chip.
+4. Given đích không xem được, When hiện, Then thay chip bằng chữ không có quyền xem, không lộ tên.
+5. Given lỗi `relation_unavailable` khi lưu, When hiện, Then lỗi tại ô, chọn lại được.
+6. Given vai chỉ xem, When bấm ô, Then mở xem nhanh bản ghi đầu tiên.
+
+**Agent:** không thêm.
+**Ngoài phạm vi:** danh sách ngược trên bản ghi đích (ADR-025 Q3).
+**Phụ thuộc:** S04, S06, C05-S17; flow C05 T27. **Size:** core (quyền xem đích).
+
+---
+
+### C16-S08 · Lọc và sắp theo trường tự thêm trên admin
+
+**Là** người dùng, **tôi muốn** chọn trường tự thêm trong Lọc và Sắp xếp **để** dùng như trường có sẵn.
+
+**Tiêu chí chấp nhận**
+
+1. Given **Lọc**, When mở, Then mọi trường tự thêm active có trong danh sách; bước 2 theo kiểu đúng T29 (danh sách chọn nhiều + Trống; Boolean Có/Không; Bằng… + Trống + Có giá trị; chỉ Trống + Có giá trị).
+2. Given chọn Trống, When chọn thêm mục khác, Then Trống bị bỏ và ngược lại.
+3. Given chip lọc, When hiện, Then "{tên trường}: {giá trị nối bằng dấu phẩy}"; bỏ chip là bỏ điều kiện.
+4. Given **Sắp xếp** và menu tiêu đề cột, When mở, Then có mọi trường tự thêm trừ Long text, Multi-select, Relation (và Phone, Email, Link theo ADR-025 §7); thứ tự đúng T30, ô trống cuối.
+5. Given lọc, sắp theo trường tự thêm, When chép URL, Then mở lại đúng điều kiện; giá trị lọc của trường đánh dấu dữ liệu cá nhân không nằm trên URL.
+
+**Agent:** không thêm.
+**Phụ thuộc:** S06, C05-S16; flow C05 T29, T30. **Size:** routine.
+
+---
+
+### C16-S09 · Trang Trường dữ liệu và quản lý trường trên điện thoại
+
+**Là** Chủ, **tôi muốn** một trang liệt kê mọi trường của một loại dữ liệu, cả trên điện thoại **để** thêm, sắp thứ tự, lưu trữ và khôi phục trường ở một chỗ.
+
+**Tiêu chí chấp nhận**
+
+1. Given nút "…" ở đầu danh sách, When chọn **Trường dữ liệu**, Then trang "Trường dữ liệu của {module}" có **Thêm trường**, "n/30" và ba khối đúng T18 (tự thêm, có sẵn chỉ đọc, đã lưu trữ có **Khôi phục trường**).
+2. Given **Chuyển lên/Chuyển xuống**, When đổi, Then `position` chung cho cả doanh nghiệp đổi (form, panel, thứ tự cột mặc định); menu Cột (C05-S15) vẫn chỉ đổi cách hiện của một người.
+3. Given 360px, When quản lý trường, Then chỉ qua trang này; chọn kiểu và form trường là sheet; trường tự thêm hiện ở chi tiết và form sửa sau trường có sẵn (T19).
+4. Given Nhân viên, When mở trang, Then chỉ đọc kèm câu "Chỉ Chủ doanh nghiệp thêm, sửa và lưu trữ được trường."
+5. Given khôi phục khi đã đủ 30 trường, Then báo `admin.field_limit`.
+
+**Agent:** không thêm.
+**Phụ thuộc:** S05; flow C05 T18, T19. **Size:** routine.

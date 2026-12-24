@@ -1,5 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import type { ModuleManifest } from '../../sdk/src/module.js';
+import { textSortCollation } from '../../sdk/src/collection-schema.js';
 import { inspectBusinessTables } from './business-catalog.js';
 
 /** Compare public metadata with the deployed catalog, independent of installs. */
@@ -60,12 +61,16 @@ export async function inspectModuleContract(
   const indexes = await sql<{
     table_name: string;
     method: string;
+    unique: boolean;
     columns: string[];
+    collations: string[];
     opclasses: string[];
-  }>`select t.relname as table_name, am.amname as method,
+  }>`select t.relname as table_name, am.amname as method, i.indisunique as unique,
     array(select a.attname::text from unnest(i.indkey) with ordinality k(num,pos)
       left join pg_attribute a on a.attrelid=t.oid and a.attnum=k.num
       where k.pos<=i.indnkeyatts order by k.pos) as columns,
+    array(select coalesce(c.collname::text, '') from unnest(i.indcollation) with ordinality k(oid,pos)
+      left join pg_collation c on c.oid=k.oid order by k.pos) as collations,
     array(select o.opcname::text from unnest(i.indclass) with ordinality k(num,pos)
       join pg_opclass o on o.oid=k.num order by k.pos) as opclasses
     from pg_index i join pg_class t on t.oid=i.indrelid
@@ -83,19 +88,28 @@ export async function inspectModuleContract(
       ...(collection.filters ?? []).filter(
         (field) => metadata?.columns[field]?.kind === 'ref',
       ),
-    ]))
+    ])) {
+      // A sorted text column is ordered with the Vietnamese ICU collation, so
+      // only an index built with that collation serves it (ADR-024 §3).
+      const collation =
+        metadata?.columns[field]?.kind === 'text' &&
+        collection.sorts?.includes(field)
+          ? textSortCollation
+          : undefined;
       if (
         !indexes.rows.some(
           (index) =>
             index.table_name === table &&
             index.method === 'btree' &&
             index.columns[0] === 'workspace_id' &&
-            index.columns[1] === field,
+            index.columns[1] === field &&
+            (!collation || index.collations[1] === collation),
         )
       )
         errors.push(
-          `${collection.entity}.${field}: requires btree index (workspace_id, ${field})`,
+          `${collection.entity}.${field}: requires btree index (workspace_id, ${field}${collation ? ` COLLATE "${collation}"` : ''})`,
         );
+    }
     if (!collection.search) continue;
     const search = await sql<{
       generated: string;
@@ -203,6 +217,30 @@ export async function inspectModuleContract(
         `${manifest.id}.${key.source}: foreign key omits workspace pair to ${key.target}`,
       );
   }
+  // ADR-026 §4, §5: issued numbers are unique per workspace; docref links are
+  // looked up by (entity, id) within the workspace.
+  for (const [table, metadata] of Object.entries(manifest.tables))
+    for (const [field, column] of Object.entries(metadata.columns)) {
+      const expected = column.autoNumber
+        ? ['workspace_id', field]
+        : column.docref
+          ? ['workspace_id', column.docref.entityColumn, field]
+          : undefined;
+      if (
+        expected &&
+        !indexes.rows.some(
+          (index) =>
+            index.table_name === table &&
+            index.method === 'btree' &&
+            (!column.autoNumber ||
+              (index.unique && index.columns.length === 2)) &&
+            expected.every((name, at) => index.columns[at] === name),
+        )
+      )
+        errors.push(
+          `${manifest.id}.${table}.${field}: requires ${column.autoNumber ? 'unique ' : ''}btree index (${expected.join(', ')})`,
+        );
+    }
   for (const [table, metadata] of Object.entries(manifest.tables))
     for (const [field, column] of Object.entries(metadata.columns)) {
       if (column.kind !== 'ref') continue;
