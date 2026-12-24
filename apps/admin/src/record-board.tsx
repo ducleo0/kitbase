@@ -4,7 +4,12 @@
 // admin and undo through C03.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { z } from 'zod';
-import { Button, Dialog, Input } from '../../../packages/ui/src/index.js';
+import {
+  Button,
+  Dialog,
+  Input,
+  NavIcon,
+} from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import {
   adminLabel,
@@ -12,6 +17,7 @@ import {
   type ListMemory,
 } from './collection-list.js';
 import { rejectionCopy, SavedToast } from './record-form.js';
+import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
 
@@ -67,6 +73,7 @@ export function RecordBoard({
   view,
   schema,
   memories,
+  icon,
   onOpen,
   onCreate,
   onList,
@@ -74,6 +81,7 @@ export function RecordBoard({
   workspaceId: string;
   view: View;
   schema: Schema;
+  icon?: ModuleIconName | undefined;
   memories: Map<string, ListMemory>;
   onOpen?: ((id: string) => void) | undefined;
   onCreate?: (() => void) | undefined;
@@ -509,7 +517,15 @@ export function RecordBoard({
     );
   return (
     <section ref={root} className="collection-page board-page">
-      <h1>{adminLabel(view.labelKey)}</h1>
+      <div className="page-bar">
+        {icon && <NavIcon name={icon} />}
+        <h1>{adminLabel(view.labelKey)}</h1>
+        {onCreate && (
+          <Button tone="primary" onClick={onCreate}>
+            {vi['admin.create']}
+          </Button>
+        )}
+      </div>
       <div className="collection-tools">
         {view.search && (
           <label>
@@ -529,7 +545,6 @@ export function RecordBoard({
           {vi['admin.refresh']}
         </Button>
         {onList && <Button onClick={onList}>{vi['admin.list']}</Button>}
-        {onCreate && <Button onClick={onCreate}>{vi['admin.create']}</Button>}
       </div>
       {!!(
         (view.filters?.length ?? 0) +
