@@ -214,6 +214,12 @@ export async function migrateDatabase(
         ${JSON.stringify({ applied: results?.length ?? 0 })}::jsonb)`.execute(
       owner,
     );
+    // ADR-023 §8: run history is kept 400 days. kitbase_sys stays SELECT-only,
+    // so migrate prunes with the owner connection; after a restore the next
+    // migrate prunes the old rows again.
+    await sql`delete from platform.ops_run where finished_at < now() - interval '400 days'`.execute(
+      owner,
+    );
     return results ?? [];
   } finally {
     await owner.destroy();
