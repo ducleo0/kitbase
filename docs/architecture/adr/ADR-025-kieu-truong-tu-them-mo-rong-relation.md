@@ -1,6 +1,6 @@
 # ADR-025 · Trường tự thêm: thêm kiểu dữ liệu và Relation (liên kết tới bản ghi khác)
 
-Trạng thái: **đề xuất**, chờ product owner duyệt (#232)
+Trạng thái: **đã duyệt** 24/12/2026 (product owner, #232): Q1–Q5 theo đề xuất, thêm Q6 cho sắp xếp theo trường tự thêm (§7). Chưa áp dụng vào sản phẩm; hiện thực theo §5.
 Ngày: 2026-12-24
 Nguồn: [issue #232](https://github.com/ducleo0/kitbase/issues/232), quyết định của product owner 24/12/2026 (thêm Multi-select, Date and Time, Link, số thập phân, Rating, Relation; bổ sung `int`/`money`/`bool` và màu lựa chọn; kéo C16 lên đợt này); câu hỏi UX Q3, Q4, Q5 trên #232; nền `cdcc100`.
 Liên quan: [ADR-021](ADR-021-truong-workspace-tu-them.md) §1–§6, §8, §10 (bổ sung), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md) §2–§4 (dùng lại), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §3, §5, §7, [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md) §1, §4, [ADR-009](ADR-009-truy-van-api-doc.md) §4 (`refs`), [ADR-020](ADR-020-phuc-hoi-doc-collection-khi-phu-thuoc-tat.md), [ADR-002](ADR-002-lop-lenh.md) §8, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §7.
@@ -11,7 +11,7 @@ Liên quan: [ADR-021](ADR-021-truong-workspace-tu-them.md) §1–§6, §8, §10 
 - Product owner đã duyệt nguyên văn ADR-021 (PR #186). Giữ nguyên văn đó và đặt phần mới ở đây giúp đọc được chính xác cái gì đổi.
 - ADR-021 chưa có dòng code nào, nên không có dữ liệu cũ phải chuyển: mọi kiểu dưới đây phát hành ngay trong bản hiện thực đầu tiên. ADR-021 chỉ thêm một dòng trỏ sang đây.
 
-Phần ADR-021 không nhắc tới trong ADR này giữ nguyên: A5 + B2 + C2 (cột `custom jsonb` trên bảng của module, định nghĩa trong `platform.custom_field`, ghi qua lệnh của chính module), quyền `owner_only`, giới hạn 30 trường, không xoá hẳn trường, không sắp xếp, không tìm `q`.
+Phần ADR-021 không nhắc tới trong ADR này giữ nguyên: A5 + B2 + C2 (cột `custom jsonb` trên bảng của module, định nghĩa trong `platform.custom_field`, ghi qua lệnh của chính module), quyền `owner_only`, giới hạn 30 trường, không xoá hẳn trường, không tìm `q`. Riêng "chưa sắp" của ADR-021 §5 được thay bằng §7 (Q6).
 
 ## Bối cảnh
 
@@ -39,7 +39,7 @@ Chọn **R4**.
 - **Relation** gắn bản ghi này với một hoặc nhiều bản ghi khác (ví dụ Liên hệ → "Việc liên quan", Liên hệ → "Người giới thiệu" là một Liên hệ khác). Chỉ gắn được tới loại dữ liệu mà module đã mở cho liên kết.
 - An toàn như cột liên kết của module: không gắn nhầm sang doanh nghiệp khác; nhân viên không xem được Liên hệ thì không gắn được Liên hệ; **bản ghi còn đang được liên kết thì không xoá (hoàn tác tạo) được**, và nói rõ còn loại dữ liệu nào đang liên kết, kể cả khi hai người thao tác cùng lúc.
 - Hoàn tác một lần sửa bản ghi mà sẽ gắn lại tới bản ghi không còn dùng được thì bị từ chối, không gắn bừa.
-- Lọc theo các kiểu mới ở mức "bằng / thuộc danh sách / trống"; vẫn chưa sắp xếp theo trường tự thêm.
+- Lọc theo các kiểu mới ở mức "bằng / thuộc danh sách / trống". **Sắp xếp được** theo trường tự thêm kiểu Text, Number, Currency, Date, Date and Time, Rating, Select (theo thứ tự lựa chọn), Boolean; Multi-select, Relation, Long text, Phone, Email, Link không sắp (§7).
 
 ### 1. Định nghĩa trường (bổ sung ADR-021 §1)
 
@@ -161,7 +161,7 @@ Cần kiểm khi dựng: `FOR KEY SHARE` đòi quyền `UPDATE` trên bảng đ�
 |---|---|---|
 | 1 | `platform.custom_field` (đủ cột mục 1) + snapshot, bốn lệnh, quyền, sự kiện; test RLS A↔B, hoàn tác, giới hạn | không |
 | 2 | SDK: `TableMeta.custom`, input `custom`, `ctx.customFields` với validator 13 kiểu (trừ Relation), test manifest | 1 |
-| 3 | Bộ chạy truy vấn: `include.custom`, lọc theo bảng mục 2, `customFields`, `schemaHash`; đo p95 | 1, 2 |
+| 3 | Bộ chạy truy vấn: `include.custom`, lọc theo bảng mục 2, sắp theo §7, `customFields`, `schemaHash`; đo p95 lọc và sắp | 1, 2 |
 | 4 | Liên hệ và Công việc bật `custom` (ADR-021 §8.3), lệnh tạo/sửa/khôi phục nhận `custom` | 2 |
 | 5 | Relation: `relationTarget`, `lock_relation_targets`, `register_relation_target` + trigger, nhánh mới của `referencing_entities`, `validateRestore`, `refs` cho `custom.<key>`; `tasks.resolve_tasks`, `tasks.revert_creation` gọi `ctx.references` | 2, 3, 4 |
 | 6 | Admin: nút "+", trang Trường dữ liệu, renderer/ô sửa 14 kiểu, picker Relation | 3, 4 (5 cho Relation), UX #234 |
@@ -180,13 +180,50 @@ Bước 1–4 không phụ thuộc Relation; bước 6 làm được các kiểu
 - Module đích tắt: trường ẩn, ghi bị từ chối, bật lại thấy nguyên giá trị.
 - `EXPLAIN` của nhánh dò ngược dùng index GIN; `referencing_entities` p95 < 50 ms với 30 trường Relation trỏ tới cùng bảng trên fixture ADR-009.
 
+### 7. Sắp xếp theo trường tự thêm (Q6; thay "chưa sắp" của ADR-021 §5)
+
+#### 7.1 Kiểu nào sắp được và sắp theo gì
+
+| `kind` | Biểu thức sắp (SQL, `k` là tham số) | Ghi chú |
+|---|---|---|
+| `text` | `(custom ->> k) COLLATE "vi-x-icu"` | Thứ tự tiếng Việt như cột chữ (ADR-024 §3) |
+| `number`, `money`, `rating` | `(custom -> k)::numeric` | Giá trị đã kiểm khi ghi nên phép ép kiểu không lỗi |
+| `date`, `datetime` | `(custom ->> k) COLLATE "C"` | Dạng lưu cố định độ dài (`YYYY-MM-DD`, `YYYY-MM-DDTHH:mm:ss.sssZ`, UTC) nên thứ tự chữ = thứ tự thời gian; không ép kiểu nên không phụ thuộc `DateStyle` |
+| `enum` | `array_position($values, custom ->> k)` | `$values` là mảng `value` theo thứ tự lựa chọn trong định nghĩa (gồm cả lựa chọn `archived`), bộ chạy đọc từ định nghĩa đã có trong lô |
+| `bool` | `(custom ? k)` | Tăng dần: Không trước, Có sau. Hai trạng thái (Q5) nên không có trống |
+| `multi_select`, `relation`, `longtext`, `phone`, `email`, `url` | không sắp | Multi-select và Relation nhiều không có một giá trị đại diện tự nhiên; Relation sắp theo tiêu đề phải đọc bảng của module khác cho mọi dòng (cùng lý do ADR-009 §3 không sắp `ref`/`member`); bốn kiểu còn lại không có nhu cầu, giống cột module |
+
+- Input `sort` (ADR-009 §3) nhận `field: 'custom.<key>'` khi trường active và kiểu sắp được; ngoài ra → `query.invalid_input`. Vẫn **một** trường sắp mỗi lần, cộng `id` làm khoá phụ. Trường tự thêm không cần nằm trong `sorts` của manifest (manifest không biết khoá của workspace).
+- Trống (không có khoá) xếp **cuối cả hai chiều**, như ADR-009 (`NULLS LAST` cả `ASC` lẫn `DESC`).
+- Metadata `customFields` thêm `sortable: boolean` để admin và agent không phải tự suy từ `kind`. Thanh "Sắp xếp" (ADR-024 §3) liệt kê thêm các trường có `sortable: true`.
+
+#### 7.2 Phân trang ổn định
+
+- Giữ keyset của ADR-009: con trỏ chỉ chứa `id` dòng cuối; trang sau tính lại biểu thức sắp trên dòng `after` trong cùng câu SQL và so `(biểu thức, id)`, có xử lý trống như cột thường. Con trỏ không chứa giá trị trường, nên không lộ dữ liệu cá nhân.
+- Băm `h` của con trỏ gồm thêm `revision` của định nghĩa trường đang sắp. Đổi thứ tự lựa chọn, đổi `scale` hay ẩn trường giữa hai trang → `query.cursor_expired`, admin tải lại từ đầu thay vì trả trang lẫn thứ tự cũ và mới.
+- Dòng bị sửa giữa hai trang có thể đổi chỗ (giống cột thường, G7): không trùng, không sót dòng nhờ khoá phụ `id`.
+
+#### 7.3 Index và hiệu năng
+
+- **Không có index btree theo từng trường.** Index theo biểu thức `custom ->> 'khoá'` phải tạo lúc người dùng thêm trường, tức DDL lúc chạy, trái ADR-021 A1 (mọi bản cài cùng schema). Câu sắp dùng index `workspace_id` có sẵn (và GIN nếu có lọc trường tự thêm), tính biểu thức cho các dòng khớp bộ lọc rồi lấy `limit + 1` dòng đầu bằng top-N heapsort; không sắp toàn bộ.
+- Ước lượng: 50.000 dòng một workspace (ngưỡng ADR-009) là một lượt quét các dòng của workspace và tính một biểu thức JSONB mỗi dòng. Cột `custom` ≤ 16 KB, thường nhỏ hơn 2 KB nên nằm ngay trong dòng. Mục tiêu giữ nguyên ADR-009 §8: **p95 < 300 ms** cho 25 dòng, có một điều kiện lọc, sắp theo một trường tự thêm, trên fixture 50.000 dòng với 20 trường tự thêm có dữ liệu. Đo riêng `text` (`vi-x-icu` là phép so chậm nhất) và `number`. `statement_timeout` 3 giây của ADR-009 vẫn chặn trường hợp xấu.
+- Không có index nên đổi phiên bản ICU khi nâng image Postgres không cần `REINDEX` cho phần này (khác ADR-024 §3); thứ tự chỉ đổi theo ICU mới, không có dữ liệu nào phải sửa.
+- Vượt mục tiêu thì xem "Khi nào xem lại": chuyển sang bảng giá trị có kiểu theo module (ADR-021 A4), có index btree theo kiểu, hợp đồng §2 và §7.1 giữ nguyên.
+
+#### 7.4 Bằng chứng bắt buộc (Dev/QA, Postgres thật)
+
+- Mỗi kiểu sắp được: tăng/giảm đúng, trống cuối cả hai chiều; `text` ra `Anh < Ánh < Ấn`, `Dũng < Duy < Đặng`; `enum` theo thứ tự lựa chọn (không theo chữ cái), lựa chọn `archived` vẫn đúng chỗ; `number` có số âm và số thập phân; `datetime` lưu từ `+07:00` sắp đúng theo UTC.
+- Phân trang keyset qua ranh giới giá trị trùng và ranh giới trống/không trống, không trùng/sót dòng; đổi thứ tự lựa chọn giữa hai trang → `cursor_expired`.
+- Sắp theo trường `archived`, trường không tồn tại hoặc kiểu không sắp được → `query.invalid_input`; RLS A↔B không đổi kết quả.
+- Số đo p95 theo 7.3 ghi vào PR.
+
 ## Hệ quả
 
 **Với product owner:**
 
 - Có đủ 14 kiểu product owner đã chọn, cùng màu cho lựa chọn. Tất cả vẫn không đổi cấu trúc cơ sở dữ liệu ở máy khách; nâng cấp không đụng trường khách tự thêm.
 - Relation an toàn như liên kết có sẵn giữa Công việc và Liên hệ: không lộ dữ liệu doanh nghiệp khác, không gắn được thứ mình không được xem, không xoá được bản ghi đang được liên kết.
-- Vẫn chưa sắp xếp, chưa lọc "từ… đến…" theo trường tự thêm (kể cả Number, Currency, Rating, Date).
+- Sắp xếp được theo hầu hết trường tự thêm (§7); vẫn chưa lọc "từ… đến…" theo trường tự thêm (kể cả Number, Currency, Rating, Date). Sắp trên bảng rất lớn có thể chậm hơn sắp theo cột có sẵn vì không có index riêng cho từng trường.
 - Bản đầu chỉ liên kết được tới Liên hệ và Công việc; module sau tự mở cho liên kết khi khai `relationTarget`.
 
 **Với đội:**
@@ -196,7 +233,9 @@ Bước 1–4 không phụ thuộc Relation; bước 6 làm được các kiểu
 - Rủi ro chấp nhận: dò ngược đi qua JSONB nên chậm hơn khoá ngoại; chỉ chạy khi xoá, và có điều kiện xem lại dưới đây.
 - Việc phải làm thêm: copy cho tên kiểu và lỗi `platform.custom_field.*` (UX); PM cập nhật roadmap C16 theo bảng mục 5; Tech Lead cập nhật `module-manifest.md` §3 (`relationTarget`) khi bước 5 bắt đầu.
 
-## Câu hỏi cho product owner
+## Quyết định product owner đã chốt (24/12/2026, #232)
+
+Product owner duyệt Q1–Q5 theo đề xuất (in đậm) và thêm Q6.
 
 | # | Câu hỏi | Phương án | Đề xuất |
 |---|---|---|---|
@@ -205,10 +244,12 @@ Bước 1–4 không phụ thuộc Relation; bước 6 làm được các kiểu
 | Q3 | Bản ghi đích có hiện danh sách ngược "Được liên kết từ" (như Twenty hiện cả hai phía) không? | (a) Chưa, chỉ hiện ở phía nguồn; (b) Có, trên trang chi tiết và panel của đích | **(a)** đợt này; (b) làm sau bằng bộ lọc `custom.<key>` đã có, không đổi hợp đồng, cần UX |
 | Q4 | Giới hạn: Relation nhiều và Multi-select tối đa **20** mục mỗi ô; Number tối đa 4 chữ số thập phân, chỉ tăng được | Đồng ý / đổi số | **Đồng ý**; đổi số là quyết định sản phẩm, không cần ADR |
 | Q5 | Boolean không phân biệt "chưa đặt" và "Không" | Đồng ý / cần ba trạng thái | **Đồng ý** (ô tích chỉ có hai trạng thái) |
+| Q6 | Sắp xếp theo cột tự thêm | Product owner yêu cầu thêm: mọi kiểu sắp được hợp lý | **Làm** theo §7; Multi-select, Relation và kiểu chữ dài/liên lạc không sắp, lý do ở §7.1 |
 
 ## Khi nào xem lại
 
-- Cần sắp xếp hoặc lọc khoảng theo Number/Currency/Rating/Date/Date and Time: ADR-021 "Khi nào xem lại" (chuyển A4).
+- p95 sắp theo trường tự thêm > 300 ms trên fixture §7.3, hoặc một bảng > 50.000 dòng mỗi workspace có người sắp theo trường tự thêm thường xuyên; hoặc cần lọc khoảng theo Number/Currency/Rating/Date/Date and Time: chuyển ADR-021 A4 (index btree theo kiểu), giữ hợp đồng.
+- Cần sắp theo Relation hoặc Multi-select: ADR mới.
 - `platform.referencing_entities` p95 > 50 ms, hoặc một bảng bị > 30 trường Relation trỏ tới: thêm bảng chỉ mục ngược do lõi duy trì, hoặc chuyển A4 có khoá ngoại.
 - Module của bên thứ ba (N26): xem lại việc lõi khoá dòng và gắn trigger trên bảng của module ngoài.
 - C13 xoá theo yêu cầu cho bản ghi đang được liên kết: cần lệnh gỡ liên kết trước khi làm sạch.
