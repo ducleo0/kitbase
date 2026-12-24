@@ -9,7 +9,9 @@ import { adminStaticHandlers } from './admin-static.js';
 import { z } from 'zod';
 import {
   authLogger,
+  clientIp,
   emailSchema,
+  LoginFailureLimiter,
   LoginLimiter,
   normalizeEmail,
   type Auth,
@@ -35,6 +37,7 @@ export function createApp<Database = Record<string, never>>(options?: {
   if (!options) return app;
   const { auth, origin } = options;
   const limiter = new LoginLimiter(options.secret);
+  const failures = new LoginFailureLimiter(options.secret);
   app.use('/api/*', async (context, next) => {
     context.header('Cache-Control', 'no-store');
     context.header('Referrer-Policy', 'no-referrer');
@@ -61,34 +64,47 @@ export function createApp<Database = Record<string, never>>(options?: {
       .safeParse(await context.req.json().catch(() => null));
     if (!parsed.success) return context.json({ code: 'INVALID_EMAIL' }, 400);
     const { email } = parsed.data;
-    const budget = limiter.take(email);
-    if (!budget.allowed) {
+    const limited = (code: string, retryAt: number) => {
       context.header(
         'Retry-After',
-        String(Math.ceil((budget.retryAt - Date.now()) / 1000)),
+        String(Math.ceil((retryAt - Date.now()) / 1000)),
       );
-      return context.json(
-        {
-          code: budget.reason === 'hourly' ? 'RATE_LIMITED' : 'RESEND_COOLDOWN',
-          retryAt: budget.retryAt,
-        },
-        429,
+      return context.json({ code, retryAt }, 429);
+    };
+    // Failed sends are budgeted per client IP as well (#215): checked first so
+    // a blocked IP does not use up the address's own budget.
+    const ip = clientIp(auth, context.req.raw);
+    const failureSlot = failures.take(ip);
+    if (!failureSlot.allowed) {
+      authLogger.warn({ result: 'login_email_ip_limited' });
+      return limited('RATE_LIMITED', failureSlot.retryAt);
+    }
+    const budget = limiter.take(email);
+    if (!budget.allowed) {
+      failures.release(ip, failureSlot.slot);
+      return limited(
+        budget.reason === 'hourly' ? 'RATE_LIMITED' : 'RESEND_COOLDOWN',
+        budget.retryAt,
       );
     }
     try {
-      if (options.canSignUp && !(await options.canSignUp(email)))
+      if (options.canSignUp && !(await options.canSignUp(email))) {
+        failures.release(ip, failureSlot.slot);
         return context.json({ code: 'SIGNUP_NOT_ALLOWED' }, 403);
+      }
       await withLoginReturnPath(safeReturnPath(parsed.data.returnTo), () =>
         auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } }),
       );
+      failures.release(ip, failureSlot.slot);
       authLogger.info({
         result: 'login_email_sent',
         subject: limiter.fingerprint(email),
       });
       return context.json({ ok: true, resendAt: budget.resendAt });
     } catch (error) {
-      // Nothing was sent: free the slot so "Thử lại" works right away.
-      limiter.release(email, budget.resendAt);
+      // Nothing was sent: lift the cooldown so "Thử lại" works right away. The
+      // attempt keeps its hourly slot and the IP failure slot (#215).
+      limiter.markUnsent(email, budget.resendAt);
       authLogger.error({
         result: 'login_email_failed',
         subject: limiter.fingerprint(email),
