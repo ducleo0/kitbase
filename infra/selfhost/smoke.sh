@@ -324,6 +324,8 @@ dc stop >/dev/null 2>&1
 # Docker restarts unless-stopped containers on boot in no particular order:
 # start the app first, the database 15 s later.
 docker start "$(container api)" "$(container workers)" "$(container caddy)" >/dev/null
+# The stand-in SMTP server is another machine in real life: back at once.
+docker start "$(container mailpit)" >/dev/null
 sleep 15
 docker start "$(container postgres)" >/dev/null
 for service in api workers; do
