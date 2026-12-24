@@ -104,6 +104,8 @@ export const workspaceSchemaOutput = z.object({
                 ref: z.string().optional(),
                 labelKey: z.string().optional(),
                 enumLabels: z.record(z.string(), z.string()).optional(),
+                // ADR-026 §3.1, §7: `readOnly` or `derived` column; no editor.
+                readOnly: z.literal(true).optional(),
               }),
             )
             .optional(),

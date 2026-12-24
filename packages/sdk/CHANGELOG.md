@@ -54,3 +54,8 @@
 - Minor theo ADR-019 §2/§6: `StateMachineDef` (`entity`, `field`, `transitions[]` với `from`, `to`, `command`, `idInput`, `toInput`, `expectedFromInput`, `optional?`), `defineStateMachine`, `findTransition`/`transitionEnabled` để lệnh dùng chung một nguồn cạnh với manifest.
 - Validator view `kanban`: bắt buộc `groupBy` là cột enum có trong `filters` và `countsBy` của query, tối đa 19 giá trị; cột thẻ theo allowlist kiểu admin. Máy được `moveWith` của kanban tham chiếu phải đúng kiểu: entity/field khớp view, cạnh duy nhất và khác nhau thuộc enum, lệnh public của chính module nhận nguồn admin, `risk: 'write'`, inverse dạng command, ba input cấp đầu khác nhau, lệnh nhận đúng `{id, đích, nguồn}` và từ chối id không phải UUID; `configDefaults.stateMachines.<máy>.optional.<khoá>` nếu khai phải là boolean. Bản ghi máy cũ không được kanban tham chiếu vẫn là metadata trơ.
 - `CommandContext.config()`; workspace schema có `board` cho view kanban.
+
+### K01-P1 · tiền, số, đúng/sai trên admin tự sinh
+
+- Minor theo ADR-026 §7 (bổ sung ADR-019 §5): `adminFieldKinds` thêm `int`, `money`, `bool`. Validator nhận ba kiểu này ở cột list, detail, kanban và ô form; `address`, `json` vẫn bị từ chối, nay kiểm cả cột của view detail (đúng ADR-019 §5). Ô form `int`/`money` phải là input số nguyên (`z.number().int()`), `bool` phải là input boolean.
+- Cột manifest nhận `derived?: true` (ADR-026 §3.1, §7); form không được bind vào cột `derived`. Workspace schema có `columns[].readOnly: true` cho cột `readOnly` hoặc `derived`. Hợp đồng lệnh, truy vấn, sự kiện không đổi; không migration.

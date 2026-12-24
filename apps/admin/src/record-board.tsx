@@ -8,6 +8,7 @@ import { Button, Dialog, Input } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import {
   adminLabel,
+  AdminValue,
   formatAdminValue,
   type ListMemory,
 } from './collection-list.js';
@@ -20,7 +21,7 @@ type View = Schema['modules'][number]['views'][number];
 type Board = NonNullable<View['board']>;
 type Transition = Board['transitions'][number];
 type Row = Record<string, unknown>;
-type Filter = Record<string, { eq?: string; me?: true }>;
+type Filter = NonNullable<ListMemory['filter']>;
 interface Column {
   rows: Row[];
   cursor: string | null;
@@ -759,7 +760,7 @@ export function RecordBoard({
                                     key={detail.field}
                                     className="board-detail"
                                   >
-                                    {text}
+                                    <AdminValue column={detail} row={row} />
                                   </span>
                                 );
                               })}

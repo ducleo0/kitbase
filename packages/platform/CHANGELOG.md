@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P1 · tiền, số, đúng/sai trên admin tự sinh
+
+- `platform.get_workspace_schema` trả `columns[].readOnly: true` cho cột khai `readOnly` hoặc `derived` (ADR-026 §3.1, §7), để admin không mở ô sửa. Bộ chạy danh sách không đổi: lọc `eq`/`gt`/`gte`/`lt`/`lte`/`isNull` cho `int`/`money`, `eq` cho `bool`, sắp `int`/`money` đã có; tiền `bigint` ra số JSON qua `to_jsonb`. Không đổi lệnh, sự kiện, migration.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).

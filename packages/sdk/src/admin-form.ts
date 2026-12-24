@@ -2,7 +2,7 @@
 // validator and the workspace schema projector; no I/O.
 import { z } from 'zod';
 
-/** Column kinds the generated admin can render as a field (ADR-019 §5). */
+/** Column kinds the generated admin can render as a field (ADR-019 §5, ADR-026 §7). */
 export const adminFieldKinds = [
   'text',
   'longtext',
@@ -13,6 +13,9 @@ export const adminFieldKinds = [
   'datetime',
   'ref',
   'member',
+  'int',
+  'money',
+  'bool',
 ] as const;
 export type AdminFieldKind = (typeof adminFieldKinds)[number];
 export const isAdminFieldKind = (kind: string): kind is AdminFieldKind =>
@@ -112,6 +115,11 @@ export function compatibleWithKind(
   kind: AdminFieldKind,
   enumValues: readonly string[] | undefined,
 ): boolean {
+  // ADR-026 §7: whole numbers (money in đồng, rule 7) and booleans.
+  if (kind === 'int' || kind === 'money')
+    return property.types.size === 1 && property.types.has('integer');
+  if (kind === 'bool')
+    return property.types.size === 1 && property.types.has('boolean');
   if (property.types.size !== 1 || !property.types.has('string')) return false;
   if (kind === 'ref' || kind === 'member') return uuid(property);
   if (kind === 'enum')
@@ -126,6 +134,7 @@ export interface AdminFormColumn {
   kind: string;
   ref?: string | undefined;
   readOnly?: boolean | undefined;
+  derived?: true | undefined;
   enumValues?: readonly string[] | undefined;
 }
 export interface AdminFormDefinition {
@@ -181,6 +190,8 @@ export function adminFormProblems(
     }
     if (column.readOnly)
       problems.push([path, `read-only column ${columnName}`]);
+    // ADR-026 §3.1, §7: maintained by commands, never a form target.
+    if (column.derived) problems.push([path, `derived column ${columnName}`]);
     if (!isAdminFieldKind(column.kind)) {
       problems.push([path, `unsupported admin kind ${column.kind}`]);
       continue;

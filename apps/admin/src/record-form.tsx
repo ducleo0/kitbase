@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { z } from 'zod';
-import { Button } from '../../../packages/ui/src/index.js';
+import {
+  Button,
+  formatWholeNumber,
+  parseWholeNumber,
+} from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
 import { RecordPicker, type Choice } from './record-picker.js';
@@ -31,16 +35,39 @@ const toLocalDateTime = (value: string) => {
     ? ''
     : new Date(date.getTime() + VN_OFFSET).toISOString().slice(0, 16);
 };
+// ADR-026 §7: whole numbers and money in đồng, booleans as a checkbox.
+const numeric = (field: Field) =>
+  field.kind === 'int' || field.kind === 'money';
+const wholeNumber = (field: Field, value: string) =>
+  parseWholeNumber(value, { money: field.kind === 'money' });
 const toInput = (field: Field, value: unknown): string => {
+  if (numeric(field) && typeof value === 'number')
+    return formatWholeNumber(value);
+  if (field.kind === 'bool' && typeof value === 'boolean') return String(value);
   if (typeof value !== 'string') return '';
   if (field.kind === 'date') return value.slice(0, 10);
   if (field.kind === 'datetime') return toLocalDateTime(value);
   return value;
 };
-const toWire = (field: Field, value: string): string =>
-  field.kind === 'datetime'
-    ? new Date(`${value}:00+07:00`).toISOString()
-    : value;
+const toWire = (field: Field, value: string): unknown => {
+  if (field.kind === 'datetime')
+    return new Date(`${value}:00+07:00`).toISOString();
+  if (numeric(field)) {
+    const parsed = wholeNumber(field, value);
+    return parsed.ok ? parsed.value : value;
+  }
+  if (field.kind === 'bool') return value === 'true';
+  return value;
+};
+/** `1.250.000` and `1250000` are the same number: not an edit. */
+const sameValue = (field: Field, a: string, b: string) => {
+  if (!numeric(field)) return a === b;
+  const left = wholeNumber(field, a);
+  const right = wholeNumber(field, b);
+  return left.ok && right.ok ? left.value === right.value : a === b;
+};
+const invalidNumber = (field: Field) =>
+  vi[field.kind === 'money' ? 'admin.invalid_money' : 'admin.invalid_int'];
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const picked = (field: Field) =>
   field.kind === 'ref' || field.kind === 'member';
@@ -219,6 +246,8 @@ export function RecordForm({
     const failed: Record<string, string> = {};
     for (const field of fields) {
       const value = (values[field.input] ?? '').trim();
+      // An unticked box is a value (false), never a missing one.
+      if (field.kind === 'bool') continue;
       if (
         !value &&
         (field.required ||
@@ -231,6 +260,8 @@ export function RecordForm({
         });
       else if (field.kind === 'email' && value && !email.test(value))
         failed[field.input] = vi['admin.invalid_email'];
+      else if (numeric(field) && value && !wholeNumber(field, value).ok)
+        failed[field.input] = invalidNumber(field);
     }
     return failed;
   }
@@ -242,10 +273,11 @@ export function RecordForm({
       // Same trimming as validate(): a blank optional input is not a value.
       const value = raw.trim();
       if (editing) {
-        if (raw === (initial?.[field.input] ?? '')) continue;
+        if (sameValue(field, raw, initial?.[field.input] ?? '')) continue;
         input[field.input] =
           value === '' ? (field.nullable ? null : '') : toWire(field, value);
-      } else if (value !== '') input[field.input] = toWire(field, value);
+      } else if (value !== '' || (field.kind === 'bool' && field.required))
+        input[field.input] = toWire(field, value);
     }
     if (editing) {
       if (!Object.keys(input).length) return undefined;
@@ -431,9 +463,11 @@ export function RecordForm({
               ? fill(vi['admin.required_error'], { field: label(field) })
               : field.kind === 'email'
                 ? vi['admin.invalid_email']
-                : picked(field)
-                  ? vi['admin.choice_gone']
-                  : undefined);
+                : numeric(field)
+                  ? invalidNumber(field)
+                  : picked(field)
+                    ? vi['admin.choice_gone']
+                    : undefined);
         if (text) next[target] = text;
       }
       setErrors(next);
@@ -569,6 +603,22 @@ export function RecordForm({
                     });
                   }}
                 />
+              ) : field.kind === 'bool' ? (
+                <input
+                  id={htmlId}
+                  name={field.input}
+                  ref={(element) => {
+                    inputs.current.set(field.input, element);
+                  }}
+                  type="checkbox"
+                  className="record-check"
+                  checked={values[field.input] === 'true'}
+                  aria-describedby={`${htmlId}-error`}
+                  aria-invalid={error !== undefined ? true : undefined}
+                  onChange={(event) => {
+                    change(String(event.target.checked));
+                  }}
+                />
               ) : field.kind === 'longtext' ? (
                 <textarea
                   {...common}
@@ -614,7 +664,9 @@ export function RecordForm({
                       ? 'tel'
                       : field.kind === 'email'
                         ? 'email'
-                        : undefined
+                        : numeric(field)
+                          ? 'numeric'
+                          : undefined
                   }
                   autoComplete="off"
                   maxLength={field.maxLength}
