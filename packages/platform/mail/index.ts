@@ -1,5 +1,8 @@
 import { assertExternalEffectsAllowed } from '../effects/index.js';
 import nodemailer from 'nodemailer';
+import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js';
+import type { SmtpConfig } from './config.js';
+import { classifyMailError, MailDeliveryError } from './errors.js';
 import { vi } from '../i18n/vi.js';
 
 export interface MailMessage {
@@ -12,24 +15,48 @@ export interface MailMessage {
 export interface Mailer {
   send(message: MailMessage): Promise<void>;
 }
-export function smtpMailer(options: { host: string; port: number }): Mailer {
-  const transport = nodemailer.createTransport({
-    ...options,
-    secure: false,
+/** Nodemailer options for one SMTP config; certificates are always verified. */
+export function smtpTransportOptions(
+  config: SmtpConfig,
+): SMTPTransport.Options {
+  return {
+    host: config.host,
+    port: config.port,
+    secure: config.security === 'tls',
+    // `starttls` refuses to send when the server does not offer STARTTLS.
+    // `plain` (dev Mailpit) still upgrades opportunistically, as before.
+    requireTLS: config.security === 'starttls',
+    ...(config.auth ? { auth: { ...config.auth } } : {}),
+    tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 10_000,
-  });
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  };
+}
+export function smtpMailer(config: SmtpConfig): Mailer {
+  const transport = nodemailer.createTransport(smtpTransportOptions(config));
   return {
     async send(message) {
       assertExternalEffectsAllowed();
-      await transport.sendMail({
-        from: 'Kitbase <no-reply@kitbase.local>',
-        ...message,
-      });
+      try {
+        await transport.sendMail({ ...message, from: { ...config.from } });
+      } catch (error) {
+        // Never rethrow nodemailer errors: they can carry the recipient,
+        // the message or the server reply text (C15-S03 AC6, rule 6).
+        const { reason, responseCode } = classifyMailError(error);
+        throw new MailDeliveryError(reason, responseCode);
+      }
     },
   };
 }
+export {
+  MailDeliveryError,
+  mailFailureCode,
+  type MailFailure,
+} from './errors.js';
+export { smtpConfig, type SmtpConfig } from './config.js';
 const escapeHtml = (value: string): string =>
   value.replace(
     /[&<>"']/g,

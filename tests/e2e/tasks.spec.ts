@@ -1,3 +1,4 @@
+import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
 import { expect, test } from '@playwright/test';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
 import { jsonHeaders, loginByUI, newEmail } from './auth-helpers.js';
@@ -60,7 +61,7 @@ test('C06-S02: owner installs tasks, approves creation, changes status and undoe
   await apply(
     await draft('platform.install_module', {
       moduleId: 'tasks',
-      version: '4.1.0',
+      version: tasksManifest.version,
     }),
   );
   const contact = await apply(

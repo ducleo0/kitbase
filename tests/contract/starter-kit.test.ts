@@ -1,3 +1,4 @@
+import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
 import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
@@ -356,7 +357,11 @@ it('previews the dependency order and four staff grants, then applies only with 
           output: {
             modules: [
               { moduleId: 'contacts', version: '1.3.0', changed: true },
-              { moduleId: 'tasks', version: '4.1.0', changed: true },
+              {
+                moduleId: 'tasks',
+                version: tasksManifest.version,
+                changed: true,
+              },
             ],
             staffGrants: [
               'contacts.edit_contacts',
@@ -482,7 +487,7 @@ it('disables and reactivates tasks through the API without losing records, block
   expect(
     await run(id, 'platform.install_module', {
       moduleId: 'tasks',
-      version: '4.1.0',
+      version: tasksManifest.version,
     }),
   ).toMatchObject({ status: 'applied' });
   expect(

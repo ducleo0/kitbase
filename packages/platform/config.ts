@@ -34,24 +34,59 @@ const hostName = z
 
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
-function isLocalOrIpHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    IPV4.test(host) ||
-    host.startsWith('[')
-  );
-}
-
-/** Public HTTPS origin on a domain name: what a phone opens (ADR-022 §3, §5). */
+/**
+ * Public HTTPS origin on a domain name: what a phone opens and what links in
+ * login and invitation emails point to (ADR-022 §3, §5; C15-S03 AC4). Never
+ * localhost or a bare IP address.
+ */
 export function isPublicHttpsOrigin(origin: string): boolean {
   const url = new URL(origin);
-  return url.protocol === 'https:' && !isLocalOrIpHost(url.hostname);
+  // WHATWG URL parsing already turns every IPv4 spelling (`10.1`, `0x7f.1`)
+  // into dotted decimal and keeps IPv6 in brackets.
+  const host = url.hostname.toLowerCase();
+  return (
+    url.protocol === 'https:' &&
+    host !== 'localhost' &&
+    !host.endsWith('.localhost') &&
+    !IPV4.test(host) &&
+    !host.startsWith('[')
+  );
 }
 
 export function isLoopbackOrigin(origin: string): boolean {
   return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
+}
+
+// An empty line in an env file (`SMTP_USER=`) means "not set".
+const blank = (value: unknown) => (value === '' ? undefined : value);
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(blank, schema.optional());
+
+const smtpSecurity = z.enum(['starttls', 'tls']);
+const smtpCredential = z.string().min(1);
+const mailFromName = z
+  .string()
+  .max(100)
+  .regex(/^[^\r\n]*$/);
+
+/**
+ * SMTP server and sender (ADR-022 §4, §5). Production requires the customer's
+ * server, login, TLS mode and sender address; dev falls back to Mailpit with
+ * no TLS and no login (`smtpConfig` in `mail/config.ts` resolves the
+ * defaults). There is no unencrypted mode to choose: `plain` is only the dev
+ * fallback.
+ */
+function mailFields(mode: EnvironmentMode) {
+  const production = mode === 'production';
+  return {
+    SMTP_HOST: production ? hostName : hostName.default('127.0.0.1'),
+    SMTP_PORT: production ? port : port.default(1025),
+    SMTP_SECURITY: production ? smtpSecurity : optional(smtpSecurity),
+    SMTP_USER: production ? smtpCredential : optional(smtpCredential),
+    SMTP_PASSWORD: production ? smtpCredential : optional(smtpCredential),
+    MAIL_FROM_ADDRESS: production ? z.email() : optional(z.email()),
+    MAIL_FROM_NAME: optional(mailFromName),
+  };
 }
 
 /** Domain name only: no scheme, port, path, IP address or localhost. */
@@ -74,9 +109,12 @@ function runtimeFields(mode: EnvironmentMode) {
       ? z.url()
       : z.url().default(LOCAL_SYS_DATABASE),
     INVITATION_TOKEN_SECRET: secret,
-    SMTP_HOST: production ? hostName : hostName.default('127.0.0.1'),
-    SMTP_PORT: production ? port : port.default(1025),
+    ...mailFields(mode),
   };
+}
+
+function mailTestSchema(mode: EnvironmentMode) {
+  return z.object({ NODE_ENV: z.string().optional(), ...mailFields(mode) });
 }
 
 function apiSchema(mode: EnvironmentMode) {
@@ -110,6 +148,8 @@ const migrationSchema = z.object({
 export type ApiConfig = z.output<ReturnType<typeof apiSchema>>;
 export type WorkerConfig = z.output<ReturnType<typeof workerSchema>>;
 export type MigrationConfig = z.output<typeof migrationSchema>;
+/** What `smtpConfig` needs; API and worker configs are supersets. */
+export type MailConfig = z.output<ReturnType<typeof mailTestSchema>>;
 
 function present(source: Source, variable: string): string | undefined {
   const value = source[variable];
@@ -123,6 +163,21 @@ function distinctSecrets(source: Source): EnvironmentProblem[] {
     auth === present(source, 'INVITATION_TOKEN_SECRET')
     ? [{ variable: 'INVITATION_TOKEN_SECRET', reason: 'must_differ' }]
     : [];
+}
+
+/**
+ * Dev may log in to a test SMTP server, but only with both halves set. In
+ * production each one is already required by the schema.
+ */
+function mailChecks(mode: EnvironmentMode) {
+  return (source: Source): EnvironmentProblem[] => {
+    if (mode === 'production') return [];
+    const user = present(source, 'SMTP_USER') !== undefined;
+    const password = present(source, 'SMTP_PASSWORD') !== undefined;
+    return user === password
+      ? []
+      : [{ variable: user ? 'SMTP_PASSWORD' : 'SMTP_USER', reason: 'missing' }];
+  };
 }
 
 function apiChecks(mode: EnvironmentMode) {
@@ -167,14 +222,33 @@ export function loadApiConfig(source: Source): ApiConfig {
   const mode = environmentMode(source);
   return parseEnvironment(apiSchema(mode), source, {
     mode,
-    checks: (raw) => [...apiChecks(mode)(raw), ...e2eOnly(mode, raw)],
+    checks: (raw) => [
+      ...mailChecks(mode)(raw),
+      ...apiChecks(mode)(raw),
+      ...e2eOnly(mode, raw),
+    ],
   });
 }
 
 /** Throws `EnvironmentError` naming bad variables; values are never echoed. */
 export function loadWorkerConfig(source: Source): WorkerConfig {
   const mode = environmentMode(source);
-  return parseEnvironment(workerSchema(mode), source, { mode });
+  return parseEnvironment(workerSchema(mode), source, {
+    mode,
+    checks: mailChecks(mode),
+  });
+}
+
+/**
+ * `mail-test` (`./kitbase mail-test`): SMTP variables only; it sends no links,
+ * so APP_ORIGIN and the database are not needed. Same rules as the API.
+ */
+export function loadMailTestConfig(source: Source): MailConfig {
+  const mode = environmentMode(source);
+  return parseEnvironment(mailTestSchema(mode), source, {
+    mode,
+    checks: mailChecks(mode),
+  });
 }
 
 /** Throws `EnvironmentError` naming bad variables; values are never echoed. */
@@ -193,6 +267,11 @@ export const installerConfig = z.object({
   KITBASE_DOMAIN: z.string().regex(DOMAIN),
   SMTP_HOST: hostName,
   SMTP_PORT: port,
+  SMTP_SECURITY: smtpSecurity,
+  SMTP_USER: smtpCredential,
+  SMTP_PASSWORD: smtpCredential,
+  MAIL_FROM_ADDRESS: z.email(),
+  MAIL_FROM_NAME: optional(mailFromName),
   POSTGRES_PASSWORD: secret,
   KITBASE_APP_DB_PASSWORD: hexSecret,
   KITBASE_SYS_DB_PASSWORD: hexSecret,

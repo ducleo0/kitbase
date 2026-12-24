@@ -185,6 +185,13 @@ test('C06-S09 AC2-4,7: owner adds a contact, assigns a task to staff, moves it t
     .locator('.collection-row')
     .filter({ hasText: 'Gọi lại báo giá' });
   await expect(row.getByText(vi['tasks.due.overdue'])).toBeVisible();
+  // Status renders on every viewport; assignee and contact are 4th/5th
+  // columns, hidden on phones by the C05 two-tier row.
+  await expect(row.getByText(status('todo'))).toBeVisible();
+  if (info.project.name === 'desktop') {
+    await expect(row.getByText(/Anh Minh/)).toBeVisible();
+    await expect(row.getByText(new RegExp(staffName))).toBeVisible();
+  }
   await expectNoOverflow(page);
   await page.screenshot({
     path: info.outputPath(`c06-tasks-list-${info.project.name}.png`),

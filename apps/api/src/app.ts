@@ -16,6 +16,7 @@ import {
   safeReturnPath,
   withLoginReturnPath,
 } from '../../../packages/platform/auth/index.js';
+import { mailFailureCode } from '../../../packages/platform/mail/errors.js';
 
 export function createApp<Database = Record<string, never>>(options?: {
   auth: Auth;
@@ -85,10 +86,15 @@ export function createApp<Database = Record<string, never>>(options?: {
         subject: limiter.fingerprint(email),
       });
       return context.json({ ok: true, resendAt: budget.resendAt });
-    } catch {
+    } catch (error) {
+      // Nothing was sent: free the slot so "Thử lại" works right away.
+      limiter.release(email, budget.resendAt);
       authLogger.error({
         result: 'login_email_failed',
         subject: limiter.fingerprint(email),
+        // Fixed SMTP class and reply code only (auth_failed, unreachable,
+        // rejected); never the nodemailer message (C15-S03 AC7).
+        error: mailFailureCode(error) ?? 'unknown',
       });
       return context.json({ code: 'EMAIL_SEND_FAILED' }, 503);
     }

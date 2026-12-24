@@ -22,6 +22,9 @@ export SMOKE_HTTP_PORT="${SMOKE_HTTP_PORT:-18080}"
 export SMOKE_HTTPS_PORT="${SMOKE_HTTPS_PORT:-18443}"
 export SMOKE_POSTGRES_PORT="${SMOKE_POSTGRES_PORT:-15439}"
 export SMOKE_MAIL_PORT="${SMOKE_MAIL_PORT:-18025}"
+# SMTP login of the stand-in mail server. `$` and `#` check that compose and
+# check-config read a quoted kitbase.env value the same way.
+export SMOKE_SMTP_PASSWORD="sm0ke\$pa#ss-$(openssl rand -hex 8)"
 domain="smoke.kitbase.test"
 image="kitbase:$KITBASE_VERSION"
 work="$(mktemp -d)"
@@ -49,7 +52,7 @@ trap cleanup EXIT
 
 kb() { "$install/kitbase" "$@"; }
 dc() { docker compose --project-directory "$install" --env-file "$install/kitbase.env" "$@"; }
-env_value() { sed -n "s/^$1=//p" "$install/kitbase.env" | tail -n 1; }
+env_value() { sed -n "s/^$1=//p" "$install/kitbase.env" | tail -n 1 | sed "s/^'\(.*\)'$/\1/"; }
 set_env() {
   local tmp="$install/kitbase.env.tmp"
   grep -v "^$1=" "$install/kitbase.env" >"$tmp" || true
@@ -66,7 +69,7 @@ url() { printf 'https://%s:%s%s' "$domain" "$SMOKE_HTTPS_PORT" "$1"; }
 json() { node -e "const v=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log($1)"; }
 secrets_in() {
   local name value
-  for name in POSTGRES_PASSWORD KITBASE_APP_DB_PASSWORD KITBASE_SYS_DB_PASSWORD AUTH_SECRET INVITATION_TOKEN_SECRET; do
+  for name in POSTGRES_PASSWORD KITBASE_APP_DB_PASSWORD KITBASE_SYS_DB_PASSWORD AUTH_SECRET INVITATION_TOKEN_SECRET SMTP_PASSWORD; do
     value="$(env_value "$name")"
     if [[ -n "$value" ]] && grep -qF -- "$value" "$1"; then return 0; fi
   done
@@ -98,10 +101,40 @@ printf '{\n  "version": "%s"\n}\n' "$KITBASE_VERSION" >"$install/release.json"
 # Same site block as the shipped Caddyfile, plus Caddy's internal CA.
 awk '{ print } /^\{\$KITBASE_DOMAIN\} \{$/ { print "\ttls internal" }' "$install/Caddyfile" >"$install/Caddyfile.ci"
 grep -q 'tls internal' "$install/Caddyfile.ci" || die "could not derive Caddyfile.ci"
+# Certificate of the stand-in SMTP server (compose.ci.yaml): a throwaway CA
+# that api and workers trust, a server certificate for the name "mailpit".
+tls="$install/smoke-tls"
+mkdir "$tls"
+cat >"$tls/openssl.cnf" <<'CNF'
+[req]
+distinguished_name = dn
+prompt = no
+[dn]
+CN = Kitbase smoke CA
+[ca]
+basicConstraints = critical, CA:TRUE
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+[server]
+basicConstraints = CA:FALSE
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:mailpit
+CNF
+openssl req -x509 -new -nodes -newkey rsa:2048 -days 2 -config "$tls/openssl.cnf" -extensions ca \
+  -keyout "$tls/ca.key" -out "$tls/ca.crt" 2>/dev/null
+openssl req -new -nodes -newkey rsa:2048 -subj /CN=mailpit \
+  -keyout "$tls/mailpit.key" -out "$tls/mailpit.csr" 2>/dev/null
+openssl x509 -req -days 2 -in "$tls/mailpit.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -CAcreateserial \
+  -extfile "$tls/openssl.cnf" -extensions server -out "$tls/mailpit.crt" 2>/dev/null
+# Read by the containers' own users; throwaway keys.
+chmod 644 "$tls"/*
 
 step "AC6: compose.yaml ships five services, only caddy publishes ports"
 # Placeholder values only: `config` prints them.
 sed -e 's/^KITBASE_DOMAIN=$/KITBASE_DOMAIN=example.test/' -e 's/^SMTP_HOST=$/SMTP_HOST=smtp.example.test/' \
+  -e 's/^SMTP_USER=$/SMTP_USER=user/' -e 's/^SMTP_PASSWORD=$/SMTP_PASSWORD=placeholder/' \
+  -e 's/^MAIL_FROM_ADDRESS=$/MAIL_FROM_ADDRESS=no-reply@example.test/' \
   "$install/kitbase.env.example" >"$work/shape.env"
 COMPOSE_FILE="$install/compose.yaml" docker compose \
   --project-directory "$install" --env-file "$work/shape.env" config --format json |
@@ -117,8 +150,19 @@ COMPOSE_FILE="$install/compose.yaml" docker compose \
     const published = c.services.caddy.ports.map((p) => p.published + "/" + p.protocol).sort().join(",");
     if (published !== "443/tcp,80/tcp") throw new Error("caddy ports " + published);
     if (!c.volumes["postgres-data"]) throw new Error("postgres-data volume missing");
+    // Each service gets only its own variables (ADR-022 §4).
+    for (const [name, s] of Object.entries(c.services)) {
+      const keys = Object.keys(s.environment ?? {});
+      const smtp = keys.filter((k) => /^(SMTP_|MAIL_FROM_)/.test(k)).sort().join(",");
+      const expected = ["api", "workers"].includes(name)
+        ? "MAIL_FROM_ADDRESS,MAIL_FROM_NAME,SMTP_HOST,SMTP_PASSWORD,SMTP_PORT,SMTP_SECURITY,SMTP_USER"
+        : "";
+      if (smtp !== expected) throw new Error(name + " SMTP variables: " + smtp);
+      if (["api", "workers"].includes(name) && keys.includes("POSTGRES_PASSWORD"))
+        throw new Error(name + " receives POSTGRES_PASSWORD");
+    }
   ' || die "compose.yaml shape"
-pass "postgres, migrate, api, workers, caddy; no Mailpit; database not published"
+pass "postgres, migrate, api, workers, caddy; no Mailpit; database not published; SMTP only to api and workers"
 
 step "init creates kitbase.env (mode 600) once"
 kb init >/dev/null
@@ -140,11 +184,20 @@ expect_refused() {
   [[ -z "$(docker ps --all --quiet --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")" ]] ||
     die "containers were created"
 }
-# Template as is: domain and SMTP host empty.
-expect_refused 'KITBASE_DOMAIN: missing' 'SMTP_HOST: missing' 'HUONG-DAN-CAI.md'
+# Template as is: domain, SMTP server, login and sender empty.
+expect_refused 'KITBASE_DOMAIN: missing' 'SMTP_HOST: missing' 'SMTP_USER: missing' \
+  'SMTP_PASSWORD: missing' 'MAIL_FROM_ADDRESS: missing' 'HUONG-DAN-CAI.md'
 set_env KITBASE_DOMAIN "https://$domain"
 set_env SMTP_HOST mailpit
 set_env SMTP_PORT 1025
+set_env SMTP_SECURITY starttls
+set_env SMTP_USER smoke
+set_env SMTP_PASSWORD "'$SMOKE_SMTP_PASSWORD'"
+set_env MAIL_FROM_ADDRESS no-reply@kitbase.test
+set_env MAIL_FROM_NAME "'Kitbase Smoke'"
+set_env SMTP_SECURITY none
+expect_refused 'SMTP_SECURITY: invalid_value'
+set_env SMTP_SECURITY starttls
 saved_auth="$(env_value AUTH_SECRET)"
 set_env AUTH_SECRET 7f3a9c1e
 expect_refused 'KITBASE_DOMAIN: invalid_format' 'AUTH_SECRET: too_short'
@@ -292,6 +345,28 @@ kb jobs >"$work/jobs.json" 2>"$work/jobs.err" || die "jobs: $(cat "$work/jobs.er
 tail -n 1 "$work/jobs.json" | json 'Array.isArray(v) || process.exit(1)' >/dev/null ||
   die "jobs did not print a JSON list"
 pass "jobs list ran in a one-off container"
+
+step "./kitbase mail-test sends through the customer's SMTP server (ADR-022 §5)"
+recipient="smoke-mail-test@kitbase.test"
+kb mail-test "$recipient" >"$work/mail-test.log" 2>&1 || die "mail-test: $(cat "$work/mail-test.log")"
+grep -qx 'mail-test: sent' "$work/mail-test.log" || die "mail-test output: $(cat "$work/mail-test.log")"
+! grep -qF -- "$recipient" "$work/mail-test.log" || die "mail-test printed the recipient"
+! secrets_in "$work/mail-test.log" || die "mail-test printed a secret"
+delivered=""
+for _ in $(seq 1 15); do
+  delivered="$(curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/search?query=to:$recipient" |
+    json '(v.messages?.[0]?.From?.Address ?? "") + " " + (v.messages?.[0]?.From?.Name ?? "")')"
+  [[ "$delivered" == "no-reply@kitbase.test Kitbase Smoke" ]] && break
+  sleep 1
+done
+[[ "$delivered" == "no-reply@kitbase.test Kitbase Smoke" ]] || die "mail-test message not delivered as MAIL_FROM: '$delivered'"
+saved_password="$(env_value SMTP_PASSWORD)"
+set_env SMTP_PASSWORD "wrong-$(openssl rand -hex 8)"
+if kb mail-test "$recipient" >"$work/mail-test.log" 2>&1; then die "mail-test passed with a wrong password"; fi
+grep -q '^mail-test: auth_failed' "$work/mail-test.log" || die "wrong password: $(cat "$work/mail-test.log")"
+! secrets_in "$work/mail-test.log" || die "mail-test printed a secret"
+set_env SMTP_PASSWORD "'$saved_password'"
+pass "sent over STARTTLS with login and a verified certificate; wrong password -> auth_failed; nothing secret printed"
 
 step "ADR-022 §3: a forged X-Forwarded-For does not escape the per-IP limit"
 statuses=""

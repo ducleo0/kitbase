@@ -13,6 +13,17 @@ x-database: &database
   DATABASE_APP_URL: postgres://kitbase_app:${KITBASE_APP_DB_PASSWORD:?}@postgres:5432/kitbase
   DATABASE_SYS_URL: postgres://kitbase_sys:${KITBASE_SYS_DB_PASSWORD:?}@postgres:5432/kitbase
 
+# The customer's SMTP server (ADR-022 §4, §5): api (login emails, mail-test)
+# and workers (invitations) read the same lines of kitbase.env.
+x-mail: &mail
+  SMTP_HOST: ${SMTP_HOST:?}
+  SMTP_PORT: ${SMTP_PORT:?}
+  SMTP_SECURITY: ${SMTP_SECURITY:?}
+  SMTP_USER: ${SMTP_USER:?}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-}
+
 services:
   postgres:
     image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
@@ -53,15 +64,13 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      <<: *database
+      <<: [*database, *mail]
       NODE_ENV: production
       APP_ORIGIN: https://${KITBASE_DOMAIN:?}
       API_HOST: 0.0.0.0
       API_PORT: '3000'
       AUTH_SECRET: ${AUTH_SECRET:?}
       INVITATION_TOKEN_SECRET: ${INVITATION_TOKEN_SECRET:?}
-      SMTP_HOST: ${SMTP_HOST:?}
-      SMTP_PORT: ${SMTP_PORT:?}
     healthcheck:
       test:
         - CMD
@@ -83,13 +92,11 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      <<: *database
+      <<: [*database, *mail]
       NODE_ENV: production
       APP_ORIGIN: https://${KITBASE_DOMAIN:?}
       WORKERS_HEALTH_PORT: '3001'
       INVITATION_TOKEN_SECRET: ${INVITATION_TOKEN_SECRET:?}
-      SMTP_HOST: ${SMTP_HOST:?}
-      SMTP_PORT: ${SMTP_PORT:?}
     healthcheck:
       test:
         - CMD

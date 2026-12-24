@@ -3,15 +3,26 @@ import { EnvironmentError } from '../../../packages/platform/env.js';
 import { loadApiEnvironment } from './env.js';
 
 const invitation = 'local-invitation-secret-at-least-32-chars';
-// ADR-022 §4: production has no local default, so production cases carry the
-// values compose derives from kitbase.env.
+// C15-S03: production needs the customer's SMTP server and a public https
+// APP_ORIGIN; ADR-022 §4: production has no local default either, so
+// production cases carry the values compose derives from kitbase.env.
+const smtp = {
+  SMTP_HOST: 'smtp.example.vn',
+  SMTP_PORT: '587',
+  SMTP_SECURITY: 'starttls',
+  SMTP_USER: 'mailer@example.vn',
+  SMTP_PASSWORD: 'smtp-password-must-not-leak',
+  MAIL_FROM_ADDRESS: 'no-reply@example.vn',
+};
+const database = {
+  DATABASE_APP_URL: 'postgres://kitbase_app:app-pass@postgres:5432/kitbase',
+  DATABASE_SYS_URL: 'postgres://kitbase_sys:sys-pass@postgres:5432/kitbase',
+};
 const server = {
   NODE_ENV: 'production',
   APP_ORIGIN: 'https://shop.example.vn',
-  DATABASE_APP_URL: 'postgres://kitbase_app:app-pass@postgres:5432/kitbase',
-  DATABASE_SYS_URL: 'postgres://kitbase_sys:sys-pass@postgres:5432/kitbase',
-  SMTP_HOST: 'smtp.example.vn',
-  SMTP_PORT: '587',
+  ...database,
+  ...smtp,
 };
 
 describe('loadApiEnvironment', () => {
@@ -39,13 +50,15 @@ describe('loadApiEnvironment', () => {
     const production = {
       INVITATION_TOKEN_SECRET: invitation,
       AUTH_SECRET: 'production-auth-secret-at-least-32-chars',
+      ...smtp,
     };
-    for (const source of [
-      server,
-      { ...server, APP_ORIGIN: 'http://127.0.0.1:5174' },
-      { APP_ORIGIN: 'https://shop.example.vn' },
-      { APP_ORIGIN: 'http://192.168.1.20:5173' },
-    ])
+    for (const [source, also] of [
+      [server, []],
+      // A loopback origin is itself refused in production (C15-S03 AC4).
+      [{ ...server, APP_ORIGIN: 'http://127.0.0.1:5174' }, ['APP_ORIGIN']],
+      [{ APP_ORIGIN: 'https://shop.example.vn' }, []],
+      [{ APP_ORIGIN: 'http://192.168.1.20:5173' }, []],
+    ] as const)
       for (const variable of [
         'AUTH_OTP_RATE_LIMIT_MAX',
         'AUTH_RATE_LIMIT_MAX',
@@ -57,13 +70,10 @@ describe('loadApiEnvironment', () => {
           caught = error;
         }
         expect(caught).toBeInstanceOf(EnvironmentError);
-        // A loopback origin in production is itself refused; the override is
-        // named either way.
-        expect(
-          (caught as EnvironmentError).variables.filter(
-            (name) => name !== 'APP_ORIGIN',
-          ),
-        ).toEqual([variable]);
+        expect((caught as EnvironmentError).variables).toEqual([
+          ...also,
+          variable,
+        ]);
         expect((caught as EnvironmentError).message).toContain(
           `${variable}: e2e_only`,
         );
@@ -82,5 +92,43 @@ describe('loadApiEnvironment', () => {
     const plain = loadApiEnvironment({ INVITATION_TOKEN_SECRET: invitation });
     expect(plain.AUTH_OTP_RATE_LIMIT_MAX).toBeUndefined();
     expect(plain.AUTH_RATE_LIMIT_MAX).toBeUndefined();
+  });
+
+  it('C15-S03: production reports SMTP, origin and AUTH_SECRET problems together, without values', () => {
+    let caught: unknown;
+    try {
+      loadApiEnvironment({
+        INVITATION_TOKEN_SECRET: invitation,
+        NODE_ENV: 'production',
+        ...database,
+        SMTP_HOST: 'smtp.example.vn',
+        SMTP_PASSWORD: smtp.SMTP_PASSWORD,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(EnvironmentError);
+    // Schema order of the shared configuration (ADR-022 §4).
+    expect((caught as EnvironmentError).variables).toEqual([
+      'APP_ORIGIN',
+      'SMTP_PORT',
+      'SMTP_SECURITY',
+      'SMTP_USER',
+      'MAIL_FROM_ADDRESS',
+      'AUTH_SECRET',
+    ]);
+    const message = (caught as EnvironmentError).message;
+    for (const value of [smtp.SMTP_PASSWORD, 'smtp.example.vn', invitation])
+      expect(message).not.toContain(value);
+  });
+
+  it('C15-S03: a complete production configuration starts', () => {
+    const env = loadApiEnvironment({
+      INVITATION_TOKEN_SECRET: invitation,
+      AUTH_SECRET: 'production-auth-secret-at-least-32-chars',
+      ...server,
+    });
+    expect(env.SMTP_SECURITY).toBe('starttls');
+    expect(env.SMTP_PORT).toBe(587);
   });
 });

@@ -68,7 +68,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.1.0',
+  version: '4.2.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -142,9 +142,13 @@ export const tasksManifest = defineModule({
       {
         ...view,
         kind: 'list',
-        // Two columns keep the overdue mark visible at 360px; more columns
-        // wait for the C05 renderer fix (issue #187).
-        columns: ['title', 'due_date'],
+        columns: [
+          'title',
+          'status',
+          'due_date',
+          'assignee_member_id',
+          'contact_id',
+        ],
         filters: ['status', 'assignee_member_id', 'contact_id'],
         namedFilters: ['mine', 'overdue'],
       },

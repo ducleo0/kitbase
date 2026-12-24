@@ -13,10 +13,17 @@ import { EnvironmentError, environmentErrorCodes } from './env.js';
 // C15-S02 AC2 / ADR-022 §4: one schema, dev defaults, production requires
 // everything, every problem reported at once with a fixed code, no value.
 const hex = (seed: string) => seed.repeat(64).slice(0, 64);
-const installer = {
-  KITBASE_DOMAIN: 'app.tiemlan.vn',
+const mail = {
   SMTP_HOST: 'smtp.tiemlan.vn',
   SMTP_PORT: '587',
+  SMTP_SECURITY: 'starttls',
+  SMTP_USER: 'mailer@tiemlan.vn',
+  SMTP_PASSWORD: 'smtp-password-must-not-leak',
+  MAIL_FROM_ADDRESS: 'no-reply@tiemlan.vn',
+};
+const installer = {
+  KITBASE_DOMAIN: 'app.tiemlan.vn',
+  ...mail,
   POSTGRES_PASSWORD: hex('a1'),
   KITBASE_APP_DB_PASSWORD: hex('b2'),
   KITBASE_SYS_DB_PASSWORD: hex('c3'),
@@ -30,8 +37,7 @@ const production = {
   DATABASE_SYS_URL: `postgres://kitbase_sys:${hex('c3')}@postgres:5432/kitbase`,
   AUTH_SECRET: hex('d4'),
   INVITATION_TOKEN_SECRET: hex('e5'),
-  SMTP_HOST: 'smtp.tiemlan.vn',
-  SMTP_PORT: '587',
+  ...mail,
 };
 
 function problems(run: () => unknown): Record<string, string> {
@@ -68,6 +74,10 @@ describe('installer configuration (kitbase.env)', () => {
           ...installer,
           KITBASE_DOMAIN: '',
           SMTP_PORT: '70000',
+          SMTP_SECURITY: 'none',
+          SMTP_PASSWORD: '',
+          MAIL_FROM_ADDRESS: 'not-an-address',
+          MAIL_FROM_NAME: '',
           POSTGRES_PASSWORD: 'short-password',
           KITBASE_APP_DB_PASSWORD: 'z'.repeat(64),
           AUTH_SECRET: undefined,
@@ -76,6 +86,9 @@ describe('installer configuration (kitbase.env)', () => {
     ).toEqual({
       KITBASE_DOMAIN: 'missing',
       SMTP_PORT: 'out_of_range',
+      SMTP_SECURITY: 'invalid_value',
+      SMTP_PASSWORD: 'missing',
+      MAIL_FROM_ADDRESS: 'invalid_format',
       POSTGRES_PASSWORD: 'too_short',
       KITBASE_APP_DB_PASSWORD: 'invalid_format',
       AUTH_SECRET: 'missing',
@@ -134,7 +147,16 @@ describe('check-config on the shipped template', () => {
     const result = checkConfigText(template);
     expect(result.ok).toBe(false);
     expect(result.message).toContain('KITBASE_DOMAIN: missing');
-    expect(result.message).toContain('SMTP_HOST: missing');
+    for (const variable of [
+      'SMTP_HOST',
+      'SMTP_USER',
+      'SMTP_PASSWORD',
+      'MAIL_FROM_ADDRESS',
+    ])
+      expect(result.message).toContain(`${variable}: missing`);
+    // Filled in by the template: STARTTLS on 587, sender name optional.
+    for (const variable of ['SMTP_PORT', 'SMTP_SECURITY', 'MAIL_FROM_NAME'])
+      expect(result.message).not.toContain(`${variable}:`);
     expect(result.message).toContain('AUTH_SECRET: too_short');
     for (const value of Object.values(parseEnv(template)))
       if (value) expect(result.message).not.toContain(`: ${value}`);
@@ -145,6 +167,9 @@ describe('check-config on the shipped template', () => {
     const filled = template
       .replace(/^KITBASE_DOMAIN=$/m, 'KITBASE_DOMAIN=app.tiemlan.vn')
       .replace(/^SMTP_HOST=$/m, 'SMTP_HOST=smtp.tiemlan.vn')
+      .replace(/^SMTP_USER=$/m, 'SMTP_USER=mailer@tiemlan.vn')
+      .replace(/^SMTP_PASSWORD=$/m, `SMTP_PASSWORD='p$ss #word'`)
+      .replace(/^MAIL_FROM_ADDRESS=$/m, 'MAIL_FROM_ADDRESS=no-reply@tiemlan.vn')
       .replace(
         /^(\w+)=__GENERATED_BY_INIT__$/gm,
         (_, name: string) => `${name}=${hex(name.length.toString(16))}`,
@@ -166,6 +191,8 @@ describe('process configuration', () => {
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: 1025,
     });
+    expect(env.SMTP_SECURITY).toBeUndefined();
+    expect(env.SMTP_USER).toBeUndefined();
     expect(env.DATABASE_SYS_URL).toContain('127.0.0.1:5432');
   });
 
@@ -176,6 +203,10 @@ describe('process configuration', () => {
       DATABASE_SYS_URL: 'missing',
       SMTP_HOST: 'missing',
       SMTP_PORT: 'missing',
+      SMTP_SECURITY: 'missing',
+      SMTP_USER: 'missing',
+      SMTP_PASSWORD: 'missing',
+      MAIL_FROM_ADDRESS: 'missing',
     };
     expect(
       problems(() =>

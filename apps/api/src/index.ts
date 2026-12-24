@@ -36,7 +36,10 @@ import {
   createSystemTenancy,
   createTenancy,
 } from '../../../packages/platform/tenancy/index.js';
-import { smtpMailer } from '../../../packages/platform/mail/index.js';
+import {
+  smtpConfig,
+  smtpMailer,
+} from '../../../packages/platform/mail/index.js';
 import {
   createSignupPolicy,
   signupAllowlistEnabled,
@@ -51,7 +54,7 @@ try {
 // Local fallback intentionally rotates on restart. Configure AUTH_SECRET for persistent sessions.
 const secret = env.AUTH_SECRET ?? randomBytes(48).toString('base64url');
 const invitationSecret = env.INVITATION_TOKEN_SECRET;
-const mailer = smtpMailer({ host: env.SMTP_HOST, port: env.SMTP_PORT });
+const mailer = smtpMailer(smtpConfig(env));
 const database = await createAuthDatabase(env.DATABASE_SYS_URL);
 const system = await createSystemTenancy(env.DATABASE_SYS_URL);
 const canSignUp = createSignupPolicy(

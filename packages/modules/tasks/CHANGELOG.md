@@ -1,5 +1,9 @@
 # Công việc
 
+## 4.2.0 · C06 (#207)
+
+- View danh sách `tasks.task` khai thêm cột `status`, `assignee_member_id`, `contact_id` (trước đó chỉ `title`, `due_date` do chờ #187). Thay đổi khai báo admin không phá vỡ nên tăng minor (ADR-019 §6.1). Không đổi lệnh, sự kiện, migration.
+
 ## 4.1.0 · C06-S09
 
 - Khai màn admin tự sinh theo hợp đồng C05 (ADR-019): danh sách (bộ lọc có tên `mine`, `overdue` có dấu trên từng dòng), chi tiết, form tạo/sửa, bảng theo trạng thái `status` chuyển bằng máy trạng thái `status`; `admin.referenceQueries` cho `tasks.task`; icon `list-checks`. Bảng `task` có `titleField: 'title'`; các cột có `labelKey` `tasks.field.*`.

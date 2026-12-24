@@ -559,7 +559,12 @@ describe('direct command transactions', () => {
       [
         'probe.email_effect',
         () =>
-          smtpMailer({ host: '127.0.0.1', port: 1 }).send({
+          smtpMailer({
+            host: '127.0.0.1',
+            port: 1,
+            security: 'plain',
+            from: { name: 'Kitbase', address: 'no-reply@kitbase.local' },
+          }).send({
             to: 'private@example.test',
             subject: 'test',
             text: 'test',
