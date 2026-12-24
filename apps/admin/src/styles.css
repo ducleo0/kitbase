@@ -539,7 +539,9 @@ h1 {
   display: none;
 }
 .workspace-content {
-  padding: var(--kb-space-5) var(--kb-space-4);
+  /* Bottom room keeps the last rows clear of the fixed status toast at 360px. */
+  padding: var(--kb-space-5) var(--kb-space-4)
+    calc(var(--kb-space-16) + var(--kb-space-6));
   min-width: 0;
 }
 .workspace-panel {

@@ -225,9 +225,19 @@ test('C05-S14 AC3-AC6 switcher lists kits, keeps the module, always offers creat
   });
   // The kit shows under the name on the switcher button.
   await expect(trigger).toContainText(kitLine);
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    // AC5 at 360px: switcher stays in the top bar, above the open navigation.
+    const triggerBox = await trigger.boundingBox();
+    const navBox = await page.getByRole('navigation').first().boundingBox();
+    expect(triggerBox && navBox && triggerBox.y < navBox.y).toBe(true);
+  }
   await trigger.click();
   const options = page.getByRole('menuitemradio');
   await expect(options).toHaveCount(2);
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    const box = await options.first().boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
+  }
   await expect(
     page.getByRole('menuitemradio', { name: /Cửa hàng A/ }),
   ).toHaveAttribute('aria-checked', 'true');
