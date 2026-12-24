@@ -92,7 +92,7 @@ cmd_init() {
     fi
   done <"$TEMPLATE"
   mv "$tmp" "$ENV_FILE"
-  say "Created kitbase.env with new secrets. Fill in KITBASE_DOMAIN and the SMTP settings, then run ./kitbase up"
+  say "Created kitbase.env with new secrets. Fill in KITBASE_DOMAIN, KITBASE_ADMIN_EMAIL and the SMTP settings, then run ./kitbase up"
 }
 
 cmd_check() {
