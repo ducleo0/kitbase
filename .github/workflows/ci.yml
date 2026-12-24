@@ -5,7 +5,43 @@ on:
     branches: [main]
 permissions:
   contents: read
+# Huỷ run cũ của cùng PR khi có push mới; push lên main không bị huỷ.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Phân loại file đổi để bỏ job nặng khi không cần. Job bị bỏ qua (skipped)
+  # được GitHub tính là thành công với required checks. Lỗi khi so sánh thì
+  # chạy đủ mọi job.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      selfhost: ${{ steps.diff.outputs.selfhost }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Phân loại thay đổi
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          code=true; selfhost=true
+          if [ -n "$BASE_SHA" ] && ! echo "$BASE_SHA" | grep -qE '^0+$' \
+             && files=$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA" 2>/dev/null) \
+             && [ -n "$files" ]; then
+            # code: có file không phải tài liệu (docs/** hoặc *.md), hoặc nằm trong infra/
+            if echo "$files" | grep -vE '^docs/|\.md$' | grep -q . \
+               || echo "$files" | grep -E '^infra/' | grep -q .; then code=true; else code=false; fi
+            if echo "$files" | grep -qE '^(infra/selfhost/|packages/platform/config\.ts$|packages/platform/env\.ts$|packages/platform/mail/|packages/platform/tenancy/migrations/|apps/api/|\.github/workflows/ci\.yml$)|(^|/)Dockerfile[^/]*$|(^|/)(docker-)?compose[^/]*\.ya?ml$'; then
+              selfhost=true; else selfhost=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "selfhost=$selfhost" >> "$GITHUB_OUTPUT"
+          echo "code=$code selfhost=$selfhost"
   repo-checks:
     runs-on: ubuntu-latest
     steps:
@@ -16,6 +52,8 @@ jobs:
       - name: Kiểm hook và công cụ quy trình
         run: python3 scripts/check.py repo
   quality:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +87,8 @@ jobs:
   # C15-S02 (ADR-022 §8): build the self-host image and drive the shipped
   # install end to end (compose + Caddy tls internal + C01-S09 suite).
   selfhost-smoke:
+    needs: changes
+    if: needs.changes.outputs.selfhost == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
