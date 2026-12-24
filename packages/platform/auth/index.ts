@@ -1,4 +1,5 @@
 import { betterAuth, APIError } from 'better-auth';
+import { getIP } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
 import type { Kysely } from 'kysely';
 import pino from 'pino';
@@ -29,6 +30,8 @@ export const withLoginReturnPath = async <T>(
 };
 export {
   emailSchema,
+  IP_FAILED_SENDS_PER_HOUR,
+  LoginFailureLimiter,
   LoginLimiter,
   normalizeEmail,
   safeReturnPath,
@@ -158,3 +161,10 @@ export function createAuth(options: AuthOptions) {
   });
 }
 export type Auth = ReturnType<typeof createAuth>;
+/**
+ * Client IP as Better Auth's own per-IP limiter sees it (same headers and
+ * trusted proxies), or null when no trustworthy address is known.
+ */
+export function clientIp(auth: Auth, request: Request): string | null {
+  return getIP(request, auth.options);
+}
