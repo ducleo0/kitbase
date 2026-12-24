@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailSchema } from './identity/email.js';
 import {
   environmentMode,
   parseEnvironment,
@@ -146,21 +147,33 @@ function workerSchema(mode: EnvironmentMode) {
   });
 }
 
-const migrationSchema = z.object({
-  NODE_ENV: z.string().optional(),
-  MIGRATION_DATABASE_URL: z.url(),
-  DATABASE_APP_URL: z.url(),
-  DATABASE_SYS_URL: z.url(),
-  // ADR-023 §6: migrate creates kitbase_backup with this password once.
-  DATABASE_BACKUP_URL: optional(z.url()),
-  KITBASE_VERSION: optional(z.string().min(1)),
-  BUILD_SHA: z.string().min(1),
-  DEPLOY_ACTOR: z.string().min(1),
-});
+/**
+ * Install admin (ADR-022 §6): the one email that may sign up without an
+ * invitation. `migrate` adds it to the signup allowlist. Required in
+ * production, so an install never starts without someone who can get in
+ * (C15-S04 AC5); optional in dev, where signup stays open (AC6).
+ */
+const adminEmail = emailSchema;
+
+function migrationSchema(mode: EnvironmentMode) {
+  return z.object({
+    NODE_ENV: z.string().optional(),
+    MIGRATION_DATABASE_URL: z.url(),
+    DATABASE_APP_URL: z.url(),
+    DATABASE_SYS_URL: z.url(),
+    // ADR-023 §6: migrate creates kitbase_backup with this password once.
+    DATABASE_BACKUP_URL: optional(z.url()),
+    KITBASE_VERSION: optional(z.string().min(1)),
+    BUILD_SHA: z.string().min(1),
+    DEPLOY_ACTOR: z.string().min(1),
+    KITBASE_ADMIN_EMAIL:
+      mode === 'production' ? adminEmail : optional(adminEmail),
+  });
+}
 
 export type ApiConfig = z.output<ReturnType<typeof apiSchema>>;
 export type WorkerConfig = z.output<ReturnType<typeof workerSchema>>;
-export type MigrationConfig = z.output<typeof migrationSchema>;
+export type MigrationConfig = z.output<ReturnType<typeof migrationSchema>>;
 /** What `smtpConfig` needs; API and worker configs are supersets. */
 export type MailConfig = z.output<ReturnType<typeof mailTestSchema>>;
 
@@ -193,9 +206,26 @@ function mailChecks(mode: EnvironmentMode) {
   };
 }
 
+/**
+ * Signup is always closed on an install (ADR-022 §6): only the install admin,
+ * existing accounts and pending invitations get in. Turning the allowlist off
+ * is a dev-only switch, so a production API refuses to start with it.
+ */
+function closedSignup(source: Source): EnvironmentProblem[] {
+  return present(source, 'SIGNUP_ALLOWLIST_ENABLED') === 'false'
+    ? [
+        {
+          variable: 'SIGNUP_ALLOWLIST_ENABLED',
+          reason: 'not_allowed_in_production',
+        },
+      ]
+    : [];
+}
+
 function apiChecks(mode: EnvironmentMode) {
   return (source: Source): EnvironmentProblem[] => {
-    if (mode === 'production') return distinctSecrets(source);
+    if (mode === 'production')
+      return [...distinctSecrets(source), ...closedSignup(source)];
     const origin = present(source, 'APP_ORIGIN') ?? 'http://127.0.0.1:5173';
     const parsed = z.url().safeParse(origin);
     // An invalid origin is already reported by the field schema.
@@ -266,7 +296,8 @@ export function loadMailTestConfig(source: Source): MailConfig {
 
 /** Throws `EnvironmentError` naming bad variables; values are never echoed. */
 export function loadMigrationConfig(source: Source): MigrationConfig {
-  return parseEnvironment(migrationSchema, source);
+  const mode = environmentMode(source);
+  return parseEnvironment(migrationSchema(mode), source, { mode });
 }
 
 const hexSecret = secret.regex(/^[0-9a-f]+$/i);
@@ -282,6 +313,7 @@ export const installerConfig = z.object({
     .string()
     .regex(DOMAIN)
     .transform((domain) => domain.toLowerCase()),
+  KITBASE_ADMIN_EMAIL: adminEmail,
   SMTP_HOST: hostName,
   SMTP_PORT: port,
   SMTP_SECURITY: smtpSecurity,

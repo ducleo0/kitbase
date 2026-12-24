@@ -7,6 +7,13 @@
 - `migrateDatabase` ghi một dòng `migrate`/`ok` vào `platform.ops_run` sau mỗi lần chạy thành công, kèm `kitbaseVersion` (`KITBASE_VERSION`) và build: sao lưu lấy đây làm phiên bản dữ liệu.
 - `loadMigrationConfig` nhận thêm `DATABASE_BACKUP_URL`, `KITBASE_VERSION` (không bắt buộc). `checkInstallerConfig` bắt buộc `KITBASE_BACKUP_DB_PASSWORD` (hex, `init` sinh), nhận `KITBASE_BACKUP_DIR` (đường dẫn tuyệt đối, không bắt buộc). Không đổi lệnh, sự kiện, truy vấn hay manifest.
 
+## C15-S04 · người quản trị đầu tiên, đăng ký đóng
+
+- Biến mới `KITBASE_ADMIN_EMAIL` (ADR-022 §4, §6): bắt buộc trong `kitbase.env` (`checkInstallerConfig`) và trong `loadMigrationConfig` khi `NODE_ENV=production`; tuỳ chọn khi dev. Thiếu thì báo `KITBASE_ADMIN_EMAIL: missing`, sai dạng thì `invalid_format`; không in giá trị. Chỉ dịch vụ `migrate` nhận biến này.
+- `db:migrate` thêm email quản trị vào `identity.signup_allowlist` sau khi chạy migration và đăng ký snapshot (`runMigrationCli({ afterMigrate })`, `allowInstallAdmin` trong `identity/install-admin.ts`), cùng đường ghi hệ thống với `pnpm admin:allowlist add`. Chạy lại là no-op; đổi email thì email cũ vẫn giữ. Log chỉ in `Install admin: on the signup allowlist`, không có email.
+- API ở production từ chối khởi động khi `SIGNUP_ALLOWLIST_ENABLED=false` (`not_allowed_in_production`); `signupAllowlistEnabled` luôn trả `true` khi `NODE_ENV=production`. Dev giữ như C01-S08.
+- Từ chối đăng ký ở `/api/auth/login/start` ghi log `{ result: 'signup_not_allowed' }`, không có email kể cả dạng che hay băm. Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C15-S02 · gói cài tự host
 
 - Schema cấu hình dùng chung `config.ts` (`loadApiConfig`, `loadWorkerConfig`, `loadMigrationConfig`, `checkInstallerConfig`) thay cho ba schema rời ở API, worker và migration (ADR-022 §4). Chế độ dev (`NODE_ENV` khác `production`) giữ mặc định localhost, Mailpit, origin Vite như cũ. Chế độ production bắt buộc `APP_ORIGIN` (https, tên miền, không phải localhost/IP), `DATABASE_APP_URL`, `DATABASE_SYS_URL`, `AUTH_SECRET`, `SMTP_HOST`, `SMTP_PORT`, không còn giá trị mặc định; `INVITATION_TOKEN_SECRET` phải khác `AUTH_SECRET`.

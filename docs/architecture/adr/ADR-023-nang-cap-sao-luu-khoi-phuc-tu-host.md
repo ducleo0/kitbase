@@ -1,7 +1,7 @@
 # ADR-023 · Nâng phiên bản, sao lưu và khôi phục bản tự host (C14)
 
 Trạng thái: **đã duyệt** 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, sau lượt soát độc lập của Tech Lead ở PR #212). P1–P5 đã chốt, xem mục "Quyết định của product owner".
-Ngày: 23/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` và spec C14 (PR #209)
+Ngày: 23/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` và spec C14 (PR #209) · làm rõ 24/12/2026 theo PR #228 (§6 ai nhận mật khẩu `kitbase_backup`, §8 ai dọn `ops_run`; không đổi hướng)
 Issue: #167 · Nguồn: PDR-005, `docs/product/roadmap.md` §2 M2, §3; spec C14 `docs/product/epics/C14-van-hanh-tu-host/` (PR #209: mục "Quyết định" C14-Q1–Q5, N56–N62)
 Dựa trên: ADR-022 (đóng gói và cài đặt, **đã duyệt** 23/12/2026, PR #172). Điểm dùng tới ghi ở mục "Điểm dùng từ ADR-022".
 Bổ sung: ADR-003 §3 (role `kitbase_backup`, ngoại lệ `BYPASSRLS` có giới hạn), ADR-016 §5–§6 (trả lời phần giao cho C14, bỏ `kitbase_registry`), ADR-017 §5 (báo động chỉ đọc trên máy, không gửi ra ngoài ở C14), ADR-022 §1 (dịch vụ thứ sáu `backup`), §4 (biến mới). Thay phần "sao lưu" của ADR-008 (giữ chỗ, chưa viết) cho bản tự host.
@@ -249,12 +249,13 @@ Chỉ xoá sau khi bản mới đã kiểm xong; bản mới lỗi thì không x
 |---|---|
 | Đăng nhập | Có, mật khẩu `KITBASE_BACKUP_DB_PASSWORD` (`init` / `upgrade` tự sinh) |
 | Quyền | Thành viên `pg_read_all_data` (đọc mọi bảng, sequence, schema); **`BYPASSRLS`** để `pg_dump` đọc đủ dòng của mọi workspace; `INSERT` trên `platform.ops_run`. Không quyền ghi nào khác, không sở hữu bảng, không DDL, không superuser |
-| Ai dùng | Chỉ dịch vụ `backup` (sao lưu theo lịch, `./kitbase backup`, `backup verify`). `api`, `workers`, `migrate` và lệnh vận hành khác không nhận mật khẩu này |
+| Ai đăng nhập bằng role | Chỉ dịch vụ `backup` (sao lưu theo lịch, `./kitbase backup`, `backup verify`) |
+| Ai nhận mật khẩu | Dịch vụ `backup` để đăng nhập; `migrate` (cả `migrate bootstrap` ở §7) **chỉ để tạo role khi role chưa có** (§9), như cách `migrate` đã nhận mật khẩu `kitbase_app`, `kitbase_sys`. `migrate` không đăng nhập bằng role này và không đổi mật khẩu của role đã có. `api`, `workers`, `caddy` không nhận mật khẩu này |
 
 Đây là **ngoại lệ duy nhất** của "không role nào `BYPASSRLS`" (ADR-003), được duyệt 23/12/2026 cùng ADR này với các **giới hạn**:
 
 - Chỉ để `pg_dump` đọc đủ dòng của mọi workspace. **Khôi phục không dùng role này** mà chạy bằng quyền migration (G3); diễn tập cũng vậy.
-- Mật khẩu chỉ truyền cho dịch vụ `backup`; Postgres không mở cổng ra ngoài (ADR-022 §1) nên role chỉ đăng nhập được từ mạng nội bộ của compose.
+- Mật khẩu chỉ truyền cho dịch vụ `backup` và `migrate` (chỉ để tạo role, bảng trên); `migrate` vốn giữ quyền siêu người dùng (G3) nên không có thêm quyền gì. Postgres không mở cổng ra ngoài (ADR-022 §1) nên role chỉ đăng nhập được từ mạng nội bộ của compose.
 - Không quyền ghi nào ngoài `INSERT` trên `platform.ops_run`; không DDL, không owner, không superuser. Thêm nơi dùng hay thêm quyền cho role này cần ADR mới.
 
 Test T2 đổi thành: `kitbase_app`, `kitbase_sys` không `BYPASSRLS`; `kitbase_backup` có `BYPASSRLS` nhưng không ghi được bảng nào ngoài `platform.ops_run`, không là owner, không superuser.
@@ -300,7 +301,7 @@ Lỗi ở bước 6–8: xoá `kitbase_restore`, bật lại dịch vụ trên d
 | `kitbase_version`, `build` | Bản đang chạy lúc ghi |
 | `details` jsonb | **Chỉ số và mã**: kích thước, thời lượng, dung lượng trống, `from_version`, `to_version`, thời điểm bản sao lưu, tên file sao lưu |
 
-Không có dữ liệu cá nhân. `kitbase_app` không có quyền; `kitbase_sys` `SELECT`; `kitbase_backup` `INSERT`; script vận hành ghi bằng quyền migration. Việc dọn `platform.cleanup` (ADR-017 §6) xoá dòng quá 400 ngày. Khôi phục làm bảng này quay về thời điểm sao lưu; dòng của chính lần khôi phục được ghi sau khi đổi database.
+Không có dữ liệu cá nhân. `kitbase_app` không có quyền; `kitbase_sys` `SELECT`; `kitbase_backup` `INSERT`; script vận hành ghi bằng quyền migration. **Dọn dòng quá 400 ngày do `migrate` làm** (theo `finished_at`), ngay sau khi ghi dòng `migrate/ok`, bằng quyền migration; `kitbase_sys` giữ đúng `SELECT`, không thêm `DELETE`, và `platform.cleanup` (ADR-017 §6) không chạm bảng này. `migrate` chạy khi bật bản cài bằng script `kitbase`, khi nâng cấp và khi khôi phục (khôi phục đưa dòng cũ trở lại, `migrate` ngay sau đó dọn lại); bản cài lâu không chạy `migrate` thì bảng chỉ dài thêm, không sao vì mỗi ngày chỉ vài dòng (vài nghìn dòng mỗi năm). Khôi phục làm bảng này quay về thời điểm sao lưu; dòng của chính lần khôi phục được ghi sau khi đổi database.
 
 **`./kitbase status`** (mở rộng lệnh của ADR-022), giờ Việt Nam. **Cảnh báo đứng đầu kết quả** (S06 ca 3); phần nào hỏng kèm một câu gợi ý trỏ tới mục "Khi gặp lỗi" của hướng dẫn (S06 ca 2):
 

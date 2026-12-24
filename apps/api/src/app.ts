@@ -90,6 +90,8 @@ export function createApp<Database = Record<string, never>>(options?: {
     try {
       if (options.canSignUp && !(await options.canSignUp(email))) {
         failures.release(ip, failureSlot.slot);
+        // Event code only: no email, not even masked or hashed (C15-S04 AC7).
+        authLogger.info({ result: 'signup_not_allowed' });
         return context.json({ code: 'SIGNUP_NOT_ALLOWED' }, 403);
       }
       await withLoginReturnPath(safeReturnPath(parsed.data.returnTo), () =>

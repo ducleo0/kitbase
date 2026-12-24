@@ -66,8 +66,8 @@
 | `auth.link.invalid_title` | Liên kết này không còn dùng được |
 | `auth.link.invalid_body` | Liên kết đăng nhập chỉ dùng một lần và có hạn 15 phút. Nhập email để nhận liên kết mới. |
 | `auth.link.back` | Nhận liên kết mới |
-| `auth.allowlist.title` | Kitbase đang mở cho số ít người dùng |
-| `auth.allowlist.body` | Email {email} chưa có trong danh sách dùng thử. Nhắn đội Kitbase để được thêm vào, hoặc nhờ một doanh nghiệp đang dùng Kitbase mời bạn. |
+| `auth.allowlist.title` | Bản cài này chỉ dành cho người được mời |
+| `auth.allowlist.body` | Email {email} chưa được mời vào đây. Nhờ người quản trị bản cài này gửi lời mời cho bạn. |
 | `auth.email.subject` | Mã đăng nhập Kitbase: {code} |
 | `auth.email.body` | Bấm nút dưới để đăng nhập, hoặc gõ mã {code}. Mã và liên kết có hạn 15 phút, chỉ dùng một lần. Nếu bạn không yêu cầu, bỏ qua email này. |
 | `auth.email.button` | Đăng nhập Kitbase |

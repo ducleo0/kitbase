@@ -58,6 +58,8 @@ services:
       DATABASE_BACKUP_URL: postgres://kitbase_backup:${KITBASE_BACKUP_DB_PASSWORD:?}@postgres:5432/kitbase
       KITBASE_VERSION: ${KITBASE_VERSION:?}
       DEPLOY_ACTOR: self-host
+      # Added to the signup allowlist after migrations (ADR-022 §2 step 3, §6).
+      KITBASE_ADMIN_EMAIL: ${KITBASE_ADMIN_EMAIL:?}
     logging: *logging
 
   api:

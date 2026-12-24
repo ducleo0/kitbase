@@ -23,6 +23,7 @@ const mail = {
 };
 const installer = {
   KITBASE_DOMAIN: 'app.tiemlan.vn',
+  KITBASE_ADMIN_EMAIL: 'lan@tiemlan.vn',
   ...mail,
   POSTGRES_PASSWORD: hex('a1'),
   KITBASE_APP_DB_PASSWORD: hex('b2'),
@@ -74,6 +75,7 @@ describe('installer configuration (kitbase.env)', () => {
         checkInstallerConfig({
           ...installer,
           KITBASE_DOMAIN: '',
+          KITBASE_ADMIN_EMAIL: 'lan.tiemlan.vn',
           SMTP_PORT: '70000',
           SMTP_SECURITY: 'none',
           SMTP_PASSWORD: '',
@@ -87,6 +89,7 @@ describe('installer configuration (kitbase.env)', () => {
       ),
     ).toEqual({
       KITBASE_DOMAIN: 'missing',
+      KITBASE_ADMIN_EMAIL: 'invalid_format',
       SMTP_PORT: 'out_of_range',
       SMTP_SECURITY: 'invalid_value',
       SMTP_PASSWORD: 'missing',
@@ -157,6 +160,7 @@ describe('installer configuration (kitbase.env)', () => {
     const leaky = {
       ...installer,
       KITBASE_DOMAIN: 'https://secret-domain.example',
+      KITBASE_ADMIN_EMAIL: 'secret-admin.example',
       SMTP_HOST: 'smtp host with spaces',
       POSTGRES_PASSWORD: 'leaky-postgres',
     };
@@ -178,6 +182,8 @@ describe('check-config on the shipped template', () => {
     const result = checkConfigText(template);
     expect(result.ok).toBe(false);
     expect(result.message).toContain('KITBASE_DOMAIN: missing');
+    // C15-S04 AC5: no install admin, no install.
+    expect(result.message).toContain('KITBASE_ADMIN_EMAIL: missing');
     for (const variable of [
       'SMTP_HOST',
       'SMTP_USER',
@@ -197,6 +203,7 @@ describe('check-config on the shipped template', () => {
   it('passes once the template is filled and secrets generated like init does', () => {
     const filled = template
       .replace(/^KITBASE_DOMAIN=$/m, 'KITBASE_DOMAIN=app.tiemlan.vn')
+      .replace(/^KITBASE_ADMIN_EMAIL=$/m, 'KITBASE_ADMIN_EMAIL=lan@tiemlan.vn')
       .replace(/^SMTP_HOST=$/m, 'SMTP_HOST=smtp.tiemlan.vn')
       .replace(/^SMTP_USER=$/m, 'SMTP_USER=mailer@tiemlan.vn')
       .replace(/^SMTP_PASSWORD=$/m, `SMTP_PASSWORD='p$ss #word'`)
@@ -302,7 +309,68 @@ describe('process configuration', () => {
       DATABASE_SYS_URL: 'missing',
       BUILD_SHA: 'missing',
       DEPLOY_ACTOR: 'missing',
+      KITBASE_ADMIN_EMAIL: 'missing',
     });
+  });
+
+  // C15-S04 AC5, AC6 / ADR-022 §6: the install admin is required in
+  // production only; dev keeps working with nothing set.
+  const migration = {
+    MIGRATION_DATABASE_URL: 'postgres://postgres:pw@postgres:5432/kitbase',
+    DATABASE_APP_URL: production.DATABASE_APP_URL,
+    DATABASE_SYS_URL: production.DATABASE_SYS_URL,
+    BUILD_SHA: 'abc123',
+    DEPLOY_ACTOR: 'self-host',
+  };
+
+  it('migration in dev needs no install admin', () => {
+    expect(loadMigrationConfig(migration).KITBASE_ADMIN_EMAIL).toBeUndefined();
+    expect(
+      loadMigrationConfig({ ...migration, KITBASE_ADMIN_EMAIL: '' })
+        .KITBASE_ADMIN_EMAIL,
+    ).toBeUndefined();
+  });
+
+  it('migration in production normalises the install admin email', () => {
+    expect(
+      loadMigrationConfig({
+        ...migration,
+        NODE_ENV: 'production',
+        KITBASE_ADMIN_EMAIL: ' Lan@TiemLan.VN ',
+      }).KITBASE_ADMIN_EMAIL,
+    ).toBe('lan@tiemlan.vn');
+  });
+
+  it('migration refuses an invalid install admin email without printing it', () => {
+    const run = () =>
+      loadMigrationConfig({
+        ...migration,
+        NODE_ENV: 'production',
+        KITBASE_ADMIN_EMAIL: 'lan-at-tiemlan.vn',
+      });
+    expect(problems(run)).toEqual({ KITBASE_ADMIN_EMAIL: 'invalid_format' });
+    expect(message(run)).not.toContain('lan-at-tiemlan.vn');
+  });
+
+  it('production API refuses to open signup (ADR-022 §6)', () => {
+    expect(
+      problems(() =>
+        loadApiConfig({ ...production, SIGNUP_ALLOWLIST_ENABLED: 'false' }),
+      ),
+    ).toEqual({ SIGNUP_ALLOWLIST_ENABLED: 'not_allowed_in_production' });
+    expect(
+      loadApiConfig({ ...production, SIGNUP_ALLOWLIST_ENABLED: 'true' })
+        .SIGNUP_ALLOWLIST_ENABLED,
+    ).toBe('true');
+  });
+
+  it('dev API may still open signup (C01-S08 case 4)', () => {
+    expect(
+      loadApiConfig({
+        INVITATION_TOKEN_SECRET: hex('e5'),
+        SIGNUP_ALLOWLIST_ENABLED: 'false',
+      }).SIGNUP_ALLOWLIST_ENABLED,
+    ).toBe('false');
   });
 
   it('uses only the published codes', () => {

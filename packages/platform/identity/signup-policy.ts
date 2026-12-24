@@ -6,8 +6,12 @@ export function signupAllowlistEnabled(
   origin: string,
   nodeEnv?: string,
 ): boolean {
-  if (value !== undefined)
-    return z.enum(['true', 'false']).parse(value) === 'true';
+  if (value !== undefined) {
+    const enabled = z.enum(['true', 'false']).parse(value) === 'true';
+    // ADR-022 §6: an install always keeps signup closed. The API config refuses
+    // `false` in production first; this keeps the policy closed regardless.
+    return enabled || nodeEnv === 'production';
+  }
   return (
     nodeEnv === 'production' ||
     nodeEnv === 'staging' ||

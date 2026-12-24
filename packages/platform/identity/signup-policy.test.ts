@@ -18,6 +18,14 @@ describe('signup configuration and admin privacy', () => {
     expect(signupAllowlistEnabled('true', 'http://localhost')).toBe(true);
     expect(signupAllowlistEnabled('false', 'https://kitbase.vn')).toBe(false);
   });
+  it('keeps signup closed in production even when the flag says false (ADR-022 §6)', () => {
+    expect(
+      signupAllowlistEnabled('false', 'https://app.tiemlan.vn', 'production'),
+    ).toBe(true);
+    expect(
+      signupAllowlistEnabled('false', 'http://localhost', 'development'),
+    ).toBe(false);
+  });
   it('rejects mistyped flags instead of silently disabling enforcement', () => {
     expect(() => signupAllowlistEnabled('TRUE', 'http://localhost')).toThrow();
     expect(() => signupAllowlistEnabled('', 'http://localhost')).toThrow();
