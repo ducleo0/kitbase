@@ -70,7 +70,7 @@ async function fake(page: Page): Promise<Fake> {
     items: [
       [longName, 1_250_000, 1096, true],
       ['Bánh mì que', 15_000, 0, false],
-      ['Hộp quà', 3_000_000_000, null, true],
+      ['Kẹo dừa', 3_000_000_000, null, true],
     ].map(([name, price, stock, tracked], index) => ({
       id: id(index + 1),
       name: String(name),
@@ -261,7 +261,7 @@ test('K01-P1 AC2, AC6: money, numbers and Có/Không on list and detail', async 
   const mid = rows.filter({ hasText: 'Bánh mì que' });
   await expect(mid).toContainText('15.000\u00a0₫');
   await expect(mid.locator('.bool-value.off')).toHaveText(vi['admin.bool_no']);
-  await expect(rows.filter({ hasText: 'Hộp quà' })).toContainText(
+  await expect(rows.filter({ hasText: 'Kẹo dừa' })).toContainText(
     '3.000.000.000\u00a0₫',
   );
   await expect(first.locator('.num-value').first()).toHaveCSS(
@@ -361,7 +361,7 @@ test('K01-P1 AC5: Lọc by money, int and Có/Không sends the declared operator
     .getByRole('button', { name: vi['admin.filter_empty'], exact: true })
     .click();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('Hộp quà');
+  await expect(rows.first()).toContainText('Kẹo dừa');
   expect(lastFilter(state)).toEqual({ stock: { isNull: true } });
   await filters
     .getByRole('button', {
