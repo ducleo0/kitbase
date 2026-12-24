@@ -10,6 +10,10 @@ import {
   createModuleCommands,
   moduleLifecycleEvents,
 } from '../../../packages/platform/registry/install.js';
+import {
+  createCustomFieldCommands,
+  customFieldEvents,
+} from '../../../packages/platform/fields/commands.js';
 import { memberDisplayNames } from '../../../packages/platform/identity/member-names.js';
 import { createMemberSessionRevocation } from '../../../packages/platform/identity/member-sessions.js';
 import {
@@ -81,21 +85,24 @@ const tenancy = await createTenancy<unknown>({
   registrySnapshots: registry.snapshots(),
 });
 // Validate the complete composition before serving; core requires no workspace install rows.
+const moduleAccess = createWorkspaceModuleAccess(() => registry);
 const bus = new CommandBus({
   tenancy,
   registry,
-  queryAccess: createWorkspaceModuleAccess(() => registry).queryGate,
-  moduleAccess: createWorkspaceModuleAccess(() => registry).commandGate,
+  queryAccess: moduleAccess.queryGate,
+  moduleAccess: moduleAccess.commandGate,
   commands: () => [
     ...workspaceCommands,
     ...createModuleCommands(() => registry),
     ...createKitCommands(() => registry),
+    ...createCustomFieldCommands(moduleAccess.activeModules),
     ...productCommands,
   ],
   events: [
     ...workspaceEvents,
     ...moduleLifecycleEvents,
     ...kitLifecycleEvents,
+    ...customFieldEvents,
     ...productEvents,
   ],
   aggregates: workspaceAggregates,

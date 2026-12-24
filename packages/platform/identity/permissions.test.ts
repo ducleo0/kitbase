@@ -1,10 +1,13 @@
 import { expect, it } from 'vitest';
 import { corePermissions, resolvePermissions } from './permissions.js';
 it('gives owners core permissions and staff all-member or kit-granted permissions', () => {
-  expect(resolvePermissions({ role: 'owner' }).size).toBe(6);
-  expect(
-    resolvePermissions({ role: 'owner' }).has('platform.manage_modules'),
-  ).toBe(true);
+  // C16-S01 adds platform.manage_custom_fields (owner_only, ADR-021 §6).
+  expect(resolvePermissions({ role: 'owner' }).size).toBe(7);
+  for (const key of [
+    'platform.manage_modules',
+    'platform.manage_custom_fields',
+  ])
+    expect(resolvePermissions({ role: 'owner' }).has(key)).toBe(true);
   expect(
     resolvePermissions({
       role: 'staff',

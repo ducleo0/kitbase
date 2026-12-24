@@ -6,6 +6,15 @@
 - `migrate` qua CLI chạy thêm kiểm khởi động sau khi đăng ký snapshot (`startupCheck`): `assertDeploymentReady` và mới `assertInstalledModulesSupported` (ADR-023 §5: mỗi phiên bản module workspace đã cài phải có code cùng major, không cũ hơn; chỉ đếm theo module/phiên bản). Sai thì migrate dừng trước khi ghi dòng `migrate/ok`. Gọi `migrateDatabase` trực tiếp (test, `db:reset`) không đổi.
 - Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
 
+## C16-S01 · platform 1.4.0 · trường tự thêm: định nghĩa
+
+- Migration `0024_custom_field`: bảng `platform.custom_field` (ADR-021 §1 + cột `scale`, `target`, `multiple` của ADR-025 §1, ràng buộc theo `kind`, unique `(workspace_id, entity, key)`, index theo thực thể và theo `target` của Relation) và `platform.custom_field_snapshot`. Cả hai có `workspace_id`, RLS, guard lệnh, nhật ký; danh sách ngoại lệ schema `platform` của `register_business_table` thêm hai bảng (theo cách `0010_registry.sql`). Cột nhật ký: `entity`, `key`, `kind`, `status`, `revision`, `target`, `multiple`, `scale`; nhãn và lựa chọn không vào nhật ký, hoàn tác lấy từ snapshot.
+- Quyền mới `platform.manage_custom_fields`, `owner_only`: kit không cấp được cho Nhân viên.
+- Lệnh công khai, `agent: propose`: `platform.define_custom_field({entity,label,kind,pii,enumValues?,scale?,target?,multiple?}) → {fieldId,key}`, `platform.update_custom_field({fieldId,label?,position?,pii?,enumValues?}) → {fieldId,snapshotId}`, `platform.archive_custom_field({fieldId})`, `platform.restore_custom_field({fieldId})`. Lệnh nội bộ chỉ dùng khi hoàn tác: `platform.revert_custom_field_update({fieldId,snapshotId})`. Đảo ngược: tạo → lưu trữ, lưu trữ ↔ khôi phục, sửa → về snapshot (lựa chọn thêm sau snapshot được giữ ở dạng ẩn).
+- 14 kiểu ADR-025 §2. `key` sinh từ nhãn (bỏ dấu, `đ` → `d`, chữ thường, gạch dưới, hậu tố `_2`, `_3`… khi trùng), bất biến. Tối đa 30 trường active mỗi thực thể. Mã từ chối `platform.custom_field.*`; lỗi đầu vào theo trường trả `command.invalid_input` kèm `fieldCodes`.
+- Sự kiện v1 `platform.custom_field_defined|updated|archived|restored`, aggregate `custom_field`, payload `{fieldId,entity,key,kind,pii,scale?,target?,multiple?}`, không có nhãn.
+- SDK manifest: `TableMeta.custom?: true` (chuẩn 1.3, ADR-021 §3); validator đòi bảng có truy vấn danh sách. `contract_hash` gồm danh sách bảng `custom` khi có (module khác giữ hash cũ); thêm là minor, bỏ là major.
+
 ## C05-S16 · sắp xếp chữ theo thứ tự tiếng Việt
 
 - Bộ chạy truy vấn danh sách sắp cột `kind: 'text'` bằng `COLLATE "vi-x-icu"` ở cả `ORDER BY` lẫn so sánh keyset (ADR-024 §3); cột khác giữ nguyên. Con trỏ không đổi dạng.
