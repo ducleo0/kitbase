@@ -13,8 +13,16 @@ import {
   rmSync,
   writeFileSync,
   readdirSync,
+  renameSync,
+  statSync,
 } from 'node:fs';
-import { homedir, loadavg, availableParallelism, platform, constants } from 'node:os';
+import {
+  homedir,
+  loadavg,
+  availableParallelism,
+  platform,
+  constants,
+} from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -30,6 +38,14 @@ const alive = (pid) => {
   }
 };
 
+const orphaned = (dir) => {
+  try {
+    return Date.now() - statSync(dir).mtimeMs > 30_000;
+  } catch {
+    return false;
+  }
+};
+
 function readOwner(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8'));
@@ -40,7 +56,11 @@ function readOwner(dir) {
 
 // Try once to take one of `slots` slots for `name`. Returns the slot dir or
 // null. A slot whose owner process is gone is reclaimed.
-export function tryAcquire(name, slots, { root = lockRoot(), pid = process.pid, isAlive = alive } = {}) {
+export function tryAcquire(
+  name,
+  slots,
+  { root = lockRoot(), pid = process.pid, isAlive = alive } = {},
+) {
   mkdirSync(root, { recursive: true });
   for (let i = 0; i < slots; i += 1) {
     const dir = join(root, `${name}-${i}`);
@@ -49,10 +69,18 @@ export function tryAcquire(name, slots, { root = lockRoot(), pid = process.pid, 
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       const owner = readOwner(dir);
-      // owner.json is written right after mkdir; a missing one is either a
-      // racing writer or a crash between the two calls. Treat it as held.
-      if (!owner || isAlive(owner.pid)) continue;
-      rmSync(dir, { recursive: true, force: true });
+      // owner.json is written right after mkdir: a missing one is a racing
+      // writer, unless the dir is old enough to mean a crash in between.
+      if (owner ? isAlive(owner.pid) : !orphaned(dir)) continue;
+      // Rename first: only one waiter wins it, so two waiters reclaiming the
+      // same stale slot cannot delete each other's fresh lock.
+      const trash = `${dir}.stale-${pid}-${Date.now()}`;
+      try {
+        renameSync(dir, trash);
+      } catch {
+        continue;
+      }
+      rmSync(trash, { recursive: true, force: true });
       try {
         mkdirSync(dir);
       } catch {
@@ -61,7 +89,11 @@ export function tryAcquire(name, slots, { root = lockRoot(), pid = process.pid, 
     }
     writeFileSync(
       join(dir, 'owner.json'),
-      JSON.stringify({ pid, cwd: process.cwd(), started: new Date().toISOString() }),
+      JSON.stringify({
+        pid,
+        cwd: process.cwd(),
+        started: new Date().toISOString(),
+      }),
     );
     return dir;
   }
@@ -76,7 +108,9 @@ export function holders(name, { root = lockRoot() } = {}) {
     return [];
   }
   return entries
-    .filter((entry) => entry.startsWith(`${name}-`))
+    .filter(
+      (entry) => entry.startsWith(`${name}-`) && !entry.includes('.stale-'),
+    )
     .map((entry) => readOwner(join(root, entry)))
     .filter(Boolean);
 }
@@ -84,7 +118,9 @@ export function holders(name, { root = lockRoot() } = {}) {
 function swapFreeMiB() {
   try {
     if (platform() === 'darwin') {
-      const out = execFileSync('sysctl', ['-n', 'vm.swapusage'], { encoding: 'utf8' });
+      const out = execFileSync('sysctl', ['-n', 'vm.swapusage'], {
+        encoding: 'utf8',
+      });
       const total = Number(/total = ([\d.]+)M/.exec(out)?.[1]);
       const free = Number(/free = ([\d.]+)M/.exec(out)?.[1]);
       return total > 0 ? free : null;
@@ -122,8 +158,10 @@ export async function gate(name, slots, deps = {}) {
   const now = deps.now ?? Date.now;
   const wait = deps.sleep ?? sleep;
   const poll = deps.pollMs ?? 15_000;
-  const lockWaitMs = (Number(process.env.KITBASE_GATE_LOCK_WAIT_MIN) || 60) * 60_000;
-  const loadWaitMs = (Number(process.env.KITBASE_GATE_LOAD_WAIT_MIN) || 15) * 60_000;
+  const lockWaitMs =
+    (Number(process.env.KITBASE_GATE_LOCK_WAIT_MIN) || 60) * 60_000;
+  const loadWaitMs =
+    (Number(process.env.KITBASE_GATE_LOAD_WAIT_MIN) || 15) * 60_000;
   const check = deps.overloaded ?? overloaded;
 
   const start = now();
@@ -131,9 +169,13 @@ export async function gate(name, slots, deps = {}) {
   let slot = null;
   while (!(slot = (deps.tryAcquire ?? tryAcquire)(name, slots))) {
     if (now() - start > lockWaitMs)
-      throw new Error(`waited ${lockWaitMs / 60_000} min for a free "${name}" slot; giving up`);
+      throw new Error(
+        `waited ${lockWaitMs / 60_000} min for a free "${name}" slot; giving up`,
+      );
     if (now() - lastLog >= 60_000) {
-      const busy = holders(name).map((o) => `pid ${o.pid} in ${o.cwd}`).join('; ');
+      const busy = holders(name)
+        .map((o) => `pid ${o.pid} in ${o.cwd}`)
+        .join('; ');
       log(`"${name}" busy (${slots} slot(s)): ${busy || 'held'}. Waiting...`);
       lastLog = now();
     }
@@ -144,7 +186,9 @@ export async function gate(name, slots, deps = {}) {
   lastLog = 0;
   for (let reason = check(); reason; reason = check()) {
     if (now() - loadStart > loadWaitMs) {
-      log(`still overloaded after ${loadWaitMs / 60_000} min (${reason}); starting anyway`);
+      log(
+        `still overloaded after ${loadWaitMs / 60_000} min (${reason}); starting anyway`,
+      );
       break;
     }
     if (now() - lastLog >= 60_000) {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,14 +12,21 @@ test('one slot is taken once, then refused while its owner lives', () => {
   const first = tryAcquire('e2e', 1, { root, pid: 111, isAlive: () => true });
   assert.ok(first);
   assert.equal(JSON.parse(readFileSync(join(first, 'owner.json'))).pid, 111);
-  assert.equal(tryAcquire('e2e', 1, { root, pid: 222, isAlive: () => true }), null);
+  assert.equal(
+    tryAcquire('e2e', 1, { root, pid: 222, isAlive: () => true }),
+    null,
+  );
   assert.equal(holders('e2e', { root }).length, 1);
 });
 
 test('a slot whose owner died is reclaimed', () => {
   const root = fresh();
   tryAcquire('e2e', 1, { root, pid: 111, isAlive: () => true });
-  const slot = tryAcquire('e2e', 1, { root, pid: 222, isAlive: (pid) => pid !== 111 });
+  const slot = tryAcquire('e2e', 1, {
+    root,
+    pid: 222,
+    isAlive: (pid) => pid !== 111,
+  });
   assert.ok(slot);
   assert.equal(JSON.parse(readFileSync(join(slot, 'owner.json'))).pid, 222);
 });
@@ -69,4 +76,17 @@ test('gate gives up on load after the limit but still runs', async () => {
     overloaded: () => 'busy',
   });
   assert.equal(slot, '/slot');
+});
+
+test('an ownerless slot is held while fresh and reclaimed once old', () => {
+  const root = fresh();
+  const dir = join(root, 'e2e-0');
+  mkdirSync(dir);
+  assert.equal(
+    tryAcquire('e2e', 1, { root, pid: 1, isAlive: () => true }),
+    null,
+  );
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(dir, old, old);
+  assert.ok(tryAcquire('e2e', 1, { root, pid: 1, isAlive: () => true }));
 });
