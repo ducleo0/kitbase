@@ -95,6 +95,41 @@ describe('foundation migrations', () => {
     const results = await migrateDatabase({ adminUrl, appUrl, sysUrl });
     expect(results).toEqual([]);
   });
+  it('records every successful run in platform.ops_run with the release version (ADR-023 §8)', async () => {
+    await migrateDatabase({
+      adminUrl,
+      appUrl,
+      sysUrl,
+      kitbaseVersion: '0.5.0',
+    });
+    const runs = await sql<{
+      kind: string;
+      outcome: string;
+      code: string | null;
+      kitbase_version: string | null;
+      details: unknown;
+      ordered: boolean;
+    }>`select kind, outcome, code, kitbase_version, details, started_at <= finished_at as ordered
+      from platform.ops_run order by finished_at desc limit 1`.execute(admin);
+    expect(runs.rows).toEqual([
+      {
+        kind: 'migrate',
+        outcome: 'ok',
+        code: null,
+        kitbase_version: '0.5.0',
+        details: { applied: 0 },
+        ordered: true,
+      },
+    ]);
+    // Without a backup password the role exists only so grants resolve.
+    const backup = await sql<{
+      rolcanlogin: boolean;
+      rolbypassrls: boolean;
+    }>`select rolcanlogin, rolbypassrls from pg_roles where rolname = 'kitbase_backup'`.execute(
+      admin,
+    );
+    expect(backup.rows).toEqual([{ rolcanlogin: false, rolbypassrls: true }]);
+  });
   it('creates the base schemas and only invoker functions', async () => {
     const schemas = await sql<{
       nspname: string;

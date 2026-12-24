@@ -22,6 +22,8 @@ export async function runMigrationCli(composition: {
     adminUrl: env.MIGRATION_DATABASE_URL,
     appUrl: env.DATABASE_APP_URL,
     sysUrl: env.DATABASE_SYS_URL,
+    ...(env.DATABASE_BACKUP_URL ? { backupUrl: env.DATABASE_BACKUP_URL } : {}),
+    ...(env.KITBASE_VERSION ? { kitbaseVersion: env.KITBASE_VERSION } : {}),
     deployment: {
       registry: composition.registry,
       build: env.BUILD_SHA,

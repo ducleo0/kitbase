@@ -25,6 +25,13 @@ export interface MigrationOptions {
   adminUrl: string;
   appUrl: string;
   sysUrl: string;
+  /**
+   * Login of `kitbase_backup` (ADR-023 §6). Without it the role is created
+   * NOLOGIN so grants resolve; only the backup service ever logs in with it.
+   */
+  backupUrl?: string;
+  /** Release version recorded on the `migrate` row of `platform.ops_run`. */
+  kitbaseVersion?: string;
   deployment?: Deployment;
   moduleMigrations?: readonly {
     manifest: ModuleManifest;
@@ -80,6 +87,46 @@ function database(url: string, owner = false): Kysely<unknown> {
   });
 }
 
+function passwordOf(role: string, url: string | undefined) {
+  const password = url
+    ? decodeURIComponent(new URL(z.url().parse(url)).password)
+    : undefined;
+  if (url && !password) throw new Error(`Missing password for ${role}`);
+  return password;
+}
+
+/**
+ * ADR-023 §6 (limited exception to ADR-003): BYPASSRLS so `pg_dump` reads every
+ * workspace, reads through `pg_read_all_data`, and writes nothing but
+ * `platform.ops_run` (granted by 0022). Never superuser, owner or DDL.
+ */
+async function bootstrapBackupRole(
+  db: Kysely<unknown>,
+  backupUrl: string | undefined,
+): Promise<void> {
+  const existing = await sql<{
+    safe: boolean;
+  }>`select not rolsuper and rolbypassrls and not rolcreaterole and not rolcreatedb and not rolreplication as safe from pg_roles where rolname = 'kitbase_backup'`.execute(
+    db,
+  );
+  if (existing.rows.length) {
+    if (!existing.rows[0]?.safe)
+      throw new Error('Unsafe existing role: kitbase_backup');
+  } else {
+    const password = passwordOf('kitbase_backup', backupUrl);
+    await sql`create role kitbase_backup nosuperuser nocreatedb nocreaterole noreplication bypassrls inherit ${sql.raw(password ? 'login' : 'nologin')} ${password ? sql`password ${sql.lit(password)}` : sql``}`.execute(
+      db,
+    );
+  }
+  const member = await sql<{
+    member: boolean;
+  }>`select pg_has_role('kitbase_backup', 'pg_read_all_data', 'member') as member`.execute(
+    db,
+  );
+  if (!member.rows[0]?.member)
+    await sql`grant pg_read_all_data to kitbase_backup`.execute(db);
+}
+
 async function bootstrap(
   db: Kysely<unknown>,
   options: MigrationOptions,
@@ -100,10 +147,7 @@ async function bootstrap(
         throw new Error(`Unsafe existing role: ${role}`);
       continue;
     }
-    const password = url
-      ? decodeURIComponent(new URL(z.url().parse(url)).password)
-      : undefined;
-    if (url && !password) throw new Error(`Missing password for ${role}`);
+    const password = passwordOf(role, url);
     await sql`create role ${sql.id(role)} nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit ${sql.raw(password ? 'login' : 'nologin')} ${password ? sql`password ${sql.lit(password)}` : sql``}`.execute(
       db,
     );
@@ -112,6 +156,7 @@ async function bootstrap(
         db,
       );
   }
+  await bootstrapBackupRole(db, options.backupUrl);
   await sql`revoke create on schema public from public`.execute(db);
   const name = await sql<{
     name: string;
@@ -138,6 +183,7 @@ export async function migrateDatabase(
   } finally {
     await admin.destroy();
   }
+  const startedAt = new Date();
   const owner = database(options.adminUrl, true);
   try {
     const migrator = new Migrator({
@@ -161,6 +207,13 @@ export async function migrateDatabase(
       const evidence = await registerDeployment(owner, options.deployment);
       console.info(JSON.stringify({ event: 'registry.deployed', ...evidence }));
     }
+    // ADR-023 §6, §8: the data version a backup records is the release of the
+    // last successful migrate.
+    await sql`insert into platform.ops_run (kind, started_at, outcome, kitbase_version, build, details)
+      values ('migrate', ${startedAt}, 'ok', ${options.kitbaseVersion ?? null}, ${options.deployment?.build ?? null},
+        ${JSON.stringify({ applied: results?.length ?? 0 })}::jsonb)`.execute(
+      owner,
+    );
     return results ?? [];
   } finally {
     await owner.destroy();

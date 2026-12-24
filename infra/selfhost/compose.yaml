@@ -53,6 +53,10 @@ services:
       <<: *database
       NODE_ENV: production
       MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/kitbase
+      # Creates the kitbase_backup role once (ADR-023 §6, §9); api and workers
+      # never receive this password.
+      DATABASE_BACKUP_URL: postgres://kitbase_backup:${KITBASE_BACKUP_DB_PASSWORD:?}@postgres:5432/kitbase
+      KITBASE_VERSION: ${KITBASE_VERSION:?}
       DEPLOY_ACTOR: self-host
     logging: *logging
 
@@ -108,6 +112,36 @@ services:
       retries: 3
       start_period: 120s
       start_interval: 2s
+    logging: *logging
+
+  # Backups (ADR-023 §6): same Postgres image and digest as `postgres`, role
+  # kitbase_backup (read-only, BYPASSRLS for pg_dump only). `./kitbase backup`
+  # runs it once; the long-running service gets its schedule in C14-S03.
+  # Files are written as the owner of the backups folder (./kitbase sets the
+  # ids), folder 700, files 600.
+  backup:
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    entrypoint: ['bash', '/opt/kitbase/kitbase-backup.sh']
+    command: ['serve']
+    restart: unless-stopped
+    user: '${KITBASE_BACKUP_UID:-0}:${KITBASE_BACKUP_GID:-0}'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGDATABASE: kitbase
+      PGUSER: kitbase_backup
+      PGPASSWORD: ${KITBASE_BACKUP_DB_PASSWORD:?}
+      PGCONNECT_TIMEOUT: '10'
+      HOME: /tmp
+      KITBASE_VERSION: ${KITBASE_VERSION:?}
+      KITBASE_BUILD: ${KITBASE_BUILD:-}
+      KITBASE_BACKUP_FLOOR_MB: ${KITBASE_BACKUP_FLOOR_MB:-1024}
+    volumes:
+      - ./kitbase-backup.sh:/opt/kitbase/kitbase-backup.sh:ro
+      - ${KITBASE_BACKUP_DIR:-./backups}:/backups
     logging: *logging
 
   caddy:

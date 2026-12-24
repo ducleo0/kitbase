@@ -151,6 +151,9 @@ const migrationSchema = z.object({
   MIGRATION_DATABASE_URL: z.url(),
   DATABASE_APP_URL: z.url(),
   DATABASE_SYS_URL: z.url(),
+  // ADR-023 §6: migrate creates kitbase_backup with this password once.
+  DATABASE_BACKUP_URL: optional(z.url()),
+  KITBASE_VERSION: optional(z.string().min(1)),
   BUILD_SHA: z.string().min(1),
   DEPLOY_ACTOR: z.string().min(1),
 });
@@ -286,9 +289,14 @@ export const installerConfig = z.object({
   SMTP_PASSWORD: smtpCredential,
   MAIL_FROM_ADDRESS: z.email(),
   MAIL_FROM_NAME: optional(mailFromName),
+  // ADR-023 §1, §6: backups folder on the host, absolute (default ./backups
+  // next to the kitbase script). Plain characters only: the script and
+  // compose both read it.
+  KITBASE_BACKUP_DIR: optional(z.string().regex(/^\/[A-Za-z0-9._/-]*$/)),
   POSTGRES_PASSWORD: secret,
   KITBASE_APP_DB_PASSWORD: hexSecret,
   KITBASE_SYS_DB_PASSWORD: hexSecret,
+  KITBASE_BACKUP_DB_PASSWORD: hexSecret,
   AUTH_SECRET: secret,
   INVITATION_TOKEN_SECRET: secret,
 });
