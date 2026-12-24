@@ -444,10 +444,52 @@ h1 {
   flex: 1;
   justify-content: flex-start;
 }
-.workspace-switcher > span:nth-child(2) {
+.workspace-switcher-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: var(--kb-leading-tight);
+}
+.workspace-switcher-name,
+.workspace-switcher-kit {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.workspace-switcher-name {
+  font-weight: var(--kb-weight-semibold);
+}
+.workspace-switcher-kit {
+  font-size: var(--kb-text-xs);
+  color: var(--kb-text-muted);
+}
+.workspace-switcher .action-icon {
+  color: var(--kb-text-muted);
+}
+.nav-pad {
+  display: inline-block;
+  width: var(--kb-icon-md);
+  flex: none;
+}
+.nav-sep {
+  height: 1px;
+  margin: var(--kb-space-2);
+  background: var(--kb-line);
+}
+.page-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+  min-width: 0;
+}
+.page-bar h1 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.page-bar .nav-icon {
+  flex: none;
+  color: var(--kb-text-muted);
 }
 .workspace-logo {
   display: grid;
@@ -594,6 +636,33 @@ h1 {
   box-shadow: var(--kb-shadow-pop);
 }
 @media (min-width: 768px) {
+  /* C05 T1: navigation on the page background, content as a sheet. */
+  .workspace-app {
+    background: var(--kb-bg);
+  }
+  .workspace-switcher {
+    padding: var(--kb-space-1) var(--kb-space-2);
+    border-radius: var(--kb-radius-md);
+  }
+  .workspace-switcher:hover {
+    background: var(--kb-hover);
+  }
+  .workspace-switcher[aria-expanded='true'] {
+    background: var(--kb-primary-soft);
+  }
+  .workspace-content {
+    margin: var(--kb-space-2) var(--kb-space-2) var(--kb-space-2) 0;
+    min-height: calc(100dvh - var(--kb-space-4));
+    background: var(--kb-surface);
+    border: 1px solid var(--kb-line);
+    border-radius: var(--kb-radius-lg);
+  }
+  .page-bar {
+    min-height: var(--kb-h-bar);
+  }
+  .page-bar h1 {
+    font-size: var(--kb-text-lg);
+  }
   .workspace-navigation-toggle {
     display: none;
   }
@@ -605,15 +674,20 @@ h1 {
     grid-template-columns: var(--kb-w-sidebar) minmax(0, 1fr);
   }
   .workspace-sidebar {
-    min-height: 100dvh;
-    border-right: 1px solid var(--kb-line);
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    background: transparent;
+    border-right: 0;
     border-bottom: 0;
     display: flex;
     flex-direction: column;
   }
   .workspace-top {
-    flex-wrap: wrap;
-    padding: var(--kb-space-5);
+    flex-wrap: nowrap;
+    padding: 0 var(--kb-space-2);
+    min-height: var(--kb-h-bar);
     border-bottom: 0;
   }
   .workspace-account {
@@ -623,7 +697,7 @@ h1 {
   }
   .workspace-sidebar nav {
     flex-direction: column;
-    padding: var(--kb-space-4);
+    padding: var(--kb-space-2);
   }
   .workspace-sidebar nav .btn {
     justify-content: flex-start;

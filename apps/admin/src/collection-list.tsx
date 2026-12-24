@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { Button, Input, Dialog } from '../../../packages/ui/src/index.js';
+import {
+  Button,
+  Input,
+  Dialog,
+  NavIcon,
+} from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
+import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
 
@@ -91,12 +97,14 @@ export function CollectionList({
   workspaceId,
   view,
   memories,
+  icon,
   onCreate,
   onOpen,
   onBoard,
 }: {
   workspaceId: string;
   view: View;
+  icon?: ModuleIconName | undefined;
   memories: Map<string, ListMemory>;
   onCreate?: (() => void) | undefined;
   onOpen?: ((id: string) => void) | undefined;
@@ -386,7 +394,15 @@ export function CollectionList({
     );
   return (
     <section className="collection-page">
-      <h1>{adminLabel(view.labelKey)}</h1>
+      <div className="page-bar">
+        {icon && <NavIcon name={icon} />}
+        <h1>{adminLabel(view.labelKey)}</h1>
+        {onCreate && (
+          <Button tone="primary" onClick={onCreate}>
+            {vi['admin.create']}
+          </Button>
+        )}
+      </div>
       <div className="collection-tools">
         {view.search && (
           <label>
@@ -406,7 +422,6 @@ export function CollectionList({
           {vi['admin.refresh']}
         </Button>
         {onBoard && <Button onClick={onBoard}>{vi['admin.board']}</Button>}
-        {onCreate && <Button onClick={onCreate}>{vi['admin.create']}</Button>}
       </div>
       {!!(
         (view.filters?.length ?? 0) +
