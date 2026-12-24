@@ -324,7 +324,7 @@ checkDocRefSource(ctx, source: DocRef | null | undefined): void;  // ném comman
 - **Lệnh lồng `caller`:** lệnh gọi nó dựng lệnh đảo qua `nested`. Quy tắc bắt buộc (chỉ dựng cho con `depth: 1` khai `caller`, không tự đảo lệnh lồng kiểu `command`, lệnh `caller` không gọi lồng `caller`, khai đủ trường `audit`) ở ADR-002 §8. Vi phạm thì đảo hai lần hoặc sai thứ tự khoá ngoại; validator không bắt được, chỉ test hoàn tác trên Postgres thật bắt được.
 - **`audit` quyết định `nested[].input/output`.** Trường không khai trong `audit.input`/`audit.output`, giá trị không vô hướng (mảng, object) và trường có tên giống dữ liệu nhạy cảm không có ở đây. Lệnh `caller` phải khai đủ trường cha cần để dựng lệnh đảo; phần còn lại dựng từ `changes`.
 
-**Mã từ chối mới của lõi** (lỗi do module viết sai; người dùng chỉ gặp khi module có lỗi, nên chưa có khoá chữ riêng trong `copy/vi.md`):
+**Mã từ chối mới** (`command.invalid_source` do hàm SDK `checkDocRefSource` ném, các mã còn lại do lõi ném; lỗi do module viết sai; người dùng chỉ gặp khi module có lỗi, nên chưa có khoá chữ riêng trong `copy/vi.md`):
 
 | Mã | Khi nào |
 |---|---|

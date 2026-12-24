@@ -266,14 +266,14 @@ Hoàn tác của hoàn tác chính là làm lại, không cần cơ chế riêng
 
 `nested` gồm cả con cháu kiểu `command` (lõi đã tự đảo) và kiểu `caller`. Danh sách này là thông tin, không phải danh sách việc phải đảo.
 
-**Rủi ro đảo hai lần.** Nếu `build` của cha dựng lệnh đảo cho một mục `nested` mà lệnh đó là kiểu `command`, lõi cũng đã dựng lệnh đảo của chính nó: cùng một thay đổi bị đảo hai lần (số tồn trừ hai lần, hoặc lần xoá thứ hai lỗi vì dòng đã mất). Ví dụ: `orders` gọi lồng lệnh công khai `contacts.create_contact` rồi trong `build` tự gọi `contacts.revert_creation`. Lệnh công khai không thể là `caller`, nên lõi vẫn tự đảo nó. Thêm một bẫy về thứ tự: lõi đảo `create_contact` **trước** lệnh ngược của `orders`, tức xoá liên hệ khi đơn còn trỏ tới, nên lần hoàn tác bị chặn (`contacts.contact_in_use`, hoặc `command.reference_conflict` từ khoá ngoại).
+**Rủi ro đảo hai lần.** Nếu `build` của cha dựng lệnh đảo cho một mục `nested` mà lệnh đó là kiểu `command`, lõi cũng đã dựng lệnh đảo của chính nó: cùng một thay đổi bị đảo hai lần (số tồn trừ hai lần, hoặc lần xoá thứ hai lỗi vì dòng đã mất). Ví dụ: `orders` gọi lồng lệnh công khai `contacts.create_contact` rồi trong `build` tự gọi `contacts.revert_contact_creation`. Lệnh công khai không thể là `caller`, nên lõi vẫn tự đảo nó. Thêm một bẫy về thứ tự: lõi đảo `create_contact` **trước** lệnh ngược của `orders`, tức xoá liên hệ khi đơn còn trỏ tới, nên lần hoàn tác bị chặn (`contacts.contact_in_use`, hoặc `command.reference_conflict` từ khoá ngoại).
 
 **Quy tắc cho module viết lệnh lồng (bắt buộc từ K01-S04 trở đi):**
 
 1. Trong `build`, chỉ dựng lệnh đảo cho mục `nested` có `depth: 1` mà lệnh đó khai `inverse: caller`. Bỏ qua mọi mục kiểu `command` (lõi đã đảo) và mục sâu hơn.
 2. Lệnh `caller` không gọi lồng lệnh `caller` khác. K01 không cần chuỗi này; cần thì hỏi Tech Lead trước khi code.
 3. `build` trả lệnh ngược `internal`, `sources: ['undo']` của **chính module** (ví dụ `orders.revert_confirmation`); lệnh đó gọi lồng lệnh đảo của con (ví dụ `inventory.move_stock` với số chênh ngược) theo thứ tự nó tự quyết. Không trả lệnh `caller` ở cấp trên cùng (bị `command.caller_at_top_level`). Người hoàn tác vì vậy chỉ cần quyền của module chứng từ.
-4. Muốn gọi một việc của module khác và **tự quyết thứ tự đảo** (cha ghi dữ liệu trỏ tới thứ con tạo, như đơn trỏ tới liên hệ mới), module đích phải có một lệnh `internal` khai `inverse: caller` cho việc đó (cùng khoá quyền với lệnh công khai tương ứng; gọi kèm `checkPermission: true` khi thay mặt người dùng) và một lệnh đảo `internal`, `sources: ['undo']`. Không gọi lồng lệnh công khai kiểu `command` rồi tự đảo nó.
+4. Muốn gọi một việc của module khác và **tự quyết thứ tự đảo** (cha ghi dữ liệu trỏ tới thứ con tạo, như đơn trỏ tới liên hệ mới), module đích phải có một lệnh `internal` khai `inverse: caller` cho việc đó (cùng khoá quyền với lệnh công khai tương ứng; gọi kèm `checkPermission: true` khi thay mặt người dùng; vẫn khai `sources` ít nhất một phần tử vì schema đòi, ví dụ `['undo']`, dù lệnh chỉ được gọi lồng) và một lệnh đảo `internal`, `sources: ['undo']`. Không gọi lồng lệnh công khai kiểu `command` rồi tự đảo nó.
 5. Gọi lồng lệnh kiểu `command` và để lõi tự đảo chỉ đúng khi dữ liệu của cha không phụ thuộc vào thứ con tạo, và lệnh ngược của cha không cần thứ đó còn tồn tại (vì con được đảo trước).
 6. Lệnh `caller` phải khai trong `audit.input`/`audit.output` đủ trường vô hướng mà cha cần để dựng lệnh đảo (ví dụ id biến thể, số chênh). Thứ không nằm được trong trường vô hướng thì dựng từ `changes`.
 7. Test tích hợp của lệnh cha phải hoàn tác thật trên Postgres và kiểm số cuối (không trừ hai lần) và thứ tự khoá ngoại.
@@ -325,7 +325,7 @@ Cách xử lý:
 - `ctx.reject(code, details)` → lỗi nghiệp vụ có kiểu. `code` là khoá chữ trong `copy/vi.md` (ví dụ `orders.cannot_cancel_delivered`), nên admin và agent nói lại cùng một câu.
 - Lỗi đầu vào → trả đường dẫn trường lỗi từ zod.
 - Lỗi hệ thống → `failed`, có mã trace, không lộ chi tiết nội bộ.
-- Mã lõi thêm ở K01-P2 (ADR-026): `command.caller_at_top_level` (lệnh `caller` chạy hoặc được hoàn tác ở cấp trên cùng), `command.invalid_series`, `command.invalid_prefix` (`ctx.nextNumber` sai dãy hoặc tiền tố), `command.invalid_source` (`checkDocRefSource`: `source` không thuộc `callerModule`). Đều là lỗi của module viết sai, không phải lỗi người dùng gây ra; xem `module-manifest.md` §3.6.
+- Mã thêm ở K01-P2 (ADR-026): lõi ném `command.caller_at_top_level` (lệnh `caller` chạy hoặc được hoàn tác ở cấp trên cùng), `command.invalid_series`, `command.invalid_prefix` (`ctx.nextNumber` sai dãy hoặc tiền tố); hàm SDK `checkDocRefSource` (module tự gọi) ném `command.invalid_source` (`source` không thuộc `callerModule`). Đều là lỗi của module viết sai, không phải lỗi người dùng gây ra; xem `module-manifest.md` §3.6.
 
 ### 12. Phác thảo TypeScript (hợp đồng, không phải code chạy được)
 
