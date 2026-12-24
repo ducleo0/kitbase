@@ -36,8 +36,32 @@ import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
 } from '../../../packages/sdk/src/workspace-schema.js';
+import { applicationsSchema } from '../../../packages/sdk/src/applications.js';
 const metadataLabel = (key: string) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key] ?? vi['admin.list'];
+type SchemaModule = WorkspaceSchema['modules'][number];
+/** Views that get a sidebar entry; a board without a list still gets one. */
+function navigationViews(module: SchemaModule) {
+  return module.views.filter(
+    (view) =>
+      view.kind === 'list' ||
+      (view.kind === 'kanban' &&
+        !module.views.some(
+          (other) => other.kind === 'list' && other.entity === view.entity,
+        )),
+  );
+}
+const viewTarget = (view: SchemaModule['views'][number]) =>
+  `collections/${view.entity}${view.kind === 'kanban' ? '/board' : ''}` as const;
+/** C05-S14 AC4: same module in the new workspace, else its first module. */
+function targetAfterSwitch(schema: WorkspaceSchema, moduleId: string | null) {
+  const module =
+    schema.modules.find(
+      (entry) => entry.id === moduleId && navigationViews(entry).length,
+    ) ?? schema.modules.find((entry) => navigationViews(entry).length);
+  const view = module ? navigationViews(module)[0] : undefined;
+  return view ? viewTarget(view) : ('home' as const);
+}
 const t = (
   key: keyof typeof vi,
   values: Record<string, string | number> = {},
@@ -78,7 +102,10 @@ export function WorkspaceApp({
   const [detailRevision, setDetailRevision] = useState(0);
   const [navigationOpen, setNavigationOpen] = useState(true);
   const metadataRequest = useRef(0);
-  async function loadSchema(id: string, controller: AbortController | null) {
+  async function loadSchema(
+    id: string,
+    controller: AbortController | null,
+  ): Promise<WorkspaceSchema | undefined> {
     const revision = ++metadataRequest.current;
     const response = await request<{
       results: (
@@ -102,8 +129,12 @@ export function WorkspaceApp({
       metadataRequest.current === revision &&
       activeRequest.current === controller &&
       !controller?.signal.aborted
-    )
-      setSchema(workspaceSchemaOutput.parse(result.data));
+    ) {
+      const parsed = workspaceSchemaOutput.parse(result.data);
+      setSchema(parsed);
+      return parsed;
+    }
+    return undefined;
   }
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -114,6 +145,28 @@ export function WorkspaceApp({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [switcher, setSwitcher] = useState(false);
+  // Kit line per workspace for the switcher (T11); undefined while unknown.
+  const [kits, setKits] = useState<Record<string, string>>({});
+  const kitRequests = useRef(new Set<string>());
+  async function loadKit(id: string, force = false) {
+    if (!force && kitRequests.current.has(id)) return;
+    kitRequests.current.add(id);
+    try {
+      // Plain fetch: `request` re-emits metadata invalidation on 403, which
+      // would loop back into this loader.
+      const response = await fetch(`/api/w/${id}/applications`);
+      if (!response.ok) throw new Error('kit.unavailable');
+      const data = applicationsSchema.parse(await response.json());
+      const kit = data.kits.find((entry) => entry.installed);
+      const label = kit
+        ? t('admin.kit_group', { kit: metadataLabel(kit.labelKey) })
+        : t('apps.module.not_installed');
+      setKits((current) => ({ ...current, [id]: label }));
+    } catch {
+      // The line stays empty; the switcher still works.
+      kitRequests.current.delete(id);
+    }
+  }
   const closeSwitcher = useCallback(() => {
     setSwitcher(false);
   }, []);
@@ -185,6 +238,8 @@ export function WorkspaceApp({
       | 'history'
       | `collections/${string}` = 'home',
     remember = false,
+    // Set when switching workspace: reopen this module id if the new one has it.
+    switchFrom?: { moduleId: string | null },
   ) {
     activeRequest.current?.abort();
     const controller = new AbortController();
@@ -216,8 +271,16 @@ export function WorkspaceApp({
         );
       setContext(result);
       setName(result.workspace.name);
-      setPage(target);
-      await loadSchema(id, controller);
+      if (!switchFrom) setPage(target);
+      const loaded = await loadSchema(id, controller);
+      if (switchFrom) {
+        if (selected.current !== id || activeRequest.current !== controller)
+          return;
+        target = loaded
+          ? targetAfterSwitch(loaded, switchFrom.moduleId)
+          : 'home';
+        setPage(target);
+      }
       window.history.replaceState(
         {},
         '',
@@ -278,6 +341,9 @@ export function WorkspaceApp({
   }, []);
   const currentWorkspace = context?.workspace.id;
   useEffect(() => {
+    if (currentWorkspace) void loadKit(currentWorkspace);
+  }, [currentWorkspace]);
+  useEffect(() => {
     // The saved toast belongs to one workspace and collection; leaving either
     // drops it so undo never targets a run from another context.
     setSaved((current) =>
@@ -308,6 +374,7 @@ export function WorkspaceApp({
       const detail = (event as CustomEvent<{ workspaceId: string }>).detail;
       const controller = activeRequest.current;
       if (selected.current !== detail.workspaceId) return;
+      void loadKit(detail.workspaceId, true);
       // Keep the current view mounted while reloading metadata. Its listener
       // refreshes rows for this same event and must not lose that request/state.
       void loadSchema(detail.workspaceId, controller).catch(
@@ -531,16 +598,27 @@ export function WorkspaceApp({
             aria-label={t('workspace.switcher.label')}
             disabled={busy}
             onClick={() => {
+              if (!switcher)
+                overview?.workspaces.forEach((workspace) => {
+                  void loadKit(workspace.id);
+                });
               setSwitcher(!switcher);
             }}
           >
             <span className="workspace-logo" aria-hidden="true">
               {context?.workspace.name.slice(0, 2).toLocaleUpperCase('vi-VN')}
             </span>
-            <span>
-              {context?.workspace.name ?? t('workspace.switcher.label')}
+            <span className="workspace-switcher-text">
+              <span className="workspace-switcher-name">
+                {context?.workspace.name ?? t('workspace.switcher.label')}
+              </span>
+              {currentWorkspace && kits[currentWorkspace] && (
+                <span className="workspace-switcher-kit">
+                  {kits[currentWorkspace]}
+                </span>
+              )}
             </span>
-            <WorkspaceIcon kind="down" />
+            <WorkspaceIcon kind="updown" />
           </Button>
           <div className="workspace-account">{accountButton}</div>
         </div>
@@ -569,6 +647,32 @@ export function WorkspaceApp({
             <NavIcon name="house" />
             {t('nav.home')}
           </Button>
+          {schema?.modules.flatMap((module) =>
+            navigationViews(module).map((view) => (
+              <Button
+                key={view.entity}
+                aria-current={
+                  page === `collections/${view.entity}` ||
+                  page === `collections/${view.entity}/board`
+                    ? 'page'
+                    : undefined
+                }
+                disabled={busy || !context}
+                onClick={() => {
+                  if (context)
+                    void openWorkspace(context.workspace.id, viewTarget(view));
+                }}
+              >
+                {module.icon ? (
+                  <NavIcon name={module.icon} />
+                ) : (
+                  <span className="nav-pad" aria-hidden="true" />
+                )}
+                {metadataLabel(view.labelKey)}
+              </Button>
+            )),
+          )}
+          <div className="nav-sep" role="presentation" />
           <Button
             aria-current={page === 'apps' ? 'page' : undefined}
             disabled={busy || !context}
@@ -579,6 +683,16 @@ export function WorkspaceApp({
             <NavIcon name="layout-grid" />
             {t('nav.apps')}
           </Button>
+          <Button
+            aria-current={page === 'members' ? 'page' : undefined}
+            disabled={busy || !context}
+            onClick={() => {
+              if (context) void openWorkspace(context.workspace.id, 'members');
+            }}
+          >
+            <NavIcon name="users" />
+            {t('members.title')}
+          </Button>
           {can('commands.view_history') && (
             <Button
               aria-current={page === 'history' ? 'page' : undefined}
@@ -588,6 +702,7 @@ export function WorkspaceApp({
                   void openWorkspace(context.workspace.id, 'history');
               }}
             >
+              <span className="nav-pad" aria-hidden="true" />
               {t('commands.nav.history')}
             </Button>
           )}
@@ -601,51 +716,6 @@ export function WorkspaceApp({
             <NavIcon name="settings" />
             {t('nav.settings')}
           </Button>
-          <Button
-            aria-current={page === 'members' ? 'page' : undefined}
-            disabled={busy || !context}
-            onClick={() => {
-              if (context) void openWorkspace(context.workspace.id, 'members');
-            }}
-          >
-            <NavIcon name="users" />
-            {t('members.title')}
-          </Button>
-          {schema?.modules.flatMap((module) =>
-            module.views
-              .filter(
-                (view) =>
-                  view.kind === 'list' ||
-                  // A board without a list still gets a navigation entry.
-                  (view.kind === 'kanban' &&
-                    !module.views.some(
-                      (other) =>
-                        other.kind === 'list' && other.entity === view.entity,
-                    )),
-              )
-              .map((view) => (
-                <Button
-                  key={view.entity}
-                  aria-current={
-                    page === `collections/${view.entity}` ||
-                    page === `collections/${view.entity}/board`
-                      ? 'page'
-                      : undefined
-                  }
-                  disabled={busy || !context}
-                  onClick={() => {
-                    if (context)
-                      void openWorkspace(
-                        context.workspace.id,
-                        `collections/${view.entity}${view.kind === 'kanban' ? '/board' : ''}`,
-                      );
-                  }}
-                >
-                  {module.icon && <NavIcon name={module.icon} />}
-                  {metadataLabel(view.labelKey)}
-                </Button>
-              )),
-          )}
         </nav>
         <div className="sidebar-account">{overview?.email}</div>
       </aside>
@@ -824,6 +894,7 @@ export function WorkspaceApp({
                     return kanban ? (
                       <>
                         <RecordBoard
+                          icon={module?.icon}
                           key={`${context.workspace.id}/${entity}/board`}
                           workspaceId={context.workspace.id}
                           view={kanban}
@@ -900,6 +971,7 @@ export function WorkspaceApp({
                   return view ? (
                     <>
                       <CollectionList
+                        icon={module?.icon}
                         key={`${context.workspace.id}/${entity}`}
                         workspaceId={context.workspace.id}
                         view={view}
@@ -1048,7 +1120,16 @@ export function WorkspaceApp({
               aria-checked={workspace.id === context?.workspace.id}
               key={workspace.id}
               onClick={() => {
-                void openWorkspace(workspace.id, 'home', true);
+                if (workspace.id === context?.workspace.id) {
+                  setSwitcher(false);
+                  return;
+                }
+                const current = page.startsWith('collections/')
+                  ? (page.split('/')[1]?.split('.')[0] ?? null)
+                  : null;
+                void openWorkspace(workspace.id, 'home', true, {
+                  moduleId: current,
+                });
               }}
             >
               <span className="workspace-logo" aria-hidden="true">
@@ -1056,6 +1137,7 @@ export function WorkspaceApp({
               </span>
               <span className="workspace-menu-name">
                 {workspace.name}
+                {kits[workspace.id] && <small>{kits[workspace.id]}</small>}
                 <small>{t(`workspace.role.${workspace.role}`)}</small>
               </span>
               {workspace.id === context?.workspace.id && (

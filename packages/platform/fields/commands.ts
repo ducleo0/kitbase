@@ -1,0 +1,499 @@
+// Commands that manage workspace custom field definitions (ADR-021 §6, §7;
+// ADR-025 §1, §3.2). Values are written by each module's own commands later.
+import { sql, type Transaction } from 'kysely';
+import { z } from 'zod';
+import { defineCommand, type CommandContext } from '../../sdk/src/command.js';
+import type { ModuleManifest } from '../../sdk/src/module.js';
+import {
+  createOptions,
+  CUSTOM_FIELD_KINDS,
+  CUSTOM_FIELD_LIMIT,
+  customFieldCodes,
+  defineInputSchema,
+  keyBase,
+  OPTION_KINDS,
+  restoreOptions,
+  storedOptionsSchema,
+  uniqueKey,
+  updateInputSchema,
+  updateOptions,
+  type StoredOption,
+} from './definition.js';
+
+export const customFieldPermission = 'platform.manage_custom_fields';
+export const customFieldAggregateType = 'custom_field';
+export const customFieldCommandNames = {
+  define: 'platform.define_custom_field',
+  update: 'platform.update_custom_field',
+  archive: 'platform.archive_custom_field',
+  restore: 'platform.restore_custom_field',
+  revertUpdate: 'platform.revert_custom_field_update',
+} as const;
+export const customFieldEventNames = {
+  defined: 'platform.custom_field_defined',
+  updated: 'platform.custom_field_updated',
+  archived: 'platform.custom_field_archived',
+  restored: 'platform.custom_field_restored',
+} as const;
+
+// ADR-021 §7, ADR-025 §3.2: never the label (business information).
+const eventPayload = z.strictObject({
+  fieldId: z.uuid(),
+  entity: z.string(),
+  key: z.string(),
+  kind: z.string(),
+  pii: z.boolean(),
+  scale: z.number().int().optional(),
+  target: z.string().optional(),
+  multiple: z.boolean().optional(),
+});
+export const customFieldEvents = Object.values(customFieldEventNames).map(
+  (type) => ({
+    type,
+    version: 1,
+    aggregateType: customFieldAggregateType,
+    payload: eventPayload,
+  }),
+);
+
+/** Modules active for the workspace, read under the lifecycle lock. */
+export type ActiveModules = <Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+) => Promise<readonly ModuleManifest[]>;
+
+type Context = CommandContext<unknown>;
+interface FieldRow {
+  id: string;
+  entity: string;
+  key: string;
+  kind: string;
+  label: string;
+  pii: boolean;
+  enum_values: StoredOption[] | null;
+  scale: number | null;
+  target: string | null;
+  multiple: boolean | null;
+  position: number;
+  status: 'active' | 'archived';
+  revision: number;
+}
+
+const fieldId = z.strictObject({ fieldId: z.uuid() });
+const snapshotRef = z.strictObject({
+  fieldId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+const base = {
+  permission: customFieldPermission,
+  visibility: 'public' as const,
+  risk: 'write' as const,
+};
+
+/** Owner-only (ADR-021 §6): recheck the live membership under the command. */
+async function authorize(ctx: Context) {
+  if (
+    ctx.actor.kind !== 'user' ||
+    !ctx.actor.permissions.has(customFieldPermission)
+  )
+    ctx.reject('workspace.forbidden');
+  const owner =
+    await sql`select 1 from identity.member where workspace_id=${ctx.workspaceId} and account_id=${ctx.actor.accountId} and role='owner' and status='active'`.execute(
+      ctx.db,
+    );
+  if (!owner.rows.length) ctx.reject('workspace.forbidden');
+}
+
+function table(modules: readonly ModuleManifest[], entity: string) {
+  const [moduleId, name] = entity.split('.');
+  return modules.find((module) => module.id === moduleId)?.tables[name ?? ''];
+}
+
+/** The entity must be a table declaring `custom` of a module active now. */
+async function assertEntity(
+  ctx: Context,
+  activeModules: ActiveModules,
+  entity: string,
+  path: string,
+) {
+  const modules = await activeModules(ctx.db, ctx.workspaceId);
+  if (!table(modules, entity)?.custom)
+    ctx.reject(customFieldCodes.entityUnavailable, [path]);
+  return modules;
+}
+
+/** Serializes the limit check and key generation of one entity. */
+async function lockEntity(ctx: Context, entity: string) {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`platform.custom_field:${ctx.workspaceId}:${entity}`}, 0))`.execute(
+    ctx.db,
+  );
+}
+
+async function activeCount(ctx: Context, entity: string) {
+  const result = await sql<{
+    count: string;
+  }>`select count(*) as count from platform.custom_field where workspace_id=${ctx.workspaceId} and entity=${entity} and status='active'`.execute(
+    ctx.db,
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+async function lockField(ctx: Context, id: string): Promise<FieldRow> {
+  const result =
+    await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${ctx.workspaceId} and id=${id} for update`.execute(
+      ctx.db,
+    );
+  const row = result.rows[0];
+  if (!row) return ctx.reject(customFieldCodes.notFound, ['fieldId']);
+  return row;
+}
+
+async function saveSnapshot(ctx: Context, row: FieldRow): Promise<string> {
+  const id = ctx.newId();
+  await sql`insert into platform.custom_field_snapshot(workspace_id,id,field_id,revision,label,pii,enum_values,position,created_at) values (${ctx.workspaceId},${id},${row.id},${row.revision},${row.label},${row.pii},${row.enum_values === null ? null : JSON.stringify(row.enum_values)}::jsonb,${row.position},${ctx.now()})`.execute(
+    ctx.db,
+  );
+  return id;
+}
+
+function emit(ctx: Context, type: string, row: FieldRow) {
+  ctx.emit(
+    type,
+    {
+      fieldId: row.id,
+      entity: row.entity,
+      key: row.key,
+      kind: row.kind,
+      pii: row.pii,
+      ...(row.scale === null ? {} : { scale: row.scale }),
+      ...(row.target === null ? {} : { target: row.target }),
+      ...(row.multiple === null ? {} : { multiple: row.multiple }),
+    },
+    { type: customFieldAggregateType, id: row.id },
+  );
+}
+
+async function setStatus(
+  ctx: Context,
+  row: FieldRow,
+  status: FieldRow['status'],
+) {
+  await sql`update platform.custom_field set status=${status},revision=${row.revision + 1},updated_at=${ctx.now()} where workspace_id=${ctx.workspaceId} and id=${row.id}`.execute(
+    ctx.db,
+  );
+}
+
+async function writeEditable(
+  ctx: Context,
+  row: FieldRow,
+  values: Pick<FieldRow, 'label' | 'pii' | 'position' | 'enum_values'>,
+) {
+  await sql`update platform.custom_field set label=${values.label},pii=${values.pii},position=${values.position},enum_values=${values.enum_values === null ? null : JSON.stringify(values.enum_values)}::jsonb,revision=${row.revision + 1},updated_at=${ctx.now()} where workspace_id=${ctx.workspaceId} and id=${row.id}`.execute(
+    ctx.db,
+  );
+}
+
+/**
+ * Commands are built by the composition root, which supplies the module
+ * activity reader (registry access); the manifest declares them with a
+ * placeholder, like the module lifecycle commands.
+ */
+export function createCustomFieldCommands(activeModules: ActiveModules) {
+  const define = defineCommand({
+    ...base,
+    name: customFieldCommandNames.define,
+    input: defineInputSchema,
+    output: z.strictObject({ fieldId: z.uuid(), key: z.string() }),
+    sources: ['admin', 'agent'],
+    agent: 'propose',
+    // Labels and option names are workspace data: never in the journal.
+    audit: {
+      input: ['entity', 'kind', 'pii', 'scale', 'target', 'multiple'],
+      output: ['fieldId', 'key'],
+    },
+    emits: [customFieldEventNames.defined],
+    inverse: {
+      kind: 'command',
+      build: ({ output }) => [
+        {
+          name: customFieldCommandNames.archive,
+          input: { fieldId: output.fieldId },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      const modules = await assertEntity(
+        ctx,
+        activeModules,
+        input.entity,
+        'entity',
+      );
+      // ADR-025 §3.2. S04 narrows this to tables declaring `relationTarget`.
+      if (
+        input.kind === 'relation' &&
+        (!input.target || !table(modules, input.target)?.titleField)
+      )
+        ctx.reject(customFieldCodes.targetUnavailable, ['target']);
+      await lockEntity(ctx, input.entity);
+      const existing = await sql<{
+        key: string;
+        status: string;
+        position: number;
+      }>`select key,status,position from platform.custom_field where workspace_id=${ctx.workspaceId} and entity=${input.entity}`.execute(
+        ctx.db,
+      );
+      if (
+        existing.rows.filter((row) => row.status === 'active').length >=
+        CUSTOM_FIELD_LIMIT
+      )
+        ctx.reject(customFieldCodes.limitReached, ['entity']);
+      const key = uniqueKey(
+        keyBase(input.label),
+        new Set(existing.rows.map((row) => row.key)),
+      );
+      const row: FieldRow = {
+        id: ctx.newId(),
+        entity: input.entity,
+        key,
+        kind: input.kind,
+        label: input.label,
+        pii: input.pii,
+        enum_values: OPTION_KINDS.has(input.kind)
+          ? createOptions(input.enumValues ?? [])
+          : null,
+        scale: input.kind === 'number' ? (input.scale ?? null) : null,
+        target: input.kind === 'relation' ? (input.target ?? null) : null,
+        multiple: input.kind === 'relation' ? (input.multiple ?? null) : null,
+        position: Math.max(-1, ...existing.rows.map((r) => r.position)) + 1,
+        status: 'active',
+        revision: 1,
+      };
+      const now = ctx.now();
+      await sql`insert into platform.custom_field(workspace_id,id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision,created_at,updated_at) values (${ctx.workspaceId},${row.id},${row.entity},${row.key},${row.kind},${row.label},${row.pii},${row.enum_values === null ? null : JSON.stringify(row.enum_values)}::jsonb,${row.scale},${row.target},${row.multiple},${row.position},'active',1,${now},${now})`.execute(
+        ctx.db,
+      );
+      emit(ctx, customFieldEventNames.defined, row);
+      return { fieldId: row.id, key: row.key };
+    },
+  });
+
+  const update = defineCommand({
+    ...base,
+    name: customFieldCommandNames.update,
+    input: updateInputSchema,
+    output: z.strictObject({ fieldId: z.uuid(), snapshotId: z.uuid() }),
+    sources: ['admin', 'agent'],
+    agent: 'propose',
+    audit: {
+      input: ['fieldId', 'pii', 'position'],
+      output: ['fieldId', 'snapshotId'],
+    },
+    emits: [customFieldEventNames.updated],
+    inverse: {
+      kind: 'command',
+      build: ({ output }) => [
+        {
+          name: customFieldCommandNames.revertUpdate,
+          input: { fieldId: output.fieldId, snapshotId: output.snapshotId },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      const row = await lockField(ctx, input.fieldId);
+      await assertEntity(ctx, activeModules, row.entity, 'fieldId');
+      if (row.status !== 'active')
+        ctx.reject(customFieldCodes.archived, ['fieldId']);
+      let options = row.enum_values;
+      if (input.enumValues) {
+        if (!OPTION_KINDS.has(row.kind) || !row.enum_values)
+          return ctx.reject(customFieldCodes.optionsNotAllowed, ['enumValues']);
+        const result = updateOptions(
+          storedOptionsSchema.parse(row.enum_values),
+          input.enumValues,
+        );
+        if (!result.ok) return ctx.reject(result.code, ['enumValues']);
+        options = result.options;
+      }
+      const snapshotId = await saveSnapshot(ctx, row);
+      const next = {
+        label: input.label ?? row.label,
+        pii: input.pii ?? row.pii,
+        position: input.position ?? row.position,
+        enum_values: options,
+      };
+      await writeEditable(ctx, row, next);
+      emit(ctx, customFieldEventNames.updated, { ...row, ...next });
+      return { fieldId: row.id, snapshotId };
+    },
+  });
+
+  // ADR-021 §6 "Chính nó với giá trị từ snapshot": the inverse of an update
+  // reapplies the editable values saved before it. Internal, undo only, so
+  // labels never travel through the journal.
+  const revertUpdate = defineCommand({
+    ...base,
+    name: customFieldCommandNames.revertUpdate,
+    visibility: 'internal',
+    input: snapshotRef,
+    output: z.strictObject({ fieldId: z.uuid(), snapshotId: z.uuid() }),
+    sources: ['undo'],
+    agent: 'forbidden',
+    audit: {
+      input: ['fieldId', 'snapshotId'],
+      output: ['fieldId', 'snapshotId'],
+    },
+    emits: [customFieldEventNames.updated],
+    inverse: {
+      kind: 'command',
+      build: ({ output }) => [
+        {
+          name: customFieldCommandNames.revertUpdate,
+          input: { fieldId: output.fieldId, snapshotId: output.snapshotId },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      const snapshot = (
+        await sql<
+          Pick<FieldRow, 'label' | 'pii' | 'position' | 'enum_values'>
+        >`select label,pii,position,enum_values from platform.custom_field_snapshot where workspace_id=${ctx.workspaceId} and id=${input.snapshotId} and field_id=${input.fieldId}`.execute(
+          ctx.db,
+        )
+      ).rows[0];
+      if (!snapshot)
+        return ctx.reject(customFieldCodes.snapshotNotFound, ['snapshotId']);
+      const row = await lockField(ctx, input.fieldId);
+      await assertEntity(ctx, activeModules, row.entity, 'fieldId');
+      const snapshotId = await saveSnapshot(ctx, row);
+      const next = {
+        label: snapshot.label,
+        pii: snapshot.pii,
+        position: snapshot.position,
+        enum_values:
+          snapshot.enum_values && row.enum_values
+            ? restoreOptions(
+                storedOptionsSchema.parse(snapshot.enum_values),
+                storedOptionsSchema.parse(row.enum_values),
+              )
+            : row.enum_values,
+      };
+      await writeEditable(ctx, row, next);
+      emit(ctx, customFieldEventNames.updated, { ...row, ...next });
+      return { fieldId: row.id, snapshotId };
+    },
+  });
+
+  const archive = defineCommand({
+    ...base,
+    name: customFieldCommandNames.archive,
+    input: fieldId,
+    output: fieldId,
+    sources: ['admin', 'agent', 'undo'],
+    agent: 'propose',
+    audit: { input: ['fieldId'], output: ['fieldId'] },
+    emits: [customFieldEventNames.archived],
+    inverse: {
+      kind: 'command',
+      build: ({ output }) => [
+        {
+          name: customFieldCommandNames.restore,
+          input: { fieldId: output.fieldId },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      const row = await lockField(ctx, input.fieldId);
+      await assertEntity(ctx, activeModules, row.entity, 'fieldId');
+      if (row.status !== 'active')
+        ctx.reject(customFieldCodes.archived, ['fieldId']);
+      await setStatus(ctx, row, 'archived');
+      emit(ctx, customFieldEventNames.archived, row);
+      return { fieldId: row.id };
+    },
+  });
+
+  const restore = defineCommand({
+    ...base,
+    name: customFieldCommandNames.restore,
+    input: fieldId,
+    output: fieldId,
+    sources: ['admin', 'agent', 'undo'],
+    agent: 'propose',
+    audit: { input: ['fieldId'], output: ['fieldId'] },
+    emits: [customFieldEventNames.restored],
+    inverse: {
+      kind: 'command',
+      build: ({ output }) => [
+        {
+          name: customFieldCommandNames.archive,
+          input: { fieldId: output.fieldId },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      const row = await lockField(ctx, input.fieldId);
+      await assertEntity(ctx, activeModules, row.entity, 'fieldId');
+      if (row.status !== 'archived')
+        ctx.reject(customFieldCodes.notArchived, ['fieldId']);
+      await lockEntity(ctx, row.entity);
+      if ((await activeCount(ctx, row.entity)) >= CUSTOM_FIELD_LIMIT)
+        ctx.reject(customFieldCodes.limitReached, ['fieldId']);
+      await setStatus(ctx, row, 'active');
+      emit(ctx, customFieldEventNames.restored, row);
+      return { fieldId: row.id };
+    },
+  });
+
+  return [define, update, archive, restore, revertUpdate];
+}
+
+export interface CustomFieldDefinition {
+  id: string;
+  key: string;
+  kind: (typeof CUSTOM_FIELD_KINDS)[number];
+  label: string;
+  pii: boolean;
+  position: number;
+  enumValues?: StoredOption[];
+  scale?: number;
+  target?: string;
+  multiple?: boolean;
+}
+const knownKinds: ReadonlySet<string> = new Set(CUSTOM_FIELD_KINDS);
+
+/**
+ * Active definitions of one entity in display order: the single source for
+ * metadata, reads and writes (S02, S03). Archived fields are absent; a kind
+ * this release does not know is skipped (ADR-021 §8.4). RLS applies.
+ */
+export async function readActiveCustomFields<Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+  entity: string,
+): Promise<CustomFieldDefinition[]> {
+  const rows =
+    await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${workspaceId} and entity=${entity} and status='active' order by position, key`.execute(
+      db,
+    );
+  return rows.rows
+    .filter((row) => knownKinds.has(row.kind))
+    .map((row) => ({
+      id: row.id,
+      key: row.key,
+      kind: row.kind as CustomFieldDefinition['kind'],
+      label: row.label,
+      pii: row.pii,
+      position: row.position,
+      ...(row.enum_values
+        ? { enumValues: storedOptionsSchema.parse(row.enum_values) }
+        : {}),
+      ...(row.scale === null ? {} : { scale: row.scale }),
+      ...(row.target === null ? {} : { target: row.target }),
+      ...(row.multiple === null ? {} : { multiple: row.multiple }),
+    }));
+}

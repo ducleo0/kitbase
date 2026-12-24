@@ -67,6 +67,8 @@ const tenantFixtures = new Set([
   'platform.module_install',
   'platform.kit_install',
   'platform.workspace_overlay',
+  'platform.custom_field',
+  'platform.custom_field_snapshot',
   'platform.dispatch_cursor',
   'platform.processed_event',
   'platform.consumer_cursor',
@@ -325,6 +327,16 @@ beforeAll(async () => {
       );
       await sql`insert into platform.dispatch_cursor(workspace_id,subscriber,aggregate_type,aggregate_id,last_seq)
         values (${workspaceId},'tenant_probe.fixture','record',${crypto.randomUUID()},1)`.execute(
+        db,
+      );
+      // C16-S01: workspace custom field definition and its undo snapshot.
+      const fieldId = crypto.randomUUID();
+      await sql`insert into platform.custom_field(workspace_id,id,entity,key,kind,label,pii,position,status,revision,created_at,updated_at)
+        values (${workspaceId},${fieldId},'tenant_probe.record','probe','text','Probe',false,0,'active',1,now(),now())`.execute(
+        db,
+      );
+      await sql`insert into platform.custom_field_snapshot(workspace_id,id,field_id,revision,label,pii,position,created_at)
+        values (${workspaceId},${crypto.randomUUID()},${fieldId},1,'Probe',false,0,now())`.execute(
         db,
       );
       await sql`insert into platform.processed_event(workspace_id,subscriber,event_id)

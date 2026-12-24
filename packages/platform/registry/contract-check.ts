@@ -1,6 +1,7 @@
 import {
   adminContract,
   canonical,
+  customTables,
   type Json,
   type JsonObject,
   type ManifestSnapshot,
@@ -426,6 +427,14 @@ export function contractChange(
       if (change === 'major') return change;
     }
   }
+  // ADR-021 §3: workspace fields depend on a table accepting them, so
+  // withdrawing `custom` is breaking and adding it is an addition.
+  const customBefore = new Set(customTables(previous.manifest));
+  const customAfter = new Set(customTables(current.manifest));
+  if ([...customBefore].some((table) => !customAfter.has(table)))
+    return 'major';
+  if ([...customAfter].some((table) => !customBefore.has(table)))
+    change = highest(change, 'minor');
   return highest(
     change,
     adminChange(

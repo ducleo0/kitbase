@@ -153,6 +153,8 @@ const table = z.strictObject({
   labelKey: text,
   titleField: id.optional(),
   aggregateRoot: z.boolean().optional(),
+  // ADR-021 §3 (manifest 1.3): the table accepts fields added by a workspace.
+  custom: z.literal(true).optional(),
   columns: z.record(id, column),
 });
 const tool = z.strictObject({
@@ -535,9 +537,21 @@ export function validateModuleManifest(
         'must belong to sorts',
       );
   }
-  for (const [name, table] of Object.entries(manifest.tables))
+  for (const [name, table] of Object.entries(manifest.tables)) {
     if (table.titleField && !table.columns[table.titleField])
       fail(`tables.${name}.titleField`, 'unknown column');
+    // ADR-021 §3: only a main table with its own list query opts in.
+    if (
+      table.custom &&
+      !manifest.queries.some(
+        (query) =>
+          query.collection &&
+          isListCollection(query.collection) &&
+          query.collection.entity === `${manifest.id}.${name}`,
+      )
+    )
+      fail(`tables.${name}.custom`, 'requires a list query on the table');
+  }
   // ADR-026 §3.1, §4, §5: derived, auto-number and docref columns.
   for (const [tableName, table] of Object.entries(manifest.tables))
     for (const [field, column] of Object.entries(table.columns)) {
