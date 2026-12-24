@@ -47,12 +47,32 @@
 | Mở, đi tiếp | `arrow-right` | Dòng dẫn sang màn khác |
 | Mở rộng, chọn trong danh sách | `chevron-down` | Ô chọn, menu |
 | Đã chọn trong menu | `check` | KO11 |
+| Sắp xếp | `arrow-up-down` | Nút Sắp xếp trên thanh chế độ xem (#232) |
+| Mở trang đầy đủ | `maximize-2` | Đầu side panel xem nhanh (#232, KP14) |
+| Mở điều hướng | `menu` | Nút mở điều hướng ở điện thoại (thay ký tự ☰ của prototype C05) |
+| Quay về | `arrow-left` | "Về danh sách", nút lùi ở form (#232) |
+
+## Kiểu trường (đầu cột bảng lưới, nhãn trường ở side panel)
+
+Thêm 24/12/2026 (#232, KP2). Icon theo **kiểu trường** của manifest, không theo tên trường; module không chọn icon riêng cho cột. Cố ý khác icon việc làm cùng chủ đề để một icon không mang hai khái niệm (KI8): trường số điện thoại là `smartphone`, việc gọi điện là `phone`; trường email là `at-sign`, việc gửi thư là `mail`.
+
+| Kiểu trường | Icon Lucide |
+|---|---|
+| Chữ ngắn (`text`), gồm cột tên | `type` |
+| Chữ dài (`textarea`, `longtext`) | `align-left` |
+| Số điện thoại (`tel`) | `smartphone` |
+| Email (`email`) | `at-sign` |
+| Lựa chọn, trạng thái (`choice`, trường của máy trạng thái) | `square-chevron-down` |
+| Ngày (`date`) | `calendar` |
+| Ngày giờ (`datetime`) | `calendar-clock` |
+| Liên kết bản ghi (`ref`) | `link-2` |
+| Thành viên (`member`) | `circle-user-round` |
 
 ## Thông báo và trạng thái
 
 | Khái niệm | Icon Lucide | Ghi chú |
 |---|---|---|
-| Thông tin | `info` | Hộp lưu ý thông tin |
+| Thông tin | `info` | Hộp lưu ý thông tin; dải "danh sách đã lệch" sau khi sửa ô (#232) |
 | Lỗi, cần chú ý, quá hạn | `circle-alert` | Đi cùng tông KM5 |
 | Xong | `circle-check` | Vòng tick (KM7) |
 | Chưa làm, đang chờ | `circle` | Vòng rỗng (KM7) |

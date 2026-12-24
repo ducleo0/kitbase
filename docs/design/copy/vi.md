@@ -25,6 +25,8 @@
 | đang bật, đang tắt | enabled, disabled, active, inactive | Trạng thái của một ứng dụng đã cài |
 | liên hệ | contact, khách hàng (khi nói chung) | Người hoặc đơn vị trong danh bạ chung của doanh nghiệp |
 | công việc, việc | task, nhiệm vụ | "Công việc" là tên ứng dụng; trong câu dùng "việc" |
+| chế độ xem | view, góc nhìn, khung nhìn | Cách lọc có tên sẵn của một danh sách, do ứng dụng khai: "Tất cả", "Của tôi", "Trễ hạn" (#232) |
+| xem nhanh | side panel, quick view, bảng bên | Khung bên phải mở bản ghi mà vẫn giữ bảng (#232) |
 
 ## C01 · Chung (`common.*`, `nav.*`)
 
@@ -524,6 +526,43 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.change_error` | Chưa đổi được trạng thái. Thẻ đã trở về cột cũ. Thử lại khi có kết nối. |
 | `admin.transition_denied` | Chưa thể chuyển thẳng tới trạng thái này. Chọn trạng thái được phép trong menu trên thẻ. |
 | `admin.column_empty` | Chưa có bản ghi ở trạng thái này. |
+| `admin.views` | Chế độ xem |
+| `admin.view_count` | {view} · {count} |
+| `admin.filter_short` | Lọc |
+| `admin.filter_by` | Lọc theo |
+| `admin.filter_chip` | {field}: {value} |
+| `admin.filter_remove` | Bỏ lọc {field} |
+| `admin.sort` | Sắp xếp |
+| `admin.sort_by` | Sắp xếp theo |
+| `admin.sort_asc` | Tăng dần |
+| `admin.sort_desc` | Giảm dần |
+| `admin.sort_chip` | Sắp xếp: {field}, {direction} |
+| `admin.sort_remove` | Bỏ sắp xếp |
+| `admin.updated_at` | Lần cập nhật |
+| `admin.grid_hint` | Dùng phím mũi tên để đi giữa các ô. Enter để sửa ô, hoặc mở xem nhanh khi đứng ở cột tên. |
+| `admin.resize_column` | Đổi độ rộng cột {field} |
+| `admin.quick_view` | Xem nhanh {name} |
+| `admin.close_quick_view` | Đóng xem nhanh |
+| `admin.open_full` | Mở trang đầy đủ |
+| `admin.fields` | Thông tin |
+| `admin.select_row` | Chọn {name} |
+| `admin.select_all` | Chọn mọi dòng đang hiện |
+| `admin.selected` | Đã chọn {count} |
+| `admin.clear_selection` | Bỏ chọn tất cả |
+| `admin.bulk_change_state` | Đổi trạng thái {count} bản ghi |
+| `admin.bulk_changed` | Đã đổi trạng thái {count} bản ghi |
+| `admin.bulk_no_common` | Các bản ghi đã chọn không có trạng thái chung để chuyển tới. Bỏ bớt lựa chọn rồi thử lại. |
+| `admin.cell_save` | Lưu thay đổi |
+| `admin.cell_saved` | Đã đổi {field} của {name} |
+| `admin.cell_save_error` | Chưa lưu được {field}. Giá trị bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm Lưu thay đổi để thử lại. |
+| `admin.cell_unsaved` | Chưa lưu |
+| `admin.undo_stale` | Chưa hoàn tác được vì {name} đã được sửa tiếp sau lần này. Sửa lại trực tiếp trên ô nếu cần. |
+| `admin.stale_notice` | Có dòng vừa sửa không còn đúng thứ tự hoặc bộ lọc đang xem. Làm mới danh sách để sắp lại. |
+| `admin.row_outside` | Ngoài bộ lọc |
+| `admin.demo.twenty_title` | C05 · Admin kiểu bảng tính (đề xuất #232) |
+| `admin.demo.width` | Khổ xem thử |
+| `admin.demo.width_auto` | Theo cửa sổ |
+| `admin.demo.undo_stale` | Hoàn tác khi đã sửa tiếp |
 | `admin.demo.title` | C05 · Xem thử admin dùng chung |
 | `admin.demo.screen` | Màn xem thử |
 | `admin.demo.state` | Trạng thái xem thử |
