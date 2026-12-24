@@ -1,7 +1,7 @@
 # C14 · Vận hành bản tự host: stories và tiêu chí nghiệm thu
 
-> Trạng thái: **spec chờ duyệt** (PR #209) · PM · 23/12/2026 · Nguồn: [brief](brief.md), PDR-005, `roadmap.md` Q6.
-> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Chưa tạo issue: tạo sau khi PR #209 merge; S01–S06, S08 giữ `status:draft` tới khi ADR #167 duyệt.
+> Trạng thái: **spec đã duyệt** (PR #209, merge 23/12/2026); **ADR-023 đã duyệt** (PR #212) · PM · 24/12/2026 · Nguồn: [brief](brief.md), PDR-005, `roadmap.md` Q6, [ADR-023](../../../architecture/adr/ADR-023-nang-cap-sao-luu-khoi-phuc-tu-host.md).
+> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Issue: ISSUE_LIST. `status:ready` chỉ S01 (chỉ còn chờ C15-S02 #162, đang review ở PR #214); còn lại `status:draft` tới khi story đứng trước merge.
 > "Người quản trị bản cài" là người chạy lệnh trên máy chủ (bản đầu: mình cài hộ, Q1). "Dữ liệu mẫu đủ loại" là bộ dữ liệu QA dựng sẵn gồm ≥ 2 workspace, thành viên hai vai trò, liên hệ, việc ở mọi trạng thái, lời mời đang chờ, nhật ký có dòng đã hoàn tác. Tên lệnh, định dạng file, cách quay về do Tech Lead chốt trong ADR #167; tiêu chí dưới đây chỉ nói kết quả. Con số ghi (C14-Qn) đã chốt 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, brief mục "Quyết định").
 >
 > **Thay đổi khi PM soát độc lập (23/12/2026):**
@@ -10,13 +10,18 @@
 > - S04 ca 7: ghi "mã kiểm đi kèm bản phát hành (ADR-022 §1)" thay cho tên file.
 > - S06 ca 3: ngưỡng "2 ngày" đổi thành "hai khoảng sao lưu theo lịch" (mặc định 48 giờ), vì lịch cấu hình được (C14-Q2).
 > - S07: ca 1 thêm nhịp chép ra ngoài và nhịp kiểm tình trạng (C14-Q1, N62); thêm ca 8 đo mục tiêu "≤ 5 phút biết phần nào hỏng" của brief.
+>
+> **Sửa theo ADR-023 khi tạo issue (24/12/2026, Tech Lead nêu ở ADR-023 "Việc phải làm thêm"):**
+> - S04 ca 2: thứ tự đổi thành "dừng nhận người dùng → sao lưu" (ADR-023 §2: sao lưu sau khi dừng để bản `pre-upgrade` khớp đúng dữ liệu lúc dừng). Kết quả ca 2 và ca 4 giữ nguyên.
+> - S04 ca 6: ghi rõ bản đầu chỉ nâng thẳng từ bản phát hành ngay trước (ADR-023 §4, `minUpgradeFrom`); cũ hơn thì từ chối trước khi sao lưu hay đổi gì và nói bản trung gian. Bỏ nhánh "hoặc nâng được".
+> - "ADR #167" trong bảng phụ thuộc đổi thành ADR-023 (đã duyệt). Mỗi story có dòng **ADR** trỏ tới mục ADR-023 theo bảng "Mục ADR theo story".
 
 ## Thứ tự
 
 ```mermaid
 flowchart LR
   C15["C15-S02 · Gói cài"] --> S01
-  ADR["ADR #167"] --> S01
+  ADR["ADR-023"] --> S01
   S01["S01 · Sao lưu một lệnh"] --> S02["S02 · Khôi phục"]
   S01 --> S03["S03 · Sao lưu theo lịch"]
   S01 --> S04["S04 · Cập nhật một lệnh"]
@@ -29,14 +34,14 @@ flowchart LR
 
 | Story | Chờ thêm | Cần UX | Cần ADR |
 |---|---|---|---|
-| S01 | C15-S02 (#162), ADR #167 | Không | **Có** (nội dung, định dạng, nơi lưu) |
-| S02 | S01 | Không | **Có** (khôi phục khác phiên bản) |
-| S03 | S01, C14-Q1, C14-Q2 | Không | **Có** (lịch chạy ở đâu) |
-| S04 | S01, ADR #167 | Không (lỗi kết nối dùng câu báo đã có) | **Có** (nâng qua nhiều bản, ADR-016 §5) |
-| S05 | S02, S04 | Không | **Có** (cách quay về) |
-| S06 | C15-S02, S03 | Không | **Có** (gom log không có dữ liệu cá nhân) |
-| S07 | S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài | Không | Không |
-| S08 | S02, S04; một bản phát hành trước có gói cài | Không | Không (dùng ADR #167) |
+| S01 | C15-S02 (#162) | Không | ADR-023 §6, §8 (đã duyệt) |
+| S02 | S01 | Không | ADR-023 §7 |
+| S03 | S01 (C14-Q1, C14-Q2 đã chốt) | Không | ADR-023 §6 |
+| S04 | S01 | Không (lỗi kết nối dùng câu báo đã có) | ADR-023 §1–§5 |
+| S05 | S02, S04 | Không | ADR-023 §2 (quay về, `rollback`), `cleanup` |
+| S06 | C15-S02, S03 | Không | ADR-023 §8 |
+| S07 | S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài | Không | Không (dùng ADR-023 §6, §7, §8, §9) |
+| S08 | S02, S04; một bản phát hành trước có gói cài | Không | Không (dùng ADR-023 §4, §10) |
 
 S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu gần nhất).
 
@@ -57,7 +62,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan. Agent, API và người dùng trên web không gọi được sao lưu.
 **Ngoài phạm vi:** sao lưu theo lịch (S03); đẩy ra dịch vụ ngoài (C14-Q1, N57); sao lưu riêng một workspace.
-**Phụ thuộc:** C15-S02; ADR #167. **Size:** core.
+**Phụ thuộc:** C15-S02 (#162); ADR-023 (đã duyệt). **ADR:** §6, §8. **Size:** core.
 
 ---
 
@@ -78,7 +83,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** khôi phục riêng một workspace hoặc một bản ghi (N61); khôi phục từ dịch vụ lưu trữ ngoài.
-**Phụ thuộc:** S01. **Size:** core.
+**Phụ thuộc:** S01. **ADR:** §7. **Size:** core.
 
 ---
 
@@ -97,7 +102,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** tự đẩy bản sao lưu ra ngoài (C14-Q1); gửi email hay tin nhắn khi sao lưu thất bại (N54).
-**Phụ thuộc:** S01; C14-Q1, C14-Q2 (đã chốt). **Size:** core.
+**Phụ thuộc:** S01; C14-Q1, C14-Q2 (đã chốt). **ADR:** §6. **Size:** core.
 
 ---
 
@@ -108,11 +113,11 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 **Tiêu chí chấp nhận**
 
 1. Given bản cài đang chạy phiên bản trước có dữ liệu mẫu đủ loại và gói của phiên bản mới đã tải về máy theo hướng dẫn, When chạy lệnh cập nhật, Then lệnh hiện phiên bản hiện tại → phiên bản mới, đòi xác nhận; không xác nhận thì không đổi gì.
-2. Given đã xác nhận, When cập nhật chạy, Then thứ tự là: kiểm cấu hình → **sao lưu** (như S01) → dừng nhận người dùng → migration và đăng ký module/kit → kiểm tương thích module của **mọi workspace đã cài** → mở lại cho người dùng. Bước nào lỗi thì dừng ở bước đó.
+2. Given đã xác nhận, When cập nhật chạy, Then thứ tự là: kiểm cấu hình → dừng nhận người dùng → **sao lưu** (như S01) → migration và đăng ký module/kit → kiểm tương thích module của **mọi workspace đã cài** → mở lại cho người dùng. Bước nào lỗi thì dừng ở bước đó.
 3. Given cập nhật xong, When Chủ đăng nhập lại, Then mọi dữ liệu, thành viên, module/kit đã cài còn nguyên; tạo, sửa, đổi trạng thái, hoàn tác chạy được trên dữ liệu cũ; dòng nhật ký cũ vẫn xem được.
 4. Given sao lưu trước khi nâng thất bại, When cập nhật, Then không nâng; bản cài cũ vẫn chạy như trước.
 5. Given migration lỗi hoặc một module đã cài ở workspace nào đó không tương thích với code mới (ví dụ đổi major chưa có kế hoạch chuyển đổi, ADR-016 §5), When cập nhật, Then **không mở cho người dùng** ở phiên bản mới; lệnh báo bước lỗi và cách quay về (S05); không xoá hay tự tắt module của workspace nào.
-6. Given bản cài ở phiên bản cũ hơn bản trước một bậc (ví dụ nâng qua hai bản phát hành), When cập nhật, Then hoặc nâng được như ca 3, hoặc từ chối **trước khi** sao lưu và đổi gì, nói rõ phải nâng qua phiên bản nào (theo ADR).
+6. Given bản cài ở phiên bản cũ hơn bản phát hành ngay trước bản mới (ví dụ bỏ qua một bản phát hành), When cập nhật, Then từ chối **trước khi** sao lưu hay đổi gì, nói rõ phiên bản trung gian phải nâng lên trước. Bản đầu chỉ nâng thẳng từ bản phát hành ngay trước (ADR-023 §4).
 7. Given gói tải về không khớp mã kiểm đi kèm bản phát hành (ADR-022 §1) hoặc cũ hơn phiên bản đang chạy, When cập nhật, Then từ chối, không đổi gì.
 8. Given người dùng đang dùng lúc cập nhật dừng nhận người dùng, When họ lưu một bản ghi, Then thấy câu báo lỗi kết nối đã có (`admin.save_error`), nội dung đang nhập vẫn còn; sau khi mở lại, bấm lưu lần nữa thì lưu được đúng một lần (chống trùng C03).
 9. Given chạy lại lệnh cập nhật lên đúng phiên bản đang chạy, When chạy, Then không lỗi, không nhân đôi dữ liệu, không tạo thêm bản sao lưu ngoài ý muốn.
@@ -120,7 +125,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan. Bản nháp do agent soạn trước khi nâng (khi có C08) tuân theo kiểm độ mới của ADR-016 §5; story này không thêm gì cho agent.
 **Ngoài phạm vi:** bản cài tự kiểm có bản mới (N56); nâng không gián đoạn (N60); chuyển đổi major module (N58); hạ phiên bản.
-**Phụ thuộc:** S01; ADR #167; C15-S02 (#162). **Size:** core.
+**Phụ thuộc:** S01; C15-S02 (#162); ADR-023 (đã duyệt). **ADR:** §1, §2, §3, §4, §5. **Size:** core.
 
 ---
 
@@ -139,7 +144,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** quay về mà giữ được thay đổi làm sau lúc nâng; hạ về phiên bản cũ hơn bản ngay trước.
-**Phụ thuộc:** S02, S04. **Size:** core.
+**Phụ thuộc:** S02, S04. **ADR:** §2 (quay về tự động, `rollback`, giới hạn), `cleanup`. **Size:** core.
 
 ---
 
@@ -159,7 +164,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan. Agent và người dùng trên web không xem được tình trạng bản cài (N53).
 **Ngoài phạm vi:** gửi dấu vết tự động về Kitbase; cảnh báo chủ động qua email, Zalo (N54); trang tình trạng trên web (N53).
-**Phụ thuộc:** C15-S02 (#162); S03 (mục sao lưu ở ca 1, 3). **Size:** core.
+**Phụ thuộc:** C15-S02 (#162); S03 (mục sao lưu ở ca 1, 3). **ADR:** §8. **Size:** core.
 
 ---
 
@@ -180,7 +185,7 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** video hướng dẫn; hướng dẫn cho Postgres có sẵn của khách.
-**Phụ thuộc:** S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài. **Size:** routine.
+**Phụ thuộc:** S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài. **ADR:** §6 (chép ra ngoài mỗi tuần), §7 (nghiệm thu diễn tập), §8 (nhịp `status`), §9. **Size:** routine.
 
 ---
 
@@ -198,4 +203,4 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** kiểm nâng qua nhiều bản phát hành cùng lúc (theo ADR, S04 ca 6); kiểm hiệu năng sao lưu trên dữ liệu lớn.
-**Phụ thuộc:** S02, S04; một bản phát hành trước có gói cài (C15-S02). **Size:** routine.
+**Phụ thuộc:** S02, S04; một bản phát hành trước có gói cài (C15-S02). **ADR:** §4 (`minUpgradeFrom`), §10. Sửa `.github/workflows` cần người dùng giao rõ. **Size:** routine.
