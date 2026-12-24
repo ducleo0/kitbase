@@ -8,7 +8,7 @@ import {
   readHistoryDetail,
 } from './history.js';
 import { previewFingerprint } from './preview.js';
-import { checkUndo, loadUndo, UndoRejection } from './undo.js';
+import { checkUndo, loadUndo, UndoRejection, type UndoItem } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
 import { readModuleConfigs } from '../registry/configuration.js';
 import { createHash, randomInt } from 'node:crypto';
@@ -32,6 +32,9 @@ import {
   type UserActor,
   type RegisteredCommand,
   type RejectionDetails,
+  type NestedRun,
+  type RowChange,
+  type Source,
 } from '../../sdk/src/index.js';
 import type { Tenancy } from '../tenancy/index.js';
 import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
@@ -284,6 +287,104 @@ function databaseCode(error: unknown): string | undefined {
   if ('code' in error && typeof error.code === 'string') return error.code;
   return 'cause' in error ? databaseCode(error.cause) : undefined;
 }
+const documentSeries = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
+const documentPrefix = /^[A-Z]{1,5}$/;
+/** ADR-026 §4: `prefix` + the number padded to at least 6 digits. */
+export function documentNumber(
+  prefix: string,
+  value: number | bigint | string,
+) {
+  return `${prefix}${String(value).padStart(6, '0')}`;
+}
+/**
+ * ADR-002 §3 authorization of one command for the batch actor and source.
+ * Also applied to a nested call made with `checkPermission` (ADR-026 §3.4).
+ */
+function permitted<Database>(
+  command: RegisteredCommand<Database>,
+  actor: CommandBatch['actor'],
+  source: Source,
+  previewOnly: boolean,
+): boolean {
+  if (command.permission === 'account')
+    return actor.kind === 'account' && source.kind === 'admin';
+  if (command.permission === 'public')
+    return actor.kind === 'customer' && source.kind === 'storefront';
+  if (actor.kind === 'user')
+    return (
+      ['admin', 'undo', ...(previewOnly ? ['agent'] : [])].includes(
+        source.kind,
+      ) && actor.permissions.has(command.permission)
+    );
+  return (
+    actor.kind === 'system' &&
+    ['rule', 'connector', 'system'].includes(source.kind)
+  );
+}
+/**
+ * ADR-026 §3.2: the inverse batch of a run. A `caller` command's inverse is
+ * built by the command that called it, which receives its nested runs in
+ * execution order; other commands keep building their own (ADR-002 §8).
+ */
+export function inverseCalls<Database>(
+  items: readonly UndoItem[],
+  changes: readonly (RowChange & { itemId: string })[],
+  registry: ReadonlyMap<string, RegisteredCommand<Database>>,
+): CommandBatch['commands'] {
+  const own = (id: string): RowChange[] =>
+    changes
+      .filter((change) => change.itemId === id)
+      .map((change) => ({
+        table: change.table,
+        rowId: change.rowId,
+        op: change.op,
+        ...(change.before ? { before: change.before } : {}),
+        ...(change.after ? { after: change.after } : {}),
+      }));
+  const parents = new Map(items.map((item) => [item.id, item.parent_item_id]));
+  const within = (item: UndoItem, ancestor: string) => {
+    for (
+      let parent = item.parent_item_id;
+      parent;
+      parent = parents.get(parent) ?? null
+    )
+      if (parent === ancestor) return true;
+    return false;
+  };
+  // History items arrive newest first; nested runs are listed oldest first.
+  const chronological = [...items].reverse();
+  const commands: CommandBatch['commands'] = [];
+  for (const item of items) {
+    const command = registry.get(item.name);
+    if (item.inverse_reason) throw new UndoRejection(item.inverse_reason);
+    if (!command) throw new UndoRejection('command.not_available');
+    if (command.inverse.kind === 'none')
+      throw new UndoRejection(command.inverse.reason);
+    if (command.inverse.kind === 'caller') {
+      if (item.depth === 0)
+        throw new UndoRejection('command.caller_at_top_level');
+      continue;
+    }
+    const nested: NestedRun[] = chronological
+      .filter((candidate) => within(candidate, item.id))
+      .map((candidate) => ({
+        name: candidate.name,
+        depth: candidate.depth - item.depth,
+        input: candidate.input,
+        output: candidate.output,
+        changes: own(candidate.id),
+      }));
+    commands.push(
+      ...command.buildInverse({
+        input: item.input,
+        output: item.output,
+        changes: own(item.id),
+        nested,
+      }),
+    );
+  }
+  return commands;
+}
 export class CommandBus<Database> {
   private readonly events = new Map<string, EventDefinition>();
   private readonly aggregates = new Map<string, AggregateDefinition>();
@@ -302,6 +403,30 @@ export class CommandBus<Database> {
         throw new Error('Invalid aggregate');
       this.aggregates.set(aggregate.type, Object.freeze({ ...aggregate }));
     }
+  }
+  /** Manifest columns of `<module>.<table>` carrying one of the flags. */
+  private machineColumns(
+    table: string,
+    flags: readonly ('derived' | 'autoNumber')[],
+  ): ReadonlySet<string> {
+    const [owner, name] = table.split('.');
+    const columns =
+      this.options.registry?.list().find((module) => module.id === owner)
+        ?.tables[name ?? '']?.columns ?? {};
+    return new Set(
+      Object.entries(columns)
+        .filter(([, column]) => flags.some((flag) => column[flag]))
+        .map(([field]) => field),
+    );
+  }
+  // ADR-026 §3.1: undo conflicts skip derived totals.
+  private readonly undoIgnored = (table: string) =>
+    this.machineColumns(table, ['derived']);
+  // ADR-026 Q2 (a), §4: approval ignores derived totals and issued numbers.
+  private fingerprint(preview: ChangeSetPreview): string {
+    return previewFingerprint(preview, (table) =>
+      this.machineColumns(table, ['derived', 'autoNumber']),
+    );
   }
   forAgent(): AgentCommandBus {
     return Object.freeze({
@@ -347,7 +472,7 @@ export class CommandBus<Database> {
       const history = await this.options.tenancy.withWorkspace(
         workspaceId,
         actor,
-        (tx) => checkUndo(tx, workspaceId, actor, runId),
+        (tx) => checkUndo(tx, workspaceId, actor, runId, this.undoIgnored),
       );
       if (history.run.undone_by_run_id)
         return {
@@ -361,29 +486,18 @@ export class CommandBus<Database> {
           .commands(workspaceId)
           .map((command) => [command.name, command]),
       );
-      const commands: CommandBatch['commands'] = [];
-      for (const item of history.items) {
-        const command = registry.get(item.name);
-        if (item.inverse_reason) throw new UndoRejection(item.inverse_reason);
-        if (!command) throw new UndoRejection('command.not_available');
-        if (command.inverse.kind === 'none')
-          throw new UndoRejection(command.inverse.reason);
-        commands.push(
-          ...command.buildInverse({
-            input: item.input,
-            output: item.output,
-            changes: history.changes
-              .filter((change) => change.command_run_item_id === item.id)
-              .map((change) => ({
-                table: change.table_name,
-                rowId: change.row_id,
-                op: change.op,
-                ...(change.before ? { before: change.before } : {}),
-                ...(change.after ? { after: change.after } : {}),
-              })),
-          }),
-        );
-      }
+      const commands = inverseCalls(
+        history.items,
+        history.changes.map((change) => ({
+          itemId: change.command_run_item_id,
+          table: change.table_name,
+          rowId: change.row_id,
+          op: change.op,
+          ...(change.before ? { before: change.before } : {}),
+          ...(change.after ? { after: change.after } : {}),
+        })),
+        registry,
+      );
       return await this.createDraft(
         {
           workspaceId,
@@ -491,7 +605,7 @@ export class CommandBus<Database> {
       batch,
       idAllocations: state.allocations,
       preview: state.preview,
-      fingerprint: previewFingerprint(state.preview),
+      fingerprint: this.fingerprint(state.preview),
       createdBy: batch.actor,
       createdAt,
       expiresAt: new Date(createdAt.getTime() + 7 * 86400000),
@@ -586,7 +700,7 @@ export class CommandBus<Database> {
     return {
       ...draft,
       preview: state.preview,
-      fingerprint: previewFingerprint(state.preview),
+      fingerprint: this.fingerprint(state.preview),
     };
   }
   async applyChangeSet(
@@ -794,26 +908,11 @@ export class CommandBus<Database> {
           command.agent === 'forbidden'
         )
           throw new Rejection('command.agent_forbidden');
-        const actor = batch.actor;
-        if (command.permission === 'account') {
-          if (actor.kind !== 'account' || batch.source.kind !== 'admin')
-            throw new Rejection('workspace.forbidden');
-        } else if (command.permission === 'public') {
-          if (actor.kind !== 'customer' || batch.source.kind !== 'storefront')
-            throw new Rejection('workspace.forbidden');
-        } else if (actor.kind === 'user') {
-          if (
-            !['admin', 'undo', ...(previewOnly ? ['agent'] : [])].includes(
-              batch.source.kind,
-            ) ||
-            !actor.permissions.has(command.permission)
-          )
-            throw new Rejection('workspace.forbidden');
-        } else if (
-          actor.kind !== 'system' ||
-          !['rule', 'connector', 'system'].includes(batch.source.kind)
-        )
+        if (!permitted(command, batch.actor, batch.source, previewOnly))
           throw new Rejection('workspace.forbidden');
+        // ADR-026 §3.2: only a calling command can invert a `caller` command.
+        if (command.inverse.kind === 'caller')
+          throw new Rejection('command.caller_at_top_level');
         if (
           batch.source.kind === 'connector' &&
           !this.options.connectorCommands?.[batch.source.connector]?.includes(
@@ -909,6 +1008,7 @@ export class CommandBus<Database> {
                   batch.workspaceId,
                   batch.actor,
                   batch.source.runId,
+                  this.undoIgnored,
                 );
                 if (history.run.undone_by_run_id) {
                   if (dry?.apply)
@@ -986,6 +1086,7 @@ export class CommandBus<Database> {
                 call: { input: unknown },
                 parentId: string | null,
                 depth: number,
+                callerModule: string | null,
               ): Promise<unknown> => {
                 assertHealthy();
                 if (
@@ -1008,14 +1109,50 @@ export class CommandBus<Database> {
                 await sql`select set_config('app.command_run_item_id', ${itemId}, true)`.execute(
                   tx,
                 );
+                const moduleId = command.name.split('.')[0] ?? '';
+                // Rejections raised by the core on behalf of the handler abort
+                // the attempt even if the handler catches them.
+                const abort = (error: unknown): never => {
+                  attemptFailure ??= { error };
+                  throw attemptFailure.error;
+                };
                 const ctx: CommandContext<Database> = {
                   workspaceId: batch.workspaceId,
                   actor: batch.actor,
                   source: batch.source,
                   mode: previewOnly ? 'dry_run' : 'apply',
                   db: tx,
+                  callerModule,
+                  nextNumber: async (series, options) => {
+                    assertHealthy();
+                    if (
+                      typeof series !== 'string' ||
+                      !documentSeries.test(series) ||
+                      !series.startsWith(`${moduleId}.`)
+                    )
+                      abort(new Rejection('command.invalid_series'));
+                    if (
+                      typeof options.prefix !== 'string' ||
+                      !documentPrefix.test(options.prefix)
+                    )
+                      abort(new Rejection('command.invalid_prefix'));
+                    try {
+                      // The row lock serializes concurrent numbers until commit;
+                      // a rolled back draft or batch returns its number.
+                      const {
+                        rows: [row],
+                      } = await sql<{
+                        value: string;
+                      }>`insert into platform.document_sequence(workspace_id,series,last_value) values (${batch.workspaceId},${series},1) on conflict (workspace_id,series) do update set last_value=platform.document_sequence.last_value+1 returning last_value::text as value`.execute(
+                        tx,
+                      );
+                      if (!row) throw new Error('Missing document number');
+                      return documentNumber(options.prefix, row.value);
+                    } catch (error) {
+                      return abort(error);
+                    }
+                  },
                   references: async ({ table, id }) => {
-                    const moduleId = command.name.split('.')[0] ?? '';
                     const entity = table.split('.')[1] ?? '';
                     const owner = this.options.registry
                       ?.list()
@@ -1126,16 +1263,29 @@ export class CommandBus<Database> {
                         z.json().parse(value),
                       );
                   },
-                  execute: async (nestedCall) => {
-                    // ADR-002 §3: the top-level command owns authorization for its nested calls.
+                  execute: async (nestedCall, options) => {
+                    // ADR-002 §3: the top-level command owns authorization for its
+                    // nested calls, unless the caller asks for the nested
+                    // command's own permission (ADR-026 §3.4).
                     try {
                       const nested = registry.get(nestedCall.name);
                       if (!nested) throw new Rejection('command.not_available');
+                      if (
+                        options?.checkPermission &&
+                        !permitted(
+                          nested,
+                          batch.actor,
+                          batch.source,
+                          previewOnly,
+                        )
+                      )
+                        throw new Rejection('workspace.forbidden');
                       const result = await execute(
                         nested,
                         nestedCall,
                         itemId,
                         depth + 1,
+                        moduleId,
                       );
                       await sql`select set_config('app.command_run_item_id', ${itemId}, true)`.execute(
                         tx,
@@ -1262,7 +1412,7 @@ export class CommandBus<Database> {
                 if (dry) dry.current = index;
                 const call = batch.commands[index];
                 if (!call) throw new Error('Missing command call');
-                const output = await execute(command, call, null, 0);
+                const output = await execute(command, call, null, 0, null);
                 outputs.push(output);
                 if (dry)
                   dry.preview.results.push({
@@ -1320,7 +1470,7 @@ export class CommandBus<Database> {
                 if (!dry.apply) throw new PreviewRollback();
                 if (
                   allocation !== dry.apply.idAllocations.length ||
-                  previewFingerprint(dry.preview) !== dry.apply.fingerprint
+                  this.fingerprint(dry.preview) !== dry.apply.fingerprint
                 ) {
                   await sql`rollback to savepoint changeset_execution`.execute(
                     tx,
@@ -1334,7 +1484,7 @@ export class CommandBus<Database> {
                     idAllocations: allocations.slice(0, allocation),
                     createdBy: batch.actor,
                     preview: dry.preview,
-                    fingerprint: previewFingerprint(dry.preview),
+                    fingerprint: this.fingerprint(dry.preview),
                     createdAt,
                     expiresAt: new Date(createdAt.getTime() + 7 * 86400000),
                   };

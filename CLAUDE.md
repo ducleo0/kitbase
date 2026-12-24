@@ -60,6 +60,8 @@ Quyết định, hợp đồng và kết quả bàn giao nằm trong file, issue
 
 Sản phẩm dùng `pnpm verify:story` trên commit sạch (workflow, i18n, lint, typecheck, test, build, e2e), lưu bằng chứng trong `.workflow-results/`. Dùng `pnpm ci:result` để chờ CI và lấy log/artifact đúng attempt; CI đỏ phải điều tra trước khi rerun. CI đủ trên đúng SHA được tái sử dụng; QA vẫn kiểm tiêu chí độc lập.
 
+**Tài nguyên máy:** chạy test trên máy bằng `pnpm test <file>` / `pnpm e2e <file>` (đi qua `scripts/resource-gate.mjs`: một bộ e2e, tối đa hai bộ vitest trên cả máy, chờ khi CPU/RAM quá tải), không gọi thẳng `pnpm exec playwright|vitest`. Chi tiết ở `AGENTS.md` mục 2.4.
+
 Dùng `python3 scripts/github.py pr <số>` lấy PR/SHA/CI chỉ đọc và `python3 scripts/check.py repo|product` chạy kiểm tra/lưu log. Xem `scripts/README.md`. Script không kết luận QA, không phân loại rủi ro theo tên file và không tự ghi GitHub.
 
 ## Repo là nguồn sự thật

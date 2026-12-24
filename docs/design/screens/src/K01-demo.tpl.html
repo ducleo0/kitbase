@@ -1,0 +1,1303 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kitbase K01: Quản lý bán hàng (đề xuất #275)</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*@@TOKENS@@*/
+/* Prototype K01 (#275). Khung, nút, bảng, chip, badge, lớp nổi chép nguyên từ C05-twenty-demo (đã duyệt #232); phần K01 ở cuối khối style. Chỉ dùng token --kb-*. */
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--kb-surface-2);color:var(--kb-text);font:var(--kb-text-sm)/var(--kb-leading) var(--kb-font)}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+:focus-visible{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:var(--kb-focus-offset)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ic{width:var(--kb-icon-sm);height:var(--kb-icon-sm);flex:none}
+.ic-md{width:var(--kb-icon-md);height:var(--kb-icon-md);flex:none}
+.muted{color:var(--kb-text-muted)}
+.grow{flex:1 1 auto;min-width:0}
+.trunc{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Khung xem thử */
+.demo{flex:none;display:flex;flex-wrap:wrap;gap:var(--kb-space-3);align-items:end;padding:var(--kb-space-3) var(--kb-space-4);background:var(--kb-surface);border-bottom:1px solid var(--kb-line)}
+.demo strong{flex-basis:100%;font-weight:var(--kb-weight-semibold)}
+.demo label{display:grid;gap:var(--kb-space-1);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);color:var(--kb-text-muted)}
+.demo select{min-height:var(--kb-touch);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-2);font-size:var(--kb-text-sm);color:var(--kb-text)}
+.stage{flex:1 1 auto;min-height:0;display:flex;justify-content:center;overflow:auto}
+#app{position:relative;container-type:inline-size;width:100%;height:100%;min-height:0;background:var(--kb-bg);overflow:hidden;flex:none}
+#app[data-fixed]{border-left:1px solid var(--kb-line);border-right:1px solid var(--kb-line)}
+.signs{flex:none;padding:var(--kb-space-2) var(--kb-space-4);border-top:1px solid var(--kb-line);background:var(--kb-surface);display:flex;flex-wrap:wrap;gap:var(--kb-space-4);align-items:baseline}
+.signs .xs{font-size:var(--kb-text-xs)}.signs .xxl{font-size:var(--kb-text-2xl);font-weight:var(--kb-weight-semibold)}
+
+/* Nút: bốn dạng KD5 + chỉ biểu tượng */
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--kb-space-2);min-height:var(--kb-touch);min-width:var(--kb-touch);padding:var(--kb-space-2) var(--kb-space-3);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);color:var(--kb-text);font-weight:var(--kb-weight-medium);line-height:var(--kb-leading-tight);cursor:pointer;text-align:center;text-wrap:pretty;text-decoration:none}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.icon{padding:0}
+.btn.primary{background:var(--kb-primary);border-color:var(--kb-primary);color:var(--kb-on-primary)}
+.btn.primary:hover{background:var(--kb-primary-hover)}
+.btn:not(.primary):not([aria-disabled=true]):hover::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover);pointer-events:none}
+.btn:not(.primary):not([aria-disabled=true]):active::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-pressed);pointer-events:none}
+.btn[aria-expanded=true]{background:var(--kb-primary-soft);color:var(--kb-primary);border-color:transparent}
+.btn[aria-disabled=true]{background:var(--kb-surface-2);color:var(--kb-text-muted);border-color:transparent;cursor:not-allowed}
+
+/* Khung app (KR8, KD9) */
+.frame{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+.side{background:var(--kb-surface);border-bottom:1px solid var(--kb-line);padding:0 var(--kb-space-2)}
+.sidebar-bar{display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-h-bar);padding:0 var(--kb-space-2)}
+.ws-mark{flex:none;display:grid;place-items:center;width:var(--kb-avatar-xs);height:var(--kb-avatar-xs);border-radius:var(--kb-radius-sm);background:var(--kb-surface-2);color:var(--kb-text-muted);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-semibold)}
+.ws-name{font-weight:var(--kb-weight-semibold)}
+.nav{display:none;gap:var(--kb-space-1);padding:var(--kb-space-1) 0 var(--kb-space-3)}
+.nav.open{display:grid}
+.nav button{position:relative;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);padding:0 var(--kb-space-2);border:0;border-radius:var(--kb-radius-md);background:transparent;cursor:pointer;text-align:left;font-weight:var(--kb-weight-medium);color:var(--kb-text)}
+.nav button .ic-md{color:var(--kb-text-muted)}
+.nav button:not([aria-current]):hover::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover)}
+.nav button[aria-current=page]{background:var(--kb-primary-soft);color:var(--kb-primary)}
+.nav button[aria-current=page] .ic-md{color:var(--kb-primary)}
+.nav button[aria-current=page]:hover{background:var(--kb-primary-soft-hover)}
+.nav .sep{height:1px;background:var(--kb-line);margin:var(--kb-space-2)}
+.nav-pad{display:inline-block;width:var(--kb-icon-md);flex:none}
+.brand{display:none;padding:var(--kb-space-3) var(--kb-space-2);font-weight:var(--kb-weight-bold);color:var(--kb-text-muted)}
+.brand b{color:var(--kb-brand-mark)}
+.content{position:relative;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);overflow:auto}
+.sheet{background:var(--kb-surface);display:flex;flex-direction:column;min-width:0;min-height:0}
+.page{background:transparent}
+.panel{display:none}
+
+/* Thanh đầu trang và thanh chế độ xem */
+.pagebar{flex:none;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-h-bar);padding:var(--kb-space-1) var(--kb-space-2) var(--kb-space-1) var(--kb-space-4)}
+.pagebar h1{font-size:var(--kb-text-xl);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);text-wrap:balance;overflow-wrap:anywhere;min-width:0}
+.mod-ic{color:var(--kb-text-muted)}
+.viewbar .btn{white-space:nowrap}
+.viewbar{flex:none;display:flex;align-items:center;gap:var(--kb-space-1);min-height:var(--kb-h-bar);padding:var(--kb-space-1) var(--kb-space-2)}
+.viewname{display:inline-flex;align-items:center;gap:var(--kb-space-1);padding:0 var(--kb-space-3);font-weight:var(--kb-weight-medium);min-height:var(--kb-touch);white-space:nowrap}
+.search{position:relative;flex:1 1 auto;min-width:0;max-width:var(--kb-w-dialog)}
+.search .ic{position:absolute;left:var(--kb-space-3);top:50%;transform:translateY(-50%);color:var(--kb-text-muted);pointer-events:none}
+.search input{width:100%;min-height:var(--kb-touch);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-3) 0 var(--kb-space-8);font-size:var(--kb-text-md)}
+.search input:focus{border-color:var(--kb-focus);outline:none}
+.search input:focus-visible{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:var(--kb-focus-offset)}
+.conds{flex:none;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-h-bar);padding:0 var(--kb-space-3);overflow-x:auto;border-top:1px solid var(--kb-line)}
+.cond{position:relative;flex:none;display:inline-flex;align-items:center;gap:var(--kb-space-1-5);min-height:var(--kb-space-8);padding:0 var(--kb-space-2) 0 var(--kb-space-3);border:0;border-radius:var(--kb-radius-full);background:var(--kb-primary-soft);color:var(--kb-primary);font-weight:var(--kb-weight-medium);cursor:pointer;white-space:nowrap}
+/* KS8: hình 32px, vùng chạm nới tới 44px (số âm có lý do: nới vùng chạm, KS7) */
+.cond::before{content:"";position:absolute;inset:calc((var(--kb-space-8) - var(--kb-touch)) / 2) 0}
+.cond:hover{background:var(--kb-primary-soft-hover)}
+.stale{flex:none;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-h-bar);padding:var(--kb-space-1) var(--kb-space-2) var(--kb-space-1) var(--kb-space-4);border-top:1px solid var(--kb-line)}
+.stale{background:var(--kb-surface-2)}
+.stale p{flex:1 1 auto;min-width:0;text-wrap:pretty}
+.stale .ic{color:var(--kb-text-muted)}
+.banner{flex:none;display:flex;gap:var(--kb-space-2);align-items:center;padding:var(--kb-space-2) var(--kb-space-2) var(--kb-space-2) var(--kb-space-4);background:var(--kb-danger-soft);color:var(--kb-danger);flex-wrap:wrap}
+.banner span{flex:1 1 auto;min-width:0;font-weight:var(--kb-weight-medium)}
+
+/* Bảng lưới (KP2, KP15) */
+.gridwrap{position:relative;flex:1 1 auto;min-height:0;overflow:auto;border-top:1px solid var(--kb-line)}
+table.grid{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
+.grid th,.grid td{position:relative;height:var(--kb-touch);padding:0 var(--kb-space-3);border-right:1px solid var(--kb-line);border-bottom:1px solid var(--kb-line);background:var(--kb-surface);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid th{position:sticky;top:0;z-index:var(--kb-z-sticky);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);color:var(--kb-text-muted)}
+.grid .pin{position:sticky;left:0;z-index:1}
+.grid th.pin{z-index:calc(var(--kb-z-sticky) + 1)}
+.grid .fill{border-right:0;padding:0}
+.th-in{display:flex;align-items:center;gap:var(--kb-space-1-5);min-width:0}
+.rz{position:absolute;top:0;right:0;width:var(--kb-touch);height:100%;cursor:col-resize;z-index:1}
+.rz::after{content:"";position:absolute;top:var(--kb-space-2);bottom:var(--kb-space-2);right:0;width:var(--kb-space-0-5);border-radius:var(--kb-radius-full);background:transparent}
+.rz:hover::after,.rz.drag::after{background:var(--kb-line-strong)}
+.rz:focus-visible{outline-offset:calc(var(--kb-focus-width) * -1)}
+.grid tbody tr:hover td:not(.fill)::after{content:"";position:absolute;inset:0;background:var(--kb-hover);pointer-events:none}
+.grid tbody tr:hover td.ed:hover::after,.grid tbody tr:hover td.open:hover::after{background:var(--kb-pressed)}
+.grid td.ed,.grid td.open{cursor:pointer}
+/* Vòng focus của ô thu vào trong ô để ô kề không che (số âm có lý do, KS7) */
+.grid td:focus-visible{outline-offset:calc(var(--kb-focus-width) * -1)}
+.grid td.editing{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:calc(var(--kb-focus-width) * -1)}
+.grid td[aria-invalid=true]{outline:1px solid var(--kb-danger);outline-offset:calc(var(--kb-focus-width) * -1)}
+.cellv{display:flex;align-items:center;gap:var(--kb-space-2);min-width:0}
+.namecell{font-weight:var(--kb-weight-medium)}
+input[type=checkbox]{width:var(--kb-icon-md);height:var(--kb-icon-md);margin:0;accent-color:var(--kb-primary);cursor:pointer}
+.saving{flex:none;font-size:var(--kb-text-xs);color:var(--kb-text-muted)}
+.unsaved{flex:none;display:inline-flex;align-items:center;gap:var(--kb-space-1);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);color:var(--kb-danger)}
+.outside{flex:none;font-size:var(--kb-text-xs);font-weight:var(--kb-weight-regular);color:var(--kb-text-muted)}
+.sk{display:block;height:var(--kb-space-3);width:60%;border-radius:var(--kb-radius-sm);background:var(--kb-skeleton)}
+.gridfoot{flex:none;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-h-bar);padding:0 var(--kb-space-2);border-top:1px solid var(--kb-line)}
+
+/* Badge trạng thái, chữ trạng thái trong dòng, chip bản ghi (KM5–KM8, KP12) */
+.badge{display:inline-flex;align-items:center;gap:var(--kb-space-1);width:fit-content;padding:var(--kb-space-0-5) var(--kb-space-2);border-radius:var(--kb-radius-full);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);line-height:var(--kb-leading);background:var(--kb-surface-2);color:var(--kb-text-muted);white-space:nowrap}
+.badge.success{background:var(--kb-success-soft);color:var(--kb-success)}
+.badge.danger{background:var(--kb-danger-soft);color:var(--kb-danger)}
+.warn-text{display:inline-flex;align-items:center;gap:var(--kb-space-1);color:var(--kb-warning);font-weight:var(--kb-weight-medium)}
+.chip{position:relative;display:inline-flex;align-items:center;gap:var(--kb-space-1-5);max-width:100%;min-width:0;padding:var(--kb-space-1) var(--kb-space-2) var(--kb-space-1) var(--kb-space-1);border-radius:var(--kb-radius-full);background:var(--kb-surface-2);color:var(--kb-text);font-size:var(--kb-text-sm);line-height:var(--kb-leading-tight);vertical-align:middle;text-align:left}
+.chip-mark{flex:none;display:inline-grid;place-items:center;width:var(--kb-avatar-xs);height:var(--kb-avatar-xs);border-radius:var(--kb-radius-sm);background:var(--kb-surface);color:var(--kb-text-muted);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-semibold);line-height:1}
+.namecell .chip-mark{background:var(--kb-surface-2)}
+.chip-mark.member{border-radius:var(--kb-radius-full)}
+.chip-name{min-width:0;overflow-wrap:anywhere}
+.grid .chip-name,.mrow .chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-hit{display:inline-flex;align-items:center;max-width:100%;min-height:var(--kb-touch);padding:0;border:0;border-radius:var(--kb-radius-full);background:transparent;cursor:pointer}
+.chip-hit .chip{color:var(--kb-primary);font-weight:var(--kb-weight-medium)}
+.chip-hit:hover .chip::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover)}
+.chip-hit:active .chip::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-pressed)}
+.chip-hit:focus-visible{outline:none}
+.chip-hit:focus-visible .chip{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:var(--kb-focus-offset)}
+.empty{color:var(--kb-text-muted)}
+
+/* Side panel xem nhanh và trang đầy đủ (KP14) */
+.panelbar{flex:none;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-h-bar);padding:var(--kb-space-1) var(--kb-space-2) var(--kb-space-1) var(--kb-space-4);border-bottom:1px solid var(--kb-line)}
+.panelbar h2{font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);overflow-wrap:anywhere;text-wrap:balance}
+.panelbody{flex:1 1 auto;min-height:0;overflow:auto;padding:var(--kb-space-4);display:grid;gap:var(--kb-space-6);align-content:start}
+.group-label{font-size:var(--kb-text-xs);font-weight:var(--kb-weight-semibold);letter-spacing:var(--kb-tracking-caps);text-transform:uppercase;color:var(--kb-text-muted);margin-bottom:var(--kb-space-2)}
+.frows{display:grid;gap:var(--kb-space-1)}
+.frow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--kb-space-2);align-items:start}
+.flabel{display:flex;align-items:center;gap:var(--kb-space-1-5);min-height:var(--kb-touch);color:var(--kb-text-muted);min-width:0}
+.fval{display:flex;align-items:center;gap:var(--kb-space-1);min-width:0}
+.fbtn{position:relative;flex:1 1 auto;min-width:0;min-height:var(--kb-touch);padding:var(--kb-space-2);border:0;border-radius:var(--kb-radius-sm);background:transparent;text-align:left;cursor:pointer;overflow-wrap:anywhere;font-weight:var(--kb-weight-medium);display:flex;align-items:center;gap:var(--kb-space-2);flex-wrap:wrap}
+.fbtn:hover::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover)}
+.fbtn.editing{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:0}
+.fbtn[aria-invalid=true]{outline:1px solid var(--kb-danger)}
+.fstatic{flex:1 1 auto;min-width:0;padding:var(--kb-space-2);font-weight:var(--kb-weight-medium);overflow-wrap:anywhere;min-height:var(--kb-touch);display:flex;align-items:center;flex-wrap:wrap;gap:var(--kb-space-2)}
+.fnote{white-space:pre-wrap;font-weight:var(--kb-weight-regular);line-height:var(--kb-leading-relaxed);max-width:var(--kb-measure)}
+.related{display:grid;gap:var(--kb-space-1)}
+.relrow{display:flex;align-items:center;gap:var(--kb-space-2);min-width:0;flex-wrap:wrap}
+.fullwrap{flex:1 1 auto;min-height:0;overflow:auto;padding:var(--kb-space-6)}
+.fullcol{max-width:var(--kb-w-form);display:grid;gap:var(--kb-space-6)}
+.bigtitle{font-size:var(--kb-text-xl);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);overflow-wrap:anywhere;text-wrap:balance}
+
+/* Màn trạng thái trong khung (KTT8–KTT10, KP11) */
+.state{display:grid;align-content:center;justify-items:start;gap:var(--kb-space-3);padding:var(--kb-space-8) var(--kb-space-5);min-height:var(--kb-w-sidebar)}
+.state h2{font-size:var(--kb-text-lg);font-weight:var(--kb-weight-semibold);text-wrap:balance}
+.state p{max-width:var(--kb-measure);text-wrap:pretty;line-height:var(--kb-leading-relaxed)}
+.state .err{color:var(--kb-danger);font-weight:var(--kb-weight-medium)}
+.ic-lg{width:var(--kb-icon-lg);height:var(--kb-icon-lg);color:var(--kb-text-muted)}
+
+/* Lớp nổi: ô sửa, menu, sheet (KO1–KO3, KO11) */
+#pop{position:absolute;inset:0;pointer-events:none;z-index:var(--kb-z-popover)}
+#pop>*{pointer-events:auto}
+.scrim{position:absolute;inset:0;background:var(--kb-scrim)}
+.pop{position:absolute;display:grid;gap:var(--kb-space-1);padding:var(--kb-space-1);background:var(--kb-surface-overlay);border:1px solid var(--kb-line);border-radius:var(--kb-radius-md);box-shadow:var(--kb-shadow-pop);min-width:var(--kb-col-default);max-width:var(--kb-w-dialog)}
+.pop.sheetmode{left:0;right:0;bottom:0;top:auto;max-width:none;max-height:85%;overflow:auto;padding:var(--kb-space-4);padding-bottom:calc(var(--kb-space-4) + env(safe-area-inset-bottom));border-radius:var(--kb-radius-lg) var(--kb-radius-lg) 0 0;background:var(--kb-surface);box-shadow:var(--kb-shadow-modal);gap:var(--kb-space-3)}
+.pop.sheetmode::before{content:"";justify-self:center;width:var(--kb-space-8);height:var(--kb-space-1);border-radius:var(--kb-radius-full);background:var(--kb-line-strong)}
+.pophead{display:flex;align-items:center;gap:var(--kb-space-2);font-weight:var(--kb-weight-semibold)}
+.pop:not(.sheetmode) .pophead{display:none}
+.pop input,.pop textarea{width:100%;min-height:var(--kb-touch);border:1px solid var(--kb-focus);border-radius:var(--kb-radius-sm);background:var(--kb-surface);padding:0 var(--kb-space-2);font-size:var(--kb-text-md)}
+.pop textarea{min-height:calc(var(--kb-touch) * 3);padding:var(--kb-space-2);line-height:var(--kb-leading-relaxed);resize:vertical}
+.pop input[type=search]{border-color:var(--kb-line-strong)}
+.pop input:focus,.pop textarea:focus{outline:none;border-color:var(--kb-focus)}
+.pop input:focus-visible,.pop textarea:focus-visible{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:0}
+.pop [aria-invalid=true]{border-color:var(--kb-danger)!important}
+.ed-err{display:flex;align-items:flex-start;gap:var(--kb-space-1);padding:var(--kb-space-1) var(--kb-space-2);color:var(--kb-danger);font-size:var(--kb-text-xs);line-height:var(--kb-leading);text-wrap:pretty;max-width:var(--kb-w-panel)}
+.ed-err .ic{margin-top:var(--kb-space-0-5)}
+.ed-err .btn{display:flex;margin-top:var(--kb-space-1);font-size:var(--kb-text-sm)}
+.ed-actions{display:flex;gap:var(--kb-space-2);justify-content:flex-end;flex-wrap:wrap}
+.opts{display:grid;gap:var(--kb-space-1);max-height:min(50cqh, calc(var(--kb-touch) * 5.5 + var(--kb-space-1) * 5));overflow:auto}
+.opt{position:relative;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);padding:0 var(--kb-space-2);border-radius:var(--kb-radius-sm);cursor:pointer;font-weight:var(--kb-weight-medium);min-width:0}
+.opt.is-active{background:var(--kb-hover)}
+.opt .check{margin-left:auto;color:var(--kb-primary)}
+.optgroup{padding:var(--kb-space-2) var(--kb-space-2) 0;font-size:var(--kb-text-xs);font-weight:var(--kb-weight-semibold);letter-spacing:var(--kb-tracking-caps);text-transform:uppercase;color:var(--kb-text-muted)}
+.popnote{padding:var(--kb-space-2);color:var(--kb-text-muted);text-wrap:pretty;max-width:var(--kb-w-panel)}
+
+/* Toast (KO7): điện thoại ở đỉnh, máy tính đáy giữa */
+.toasts{position:absolute;left:var(--kb-space-4);right:var(--kb-space-4);top:var(--kb-space-4);z-index:var(--kb-z-toast);display:grid;gap:var(--kb-space-2);pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:var(--kb-space-3);padding:var(--kb-space-2) var(--kb-space-2) var(--kb-space-2) var(--kb-space-4);background:var(--kb-surface-overlay);border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);box-shadow:var(--kb-shadow-pop)}
+.toast p{flex:1 1 auto;min-width:0;text-wrap:pretty}
+.toast .ok{color:var(--kb-success)}.toast .bad{color:var(--kb-danger)}
+
+/* Điện thoại: dòng hai tầng (KP1, giữ nguyên C05) */
+.mpage{padding:var(--kb-space-4);display:grid;gap:var(--kb-space-4);align-content:start;min-width:0}
+.mhead{display:flex;align-items:center;gap:var(--kb-space-2)}
+.mhead h1{font-size:var(--kb-text-xl);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);text-wrap:balance;overflow-wrap:anywhere;flex:1 1 auto;min-width:0}
+.mtools{display:flex;gap:var(--kb-space-2);align-items:center}
+.mscroll{overflow-x:auto;margin:0 calc(var(--kb-space-4) * -1);padding:var(--kb-space-1) var(--kb-space-4)}
+.mchips{display:flex;gap:var(--kb-space-2);width:max-content;align-items:center}
+.mchips .btn{white-space:nowrap}
+.mchips .btn[aria-pressed=true]{background:var(--kb-primary-soft);color:var(--kb-primary);border-color:var(--kb-primary)}
+.block{background:var(--kb-surface);border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);overflow:hidden}
+.mrow{position:relative;display:flex;align-items:center;gap:var(--kb-space-3);width:100%;min-height:var(--kb-touch);padding:var(--kb-space-3) var(--kb-space-4);border:0;border-bottom:1px solid var(--kb-line);background:transparent;text-align:left;cursor:pointer}
+.mrow:last-child{border-bottom:0}
+.mrow:hover::after{content:"";position:absolute;inset:0;background:var(--kb-hover)}
+.mrow-main{flex:1 1 auto;min-width:0;display:grid;gap:var(--kb-space-1)}
+.mrow-title{font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow-sub{color:var(--kb-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow-side{flex:none}
+.mdl{display:grid;gap:var(--kb-space-4);padding:var(--kb-space-4);margin:0}
+.mdl dt{color:var(--kb-text-muted);display:flex;align-items:center;gap:var(--kb-space-1-5)}
+.mdl dd{margin:var(--kb-space-1) 0 0;font-size:var(--kb-text-md);font-weight:var(--kb-weight-medium);overflow-wrap:anywhere}
+.acts{display:flex;gap:var(--kb-space-2);flex-wrap:wrap;margin-top:var(--kb-space-2)}
+
+/* Form (KP6, KF): tạo ở mọi khổ; điện thoại dùng cả khi sửa */
+.form{max-width:var(--kb-w-form);width:100%;display:grid;gap:var(--kb-space-5);padding:var(--kb-space-4)}
+.field{display:grid;gap:var(--kb-space-2)}
+.flab{font-weight:var(--kb-weight-medium)}
+.field input,.field textarea{min-height:var(--kb-touch);width:100%;min-width:0;border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-3);font-size:var(--kb-text-md)}
+.field textarea{padding:var(--kb-space-3);min-height:calc(var(--kb-touch) * 2.5);line-height:var(--kb-leading-relaxed)}
+.field input:focus,.field textarea:focus{border-color:var(--kb-focus)}
+.field [aria-invalid=true]{border-color:var(--kb-danger)}
+.field .pickbtn{justify-content:flex-start;width:100%}
+.ferr{min-height:calc(var(--kb-text-xs) * 1.5);font-size:var(--kb-text-xs);color:var(--kb-danger);display:flex;gap:var(--kb-space-1);align-items:flex-start}
+.form .banner{border-radius:var(--kb-radius-md)}
+.savebar{position:sticky;bottom:0;z-index:var(--kb-z-sticky);display:grid;gap:var(--kb-space-2);padding:var(--kb-space-3) 0 calc(var(--kb-space-3) + env(safe-area-inset-bottom));background:var(--kb-bg)}
+
+
+/* Vòng 2 #232: chuyển doanh nghiệp, nhiều module (KP18) */
+.ws-switch{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);padding:var(--kb-space-1) var(--kb-space-2);border:0;border-radius:var(--kb-radius-md);background:transparent;cursor:pointer;text-align:left}
+.ws-switch:hover::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover)}
+.ws-switch[aria-expanded=true]{background:var(--kb-primary-soft)}
+.ws-text{display:grid;min-width:0;line-height:var(--kb-leading-tight)}
+.ws-kit{font-size:var(--kb-text-xs);color:var(--kb-text-muted)}
+.ws-switch .ic{color:var(--kb-text-muted)}
+.opt-sub{display:grid;min-width:0;line-height:var(--kb-leading-tight)}
+
+/* Lựa chọn có màu (KM15): chấm màu nhỏ + chữ thường, nền trung tính */
+.dot{flex:none;display:inline-block;width:var(--kb-space-2);height:var(--kb-space-2);border-radius:var(--kb-radius-full);background:transparent;box-shadow:inset 0 0 0 1px var(--kb-line-strong)}
+.dot.c1{background:var(--kb-tag-1);box-shadow:none}.dot.c2{background:var(--kb-tag-2);box-shadow:none}.dot.c3{background:var(--kb-tag-3);box-shadow:none}
+.dot.c4{background:var(--kb-tag-4);box-shadow:none}.dot.c5{background:var(--kb-tag-5);box-shadow:none}.dot.c6{background:var(--kb-tag-6);box-shadow:none}
+.tag{display:inline-flex;align-items:center;gap:var(--kb-space-1-5);max-width:100%;padding:var(--kb-space-0-5) var(--kb-space-2);border-radius:var(--kb-radius-full);background:var(--kb-surface-2);color:var(--kb-text);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);line-height:var(--kb-leading);white-space:nowrap}
+.tag.gone{color:var(--kb-text-muted)}
+.numv{font-variant-numeric:tabular-nums}
+.count{display:inline-grid;place-items:center;min-width:var(--kb-space-5);height:var(--kb-space-5);padding:0 var(--kb-space-1-5);margin-left:var(--kb-space-1-5);border-radius:var(--kb-radius-full);background:var(--kb-surface-2);color:var(--kb-text-muted);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none}
+.warn-text .later{margin-left:var(--kb-space-1)}
+.eyebrow{display:flex;align-items:center;gap:var(--kb-space-1-5);color:var(--kb-text-muted);font-weight:var(--kb-weight-medium);margin-bottom:calc(var(--kb-space-4) * -1)}
+.grid td.num .cellv{justify-content:flex-end}
+.grid th.num .thbtn{justify-content:flex-end}
+.boolv{display:inline-flex;align-items:center;gap:var(--kb-space-1-5)}
+.boolv .ic{color:var(--kb-primary)}
+.boolv.off .ic{color:var(--kb-text-muted)}
+.boolv.off{color:var(--kb-text-muted)}
+.pii{display:inline-flex;align-items:center;gap:var(--kb-space-1);font-size:var(--kb-text-xs);color:var(--kb-text-muted);font-weight:var(--kb-weight-regular)}
+
+/* Vòng 3: Multi-select, Rating, Link (KP17) */
+.tags{display:inline-flex;gap:var(--kb-space-1);min-width:0;max-width:100%;overflow:hidden;vertical-align:middle}
+.fval .tags,.mdl .tags,.pickbtn .tags{flex-wrap:wrap}
+.stars{display:inline-flex;gap:var(--kb-space-0-5);vertical-align:middle}
+.star{color:var(--kb-line-strong)}
+.star.on{color:var(--kb-text)}
+.cell-link{color:var(--kb-primary);font-weight:var(--kb-weight-medium);text-decoration:underline;text-underline-offset:var(--kb-space-0-5)}
+.radios{display:grid;gap:0}
+.radio .ic{color:var(--kb-text-muted)}
+.rategroup{display:flex;flex-wrap:wrap;align-items:center;gap:0}
+.rate{display:grid;place-items:center;width:var(--kb-touch);height:var(--kb-touch);border-radius:var(--kb-radius-md);cursor:pointer;color:var(--kb-line-strong)}
+.rate.on{color:var(--kb-text)}
+.rate.on .star{fill:currentColor}
+.rate:hover{background:var(--kb-hover)}
+.rate:has(input:focus-visible){outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:calc(var(--kb-focus-width) * -1)}
+.rate-none{margin-left:var(--kb-space-2)}
+.fstatic .chip-hit+.chip-hit{margin-left:var(--kb-space-1)}
+
+/* Tiêu đề cột bấm được, nút + cuối hàng tiêu đề (KP17) */
+.grid th{padding:0}
+.thbtn{position:relative;display:flex;align-items:center;gap:var(--kb-space-1-5);width:100%;height:100%;min-width:0;padding:0 var(--kb-space-3);border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.thbtn.static{cursor:default}
+.grid th[data-r]:hover .thbtn:not(.static)::after{content:"";position:absolute;inset:0;background:var(--kb-hover)}
+.grid th:focus-visible{outline-offset:calc(var(--kb-focus-width) * -1)}
+.grid th[aria-expanded=true] .thbtn{background:var(--kb-primary-soft);color:var(--kb-primary)}
+.grid th.addcol{width:var(--kb-touch);border-right:0;cursor:pointer}
+.grid th.addcol .thbtn{justify-content:center;padding:0}
+.grid th.addcol .ic-md{color:var(--kb-text-muted)}
+.grid th.pin .th-in{padding:0 var(--kb-space-3)}
+
+/* Menu Cột: bật tắt và kéo thứ tự (KP17) */
+.pop input[type=checkbox],.pop input[type=radio]{width:var(--kb-icon-md);height:var(--kb-icon-md);min-height:0;padding:0;border:0;flex:none}
+.pop.colpop,.pop.multipop{width:var(--kb-w-panel);max-width:calc(100cqw - var(--kb-space-4))}
+.pop.multipop.sheetmode{width:auto;max-width:none}
+.colrows{list-style:none;margin:0;padding:0;display:grid;gap:var(--kb-space-1);max-height:min(55cqh, calc(var(--kb-touch) * 8));overflow:auto}
+.colrow{display:flex;align-items:center;gap:var(--kb-space-1);min-height:var(--kb-touch);border-radius:var(--kb-radius-sm);background:var(--kb-surface-overlay)}
+.colrow.dragging{background:var(--kb-primary-soft)}
+.grip{cursor:grab;touch-action:none;color:var(--kb-text-muted)}
+.grip:active{cursor:grabbing}
+.colck{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);padding:0 var(--kb-space-2);cursor:pointer;font-weight:var(--kb-weight-medium)}
+.colck .ic{color:var(--kb-text-muted)}
+.colck.fixed{cursor:default;padding-left:calc(var(--kb-touch) + var(--kb-space-1) + var(--kb-space-2))}
+.popfoot{display:flex;gap:var(--kb-space-2);justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--kb-line);padding-top:var(--kb-space-1)}
+
+/* Form tạo, sửa trường (KP17, KF) */
+.pop.wideform{width:min(var(--kb-w-dialog), calc(100cqw - var(--kb-space-4)));max-width:none;overflow:auto}
+.pop.wideform.sheetmode{width:auto}
+.fform{display:grid;gap:var(--kb-space-4);padding:var(--kb-space-2)}
+.fform h2{font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold)}
+.fform fieldset{border:0;margin:0;padding:0;min-width:0}
+.fform legend{padding:0;margin-bottom:var(--kb-space-2);font-weight:var(--kb-weight-medium)}
+.kindrow{display:flex;align-items:center;gap:var(--kb-space-2);flex-wrap:wrap}
+.kindrow .ic-md{color:var(--kb-text-muted)}
+.fhint{font-size:var(--kb-text-xs);color:var(--kb-text-muted);text-wrap:pretty;line-height:var(--kb-leading)}
+.fform input[type=text]{border-color:var(--kb-line-strong)}
+.optrows{display:grid;gap:var(--kb-space-2)}
+.optrow{display:flex;align-items:center;gap:var(--kb-space-1)}
+.optrow input{flex:1 1 auto;min-width:0}
+.optrow.archived input{color:var(--kb-text-muted);background:var(--kb-surface-2)}
+.swatches{display:flex;flex-wrap:wrap;gap:var(--kb-space-1);padding-left:var(--kb-touch)}
+.swatch[aria-pressed=true]{background:var(--kb-primary-soft);border-color:var(--kb-primary)}
+.swatch .dot{width:var(--kb-space-3);height:var(--kb-space-3)}
+.radio{display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);cursor:pointer;font-weight:var(--kb-weight-medium)}
+.radio input{width:var(--kb-icon-md);height:var(--kb-icon-md);margin:0;accent-color:var(--kb-primary)}
+.boolfield{display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);font-weight:var(--kb-weight-medium);cursor:pointer}
+
+/* Trang Trường dữ liệu (KP17) */
+.fpage{flex:1 1 auto;min-height:0;overflow:auto;padding:var(--kb-space-4)}
+.fpcol{max-width:var(--kb-w-form);display:grid;gap:var(--kb-space-6)}
+.fphead{display:flex;align-items:center;gap:var(--kb-space-3);flex-wrap:wrap}
+.flist{display:grid;border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);overflow:hidden;background:var(--kb-surface)}
+.fitem{display:flex;align-items:center;gap:var(--kb-space-3);min-height:var(--kb-touch);padding:var(--kb-space-2) var(--kb-space-2) var(--kb-space-2) var(--kb-space-4);border-bottom:1px solid var(--kb-line)}
+.fitem:last-child{border-bottom:0}
+.fitem>.ic{color:var(--kb-text-muted)}
+.fitem-main{flex:1 1 auto;min-width:0;display:grid;gap:var(--kb-space-0-5)}
+.fitem-name{font-weight:var(--kb-weight-medium);overflow-wrap:anywhere}
+.fitem-sub{font-size:var(--kb-text-xs);color:var(--kb-text-muted);display:flex;gap:var(--kb-space-2);flex-wrap:wrap}
+.fempty{padding:var(--kb-space-4);color:var(--kb-text-muted);text-wrap:pretty}
+.note{display:flex;gap:var(--kb-space-2);align-items:flex-start;padding:var(--kb-space-3);border-radius:var(--kb-radius-md);background:var(--kb-surface-2);text-wrap:pretty}
+.note .ic{margin-top:var(--kb-space-0-5);color:var(--kb-text-muted)}
+
+@container (min-width: 768px){
+  .frame{grid-template-columns:var(--kb-w-sidebar) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .side{background:transparent;border-bottom:0;display:flex;flex-direction:column;min-height:0;overflow:auto}
+  .navtoggle{display:none}
+  .nav{display:grid;padding-top:0}
+  .brand{display:block;margin-top:auto}
+  .content{padding:var(--kb-space-2) var(--kb-space-2) var(--kb-space-2) 0;gap:var(--kb-space-2);overflow:hidden}
+  .sheet{border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);overflow:hidden}
+  .page{background:var(--kb-surface)}
+  .pagebar h1{font-size:var(--kb-text-lg)}
+  .panel{display:flex;position:absolute;top:var(--kb-space-2);right:var(--kb-space-2);bottom:var(--kb-space-2);width:var(--kb-w-panel);max-width:calc(100% - var(--kb-space-4));z-index:var(--kb-z-modal);box-shadow:var(--kb-shadow-modal)}
+  .formwrap{flex:1 1 auto;min-height:0;overflow:auto}
+  .fpage{padding:var(--kb-space-6)}
+  .form{padding:var(--kb-space-6)}
+  .savebar{grid-template-columns:repeat(2,minmax(0,1fr));background:var(--kb-surface)}
+  .toasts{top:auto;bottom:var(--kb-space-4);left:0;right:0;margin:0 auto;max-width:var(--kb-w-form)}
+}
+/* 768–1023: nút Lọc, Sắp xếp, Cột chỉ còn biểu tượng, tên vẫn đọc được bằng trình đọc màn hình (KP17) */
+@container (min-width: 768px) and (max-width: 1023px){.viewbar .vlabel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+@container (min-width: 1280px){
+  .content.has-panel{grid-template-columns:minmax(0,1fr) var(--kb-w-panel)}
+  .panel{position:static;max-width:none;width:auto;box-shadow:none}
+}
+/* Khung xem thử trên điện thoại thật: cả trang cuộn, app cao bằng màn */
+@media (max-width: 767px){html,body{height:auto}.stage{flex:none}#app{height:100dvh}}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* ===== K01: phần mới (đặc tả ở components/K01.md) ===== */
+.badge.warning{background:var(--kb-warning-soft);color:var(--kb-warning)}
+.badges{display:flex;flex-wrap:wrap;gap:var(--kb-space-2);align-items:center}
+.code{font-family:var(--kb-font-mono)}
+.sub{color:var(--kb-text-muted)}
+.xs{font-size:var(--kb-text-xs)}
+.nowrap{white-space:nowrap}
+.right{text-align:right}
+/* Nút chọn kiểu đoạn (segmented): một nhóm radio, mục đang chọn là control đang bật (KM3, KF7) */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--kb-space-1);padding:var(--kb-space-1);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);margin:0;min-width:0}
+.seg legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.seg label{position:relative;display:flex;align-items:center;justify-content:center;gap:var(--kb-space-1-5);min-height:calc(var(--kb-touch) - var(--kb-space-2) - 2px);padding:0 var(--kb-space-2);border-radius:var(--kb-radius-sm);font-weight:var(--kb-weight-medium);cursor:pointer;text-align:center;line-height:var(--kb-leading-tight)}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg label:not(:has(input:checked)):hover{background:var(--kb-hover)}
+.seg label:has(input:checked){background:var(--kb-primary-soft);color:var(--kb-primary)}
+.seg label:has(input:focus-visible){outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:var(--kb-focus-offset)}
+.seg label:has(input:disabled){cursor:not-allowed;color:var(--kb-text-muted)}
+/* Khối có tiêu đề trong trang (KS5): tiêu đề, dòng chia chạm hai mép */
+.blk{background:var(--kb-surface);border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);min-width:0}
+.blk-h{display:flex;align-items:center;gap:var(--kb-space-2);padding:var(--kb-space-3) var(--kb-space-4) 0}
+.blk-h h2{flex:1 1 auto;margin:0}
+.blk-b{padding:var(--kb-space-2) var(--kb-space-4) var(--kb-space-4);display:grid;gap:var(--kb-space-3);min-width:0}
+.blk-list{list-style:none;margin:0;padding:0}
+.blk-list>li{border-top:1px solid var(--kb-line)}
+.blk-list>li:first-child{border-top:0}
+.blk .group-label{margin:0}
+/* Hàng nhãn và tiền hai đầu (KT11): tiền không co, nhãn co và xuống dòng */
+.kv{display:flex;align-items:baseline;justify-content:space-between;gap:var(--kb-space-3);min-height:var(--kb-space-6)}
+.kv>span:first-child{min-width:0;color:var(--kb-text-muted);text-wrap:pretty}
+.kv>span:last-child{flex:none;white-space:nowrap;font-weight:var(--kb-weight-medium);text-align:right}
+.kv.total{padding-top:var(--kb-space-2);border-top:1px solid var(--kb-line)}
+.kv.total>span{font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold);color:var(--kb-text)}
+.kv .warn-text{white-space:nowrap}
+/* Nhãn trên giá trị (chi tiết điện thoại, KP7) */
+.dl{display:grid;gap:var(--kb-space-3);margin:0}
+.dl dt{color:var(--kb-text-muted)}
+.dl dd{margin:var(--kb-space-1) 0 0;font-weight:var(--kb-weight-medium);overflow-wrap:anywhere;display:flex;align-items:center;gap:var(--kb-space-1);flex-wrap:wrap}
+.dl dd .btn{flex:none}
+/* Dòng hàng trên chứng từ (đơn, phiếu trả, phiếu nhập) */
+.oline{display:grid;gap:var(--kb-space-2);padding:var(--kb-space-3) var(--kb-space-4)}
+.ol-top{display:flex;gap:var(--kb-space-3);align-items:flex-start;min-width:0}
+.ol-name{flex:1 1 auto;min-width:0;font-weight:var(--kb-weight-medium);overflow-wrap:anywhere;text-wrap:pretty}
+.ol-meta{display:flex;flex-wrap:wrap;gap:var(--kb-space-1) var(--kb-space-3);font-size:var(--kb-text-xs);color:var(--kb-text-muted);font-weight:var(--kb-weight-regular);margin-top:var(--kb-space-1)}
+.ol-amt{flex:none;white-space:nowrap;font-weight:var(--kb-weight-medium)}
+.ol-ctl{display:flex;align-items:flex-start;gap:var(--kb-space-2);min-width:0}
+.ol-price{position:relative;flex:1 1 auto;min-width:0}
+.ol-price input,.stepper input,.minput input{width:100%;min-height:var(--kb-touch);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-6) 0 var(--kb-space-3);font-size:var(--kb-text-md);text-align:right}
+.ol-price .cur,.minput .cur{position:absolute;right:var(--kb-space-3);top:50%;transform:translateY(-50%);color:var(--kb-text-muted);pointer-events:none}
+.stepper{flex:none;display:flex;align-items:center}
+.stepper input{width:var(--kb-touch);padding:0;text-align:center;border-radius:0;border-left:0;border-right:0}
+.stepper .btn{border-radius:0}
+.stepper .btn:first-child{border-radius:var(--kb-radius-md) 0 0 var(--kb-radius-md)}
+.stepper .btn:last-child{border-radius:0 var(--kb-radius-md) var(--kb-radius-md) 0}
+input:focus{outline:none;border-color:var(--kb-focus)}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:var(--kb-focus-offset)}
+[aria-invalid=true]{border-color:var(--kb-danger)!important}
+.fmsg{min-height:calc(var(--kb-text-xs) * 1.5);font-size:var(--kb-text-xs);line-height:var(--kb-leading);color:var(--kb-text-muted);display:flex;gap:var(--kb-space-1);align-items:flex-start;text-wrap:pretty}
+.fmsg.bad{color:var(--kb-danger)}
+.fmsg.warn{color:var(--kb-warning);font-weight:var(--kb-weight-medium)}
+.fmsg .ic{margin-top:var(--kb-space-0-5)}
+.minput{position:relative}
+.field select,.selectw select{width:100%;min-height:var(--kb-touch);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-3);font-size:var(--kb-text-md);color:var(--kb-text)}
+.inrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--kb-space-2);align-items:start}
+.legend{font-weight:var(--kb-weight-medium);padding:0;margin:0 0 var(--kb-space-2)}
+fieldset.plain{border:0;margin:0;padding:0;min-width:0}
+.quick{display:flex;gap:var(--kb-space-2);overflow-x:auto;padding:var(--kb-space-1) 0}
+.quick .btn{flex:none;white-space:nowrap}
+.quick .btn[aria-pressed=true]{background:var(--kb-primary-soft);color:var(--kb-primary);border-color:var(--kb-primary)}
+/* Thanh tổng và nút chính dính đáy (KP6, KR6) */
+.obar{position:sticky;bottom:0;z-index:var(--kb-z-sticky);display:flex;align-items:center;gap:var(--kb-space-3);padding:var(--kb-space-3) var(--kb-space-4) calc(var(--kb-space-3) + env(safe-area-inset-bottom));margin:0 calc(var(--kb-space-4) * -1) calc(var(--kb-space-4) * -1);background:var(--kb-surface);border-top:1px solid var(--kb-line)}
+.obar .tot{flex:1 1 auto;min-width:0;display:grid;line-height:var(--kb-leading-tight)}
+.obar .tot b{font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold);white-space:nowrap}
+.obar .btn.primary{flex:none;max-width:60%}
+.obar .btn-stack{display:flex;gap:var(--kb-space-2);flex:none}
+/* Ô số liệu (tổng quan, tồn ba số): một khối chia kẻ (KS5) */
+.stats{display:grid;grid-template-columns:minmax(0,1fr)}
+.stat{display:grid;gap:var(--kb-space-1);padding:var(--kb-space-3) var(--kb-space-4);border-top:1px solid var(--kb-line);min-width:0}
+.stat:first-child{border-top:0}
+.stat .num{font-size:var(--kb-text-xl);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);white-space:nowrap}
+.stat .lab{font-weight:var(--kb-weight-medium)}
+.stat .hint{font-size:var(--kb-text-xs);color:var(--kb-text-muted);text-wrap:pretty}
+.stat .sk{height:var(--kb-space-6);width:50%}
+/* Dòng dẫn tới danh sách đã lọc (tổng quan) */
+.golist{position:relative;display:flex;align-items:center;gap:var(--kb-space-3);width:100%;min-height:var(--kb-touch);padding:var(--kb-space-2) var(--kb-space-4);border:0;background:transparent;text-align:left;cursor:pointer;font-weight:var(--kb-weight-medium)}
+.golist:hover::after{content:"";position:absolute;inset:0;background:var(--kb-hover)}
+.golist:active::after{content:"";position:absolute;inset:0;background:var(--kb-pressed)}
+.golist .grow{min-width:0}
+.golist .n{flex:none;white-space:nowrap;font-weight:var(--kb-weight-semibold)}
+.golist .n.zero{color:var(--kb-text-muted);font-weight:var(--kb-weight-medium)}
+.golist>.ic{color:var(--kb-text-muted)}
+.golist .tone-warning{color:var(--kb-warning)}.golist .tone-muted{color:var(--kb-text-muted)}
+/* Dòng chọn hàng trong ô chọn */
+.prow{position:relative;display:flex;align-items:center;gap:var(--kb-space-3);width:100%;min-height:var(--kb-touch);padding:var(--kb-space-2);border:0;border-radius:var(--kb-radius-sm);background:transparent;text-align:left;cursor:pointer}
+.prow:hover::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover)}
+.prow[aria-pressed=true]{background:var(--kb-primary-soft)}
+.prow[aria-pressed=true]:hover{background:var(--kb-primary-soft-hover)}
+.prow[aria-pressed=true]:hover::after{background:transparent}
+.prow[aria-disabled=true]{cursor:not-allowed}
+.prow[aria-disabled=true]:hover::after{background:transparent}
+.prow .pmain{flex:1 1 auto;min-width:0;display:grid;gap:var(--kb-space-0-5)}
+.prow .pname{font-weight:var(--kb-weight-medium);overflow-wrap:anywhere}
+.prow .psub{font-size:var(--kb-text-xs);color:var(--kb-text-muted);display:flex;flex-wrap:wrap;gap:var(--kb-space-1) var(--kb-space-3)}
+.prow .pside{flex:none;display:grid;justify-items:end;gap:var(--kb-space-0-5);font-size:var(--kb-text-xs);text-align:right}
+.pcount{display:inline-flex;align-items:center;gap:var(--kb-space-1);padding:var(--kb-space-0-5) var(--kb-space-2);border-radius:var(--kb-radius-full);background:var(--kb-primary);color:var(--kb-on-primary);font-weight:var(--kb-weight-medium)}
+.plist{display:grid;gap:var(--kb-space-1);overflow:auto;max-height:min(55cqh, calc(var(--kb-touch) * 7.5));min-height:calc(var(--kb-touch) * 3)}
+/* Hộp thoại và sheet có form (KO1, KO2, KO4) */
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;width:min(var(--kb-w-dialog), calc(100cqw - var(--kb-space-8)));max-height:calc(100cqh - var(--kb-space-8));background:var(--kb-surface);border-radius:var(--kb-radius-lg);box-shadow:var(--kb-shadow-modal);min-width:0}
+.dlg.sheetmode{left:0;right:0;bottom:0;top:auto;transform:none;width:auto;max-height:92%;border-radius:var(--kb-radius-lg) var(--kb-radius-lg) 0 0}
+.dlg.sheetmode::before{content:"";flex:none;align-self:center;width:var(--kb-space-8);height:var(--kb-space-1);margin-top:var(--kb-space-2);border-radius:var(--kb-radius-full);background:var(--kb-line-strong)}
+.dlg-h{flex:none;display:flex;align-items:center;gap:var(--kb-space-2);padding:var(--kb-space-2) var(--kb-space-2) 0 var(--kb-space-5)}
+.dlg-h h2{flex:1 1 auto;min-width:0;font-size:var(--kb-text-lg);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);text-wrap:balance;overflow-wrap:anywhere}
+.dlg-b{flex:1 1 auto;min-height:0;overflow:auto;display:grid;gap:var(--kb-space-4);align-content:start;padding:var(--kb-space-3) var(--kb-space-5) var(--kb-space-4)}
+.dlg-f{flex:none;display:flex;flex-direction:column-reverse;gap:var(--kb-space-2);padding:var(--kb-space-3) var(--kb-space-5) calc(var(--kb-space-4) + env(safe-area-inset-bottom));border-top:1px solid var(--kb-line)}
+.dlg-f .btn{width:100%}
+.dlg p.lead{line-height:var(--kb-leading-relaxed);text-wrap:pretty;max-width:var(--kb-measure)}
+.box{display:flex;gap:var(--kb-space-2);align-items:flex-start;padding:var(--kb-space-3);border-radius:var(--kb-radius-md);text-wrap:pretty;line-height:var(--kb-leading-relaxed)}
+.box .ic{margin-top:var(--kb-space-1);flex:none}
+.box.warn{background:var(--kb-warning-soft);color:var(--kb-warning)}
+.box.bad{background:var(--kb-danger-soft);color:var(--kb-danger)}
+.box.info{background:var(--kb-surface-2)}
+.box.info .ic{color:var(--kb-text-muted)}
+.box ul{margin:var(--kb-space-1) 0 0;padding-left:var(--kb-space-5)}
+.box b{font-weight:var(--kb-weight-semibold)}
+.box .btn{margin-top:var(--kb-space-2)}
+.pmenu{position:absolute;display:grid;gap:var(--kb-space-1);padding:var(--kb-space-1);background:var(--kb-surface-overlay);border:1px solid var(--kb-line);border-radius:var(--kb-radius-md);box-shadow:var(--kb-shadow-pop);min-width:var(--kb-col-name);max-width:var(--kb-w-panel)}
+.pmenu.sheetmode{left:0;right:0;bottom:0;top:auto!important;max-width:none;padding:var(--kb-space-4);padding-bottom:calc(var(--kb-space-4) + env(safe-area-inset-bottom));border-radius:var(--kb-radius-lg) var(--kb-radius-lg) 0 0;background:var(--kb-surface);box-shadow:var(--kb-shadow-modal)}
+.mi{position:relative;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);padding:0 var(--kb-space-3);border:0;border-radius:var(--kb-radius-sm);background:transparent;text-align:left;cursor:pointer;font-weight:var(--kb-weight-medium)}
+.mi:hover,.mi.is-active{background:var(--kb-hover)}
+.mi.danger{color:var(--kb-danger)}
+.msep{height:1px;background:var(--kb-line);margin:var(--kb-space-1) 0}
+/* Đầu trang chi tiết: lệnh (KP13) */
+.cmds{display:flex;gap:var(--kb-space-2);align-items:center}
+.cmds .btn.primary{flex:1 1 auto}
+.headmeta{display:grid;gap:var(--kb-space-2)}
+.back{justify-self:start;margin-left:calc(var(--kb-space-3) * -1)}
+.macts{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:var(--kb-space-2)}
+/* Lịch sử (KP8) */
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:var(--kb-space-3)}
+.tl li{display:flex;gap:var(--kb-space-3);align-items:flex-start}
+.tl .ring{flex:none;display:grid;place-items:center;width:var(--kb-avatar-xs);height:var(--kb-avatar-xs);border-radius:var(--kb-radius-full);background:var(--kb-surface-2);color:var(--kb-text-muted)}
+.tl .ring.success{background:var(--kb-success-soft);color:var(--kb-success)}
+.tl .ring.danger{background:var(--kb-danger-soft);color:var(--kb-danger)}
+.tl .ring.warning{background:var(--kb-warning-soft);color:var(--kb-warning)}
+.tl p{text-wrap:pretty}
+/* Dòng sổ (sổ biến động, các lần thu) */
+.lrow{display:flex;gap:var(--kb-space-3);align-items:flex-start;padding:var(--kb-space-3) var(--kb-space-4);min-width:0}
+.lrow .grow{display:grid;gap:var(--kb-space-1)}
+.lrow .end{flex:none;display:grid;justify-items:end;gap:var(--kb-space-1);text-align:right;white-space:nowrap}
+.lrow .chip{font-size:var(--kb-text-xs)}
+.lrow .chip-mark{width:var(--kb-icon-md);height:var(--kb-icon-md)}
+.linkbtn{position:relative;display:inline-flex;align-items:center;min-height:var(--kb-touch);padding:0;border:0;background:transparent;color:var(--kb-primary);font-weight:var(--kb-weight-medium);cursor:pointer;text-decoration:underline;text-underline-offset:var(--kb-space-0-5)}
+/* Ô bảng bấm được để mở (danh sách K01 từ 768px theo KP2) */
+.cellbtn{position:relative;display:flex;align-items:center;gap:var(--kb-space-2);width:100%;height:100%;min-height:var(--kb-touch);padding:0;border:0;background:transparent;font:inherit;font-weight:var(--kb-weight-medium);color:inherit;text-align:left;cursor:pointer;overflow:hidden}
+.grid td.num{text-align:right}
+.grid th.num{text-align:right}
+.grid td .warn-text{font-size:var(--kb-text-xs)}
+.grid tr.is-open td{background:var(--kb-primary-soft)}
+.mrow .badge{margin-top:var(--kb-space-1)}
+.mrow-side{display:grid;justify-items:end;gap:var(--kb-space-1);text-align:right}
+.mrow-side b{font-weight:var(--kb-weight-semibold);white-space:nowrap}
+.pcmds{flex:none;display:flex;gap:var(--kb-space-2);padding:var(--kb-space-3) var(--kb-space-4);border-bottom:1px solid var(--kb-line)}
+.pcmds .btn.primary{flex:1 1 auto}
+.twocol{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--kb-space-4);align-items:start}
+.colstack{display:grid;gap:var(--kb-space-4);min-width:0;align-content:start}
+.fullwrap .twocol{max-width:calc(var(--kb-w-form) * 2)}
+.formcol{display:grid;gap:var(--kb-space-4);min-width:0}
+.tabs{display:flex;gap:var(--kb-space-2);overflow-x:auto;padding:var(--kb-space-1) 0}
+.tabs .btn{flex:none;white-space:nowrap}
+.tabs .btn[aria-pressed=true]{background:var(--kb-primary-soft);color:var(--kb-primary);border-color:var(--kb-primary)}
+.expand{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--kb-duration-slow) var(--kb-ease-out)}
+.expand.open{grid-template-rows:1fr}
+.expand>div{overflow:hidden;min-height:0}
+.exbtn{justify-content:space-between;width:100%}
+.exbtn .ic{transition:transform var(--kb-duration-base) var(--kb-ease-out)}
+.exbtn[aria-expanded=true] .ic{transform:rotate(180deg)}
+.pill-tag{display:inline-flex;align-items:center;gap:var(--kb-space-1);padding:var(--kb-space-0-5) var(--kb-space-2);border-radius:var(--kb-radius-full);background:var(--kb-surface-2);color:var(--kb-text);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);white-space:nowrap}
+.signnum{font-variant-numeric:tabular-nums}
+@container (min-width: 768px){
+  .dlg-f{flex-direction:row;justify-content:flex-end}
+  .dlg-f .btn{width:auto}
+  .stats.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stats.three .stat{border-top:0;border-left:1px solid var(--kb-line)}
+  .stats.three .stat:first-child{border-left:0}
+  .obar{margin:0;border-radius:0 0 var(--kb-radius-lg) var(--kb-radius-lg)}
+  .fullwrap{padding:var(--kb-space-6)}
+}
+@container (min-width: 1024px){
+  .twocol{grid-template-columns:minmax(0,1fr) var(--kb-w-panel)}
+  .twocol .sticky{position:sticky;top:0}
+}
+</style>
+</head>
+<body>
+<div class="demo" id="demo"></div>
+<div class="stage"><div id="app">
+  <div class="frame">
+    <aside class="side" id="side"></aside>
+    <div class="content" id="content"></div>
+  </div>
+  <div id="pop"></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <div class="sr" id="live" aria-live="polite"></div>
+</div></div>
+<footer class="signs" id="signs"></footer>
+<script>
+const COPY=/*@@COPY@@*/;
+const t=(k,a={})=>Object.entries(a).reduce((s,[x,y])=>s.replaceAll('{'+x+'}',String(y)),COPY[k]??k);
+const A=k=>t('admin.'+k),$=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P={house:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+'layout-grid':'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+'contact-round':'<path d="M16 2v2"/><path d="M17.915 22a6 6 0 0 0-12 0"/><path d="M8 2v2"/><circle cx="12" cy="12" r="4"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
+'list-checks':'<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+'rotate-cw':'<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+'undo-2':'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>','list-filter':'<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>',
+'arrow-up-down':'<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
+'chevron-down':'<path d="m6 9 6 6 6-6"/>',check:'<path d="M20 6 9 17l-5-5"/>',
+'maximize-2':'<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
+phone:'<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+mail:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+type:'<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>',
+smartphone:'<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+'at-sign':'<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+'align-left':'<path d="M15 12H3"/><path d="M17 18H3"/><path d="M21 6H3"/>',
+'square-chevron-down':'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m16 10-4 4-4-4"/>',
+calendar:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+'calendar-clock':'<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/>',
+'link-2':'<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/>',
+'circle-user-round':'<path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="12" r="10"/>',
+circle:'<circle cx="12" cy="12" r="10"/>','circle-dot':'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
+'circle-check':'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',ban:'<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+'circle-alert':'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+menu:'<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
+'arrow-left':'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>','arrow-right':'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+shield:'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+hash:'<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
+banknote:'<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+'square-check':'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',square:'<rect width="18" height="18" x="3" y="3" rx="2"/>',
+'columns-3':'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+'grip-vertical':'<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+ellipsis:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+archive:'<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+'archive-restore':'<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="m9 15 3-3 3 3"/><path d="M12 12v9"/>',
+pencil:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+'eye-off':'<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+'arrow-up':'<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>','arrow-down':'<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+'arrow-up-narrow-wide':'<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/>',
+'arrow-down-wide-narrow':'<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>',
+tags:'<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z"/><path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193"/><circle cx="10.5" cy="6.5" r=".5" fill="currentColor"/>',
+globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+star:'<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+'external-link':'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+'chevrons-up-down':'<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+'shopping-bag':'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+receipt:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+warehouse:'<path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/>',
+truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+wallet:'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+'ticket-percent':'<path d="M2 9a3 3 0 1 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 1 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M9 9h.01"/><path d="m15 9-6 6"/><path d="M15 15h.01"/>'};
+Object.assign(P,{minus:'<path d="M5 12h14"/>',
+'trash-2':'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+'circle-ellipsis':'<circle cx="12" cy="12" r="10"/><path d="M17 12h.01"/><path d="M12 12h.01"/><path d="M7 12h.01"/>',
+'circle-arrow-left':'<circle cx="12" cy="12" r="10"/><path d="m12 8-4 4 4 4"/><path d="M16 12H8"/>',
+clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+store:'<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>'});
+const I=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+
+/* ---------- Dữ liệu giả: shop "Tiệm Lan" theo ví dụ nghiệm thu của brief K01 ---------- */
+const TODAY='2026-12-24',NOW='2026-12-24T16:05';
+const MEMBERS={lan:{name:'Nguyễn Thị Lan'},hoa:{name:'Trần Thu Hoa'}};
+const PRODUCTS={1:'Áo thun basic',2:'Quần jean ống suông',3:'Váy hoa nhí dáng dài',4:'Túi tote vải canvas',5:'Gói quà Tết',6:'Áo sơ mi lụa tay dài cổ đức phối ren Ỷ Lan bản giới hạn',7:'Mũ lưỡi trai thêu chữ'};
+const VAR=[[1,1,['Trắng','M'],'AT-TR-M',150000,80000],[2,1,['Trắng','L'],'AT-TR-L',150000,80000],[3,1,['Đen','M'],'AT-DE-M',150000,85000],[4,1,['Đen','L'],'AT-DE-L',150000,80000],
+ [5,2,['Xanh nhạt','28'],'QJ-XN-28',350000,200000],[6,2,['Xanh nhạt','29'],'QJ-XN-29',350000,200000],[7,2,['Xanh nhạt','30'],'QJ-XN-30',350000,200000],[8,3,['S'],'VH-S',280000,150000],[9,3,['M'],'VH-M',280000,150000],
+ [10,4,[],'TT-01',90000,40000],[11,5,[],'',15000,0,{track:false}],[12,6,['Kem','XL'],'SM-KEM-XL',1250000,700000,{back:true}],[13,7,[],'ML-01',120000,50000,{active:false}]]
+ .map(([id,p,vals,sku,price,cost,x])=>({id,p,vals,sku,bar:sku?'89350010'+String(id).padStart(5,'0'):'',price,cost,track:true,back:false,active:true,...x}));
+const V=id=>VAR.find(v=>v.id===+id);
+const vname=v=>v.vals.length?t('catalog.variant_name',{product:PRODUCTS[v.p],values:v.vals.join(' / ')}):PRODUCTS[v.p];
+const CONTACTS=[[1,'Trần Thị Bích Ngọc','0901234567','45 Lê Lợi, phường Sài Gòn, TP. Hồ Chí Minh'],[2,'Lê Văn Hùng','0987654321','Số 8 ngõ 12 Trần Duy Hưng, phường Yên Hoà, Hà Nội'],[3,'Phạm Quang Minh','0912345678','12 Nguyễn Trãi, phường Bến Thành, TP. Hồ Chí Minh'],[4,'Võ Thị Ỷ','0935111222','102 Trần Phú, phường Hải Châu, Đà Nẵng'],[5,'Nguyễn Văn Hỹ','0977333444',''],[6,'Hoàng Minh Châu','0909888777',''],[7,'Công ty TNHH Thương mại Dịch vụ Ước Lượng Tổng Đơn Hàng Miền Nam, chi nhánh Thủ Đức','02838123456','Lô B2, Khu công nghệ cao, phường Tăng Nhơn Phú, TP. Hồ Chí Minh']].map(([id,name,phone,addr])=>({id,name,phone,addr}));
+const CT=id=>CONTACTS.find(c=>c.id===+id);
+const SUPPLIERS=[{id:1,name:'Xưởng may Bình',phone:'0903456789'},{id:2,name:'Kho sỉ An Đông',phone:'0283855111'},{id:3,name:'Cơ sở túi vải Hưng Thịnh',phone:'0911222333'}];
+const SP=id=>SUPPLIERS.find(s=>s.id===+id);
+const CHANNELS=['facebook','zalo','shopee','tiktok','website','phone','other'];
+const CARRIERS=['self','ghn','ghtk','vtp','jt','ahamove','other'];
+function seed(){
+ const ord=(code,status,channel,contact,lines,disc,fee,x={})=>{const c=CT(contact);return {code,status,channel,contact:contact||null,recipient:c?.name||'',phone:c?.phone||'',addr:c?.addr||'',lines:lines.map(([vid,qty,price])=>({vid,qty,price:price??V(vid).price,name:vname(V(vid))})),disc,fee,carrier:'',tracking:'',cod:'',carrierFee:'',assignee:'hoa',note:'',placed:'',done:'',cancel:'',history:[],...x}};
+ const H=(at,who,key,a={},tone='')=>({at,who,key,a,tone});
+ const orders=[
+  ord('DH000018','new','facebook',1,[[3,2],[10,1]],0,30000,{placed:'2026-12-24T15:42',note:'Khách hẹn giao sau 17:00, gọi trước khi tới.',history:[H('2026-12-24T15:42','hoa','created')]}),
+  ord('DH000017','confirmed','zalo',2,[[7,1]],0,25000,{placed:'2026-12-23T20:10',history:[H('2026-12-23T20:10','hoa','created'),H('2026-12-23T20:12','hoa','confirmed',{n:1}),H('2026-12-23T20:30','hoa','collected',{amount:100000,method:'bank'})]}),
+  ord('DH000016','shipping','zalo',3,[[3,2]],10000,30000,{placed:'2026-12-23T09:30',carrier:'ghtk',tracking:'S20261223001',cod:320000,carrierFee:22000,history:[H('2026-12-23T09:30','hoa','created'),H('2026-12-23T09:40','hoa','confirmed',{n:2}),H('2026-12-23T11:00','hoa','shipped',{carrier:'ghtk'})]}),
+  ord('DH000015','bounced','facebook',4,[[9,1]],0,30000,{placed:'2026-12-20T11:05',carrier:'ghn',tracking:'GHN8KX2Q',cod:310000,history:[H('2026-12-20T11:05','hoa','created'),H('2026-12-20T11:20','hoa','confirmed',{n:1}),H('2026-12-20T15:00','hoa','shipped',{carrier:'ghn'}),H('2026-12-23T09:15','lan','bounced',{},'warning')]}),
+  ord('DH000014','completed','counter',null,[[2,1]],0,0,{placed:'2026-12-24T10:12',done:'2026-12-24T10:12',history:[H('2026-12-24T10:12','hoa','counter',{},'success')]}),
+  ord('DH000013','cancelled','shopee',5,[[12,1]],0,0,{placed:'2026-12-19T14:00',cancel:'customer',history:[H('2026-12-19T14:00','hoa','created'),H('2026-12-19T14:30','hoa','collected',{amount:100000,method:'bank'}),H('2026-12-20T08:10','lan','cancelled',{reason:'customer'},'danger')]}),
+  ord('DH000012','completed','zalo',3,[[3,2]],10000,30000,{placed:'2026-12-05T09:00',done:'2026-12-07T16:00',carrier:'ghtk',tracking:'S20261205017',cod:320000,history:[H('2026-12-05T09:00','hoa','created'),H('2026-12-05T09:05','hoa','confirmed',{n:2}),H('2026-12-05T14:30','hoa','shipped',{carrier:'ghtk'}),H('2026-12-07T16:00','hoa','delivered',{},'success'),H('2026-12-23T10:00','lan','collected',{amount:320000,method:'bank'}),H('2026-12-23T16:00','lan','returned',{code:'TH000001'})]}),
+  ord('DH000011','completed','counter',6,[[11,2],[5,1]],0,0,{placed:'2026-12-18T17:20',done:'2026-12-18T17:20',history:[H('2026-12-18T17:20','lan','counter',{},'success')]}),
+  ord('DH000010','completed','website',7,[[1,10],[2,10],[4,5],[10,20],[12,5]],500000,0,{placed:'2026-12-10T08:45',done:'2026-12-11T15:00',carrier:'self',assignee:'lan',history:[H('2026-12-10T08:45','lan','created'),H('2026-12-11T15:00','lan','delivered',{},'success')]})];
+ const cash=[['PC000001','2026-12-01','out','supplier','bank',3000000,'PN000001'],['PT000001','2026-12-10','in','order','bank',11300000,'DH000010'],['PC000002','2026-12-15','out','rent','bank',6000000,'',{note:'Tiền thuê tháng 12'}],['PT000002','2026-12-18','in','order','cash',300000,'DH000011'],['PT000003','2026-12-19','in','order','bank',100000,'DH000013'],['PC000003','2026-12-20','out','supplier','cash',1000000,'PN000002'],['PT000004','2026-12-23','in','order','bank',320000,'DH000012',{note:'Tiền thu hộ GHTK về tài khoản'}],['PT000005','2026-12-23','in','order','bank',100000,'DH000017'],['PC000004','2026-12-23','out','refund','bank',150000,'TH000001',{order:'DH000012'}],['PT000006','2026-12-24','in','order','cash',150000,'DH000014'],['PC000005','2026-12-24','out','ads','cash',200000,'',{note:'Quảng cáo Facebook tuần 52',party:'Công ty quảng cáo Sao Mai'}]]
+  .map(([code,date,type,cat,method,amount,ref,x])=>({code,date,type,cat,method,amount,ref,order:ref&&ref.startsWith('DH')?ref:'',party:'',note:'',by:'lan',...x}));
+ const stock={1:{on:10,res:0},2:{on:9,res:0},3:{on:25,res:0},4:{on:2,res:0},5:{on:4,res:0},6:{on:0,res:0},7:{on:6,res:1},8:{on:3,res:0},9:{on:5,res:0},10:{on:1,res:0},12:{on:0,res:0},13:{on:4,res:0}};
+ const L=(vid,at,reason,dOn,dRes,after,ref,by,note='')=>({vid,at,reason,dOn,dRes,after,ref,by,note});
+ const ledger=[L(3,'2026-12-01T08:00','opening',10,0,10,'','lan'),L(3,'2026-12-05T09:05','reserve',0,2,10,'DH000012','hoa'),L(3,'2026-12-05T14:30','ship',-2,-2,8,'DH000012','hoa'),L(3,'2026-12-20T10:15','receipt',20,0,28,'PN000002','lan'),L(3,'2026-12-23T09:40','reserve',0,2,28,'DH000016','hoa'),L(3,'2026-12-23T11:00','ship',-2,-2,26,'DH000016','hoa'),L(3,'2026-12-23T18:00','damaged',-1,0,25,'','lan','Rách đường may ở vai'),
+  ...Object.entries(stock).filter(([id])=>+id!==3).map(([id,s])=>L(+id,'2026-12-01T08:00','opening',s.on+(+id===2?1:0),0,s.on+(+id===2?1:0),'','lan')),L(2,'2026-12-24T10:12','counter',-1,0,9,'DH000014','hoa'),L(7,'2026-12-23T20:12','reserve',0,1,6,'DH000017','hoa')];
+ const receipts=[{code:'PN000003',status:'draft',supplier:1,date:'2026-12-24',lines:[[1,10,80000],[2,10,80000]],note:'Hàng Tết đợt 2'},{code:'PN000002',status:'received',supplier:1,date:'2026-12-20',lines:[[3,20,85000]],note:''},{code:'PN000001',status:'received',supplier:2,date:'2026-12-01',lines:[[5,5,200000],[6,5,200000],[7,5,200000]],note:''}]
+  .map(r=>({...r,lines:r.lines.map(([vid,qty,cost])=>({vid,qty,cost,name:vname(V(vid))}))}));
+ const returns=[{code:'TH000001',order:'DH000012',lines:[{vid:3,qty:1,restock:false}],refund:150000,method:'bank',reason:'defect',at:'2026-12-23T16:00',by:'lan'}];
+ return {orders,cash,stock,ledger,receipts,returns,opening:{cash:2000000,bank:5000000},seq:{DH:18,TH:1,PN:3,PT:6,PC:5},lastChannel:'zalo',lastCarrier:'ghtk'};
+}
+let DB=seed();
+
+/* ---------- Định dạng (KT11–KT13) ---------- */
+const NUM=new Intl.NumberFormat('vi-VN',{maximumFractionDigits:0});
+const money=v=>NUM.format(v||0)+'\u00a0₫';
+const signed=(v,type)=>(type==='out'?'−':'+')+money(v);
+const fmtDate=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+const fmtDT=d=>d?fmtDate(d.slice(0,10))+' '+d.slice(11,16):'';
+const fmtPhone=p=>p?String(p).replace(/\s/g,'').replace(/^(02\d)(\d{4})(\d+)$/,'$1 $2 $3').replace(/^(0\d{3})(\d{3})(\d{3})$/,'$1 $2 $3'):'';
+const digits=v=>String(v??'').replace(/[.\s\u00a0₫]/g,'');
+const toInt=v=>{const s=digits(v);return s===''?NaN:(/^-?\d+$/.test(s.replace('−','-'))?parseInt(s.replace('−','-'),10):NaN)};
+const initial=s=>([...String(s).normalize('NFC').trim()][0]||'').toLocaleUpperCase('vi');
+const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replaceAll('đ','d');
+/* Tìm không dấu theo từng từ: "den m" ra "Áo thun basic (Đen / M)" (K01-S02 ca 6) */
+const hit=(hay,q)=>{const h=norm(hay);return norm(q).split(/\s+/).filter(Boolean).every(w=>h.includes(w))};
+const chip=(name,kind='ref',label=name)=>`<span class="chip"><span class="chip-mark ${kind}" aria-hidden="true">${esc(initial(name))}</span><span class="chip-name">${esc(label)}</span></span>`;
+const docChip=code=>chip(code.slice(0,2),'ref',code).replace('chip-name"','chip-name code"');
+const memberName=id=>MEMBERS[id]?.name||'';
+const dash='<span class="empty">—</span>';
+const countBadge=n=>`<span class="count" aria-hidden="true">${esc(n)}</span><span class="sr">, ${esc(A('count').replace('{count}',n))}</span>`;
+
+/* ---------- Trạng thái: một tông, một icon, một khoá (KD2, KM5–KM8) ---------- */
+const OST={new:['warning','circle'],confirmed:['','circle-dot'],shipping:['','circle-ellipsis'],completed:['success','circle-check'],bounced:['warning','circle-alert'],cancelled:['danger','ban']};
+const PST={unpaid:['','circle'],partial:['','circle-dot'],paid:['success','circle-check'],refunded:['','circle-arrow-left']};
+const RST={draft:['','circle'],received:['success','circle-check'],cancelled:['danger','ban']};
+const badge=([tone,icon],label)=>`<span class="badge ${tone}">${I(icon)}${esc(label)}</span>`;
+const oBadge=o=>badge(OST[o.status],t('orders.status.'+o.status));
+const pBadge=o=>badge(PST[pay(o).state],t('orders.payment.'+pay(o).state));
+const rBadge=r=>badge(RST[r.status],t('purchasing.status.'+r.status));
+
+/* ---------- Tính tiền, tồn ---------- */
+const O=code=>DB.orders.find(o=>o.code===code);
+const sub=lines=>lines.reduce((s,l)=>s+l.qty*l.price,0);
+function pay(o){const total=sub(o.lines)-o.disc+o.fee;
+ const ins=DB.cash.filter(c=>c.order===o.code&&c.type==='in').reduce((s,c)=>s+c.amount,0),outs=DB.cash.filter(c=>c.order===o.code&&c.type==='out').reduce((s,c)=>s+c.amount,0);
+ const rets=DB.returns.filter(r=>r.order===o.code),retVal=rets.reduce((s,r)=>s+r.lines.reduce((x,l)=>x+l.qty*(o.lines.find(y=>y.vid===l.vid)?.price||0),0),0);
+ const paid=ins-outs,eff=total-retVal;
+ const state=outs>0&&paid<=0?'refunded':paid<=0?'unpaid':paid>=eff?'paid':'partial';
+ return {total,ins,outs,paid,due:Math.max(0,eff-paid),over:Math.max(0,paid-eff),state,returned:rets.length>0,eff}}
+const avail=vid=>{const s=DB.stock[vid];return s?s.on-s.res:0};
+const ST=vid=>DB.stock[vid];
+const lowOf=vid=>{const v=V(vid);if(!v.track)return '';const a=avail(vid);return a<=0?'out':a<=3?'low':''};
+const stockState=vid=>{const k=lowOf(vid);return k==='out'?badge(['warning','circle-alert'],t('inventory.out')):k==='low'?`<span class="warn-text">${I('clock')}${esc(t('inventory.low'))}</span>`:''};
+function balances(){const b={cash:DB.opening?.cash||0,bank:DB.opening?.bank||0};for(const c of DB.cash)b[c.method]+=c.type==='in'?c.amount:-c.amount;return b}
+function rTotals(r){const total=r.lines.reduce((s,l)=>s+l.qty*l.cost,0),paid=DB.cash.filter(c=>c.ref===r.code).reduce((s,c)=>s+c.amount,0);return {total,paid,owing:r.status==='received'?Math.max(0,total-paid):0}}
+const nextCode=p=>{DB.seq[p]++;return p+String(DB.seq[p]).padStart(6,'0')};
+
+/* ---------- Trạng thái prototype ---------- */
+const S={scr:'overview',id:null,role:'owner',state:'data',width:'auto',navOpen:false,view:'all',q:'',period:'today',panel:null,draft:null,ret:null,rdraft:null,cbPeriod:'month'};
+const owner=()=>S.role==='owner';
+const wide=()=>$('app').clientWidth>=768,xl=()=>$('app').clientWidth>=1280;
+const me=()=>owner()?'lan':'hoa';
+const MODS=[['orders','receipt','orders.module.label'],['catalog','shopping-bag','catalog.module.label'],['stock','warehouse','inventory.module.label'],['receipts','truck','purchasing.module.label'],['cashbook','wallet','cashbook.module.label'],['contacts','contact-round','contacts.module.label'],['tasks','list-checks','tasks.module.label']];
+const NAVOF={overview:'home',orders:'orders',create:'orders',counter:'orders',order:'orders',return:'orders',stock:'stock',variant:'stock',receipts:'receipts',receipt_new:'receipts',receipt:'receipts',cashbook:'cashbook'};
+const STAFF_HIDE=['receipts','cashbook'];
+const DEMO_SCR=['overview','orders','create','counter','order','return','stock','variant','receipts','receipt_new','receipt','cashbook'];
+
+/* ---------- Thanh bên (KP18, giữ khung C05) ---------- */
+function renderSide(){const cur=NAVOF[S.scr]||S.scr,ws=t('k01.demo.workspace'),kit=t('admin.kit_group').replace('{kit}',t('kits.sales.name'));
+ const items=[['home','house','nav.home'],...MODS.filter(m=>owner()||!STAFF_HIDE.includes(m[0])),'sep',['apps','layout-grid','apps.title'],['members','users','members.title'],['history',null,'commands.nav.history'],['settings','settings','nav.settings']];
+ $('side').innerHTML=`<div class="sidebar-bar"><button class="ws-switch" data-act="ws" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(t('workspace.switcher.label'))}: ${esc(ws)}, ${esc(kit)}"><span class="ws-mark" aria-hidden="true">${esc(initial(ws))}</span><span class="ws-text grow"><span class="ws-name trunc">${esc(ws)}</span><span class="ws-kit trunc">${esc(kit)}</span></span>${I('chevrons-up-down')}</button><button class="btn ghost icon navtoggle" data-act="nav" aria-expanded="${S.navOpen}" aria-controls="navlist" aria-label="${esc(A('navigation'))}">${I('menu','ic-md')}</button></div>
+ <nav class="nav ${S.navOpen?'open':''}" id="navlist" aria-label="${esc(A('navigation'))}">${items.map(x=>x==='sep'?'<div class="sep" role="presentation"></div>':`<button data-nav="${x[0]}" ${(cur===x[0])?'aria-current="page"':''}>${x[1]?I(x[1],'ic-md'):'<span class="nav-pad" aria-hidden="true"></span>'}<span class="trunc">${esc(t(x[2]))}</span></button>`).join('')}</nav>
+ <div class="brand" aria-hidden="true">kitbase<b>.</b></div>`}
+
+/* ---------- Khung màn: điện thoại là trang cuộn, máy tính là tấm có thanh đầu trang (KR8, KD9) ---------- */
+function page({title,mono=false,icon,actions='',cmds='',back='',meta='',body,foot=''}){
+ const h=`<h1 id="pageTitle" tabindex="-1" class="grow ${mono?'code':''}">${esc(title)}</h1>`;
+ const inHead=actions&&!actions.includes('class="macts"');
+ if(!wide())return `<main class="mpage" id="main" tabindex="-1">${back?`<button class="btn ghost back" data-act="${back}">${I('arrow-left')}${esc(A('back'))}</button>`:''}<div class="mhead">${h}${inHead?actions:''}</div>${inHead?'':actions}${meta?`<div class="headmeta">${meta}</div>`:''}${cmds}${body}${foot?`<div class="obar">${foot}</div>`:''}</main>`;
+ return `<main class="sheet page" id="main" tabindex="-1"><div class="pagebar">${back?`<button class="btn ghost icon" data-act="${back}" aria-label="${esc(A('back'))}">${I('arrow-left','ic-md')}</button>`:icon?I(icon,'ic-md mod-ic'):''}${h}${actions.replace('class="macts"','class="cmds"')}${cmds}</div><div class="fullwrap">${meta?`<div class="headmeta" style="margin-bottom:var(--kb-space-4)">${meta}</div>`:''}${body}</div>${foot?`<div class="obar">${foot}</div>`:''}</main>`}
+const stateBlock=(icon,title,body,btn)=>`<div class="state">${icon?I(icon,'ic-lg'):''}<h2>${esc(title)}</h2>${body?`<p>${esc(body)}</p>`:''}${btn||''}</div>`;
+const errBlock=msg=>`<div class="state"><p class="err">${esc(msg)}</p><button class="btn" data-act="retryload">${I('rotate-cw')}${esc(t('common.retry'))}</button></div>`;
+const denied=()=>stateBlock('shield',A('denied'),'',`<button class="btn" data-nav="home">${esc(t('nav.home'))}</button>`);
+const skRows=n=>`<ul class="blk-list">${Array.from({length:n},()=>`<li class="lrow"><span class="grow"><span class="sk"></span><span class="sk" style="width:35%"></span></span></li>`).join('')}</ul>`;
+const blk=(title,body,{list=false,extra=''}={})=>`<section class="blk"><div class="blk-h"><h2 class="group-label">${esc(title)}</h2>${extra}</div>${list?body:`<div class="blk-b">${body}</div>`}</section>`;
+
+/* ---------- Tổng quan (S18) ---------- */
+function inRange(d){if(!d)return false;d=d.slice(0,10);return S.period==='today'?d===TODAY:S.period==='week'?d>='2026-12-18'&&d<=TODAY:d>='2026-12-01'&&d<=TODAY}
+function overview(){
+ const acts=`<div class="macts"><button class="btn primary" data-act="create">${I('plus')}${esc(t('orders.create'))}</button><button class="btn" data-act="counter">${I('store')}${esc(t('orders.counter'))}</button></div>`;
+ const tabs=`<div class="tabs" role="group" aria-label="${esc(t('sales.overview.period'))}">${['today','week','month'].map(p=>`<button class="btn" data-period="${p}" aria-pressed="${S.period===p}">${esc(t('sales.overview.period.'+p))}</button>`).join('')}</div>`;
+ const asof=`<p class="sub xs">${esc(t('sales.overview.as_of',{time:'16:05',date:'24/12/2026'}))}</p>`;
+ if(S.state==='error')return page({title:t('nav.home'),icon:'house',actions:acts,body:errBlock(t('sales.overview.load_error'))});
+ const load=S.state==='loading',empty=S.state==='empty';
+ const done=empty?[]:DB.orders.filter(o=>o.status==='completed'&&inRange(o.done));
+ const refunds=empty?0:DB.cash.filter(c=>c.cat==='refund'&&inRange(c.date)).reduce((s,c)=>s+c.amount,0);
+ const revenue=done.reduce((s,o)=>s+pay(o).total,0)-refunds;
+ const collected=empty?0:DB.cash.filter(c=>inRange(c.date)&&(c.cat==='order'||c.cat==='refund')).reduce((s,c)=>s+(c.type==='in'?c.amount:-c.amount),0);
+ const n=f=>empty?0:DB.orders.filter(f).length,vn=k=>empty?0:VAR.filter(v=>v.track&&ST(v.id)&&lowOf(v.id)===k).length;
+ const stat=(lab,val,hint='')=>`<div class="stat"><span class="lab">${esc(lab)}</span>${load?'<span class="sk"></span>':`<span class="num">${esc(val)}</span>`}${hint?`<span class="hint">${esc(hint)}</span>`:''}</div>`;
+ const go=(key,count,act,icon,tone)=>`<li><button class="golist" data-act="${act}" aria-label="${esc(t('sales.overview.open',{name:t(key),count}))}">${I(icon,'ic '+(tone?'tone-'+tone:'tone-muted'))}<span class="grow">${esc(t(key))}</span>${load?'<span class="sk" style="width:var(--kb-space-8)"></span>':`<span class="n ${count?'':'zero'}">${esc(count)}</span>`}${I('arrow-right')}</button></li>`;
+ const b=balances(),debt=empty?0:DB.receipts.reduce((s,r)=>s+rTotals(r).owing,0);
+ const todo=blk(t('sales.overview.todo'),`<ul class="blk-list">${go('orders.view.pending',n(o=>o.status==='new'),'go:orders:pending','circle','warning')}${go('orders.view.shipping',n(o=>o.status==='shipping'),'go:orders:shipping','circle-ellipsis')}${go('orders.view.bounced',n(o=>o.status==='bounced'),'go:orders:bounced','circle-alert','warning')}${go('orders.view.unpaid',n(o=>o.status!=='cancelled'&&pay(o).due>0),'go:orders:unpaid','circle-dot')}${go('inventory.view.low',vn('low'),'go:stock:low','clock','warning')}${go('inventory.view.out',vn('out'),'go:stock:out','circle-alert','warning')}</ul>`,{list:true});
+ const sales=owner()?blk(t('sales.overview.sales'),`<div class="stats three">${stat(t('sales.overview.revenue'),money(revenue),t('sales.overview.revenue_hint'))}${stat(t('sales.overview.orders_done'),NUM.format(done.length))}${stat(t('sales.overview.collected'),money(collected))}</div>`,{list:true}):'';
+ const cash=owner()?blk(t('sales.overview.money'),`<ul class="blk-list">${[['sales.overview.cash',money(empty?(DB.opening?.cash||0):b.cash),'go:cashbook'],['sales.overview.bank',money(empty?(DB.opening?.bank||0):b.bank),'go:cashbook'],['sales.overview.supplier_debt',money(debt),'go:receipts:owing']].map(([k,v,a])=>`<li><button class="golist" data-act="${a}"><span class="grow">${esc(t(k))}</span>${load?'<span class="sk" style="width:var(--kb-space-16)"></span>':`<span class="n">${esc(v)}</span>`}${I('arrow-right')}</button></li>`).join('')}</ul>`,{list:true}):'';
+ const emptyNote=empty?`<div class="box info">${I('info')}<span>${esc(t('sales.overview.empty'))}</span></div>`:'';
+ return page({title:t('nav.home'),icon:'house',actions:acts,body:`<div class="colstack">${tabs}${asof}${emptyNote}${sales}${todo}${cash}</div>`})}
+
+/* ---------- Danh sách đơn (mẫu C05: dòng hai tầng dưới 768px, bảng lưới từ 768px) ---------- */
+const OVIEWS={all:()=>true,pending:o=>o.status==='new',shipping:o=>o.status==='shipping',bounced:o=>o.status==='bounced',unpaid:o=>o.status!=='cancelled'&&pay(o).due>0};
+/* ADR-026 Q4(a), S17 ca 4: Khách đã mua là view của Đơn hàng, mỗi liên hệ có đơn Hoàn thành một dòng, tổng mua trừ tiền đã hoàn, mặc định sắp theo tổng mua */
+const buyers=()=>{const m={};DB.orders.filter(o=>o.contact&&o.status==='completed').forEach(o=>{const b=m[o.contact]||(m[o.contact]={id:o.contact,n:0,sum:0,last:o.placed});const p=pay(o);b.n++;b.sum+=p.total-p.outs;if(o.placed>b.last)b.last=o.placed});return Object.values(m).sort((a,b)=>b.sum-a.sum)};
+const custName=o=>o.contact?CT(o.contact).name:(o.recipient||t('orders.walk_in'));
+function viewChips(views,cur,label){return `<div class="mscroll"><div class="mchips" role="group" aria-label="${esc(A('views'))}">${views.map(([k,l,n])=>`<button class="btn" data-view="${k}" aria-pressed="${cur===k}">${esc(l)}${n!=null?countBadge(n):''}</button>`).join('')}</div></div>`}
+function listChrome(views,ph){const cur=views.find(v=>v[0]===S.view)||views[0];
+ if(!wide())return `<div class="search">${I('search')}<input id="q" type="search" value="${esc(S.q)}" aria-label="${esc(ph)}" placeholder="${esc(ph)}"></div>${viewChips(views,S.view)}`;
+ return `<div class="viewbar">${views.length>1?`<button class="btn ghost" data-act="views" aria-haspopup="menu" aria-expanded="false">${esc(cur[1])}${countBadge(cur[2])}${I('chevron-down')}</button>`:`<span class="viewname">${esc(cur[1])}${countBadge(cur[2])}</span>`}<div class="search">${I('search')}<input id="q" type="search" value="${esc(S.q)}" aria-label="${esc(ph)}" placeholder="${esc(ph)}"></div><button class="btn ghost" data-act="refresh">${I('rotate-cw')}<span class="vlabel">${esc(A('refresh'))}</span></button></div>`}
+function gridTable(cols,rows,openAttr){return `<div class="gridwrap"><table class="grid" role="grid"><colgroup>${cols.map((c,i)=>`<col style="width:${i===0?'var(--kb-col-name)':'var(--kb-col-default)'}">`).join('')}<col></colgroup><thead><tr>${cols.map((c,i)=>`<th class="${i===0?'pin':''} ${c.num?'num':''}" scope="col"><div class="th-in" style="padding:0 var(--kb-space-3);${c.num?'justify-content:flex-end':''}">${I(c.icon)}<span class="trunc">${esc(c.label)}</span></div></th>`).join('')}<th class="fill" aria-hidden="true"></th></tr></thead><tbody>${rows}</tbody></table></div>`}
+function ordersList(){
+ const views=[['all',A('all')],['pending',t('orders.view.pending')],['shipping',t('orders.view.shipping')],['bounced',t('orders.view.bounced')],['unpaid',t('orders.view.unpaid')],['customers',t('orders.view.customers')]].map(([k,l])=>[k,l,S.state==='empty'?0:k==='customers'?buyers().length:DB.orders.filter(OVIEWS[k]).length]);
+ const acts=`<div class="macts"><button class="btn primary" data-act="create">${I('plus')}${esc(t('orders.create'))}</button><button class="btn" data-act="counter">${I('store')}${esc(t('orders.counter'))}</button></div>`;
+ const ph=t('orders.search');
+ let rs=DB.orders.filter(OVIEWS[S.view]||OVIEWS.all).filter(o=>!S.q||hit(o.code+' '+custName(o)+' '+o.phone+' '+o.tracking,S.q));
+ let body;
+ if(S.state==='denied')body=denied();else if(S.state==='error')body=errBlock(A('load_error'));
+ else if(S.state==='empty')body=stateBlock('',t('orders.empty'),t('orders.empty_body'),`<button class="btn primary" data-act="create">${I('plus')}${esc(t('orders.create'))}</button>`);
+ else if(S.state==='loading')body=wide()?gridTable(OCOLS(),Array.from({length:8},()=>`<tr>${OCOLS().map(()=>'<td><span class="sk"></span></td>').join('')}<td class="fill"></td></tr>`).join('')):`<div class="block">${skRows(6)}</div>`;
+ else if(!rs.length)body=stateBlock('',A('no_results').replace('{conditions}',[S.q&&`“${S.q}”`,S.view!=='all'&&views.find(v=>v[0]===S.view)[1]].filter(Boolean).join(', ')),'',`<button class="btn" data-act="clear">${esc(A('clear'))}</button>`);
+ else if(S.view==='customers'){const bs=buyers().filter(b=>!S.q||hit(CT(b.id).name+' '+CT(b.id).phone,S.q));body=!bs.length?stateBlock('',A('no_results').replace('{conditions}',`“${S.q}”`),'',`<button class="btn" data-act="clear">${esc(A('clear'))}</button>`):wide()?gridTable([{label:t('orders.field.customer'),icon:'link-2'},{label:t('orders.customers.orders_count'),icon:'hash',num:1},{label:t('orders.customers.total_spent'),icon:'banknote',num:1},{label:t('orders.customers.last_order'),icon:'calendar-clock'}],bs.map(b=>`<tr><td class="pin"><button class="cellbtn" data-nav="contacts">${chip(CT(b.id).name)}</button></td><td class="num">${b.n}</td><td class="num">${money(b.sum)}</td><td>${esc(fmtDT(b.last))}</td><td class="fill"></td></tr>`).join('')):`<div class="block">${bs.map(b=>`<button class="mrow" data-nav="contacts"><span class="mrow-main"><span class="mrow-title">${esc(CT(b.id).name)}</span><span class="mrow-sub">${esc(t('orders.customers.orders_count'))}: ${b.n}, ${esc(fmtDate(b.last.slice(0,10)))}</span></span><span class="mrow-side"><b>${money(b.sum)}</b></span></button>`).join('')}</div>`}
+ else if(wide())body=gridTable(OCOLS(),rs.map(o=>{const p=pay(o);return `<tr class="${S.panel===o.code?'is-open':''}"><td class="pin"><button class="cellbtn code" data-open="${o.code}" aria-label="${esc(A('quick_view').replace('{name}',o.code))}">${esc(o.code)}${p.returned?`<span class="pill-tag">${esc(t('orders.has_return'))}</span>`:''}</button></td><td>${o.contact?chip(custName(o)):`<span class="${o.recipient?'':'muted'}">${esc(custName(o))}</span>`}</td><td class="num">${money(p.total)}</td><td>${oBadge(o)}</td><td>${pBadge(o)}</td><td>${esc(t('orders.channel.'+o.channel))}</td><td>${esc(fmtDT(o.placed))}</td><td class="fill"></td></tr>`}).join(''));
+ else body=`<div class="block">${rs.map(o=>`<button class="mrow" data-open="${o.code}"><span class="mrow-main"><span class="mrow-title">${esc(custName(o))}</span><span class="mrow-sub"><span class="code">${esc(o.code)}</span>, ${esc(fmtDT(o.placed))}</span></span><span class="mrow-side"><b>${money(pay(o).total)}</b>${oBadge(o)}</span></button>`).join('')}</div>`;
+ const chrome=['denied'].includes(S.state)?'':listChrome(views,ph);
+ if(!wide())return page({title:t('orders.module.label'),icon:'receipt',actions:S.state==='denied'?'':acts,body:chrome+body});
+ return `<main class="sheet page" id="main" tabindex="-1"><div class="pagebar">${I('receipt','ic-md mod-ic')}<h1 id="pageTitle" class="grow" tabindex="-1">${esc(t('orders.module.label'))}</h1>${S.state==='denied'?'':`<button class="btn" data-act="counter">${I('store')}${esc(t('orders.counter'))}</button><button class="btn primary" data-act="create">${I('plus')}${esc(t('orders.create'))}</button>`}</div>${chrome}${body.startsWith('<div class="gridwrap')?body:`<div class="fullwrap">${body}</div>`}</main>`}
+const OCOLS=()=>[{label:t('orders.field.code'),icon:'type'},{label:t('orders.field.customer'),icon:'link-2'},{label:t('orders.field.total'),icon:'banknote',num:1},{label:t('orders.field.status'),icon:'square-chevron-down'},{label:t('orders.field.payment'),icon:'square-chevron-down'},{label:t('orders.field.channel'),icon:'square-chevron-down'},{label:t('orders.field.placed_at'),icon:'calendar-clock'}];
+
+/* ---------- Chi tiết đơn: lệnh ở đầu, trường ở thân (KP7, KP13); các bước S08–S10, S12 ---------- */
+function oCmds(o){const p=pay(o),c=[];
+ const prim={new:'confirm',confirmed:'ship',shipping:'delivered',bounced:'reship'}[o.status]||(o.status==='completed'&&p.due>0?'collect':null);
+ const more=[];
+ if(['new','confirmed'].includes(o.status))more.push('edit');
+ if(['new','confirmed','shipping','completed','bounced'].includes(o.status)&&p.due>0&&prim!=='collect')more.push('collect');
+ if(o.status==='confirmed')more.push('pickup','unconfirm');
+ if(o.status==='shipping')more.push('bounced');
+ if(o.status==='completed'&&owner())more.push('return');
+ if(o.status==='cancelled'&&owner()&&p.paid>0)more.push('refund');
+ if(['new','confirmed','bounced'].includes(o.status))more.push('sep','cancel');
+ return {prim,more:more.filter((x,i,a)=>!(x==='sep'&&(i===0)))}}
+function oCmdBar(o,cls='cmds'){const {prim,more}=oCmds(o);if(!prim&&!more.length)return '';
+ return `<div class="${cls}">${prim?`<button class="btn primary" data-cmd="${prim}" data-code="${o.code}">${esc(t('orders.cmd.'+prim))}</button>`:''}${more.length?`<button class="btn ${prim?'icon':''}" data-act="omore" data-code="${o.code}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('orders.more',{code:o.code}))}">${I('ellipsis','ic-md')}${prim?'':`<span>${esc(A('page_more'))}</span>`}</button>`:''}</div>`}
+function oMeta(o){const p=pay(o);return `<div class="badges">${oBadge(o)}${pBadge(o)}${p.returned?`<span class="pill-tag">${esc(t('orders.has_return'))}</span>`:''}</div><p class="sub">${esc(t('orders.channel.'+o.channel))}, ${esc(fmtDT(o.placed))}</p>`}
+function oLines(o){const held=o.status==='confirmed';return `<ul class="blk-list">${o.lines.map(l=>{const v=V(l.vid);return `<li class="oline"><div class="ol-top"><div class="ol-name">${esc(l.name)}<div class="ol-meta"><span>${esc(t('orders.line.math',{qty:l.qty,price:money(l.price)}))}</span>${v.sku?`<span class="code">${esc(v.sku)}</span>`:''}${held&&v.track?`<span>${esc(t('orders.line.held',{n:l.qty}))}</span>`:''}${!v.track?`<span>${esc(t('orders.untracked'))}</span>`:''}</div></div><span class="ol-amt">${money(l.qty*l.price)}</span></div></li>`}).join('')}</ul>`}
+function oMoney(o){const p=pay(o);return `<div class="kv"><span>${esc(t('orders.field.subtotal'))}</span><span>${money(sub(o.lines))}</span></div>${o.disc?`<div class="kv"><span>${esc(t('orders.field.discount'))}</span><span>−${money(o.disc)}</span></div>`:''}${o.fee?`<div class="kv"><span>${esc(t('orders.field.shipping_fee'))}</span><span>${money(o.fee)}</span></div>`:''}<div class="kv total"><span>${esc(t('orders.field.total'))}</span><span>${money(p.total)}</span></div><div class="kv"><span>${esc(t('orders.field.paid'))}</span><span>${money(p.paid)}</span></div>${p.outs?`<div class="kv"><span>${esc(t('orders.field.refunded'))}</span><span>${money(p.outs)}</span></div>`:''}${o.status!=='cancelled'&&p.due?`<div class="kv"><span>${esc(t('orders.field.due'))}</span><span>${money(p.due)}</span></div>`:''}${p.over?`<div class="kv"><span></span><span class="warn-text">${I('circle-alert')}${esc(t('orders.overpaid',{amount:money(p.over)}))}</span></div>`:''}`}
+function dlRow(label,val,extra=''){return `<div><dt>${esc(label)}</dt><dd>${val||dash}${extra}</dd></div>`}
+function oCustomer(o){const ph=fmtPhone(o.phone);
+ return `<dl class="dl">${dlRow(t('orders.field.customer'),o.contact?`<button class="chip-hit" data-act="contact">${chip(CT(o.contact).name)}</button>`:esc(t('orders.walk_in')))}${o.channel!=='counter'||o.recipient?dlRow(t('orders.field.recipient'),esc(o.recipient))+dlRow(t('orders.field.recipient_phone'),ph?`<span>${esc(ph)}</span>`:'',ph?`<a class="btn ghost icon" href="tel:${esc(o.phone)}" aria-label="${esc(A('call'))}">${I('phone')}</a><button class="btn ghost icon" data-copy="${esc(o.phone)}" aria-label="${esc(A('copy'))}">${I('copy')}</button>`:'')+dlRow(t('orders.field.address'),esc(o.addr)):''}
+ ${o.carrier?dlRow(t('orders.field.carrier'),esc(t('orders.carrier.'+o.carrier))):''}${o.tracking?dlRow(t('orders.field.tracking'),`<span class="code">${esc(o.tracking)}</span>`,`<button class="btn ghost icon" data-copy="${esc(o.tracking)}" aria-label="${esc(A('copy'))}">${I('copy')}</button>`):''}${o.cod!==''&&o.carrier?dlRow(t('orders.field.cod'),money(o.cod)):''}${o.carrierFee!==''&&o.carrierFee!=null&&o.carrier?dlRow(t('orders.field.carrier_fee'),money(o.carrierFee)):''}
+ ${dlRow(t('orders.field.assignee'),chip(memberName(o.assignee),'member'))}${o.note?dlRow(t('orders.field.note'),`<span class="fnote">${esc(o.note)}</span>`):''}</dl>`}
+function oPayments(o){const rows=DB.cash.filter(c=>c.order===o.code);if(!rows.length)return `<p class="sub" style="padding:var(--kb-space-2) var(--kb-space-4) var(--kb-space-4)">${esc(t('orders.payments_empty'))}</p>`;
+ return `<ul class="blk-list">${rows.map(c=>`<li class="lrow"><span class="grow"><span>${esc(t('cashbook.category.'+c.cat))} <span class="code sub">${esc(c.code)}</span></span><span class="sub xs">${esc(t('cashbook.method.'+c.method))}, ${esc(fmtDate(c.date))}</span></span><span class="end"><b class="signnum">${signed(c.amount,c.type)}</b></span></li>`).join('')}</ul>`}
+function oReturns(o){const rs=DB.returns.filter(r=>r.order===o.code);if(!rs.length)return '';
+ return blk(t('orders.block.returns'),`<ul class="blk-list">${rs.map(r=>`<li class="lrow"><span class="grow"><span class="code">${esc(r.code)}</span><span class="sub xs">${esc(r.lines.map(l=>t('orders.return.line',{qty:l.qty,name:vname(V(l.vid))})+' ('+t(l.restock?'orders.return.restock_yes':'orders.return.restock_no').toLowerCase()+')').join(', '))}</span><span class="sub xs">${esc(t('orders.return_reason.'+r.reason))}, ${esc(fmtDT(r.at))}</span></span><span class="end"><b>−${money(r.refund)}</b></span></li>`).join('')}</ul>`,{list:true})}
+function oHistory(o){const icon={created:'circle',confirmed:'circle-dot',shipped:'circle-ellipsis',delivered:'circle-check',bounced:'circle-alert',collected:'banknote',refunded:'circle-arrow-left',returned:'circle-arrow-left',cancelled:'ban',counter:'circle-check'};
+ return `<ol class="tl">${[...o.history].reverse().map(h=>{const a={...h.a,who:memberName(h.who)};if(a.amount!=null)a.amount=money(a.amount);if(a.method)a.method=t('cashbook.method.'+a.method).toLowerCase();if(a.carrier)a.carrier=t('orders.carrier.'+a.carrier);if(a.reason)a.reason=t('orders.cancel_reason.'+a.reason);return `<li><span class="ring ${h.tone}">${I(icon[h.key]||'circle')}</span><div><p>${esc(t('orders.history.'+h.key,a))}</p><p class="sub xs">${esc(fmtDT(h.at))}</p></div></li>`}).join('')}</ol>`}
+function oBody(o,two){const left=`${blk(t('orders.block.lines'),oLines(o),{list:true})}${blk(t('orders.block.money'),oMoney(o))}${blk(t('orders.block.payments'),oPayments(o),{list:DB.cash.some(c=>c.order===o.code)})}${oReturns(o)}`,right=`${blk(t('orders.block.customer'),oCustomer(o))}${blk(t('orders.block.history'),oHistory(o))}`;
+ return two?`<div class="twocol"><div class="colstack">${left}</div><div class="colstack">${right}</div></div>`:`<div class="colstack">${left}${right}</div>`}
+function orderPage(){const o=O(S.id);if(S.state==='denied')return page({title:t('orders.module.label'),back:'tolist',body:denied()});
+ if(!o)return page({title:t('orders.module.label'),back:'tolist',body:stateBlock('',A('missing'),'',`<button class="btn" data-act="tolist">${esc(A('back'))}</button>`)});
+ if(S.state==='loading')return page({title:o.code,mono:true,back:'tolist',body:`<div class="blk">${skRows(4)}</div>`});
+ return page({title:o.code,mono:true,back:'tolist',cmds:oCmdBar(o,'cmds'),meta:oMeta(o),body:oBody(o,wide())})}
+function orderPanel(o){return `<aside class="sheet panel" id="panel" aria-labelledby="panelTitle"><div class="panelbar"><span class="chip-mark ref" aria-hidden="true">${esc(initial('DH'))}</span><h2 id="panelTitle" class="grow code" tabindex="-1">${esc(o.code)}</h2><button class="btn ghost icon" data-act="full" aria-label="${esc(A('open_full'))}">${I('maximize-2','ic-md')}</button><button class="btn ghost icon" data-act="closepanel" aria-label="${esc(A('close_quick_view'))}">${I('x','ic-md')}</button></div>${oCmdBar(o,'pcmds')}<div class="panelbody"><div class="headmeta">${oMeta(o)}</div>${oBody(o,false)}</div></aside>`}
+
+/* ---------- Tạo, sửa đơn và bán tại quầy (S06, S07, S11) ---------- */
+function newDraft(mode,o){if(o)return {mode:'delivery',code:o.code,channel:o.channel,contact:o.contact,recipient:o.recipient,phone:fmtPhone(o.phone),addr:o.addr,lines:o.lines.map(l=>({...l,priceRaw:NUM.format(l.price),qtyRaw:String(l.qty)})),discUnit:'amount',disc:o.disc?NUM.format(o.disc):'',fee:o.fee?NUM.format(o.fee):'',assignee:o.assignee,note:o.note,createContact:false,payMethod:'cash',given:'',err:{},banner:'',more:false};
+ return {mode,code:null,channel:mode==='counter'?'counter':DB.lastChannel,contact:null,recipient:'',phone:'',addr:'',lines:[],discUnit:'amount',disc:'',fee:'',assignee:me(),note:'',createContact:false,payMethod:'cash',given:'',err:{},banner:'',more:false}}
+function dTotals(d){const lines=d.lines.map(l=>({...l,qty:toInt(l.qtyRaw),price:toInt(l.priceRaw)}));const s=lines.reduce((x,l)=>x+(l.qty>0&&l.price>=0?l.qty*l.price:0),0);
+ let disc=0;if(d.discUnit==='percent'){const p=parseFloat(String(d.disc).replace(',','.'));disc=isNaN(p)?0:Math.floor(s*p/100)}else disc=isNaN(toInt(d.disc))?0:toInt(d.disc);
+ const fee=d.mode==='counter'?0:(isNaN(toInt(d.fee))?0:toInt(d.fee));return {lines,sub:s,disc,fee,total:Math.max(0,s-disc+fee)}}
+const field=(id,label,input,msg='',cls='')=>`<div class="field"><label class="flab" for="${id}">${esc(label)}</label>${input}<p class="fmsg ${cls}" id="${id}-m">${msg}</p></div>`;
+const errMsg=m=>m?`${I('circle-alert')}<span>${esc(m)}</span>`:'';
+const inp=(id,val,{type='text',mode='',err='',ac='',extra='',cls=''}={})=>`<input id="${id}" name="${id}" type="${type}" ${mode?`inputmode="${mode}"`:''} ${ac?`autocomplete="${ac}"`:''} value="${esc(val)}" aria-describedby="${id}-m" ${err?'aria-invalid="true"':''} class="${cls}" ${extra}>`;
+const moneyInp=(id,val,err)=>`<div class="minput">${inp(id,val,{mode:'numeric',err})}<span class="cur" aria-hidden="true">₫</span></div>`;
+function lineRow(l,i,d,kind){const v=V(l.vid),a=avail(l.vid),q=toInt(l.qtyRaw),e=d.err['line'+i];
+ const priceKey=kind==='receipt'?'costRaw':'priceRaw',pid=`lp${i}`,qid=`lq${i}`;
+ const meta=kind==='receipt'?`<span>${esc(t('purchasing.line.cost_now',{cost:money(v.cost)}))}</span>`:`${v.sku?`<span class="code">${esc(v.sku)}</span>`:''}<span>${!v.track?esc(t('orders.untracked')):esc(t('orders.available',{n:a}))}</span>${v.back&&a<=0?`<span>${esc(t('orders.backorder'))}</span>`:''}`;
+ const short=kind!=='receipt'&&d.mode==='counter'&&v.track&&!v.back&&q>a;
+ const edited=kind!=='receipt'&&toInt(l.priceRaw)!==v.price&&!isNaN(toInt(l.priceRaw));
+ const amt=(toInt(l[priceKey])||0)*(q>0?q:0);
+ return `<li class="oline" data-line="${i}"><div class="ol-top"><div class="ol-name">${esc(l.name)}<div class="ol-meta">${meta}</div></div><span class="ol-amt">${money(amt)}</span></div>
+ <div class="ol-ctl"><div class="ol-price"><label class="sr" for="${pid}">${esc(kind==='receipt'?t('purchasing.line.cost'):t('orders.line.edit_price',{name:l.name}))}</label><input id="${pid}" data-lp="${i}" inputmode="numeric" value="${esc(l[priceKey])}" aria-describedby="lm${i}" ${e&&e.f==='price'?'aria-invalid="true"':''}><span class="cur" aria-hidden="true">₫</span></div>
+ <div class="stepper" role="group" aria-label="${esc(t('orders.line.qty'))} ${esc(l.name)}"><button class="btn" data-step="${i}:-1" aria-label="${esc(t('orders.line.decrease',{name:l.name}))}">${I('minus')}</button><input id="${qid}" data-lq="${i}" inputmode="numeric" value="${esc(l.qtyRaw)}" aria-label="${esc(t('orders.line.qty'))}" aria-describedby="lm${i}" ${e&&e.f==='qty'?'aria-invalid="true"':''}><button class="btn" data-step="${i}:1" aria-label="${esc(t('orders.line.increase',{name:l.name}))}">${I('plus')}</button></div>
+ <button class="btn ghost icon" data-rmline="${i}" aria-label="${esc(t(kind==='receipt'?'purchasing.line.remove':'orders.line.remove',{name:l.name}))}">${I('trash-2','ic-md')}</button></div>
+ <p class="fmsg ${e?'bad':short?'warn':''}" id="lm${i}">${e?errMsg(e.m):short?`${I('circle-alert')}<span>${esc(t('orders.line.short',{n:a}))}</span>`:edited?esc(t('orders.line.list_price',{price:money(v.price)})):''}</p></li>`}
+function orderForm(){const d=S.draft,tt=dTotals(d),counter=d.mode==='counter',edit=!!d.code;
+ if(S.state==='denied')return page({title:t('orders.new_title'),back:'tolist',body:denied()});
+ /* Đơn thường và bán tại quầy là hai form có key riêng (ADR-026 §6.4): vào bằng hai nút, không đổi qua lại trong form */
+ const seg=edit?'':`<p class="muted xs" id="codeNote" style="display:flex;gap:var(--kb-space-2);align-items:center;margin:0">${I('hash')}<span>${esc(t('orders.code_on_save'))}</span></p>`;
+ const lines=blk(t('orders.block.lines'),`${d.lines.length?`<ul class="blk-list">${d.lines.map((l,i)=>lineRow(l,i,d,'order')).join('')}</ul>`:`<p class="fmsg ${d.err.lines?'bad':''}" style="padding:var(--kb-space-3) var(--kb-space-4) 0" id="lines-m">${d.err.lines?errMsg(d.err.lines):esc(t('orders.lines_empty'))}</p>`}<div class="blk-b"><button class="btn" data-act="pick" id="addItem">${I('plus')}${esc(t('orders.add_item'))}</button></div>`,{list:true});
+ const c=d.contact&&CT(d.contact);
+ const custPick=`<div class="field"><span class="flab ${counter?'sr':''}" id="custLab">${esc(t('orders.field.customer'))}</span><div class="inrow"><button class="btn pickbtn" data-act="pickcust" id="custBtn" aria-labelledby="custLab custBtn" style="justify-content:flex-start">${c?chip(c.name):`<span>${esc(t('orders.walk_in'))}</span>`}${I('chevron-down')}</button>${c?`<button class="btn ghost" data-act="uncust">${esc(A('remove_choice'))}</button>`:''}</div></div>`;
+ const phoneDigits=digits(d.phone),match=!c&&phoneDigits?CONTACTS.find(x=>x.phone===phoneDigits):null;
+ const cust=counter?blk(t('orders.field.customer'),custPick):blk(t('orders.block.customer'),`${field('channel',t('orders.field.channel'),`<div class="selectw"><select id="channel" name="channel">${CHANNELS.map(ch=>`<option value="${ch}" ${d.channel===ch?'selected':''}>${esc(t('orders.channel.'+ch))}</option>`).join('')}</select></div>`)}${custPick}
+  ${field('recipient',t('orders.field.recipient'),inp('recipient',d.recipient,{ac:'name',err:d.err.recipient}),errMsg(d.err.recipient),'bad')}
+  ${field('phone',t('orders.field.recipient_phone'),inp('phone',d.phone,{type:'tel',mode:'tel',ac:'tel',err:d.err.phone}),d.err.phone?errMsg(d.err.phone):match?esc(t('orders.contact_exists',{name:match.name})):'',d.err.phone?'bad':'')}
+  ${!c&&phoneDigits.length>=10&&!match?`<label class="boolfield"><input type="checkbox" id="createContact" ${d.createContact?'checked':''}>${esc(t('orders.create_contact'))}</label>`:''}
+  <div class="field"><label class="flab" for="addr">${esc(t('orders.field.address'))}</label><textarea id="addr" name="addr" rows="2" autocomplete="street-address" aria-describedby="addr-m" ${d.err.addr?'aria-invalid="true"':''}>${esc(d.addr)}</textarea><p class="fmsg ${d.err.addr?'bad':''}" id="addr-m">${d.err.addr?errMsg(d.err.addr):esc(t('orders.address_hint'))}</p></div>`);
+ const discField=`<fieldset class="plain"><legend class="legend">${esc(t('orders.field.discount'))}</legend><div class="inrow"><div class="minput">${inp('disc',d.disc,{mode:d.discUnit==='percent'?'decimal':'numeric',err:d.err.disc,extra:`aria-label="${esc(t('orders.field.discount'))}"`})}<span class="cur" aria-hidden="true">${d.discUnit==='percent'?'%':'₫'}</span></div><fieldset class="seg" style="min-width:calc(var(--kb-touch) * 2.5)"><legend>${esc(t('orders.discount_unit'))}</legend>${[['amount','₫'],['percent','%']].map(([u,s])=>`<label><input type="radio" name="discUnit" value="${u}" ${d.discUnit===u?'checked':''} aria-label="${esc(t('orders.discount.'+u))}">${s}</label>`).join('')}</fieldset></div><p class="fmsg ${d.err.disc?'bad':''}" id="disc-m">${d.err.disc?errMsg(d.err.disc):d.discUnit==='percent'&&tt.disc?esc(t('orders.discount_note',{percent:d.disc,amount:money(tt.disc)})):''}</p></fieldset>`;
+ const given=toInt(d.given),change=counter&&d.payMethod==='cash'&&given>tt.total?given-tt.total:0,short=counter&&!isNaN(given)&&given<tt.total?tt.total-given:0;
+ const payBlk=counter?blk(t('orders.pay.title'),`<fieldset class="seg"><legend>${esc(t('cashbook.field.method'))}</legend>${['cash','bank'].map(m=>`<label><input type="radio" name="payMethod" value="${m}" ${d.payMethod===m?'checked':''}>${esc(t('cashbook.method.'+m))}</label>`).join('')}</fieldset>
+  <div class="field"><label class="flab" for="given">${esc(t(d.payMethod==='cash'?'orders.pay.cash_given':'orders.pay.received'))}</label>${moneyInp('given',d.given,d.err.given)}<div class="quick" role="group" aria-label="${esc(t('orders.pay.cash_given'))}">${[tt.total,...[100000,200000,500000,1000000].filter(x=>x>tt.total).slice(0,2)].map((x,i)=>`<button class="btn" data-given="${x}" aria-pressed="${given===x}">${esc(i===0?t('orders.pay.exact'):money(x))}</button>`).join('')}</div>
+  <p class="fmsg ${d.err.given?'bad':short?'warn':''}" id="given-m">${d.err.given?errMsg(d.err.given):short?`${I('circle-alert')}<span>${esc(t('orders.pay.short',{amount:money(short)}))}</span>`:''}</p></div>
+  ${change?`<div class="kv total"><span>${esc(t('orders.pay.change'))}</span><span>${money(change)}</span></div>`:''}`):'';
+ const moneyBlk=blk(t('orders.block.money'),`<div class="kv"><span>${esc(t('orders.field.subtotal'))}</span><span>${money(tt.sub)}</span></div>${discField}${counter?'':field('fee',t('orders.field.shipping_fee'),moneyInp('fee',d.fee,d.err.fee),errMsg(d.err.fee),'bad')}<div class="kv total"><span>${esc(t('orders.field.total'))}</span><span aria-live="polite">${money(tt.total)}</span></div>`);
+ const moreBlk=`<section class="blk"><button class="btn ghost exbtn" data-act="moreform" aria-expanded="${d.more}" aria-controls="moreBody" style="width:100%;padding:0 var(--kb-space-4)"><span>${esc(t('orders.block.more'))}</span>${I('chevron-down')}</button><div class="expand ${d.more?'open':''}" id="moreBody" ${d.more?'':'inert'}><div><div class="blk-b">${field('assignee',t('orders.field.assignee'),`<div class="selectw"><select id="assignee">${Object.entries(MEMBERS).map(([k,m])=>`<option value="${k}" ${d.assignee===k?'selected':''}>${esc(m.name)}${k===me()?' ('+esc(A('me'))+')':''}</option>`).join('')}</select></div>`)}<div class="field"><label class="flab" for="note">${esc(t('orders.field.note'))}</label><textarea id="note" rows="3">${esc(d.note)}</textarea></div></div></div></div></section>`;
+ const banner=d.banner?`<div class="box bad" role="alert" tabindex="-1">${I('circle-alert')}<span>${esc(d.banner)}</span></div>`:'';
+ const subLabel=counter?t('orders.submit_counter',{amount:money(isNaN(given)||given>=tt.total||d.payMethod==='bank'&&isNaN(given)?tt.total:Math.max(0,given))}):edit?t('orders.save'):t('orders.create');
+ const foot=`<span class="tot"><span class="sub xs">${esc(t('orders.field.total'))}</span><b>${money(tt.total)}</b></span><button class="btn primary" data-act="submitorder" ${S.busy?'aria-disabled="true"':''}>${esc(S.busy?A('saving'):subLabel)}</button>`;
+ const left=`${seg}${banner}${lines}${cust}`,right=`${moneyBlk}${payBlk}${counter?'':moreBlk}`;
+ return page({title:edit?t('orders.edit_title',{code:d.code}):counter?t('orders.counter'):t('orders.new_title'),back:edit?'toorder':'tolist',body:`<form id="oform" novalidate onsubmit="return false"><div class="twocol"><div class="colstack">${left}</div><div class="colstack sticky">${right}</div></div></form>`,foot})}
+
+/* ---------- Ô chọn hàng (sheet điện thoại, hộp thoại máy tính) ---------- */
+function openPicker(kind){const sel={};S.pick={kind,sel};
+ const title=t('orders.pick_items');
+ const el=openDialog({title,body:`<div class="search">${I('search')}<input id="pq" type="search" aria-label="${esc(t('orders.search_items'))}" placeholder="${esc(t('orders.search_items'))}" autocomplete="off"></div><div class="plist" id="plist" role="group" aria-label="${esc(title)}"></div><p class="fhint" id="pnone">${esc(t('orders.pick_none'))}</p><p class="sr" id="plive" aria-live="polite"></p>`,
+  foot:`<button class="btn primary" id="pickOk">${esc(t(kind==='receipt'?'purchasing.pick_submit':'orders.pick_submit',{n:0}))}</button>`,back:'#addItem',noOutside:true});
+ const q=el.querySelector('#pq'),list=el.querySelector('#plist'),ok=el.querySelector('#pickOk');
+ const draw=()=>{const qq=norm(q.value);const vs=VAR.filter(v=>!qq||hit(vname(v)+' '+v.sku+' '+v.bar,q.value)).sort((a,b)=>(b.active?1:0)-(a.active?1:0));
+  list.innerHTML=vs.length?vs.map(v=>{const a=avail(v.id),n=sel[v.id]||0,dis=!v.active;return `<button class="prow" data-pv="${v.id}" aria-pressed="${n>0}" ${dis?'aria-disabled="true"':''}><span class="pmain"><span class="pname">${esc(vname(v))}</span><span class="psub">${v.sku?`<span class="code">${esc(v.sku)}</span>`:''}<span>${money(kind==='receipt'?v.cost:v.price)}</span></span></span><span class="pside">${dis?`<span class="sub">${esc(t('catalog.status.stopped'))}</span>`:n?`<span class="pcount">${esc(t('orders.picked',{n}))}</span>`:''}${dis?'':!v.track?`<span class="sub">${esc(t('orders.untracked'))}</span>`:a<=0?`<span class="warn-text">${I('circle-alert')}${esc(t('inventory.out'))}</span>`:`<span class="sub">${esc(t('orders.available',{n:a}))}</span>`}</span></button>`}).join(''):`<p class="popnote">${esc(A('pick_empty'))}</p>`;
+  const tot=Object.values(sel).reduce((s,x)=>s+x,0);ok.textContent=t(kind==='receipt'?'purchasing.pick_submit':'orders.pick_submit',{n:tot});if(tot)ok.removeAttribute('aria-disabled');else ok.setAttribute('aria-disabled','true');el.querySelector('#pnone').hidden=!!tot;};
+ let qt;q.oninput=()=>{clearTimeout(qt);qt=setTimeout(draw,150)};
+ list.onclick=e=>{const b=e.target.closest('[data-pv]');if(!b||b.getAttribute('aria-disabled')==='true')return;const id=+b.dataset.pv;sel[id]=(sel[id]||0)+1;draw();el.querySelector(`[data-pv="${id}"]`)?.focus();el.querySelector('#plive').textContent=t('orders.picked',{n:sel[id]})+', '+vname(V(id))};
+ ok.onclick=()=>{if(ok.getAttribute('aria-disabled')==='true'){q.focus();return}const d=kind==='receipt'?S.rdraft:S.draft;
+  for(const [id,n] of Object.entries(sel)){const v=V(id),ex=d.lines.find(l=>l.vid===+id);if(ex)ex.qtyRaw=String((toInt(ex.qtyRaw)||0)+n);else d.lines.push(kind==='receipt'?{vid:+id,name:vname(v),qtyRaw:String(n),costRaw:NUM.format(v.cost)}:{vid:+id,name:vname(v),qtyRaw:String(n),priceRaw:NUM.format(v.price)})}
+  delete d.err.lines;closeDialog(false);render();focusLater('#addItem')};
+ draw();q.focus()}
+function openCustomer(){const el=openDialog({title:t('orders.pick_customer'),body:`<div class="search">${I('search')}<input id="cq" type="search" aria-label="${esc(t('orders.search_customer'))}" placeholder="${esc(t('orders.search_customer'))}"></div><div class="plist" id="clist" role="listbox" aria-label="${esc(t('orders.pick_customer'))}"></div>`,back:'#custBtn'});
+ const q=el.querySelector('#cq'),list=el.querySelector('#clist');let act=0;
+ const draw=()=>{const qq=norm(q.value.replace(/\s/g,''));const cs=CONTACTS.filter(c=>!qq||norm(c.name).replace(/\s/g,'').includes(qq)||c.phone.includes(qq));act=0;
+  list.innerHTML=cs.length?cs.map((c,i)=>`<div class="opt ${i===0?'is-active':''}" role="option" data-cid="${c.id}" aria-selected="${S.draft.contact===c.id}">${chip(c.name)}<span class="sub xs nowrap">${esc(fmtPhone(c.phone))}</span>${S.draft.contact===c.id?I('check','ic check'):''}</div>`).join(''):`<p class="popnote">${esc(A('pick_empty'))}</p>`};
+ const pick=id=>{const c=CT(id),d=S.draft;d.contact=c.id;d.recipient=c.name;d.phone=fmtPhone(c.phone);if(!d.addr)d.addr=DB.orders.find(o=>o.contact===c.id)?.addr||c.addr;closeDialog(false);render();focusLater('#custBtn')};
+ q.oninput=draw;list.onclick=e=>{const o=e.target.closest('[data-cid]');if(o)pick(+o.dataset.cid)};
+ q.onkeydown=e=>{const os=[...list.querySelectorAll('[data-cid]')];if(!os.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();os[act].classList.remove('is-active');act=(act+(e.key==='ArrowDown'?1:-1)+os.length)%os.length;os[act].classList.add('is-active');os[act].scrollIntoView({block:'nearest'})}if(e.key==='Enter'){e.preventDefault();pick(+os[act].dataset.cid)}};
+ draw();q.focus()}
+function validateOrder(){const d=S.draft,e={},tt=dTotals(d);
+ if(!d.lines.length)e.lines=t('orders.error.no_lines');
+ d.lines.forEach((l,i)=>{const q=toInt(l.qtyRaw),p=toInt(l.priceRaw);if(!(q>0))e['line'+i]={f:'qty',m:t('orders.error.qty')};else if(isNaN(p)||p<0)e['line'+i]={f:'price',m:t('orders.error.price')};else if(!V(l.vid).active)e['line'+i]={f:'qty',m:t('orders.error.stopped',{name:l.name})}});
+ if(d.discUnit==='percent'){const p=parseFloat(String(d.disc).replace(',','.'));if(d.disc!==''&&(isNaN(p)||p<0||p>100))e.disc=t('orders.error.percent')}else if(d.disc!==''&&(isNaN(toInt(d.disc))||toInt(d.disc)<0))e.disc=t('admin.invalid_money');else if(tt.disc>tt.sub)e.disc=t('orders.error.discount_over',{amount:money(tt.sub)});
+ if(d.mode!=='counter'){if(d.fee!==''&&(isNaN(toInt(d.fee))||toInt(d.fee)<0))e.fee=t('orders.error.fee');const ph=digits(d.phone);if(ph&&!/^(0[35789]\d{8}|02\d{9})$/.test(ph))e.phone=t('contacts.error.invalid_phone');if(d.addr.length>500)e.addr=t('orders.error.address_long')}
+ else if(d.given!==''&&(isNaN(toInt(d.given))||toInt(d.given)<0))e.given=t('orders.error.amount');
+ return e}
+function submitOrder(){const d=S.draft;if(S.busy)return;d.err=validateOrder();d.banner='';
+ if(Object.keys(d.err).length){render();const first=document.querySelector('#oform [aria-invalid=true]')||(d.err.lines?$('addItem'):null);first?.focus();return}
+ const tt=dTotals(d),counter=d.mode==='counter';
+ if(counter&&tt.lines.some(l=>V(l.vid).track&&!V(l.vid).back&&l.qty>avail(l.vid))){d.banner=t('orders.error.counter_stock');render();focusLater('#main .box.bad');return}
+ if(S.state==='offline'){d.banner=t('orders.error.offline');render();focusLater('#main .box.bad');return}
+ S.busy=true;render();setTimeout(()=>{S.busy=false;const snap=structuredClone(DB);const lines=tt.lines.map(l=>({vid:l.vid,qty:l.qty,price:l.price,name:l.name}));
+  if(d.code){const o=O(d.code);if(o.status==='confirmed'){const diff={};o.lines.forEach(l=>{if(V(l.vid).track)diff[l.vid]=(diff[l.vid]||0)-l.qty});lines.forEach(l=>{if(V(l.vid).track)diff[l.vid]=(diff[l.vid]||0)+l.qty});
+    const bad=Object.entries(diff).filter(([v,n])=>n>0&&!V(v).back&&n>avail(v));if(bad.length){d.banner=t('orders.error.out_of_stock',{code:o.code})+'. '+bad.map(([v,n])=>t('orders.error.out_of_stock_line',{name:vname(V(v)),need:n,available:avail(v)})).join(', ');render();return}
+    for(const [v,n] of Object.entries(diff))if(n){ST(v).res+=n;DB.ledger.push({vid:+v,at:NOW,reason:n>0?'reserve':'release',dOn:0,dRes:n,after:ST(v).on,ref:o.code,by:me()})}}
+   Object.assign(o,{lines,disc:tt.disc,fee:tt.fee,channel:d.channel,contact:d.contact,recipient:d.recipient,phone:digits(d.phone),addr:d.addr,assignee:d.assignee,note:d.note});
+   S.draft=null;S.scr='order';S.id=o.code;render();focusLater('#pageTitle');toast(t('orders.done.saved',{code:o.code}),{undo:snap});return}
+  const code=nextCode('DH');let contact=d.contact;
+  const o={code,status:counter?'completed':'new',channel:d.channel,contact,recipient:counter?'':d.recipient,phone:counter?'':digits(d.phone),addr:counter?'':d.addr,lines,disc:tt.disc,fee:tt.fee,carrier:'',tracking:'',cod:'',carrierFee:'',assignee:d.assignee,note:d.note,placed:NOW,done:counter?NOW:'',cancel:'',history:[{at:NOW,who:me(),key:counter?'counter':'created',a:{},tone:counter?'success':''}]};
+  DB.orders.unshift(o);if(!counter)DB.lastChannel=d.channel;
+  if(counter){for(const l of lines)if(V(l.vid).track){ST(l.vid).on-=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'counter',dOn:-l.qty,dRes:0,after:ST(l.vid).on,ref:code,by:me()})}
+   const g=toInt(d.given),amt=isNaN(g)||g>=tt.total?tt.total:g;if(amt>0)DB.cash.push({code:nextCode('PT'),date:TODAY,type:'in',cat:'order',method:d.payMethod,amount:amt,ref:code,order:code,party:'',note:'',by:me()});
+   const change=d.payMethod==='cash'&&g>tt.total?g-tt.total:0;S.draft=newDraft('counter');render();toast(t('orders.done.counter',{code}),{undo:snap,body:change?t('orders.done.change',{amount:money(change)}):''});focusLater('#addItem');return}
+  S.draft=null;if(wide()){S.scr='orders';S.view='all';S.panel=code}else{S.scr='order';S.id=code}render();focusLater(wide()?'#panelTitle':'#pageTitle');toast(t('orders.done.created',{code}),{undo:snap})},700)}
+
+/* ---------- Lệnh trên đơn ---------- */
+function runCmd(cmd,code){const o=O(code);const back=`[data-cmd="${cmd}"][data-code="${code}"]`;
+ if(cmd==='edit'){S.draft=newDraft(null,o);S.scr='create';S.panel=null;render();focusLater('#pageTitle');return}
+ if(cmd==='return'){S.scr='return';S.id=code;S.ret=null;S.panel=null;render();focusLater('#pageTitle');return}
+ if(cmd==='ship')return shipDialog(o);
+ if(cmd==='collect'||cmd==='refund')return moneyDialog(o,cmd);
+ if(cmd==='cancel')return cancelDialog(o);
+ if(S.state==='offline'){toast(t('orders.error.offline'),{bad:true});return}
+ const snap=structuredClone(DB),H=(key,a={},tone='')=>o.history.push({at:NOW,who:me(),key,a,tone});
+ const tracked=o.lines.filter(l=>V(l.vid).track);
+ const need=()=>{const m={};tracked.forEach(l=>m[l.vid]=(m[l.vid]||0)+l.qty);return Object.entries(m).filter(([v,n])=>!V(v).back&&(n>avail(v)||(S.state==='out_of_stock'&&+v===10)))};
+ const mv=(vid,reason,dOn,dRes)=>{const s=ST(vid);s.on+=dOn;s.res+=dRes;DB.ledger.push({vid:+vid,at:NOW,reason,dOn,dRes,after:s.on,ref:o.code,by:me()})};
+ if(cmd==='confirm'||cmd==='reship'){const bad=need();if(bad.length)return stockError(o,bad,cmd)}
+ if(cmd==='confirm'){tracked.forEach(l=>mv(l.vid,'reserve',0,l.qty));o.status='confirmed';H('confirmed',{n:tracked.reduce((s,l)=>s+l.qty,0)});done('confirm',{body:t('orders.done.confirm_body',{n:tracked.reduce((s,l)=>s+l.qty,0)})})}
+ else if(cmd==='unconfirm'){tracked.forEach(l=>mv(l.vid,'release',0,-l.qty));o.status='new';done('unconfirm')}
+ else if(cmd==='pickup'){tracked.forEach(l=>mv(l.vid,'ship',-l.qty,-l.qty));o.status='completed';o.done=NOW;H('delivered',{},'success');done('pickup')}
+ else if(cmd==='delivered'){o.status='completed';o.done=NOW;H('delivered',{},'success');done('delivered')}
+ else if(cmd==='bounced'){tracked.forEach(l=>mv(l.vid,'bounced',l.qty,0));o.status='bounced';H('bounced',{},'warning');done('bounced')}
+ else if(cmd==='reship'){tracked.forEach(l=>mv(l.vid,'ship',-l.qty,0));o.status='shipping';H('shipped',{carrier:o.carrier||'self'});done('reship')}
+ function done(k,x={}){render();focusLater(S.panel?'#panelTitle':'#pageTitle');toast(t('orders.done.'+k,{code:o.code}),{undo:snap,code:o.code,...x})}}
+function stockError(o,bad,cmd){openDialog({title:t('orders.error.out_of_stock',{code:o.code}),body:`<div class="box warn">${I('circle-alert')}<div><ul>${bad.map(([v,n])=>`<li>${esc(t('orders.error.out_of_stock_line',{name:vname(V(v)),need:n,available:S.state==='out_of_stock'&&+v===10?0:avail(v)}))}</li>`).join('')}</ul></div></div><p class="lead">${esc(t('orders.error.out_of_stock_body'))}</p>`,
+ foot:`<button class="btn" data-dlg="close">${esc(t('common.close'))}</button>${o.status==='new'?`<button class="btn primary" data-dlg="edit">${esc(t('orders.cmd.edit'))}</button>`:''}`,back:`[data-cmd="${cmd}"]`,onAct:a=>{closeDialog(a!=='edit');if(a==='edit')runCmd('edit',o.code)}})}
+function shipDialog(o){const p=pay(o),missing=[!o.recipient&&t('orders.field.recipient'),!o.phone&&t('orders.field.recipient_phone'),!o.addr&&t('orders.field.address')].filter(Boolean);
+ const el=openDialog({title:t('orders.ship.title',{code:o.code}),body:`<div class="box bad" role="alert" id="shipErr" hidden></div>${field('carrier',t('orders.field.carrier'),`<div class="selectw"><select id="carrier">${CARRIERS.map(c=>`<option value="${c}" ${(o.carrier||DB.lastCarrier)===c?'selected':''}>${esc(t('orders.carrier.'+c))}</option>`).join('')}</select></div>`)}
+  ${field('tracking',t('orders.field.tracking'),inp('tracking',o.tracking,{cls:'code',ac:'off'}),esc(t('orders.tracking_hint')))}
+  ${field('cod',t('orders.field.cod'),moneyInp('cod',NUM.format(o.cod!==''?o.cod:p.due)),esc(t('orders.cod_hint',{max:money(p.total)})))}
+  ${field('cfee',t('orders.field.carrier_fee'),moneyInp('cfee',o.carrierFee===''?'':NUM.format(o.carrierFee)),esc(t('orders.carrier_fee_hint')))}`,
+  foot:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn primary" data-dlg="ok">${esc(t('orders.cmd.ship'))}</button>`,back:`[data-cmd="ship"]`,noOutside:true,
+  onAct:a=>{if(a!=='ok')return closeDialog();const carrier=el.querySelector('#carrier').value,cod=toInt(el.querySelector('#cod').value),fee=el.querySelector('#cfee').value;
+   const err=el.querySelector('#shipErr');const miss=missing;if(miss.length){err.hidden=false;err.innerHTML=`${I('circle-alert')}<span>${esc(t('orders.error.ship_missing',{fields:miss.join(', ').toLowerCase()}))}</span>`;err.focus?.();return}
+   const ci=el.querySelector('#cod');if(isNaN(cod)||cod<0||cod>p.total){ci.setAttribute('aria-invalid','true');$('cod-m').className='fmsg bad';$('cod-m').innerHTML=errMsg(t('orders.cod_hint',{max:money(p.total)}));ci.focus();return}
+   if(S.state==='offline'){err.hidden=false;err.innerHTML=`${I('circle-alert')}<span>${esc(t('orders.error.offline'))}</span>`;return}
+   const snap=structuredClone(DB);Object.assign(o,{carrier,tracking:el.querySelector('#tracking').value.trim(),cod,carrierFee:fee===''?'':toInt(fee),status:'shipping'});DB.lastCarrier=carrier;
+   o.lines.filter(l=>V(l.vid).track).forEach(l=>{const s=ST(l.vid);s.on-=l.qty;s.res-=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'ship',dOn:-l.qty,dRes:-l.qty,after:s.on,ref:o.code,by:me()})});
+   o.history.push({at:NOW,who:me(),key:'shipped',a:{carrier},tone:''});closeDialog(false);render();focusLater(S.panel?'#panelTitle':'#pageTitle');toast(t('orders.done.ship',{code:o.code}),{undo:snap,code:o.code})}});
+ if(missing.length){const err=el.querySelector('#shipErr');err.hidden=false;err.innerHTML=`${I('circle-alert')}<span>${esc(t('orders.error.ship_missing',{fields:missing.join(', ').toLowerCase()}))}</span>`}
+ el.querySelector('#carrier').focus()}
+function moneyDialog(o,cmd){const p=pay(o),refund=cmd==='refund',max=refund?p.paid:p.due;
+ const el=openDialog({title:t(refund?'orders.refund.title':'orders.collect.title',{code:o.code}),body:`<div class="box bad" role="alert" id="mErr" hidden></div>${field('amt',t('cashbook.field.amount'),moneyInp('amt',NUM.format(max)),refund?esc(t('orders.refund.hint',{max:money(max)})):'')}
+  <fieldset class="seg"><legend>${esc(t('cashbook.field.method'))}</legend>${['cash','bank'].map((m,i)=>`<label><input type="radio" name="pm" value="${m}" ${i===(refund?1:0)?'checked':''}>${esc(t('cashbook.method.'+m))}</label>`).join('')}</fieldset>
+  ${field('pdate',t('cashbook.field.date'),inp('pdate',TODAY,{type:'date',extra:`max="${TODAY}"`}))}`,
+  foot:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn primary" data-dlg="ok" id="mOk">${esc(t(refund?'orders.refund.submit':'orders.collect.submit',{amount:money(max)}))}</button>`,back:`[data-cmd="${cmd}"]`,noOutside:true,
+  onAct:a=>{if(a!=='ok')return closeDialog();const ai=el.querySelector('#amt'),v=toInt(ai.value),date=el.querySelector('#pdate').value;
+   const bad=(m,id='amt')=>{const i=el.querySelector('#'+id);i.setAttribute('aria-invalid','true');$(id+'-m').className='fmsg bad';$(id+'-m').innerHTML=errMsg(m);i.focus()};
+   if(isNaN(v)||v<=0)return bad(t('orders.error.amount'));if(v>max)return bad(refund?t('orders.error.refund_over',{max:money(max)}):t('orders.error.pay_over',{amount:money(max)}));if(date>TODAY)return bad(t('orders.error.future_date'),'pdate');
+   if(S.state==='offline'){const e=el.querySelector('#mErr');e.hidden=false;e.innerHTML=`${I('circle-alert')}<span>${esc(t('orders.error.offline'))}</span>`;return}
+   const snap=structuredClone(DB),method=el.querySelector('input[name=pm]:checked').value;DB.cash.push({code:nextCode(refund?'PC':'PT'),date,type:refund?'out':'in',cat:refund?'refund':'order',method,amount:v,ref:o.code,order:o.code,party:'',note:'',by:me()});
+   o.history.push({at:NOW,who:me(),key:refund?'refunded':'collected',a:{amount:v,method},tone:''});closeDialog(false);render();focusLater(S.panel?'#panelTitle':'#pageTitle');toast(t(refund?'orders.done.refund':'orders.done.collect',{amount:money(v),code:o.code}),{undo:snap,code:o.code})}});
+ el.querySelector('#amt').oninput=e=>{const v=toInt(e.target.value);el.querySelector('#mOk').textContent=t(refund?'orders.refund.submit':'orders.collect.submit',{amount:money(isNaN(v)?0:v)})};el.querySelector('#amt').focus()}
+function cancelDialog(o){const p=pay(o);
+ const el=openDialog({title:t('orders.cancel.title',{code:o.code}),body:`<p class="lead">${esc(t('orders.cancel.body'))}</p>${p.paid>0?`<div class="box warn">${I('circle-alert')}<span>${esc(t('orders.cancel.paid_note',{amount:money(p.paid)}))}</span></div>`:''}
+  <fieldset class="plain"><legend class="legend">${esc(t('orders.field.cancel_reason'))}</legend><div class="radios">${['customer','out_of_stock','unreachable','other'].map((r,i)=>`<label class="radio"><input type="radio" name="cr" value="${r}" ${i===0?'checked':''}>${esc(t('orders.cancel_reason.'+r))}</label>`).join('')}</div></fieldset>
+  <div class="field"><label class="flab" for="cnote">${esc(t('orders.field.note'))}</label><textarea id="cnote" rows="2" aria-describedby="cnote-m"></textarea><p class="fmsg" id="cnote-m"></p></div>`,
+  foot:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn danger" data-dlg="ok" style="background:var(--kb-danger-soft);color:var(--kb-danger);border-color:transparent">${esc(t('orders.cmd.cancel'))}</button>`,back:`[data-act="omore"]`,noOutside:true,
+  onAct:a=>{if(a!=='ok')return closeDialog();const r=el.querySelector('input[name=cr]:checked').value,n=el.querySelector('#cnote');
+   if(r==='other'&&!n.value.trim()){n.setAttribute('aria-invalid','true');$('cnote-m').className='fmsg bad';$('cnote-m').innerHTML=errMsg(t('orders.error.reason_note'));n.focus();return}
+   const snap=structuredClone(DB);if(o.status==='confirmed')o.lines.filter(l=>V(l.vid).track).forEach(l=>{const s=ST(l.vid);s.res-=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'release',dOn:0,dRes:-l.qty,after:s.on,ref:o.code,by:me()})});
+   o.status='cancelled';o.cancel=r;o.history.push({at:NOW,who:me(),key:'cancelled',a:{reason:r},tone:'danger'});closeDialog(false);render();focusLater(S.panel?'#panelTitle':'#pageTitle');toast(t('orders.done.cancel',{code:o.code}),{undo:snap,code:o.code,body:p.paid>0?t('orders.done.cancel_paid',{amount:money(p.paid)}):''})}});
+ el.querySelector('input[name=cr]').focus()}
+
+/* ---------- Trả hàng (S12) ---------- */
+function returnPage(){const o=O(S.id);if(!owner())return page({title:t('orders.return.title',{code:S.id}),back:'toorder',body:denied()});
+ const p=pay(o);if(!S.ret)S.ret={qty:{},restock:{},reason:'defect',note:'',refund:null,method:'bank',err:{},banner:''};const R=S.ret;
+ const prev=vid=>DB.returns.filter(r=>r.order===o.code).reduce((s,r)=>s+r.lines.filter(l=>l.vid===vid).reduce((x,l)=>x+l.qty,0),0);
+ const est=o.lines.reduce((s,l)=>s+(toInt(R.qty[l.vid])||0)*l.price,0),max=p.paid,refund=R.refund==null?Math.min(est,max):toInt(R.refund);
+ const rows=o.lines.map(l=>{const can=l.qty-prev(l.vid),q=toInt(R.qty[l.vid]??'0')||0,e=R.err['q'+l.vid];return `<li class="oline"><div class="ol-top"><div class="ol-name">${esc(l.name)}<div class="ol-meta"><span>${esc(t('orders.return.bought',{bought:l.qty,returned:prev(l.vid)}))}</span><span>${esc(t('orders.return.unit_price',{price:money(l.price)}))}</span></div></div><span class="ol-amt">${money(q*l.price)}</span></div>
+  <div class="ol-ctl"><div class="stepper" role="group" aria-label="${esc(t('orders.return.qty',{name:l.name}))}"><button class="btn" data-rstep="${l.vid}:-1" aria-label="${esc(t('orders.line.decrease',{name:l.name}))}" ${can?'':'aria-disabled="true"'}>${I('minus')}</button><input data-rq="${l.vid}" inputmode="numeric" value="${q}" aria-label="${esc(t('orders.return.qty',{name:l.name}))}" aria-describedby="rq${l.vid}-m" ${e?'aria-invalid="true"':''} ${can?'':'disabled'}><button class="btn" data-rstep="${l.vid}:1" aria-label="${esc(t('orders.line.increase',{name:l.name}))}" ${can?'':'aria-disabled="true"'}>${I('plus')}</button></div></div>
+  <p class="fmsg ${e?'bad':''}" id="rq${l.vid}-m">${e?errMsg(e):''}</p>
+  ${q>0?`<fieldset class="seg"><legend>${esc(t('orders.return.restock'))}</legend>${[1,0].map(b=>`<label><input type="radio" name="rs${l.vid}" data-rs="${l.vid}" value="${b}" ${(R.restock[l.vid]??1)==b?'checked':''}>${esc(t(b?'orders.return.restock_yes':'orders.return.restock_no'))}</label>`).join('')}</fieldset>`:''}</li>`}).join('');
+ const reason=`<fieldset class="plain"><legend class="legend">${esc(t('orders.return.reason'))}</legend><div class="radios">${['defect','wrong','changed_mind','other'].map(r=>`<label class="radio"><input type="radio" name="rr" value="${r}" ${R.reason===r?'checked':''}>${esc(t('orders.return_reason.'+r))}</label>`).join('')}</div></fieldset><div class="field"><label class="flab" for="rnote">${esc(t('orders.field.note'))}</label><textarea id="rnote" rows="2" aria-describedby="rnote-m" ${R.err.note?'aria-invalid="true"':''}>${esc(R.note)}</textarea><p class="fmsg ${R.err.note?'bad':''}" id="rnote-m">${errMsg(R.err.note)}</p></div>`;
+ const money_=`${field('refund',t('orders.return.refund'),moneyInp('refund',R.refund==null?NUM.format(Math.min(est,max)):R.refund,R.err.refund),R.err.refund?errMsg(R.err.refund):esc(t('orders.return.refund_hint',{amount:money(est),max:money(max)})),R.err.refund?'bad':'')}<fieldset class="seg"><legend>${esc(t('orders.return.method'))}</legend>${['cash','bank'].map(m=>`<label><input type="radio" name="rm" value="${m}" ${R.method===m?'checked':''}>${esc(t('cashbook.method.'+m))}</label>`).join('')}</fieldset>`;
+ const banner=R.banner?`<div class="box bad" role="alert" tabindex="-1">${I('circle-alert')}<span>${esc(R.banner)}</span></div>`:'';
+ const foot=`<span class="tot"><span class="sub xs">${esc(t('orders.return.refund'))}</span><b>${money(isNaN(refund)?0:refund)}</b></span><button class="btn primary" data-act="submitreturn">${esc(refund>0?t('orders.return.submit',{amount:money(refund)}):t('orders.return.submit_zero'))}</button>`;
+ return page({title:t('orders.return.title',{code:o.code}),back:'toorder',body:`<form id="rform" novalidate onsubmit="return false"><div class="twocol"><div class="colstack">${banner}${blk(t('orders.block.lines'),`<ul class="blk-list">${rows}</ul>`,{list:true})}${blk(t('orders.return.reason'),reason)}</div><div class="colstack sticky">${blk(t('orders.return.refund'),money_)}</div></div></form>`,foot})}
+function submitReturn(){const o=O(S.id),R=S.ret,p=pay(o);R.err={};R.banner='';
+ const prev=vid=>DB.returns.filter(r=>r.order===o.code).reduce((s,r)=>s+r.lines.filter(l=>l.vid===vid).reduce((x,l)=>x+l.qty,0),0);
+ let any=false;o.lines.forEach(l=>{const q=toInt(R.qty[l.vid]??'0');const can=l.qty-prev(l.vid);if(isNaN(q)||q<0)R.err['q'+l.vid]=t('orders.error.qty');else if(q>can)R.err['q'+l.vid]=t('orders.error.return_qty',{n:can});else if(q>0)any=true});
+ if(!any&&!Object.keys(R.err).length)R.banner=t('orders.error.return_none');
+ const est=o.lines.reduce((s,l)=>s+(toInt(R.qty[l.vid])||0)*l.price,0),refund=R.refund==null?Math.min(est,p.paid):toInt(R.refund);
+ if(isNaN(refund)||refund<0)R.err.refund=t('orders.error.amount');else if(refund>p.paid)R.err.refund=t('orders.error.refund_over',{max:money(p.paid)});
+ if(R.reason==='other'&&!R.note.trim())R.err.note=t('orders.error.reason_note');
+ if(R.banner||Object.keys(R.err).length){render();(document.querySelector('#rform [aria-invalid=true]')||document.querySelector('#main .box.bad'))?.focus();return}
+ if(S.state==='offline'){R.banner=t('orders.error.offline');render();return}
+ const snap=structuredClone(DB),code=nextCode('TH'),lines=o.lines.filter(l=>toInt(R.qty[l.vid])>0).map(l=>({vid:l.vid,qty:toInt(R.qty[l.vid]),restock:(R.restock[l.vid]??1)==1}));
+ DB.returns.push({code,order:o.code,lines,refund,method:R.method,reason:R.reason,at:NOW,by:me()});
+ lines.forEach(l=>{if(l.restock&&V(l.vid).track){const s=ST(l.vid);s.on+=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'customer_return',dOn:l.qty,dRes:0,after:s.on,ref:code,by:me()})}});
+ if(refund>0)DB.cash.push({code:nextCode('PC'),date:TODAY,type:'out',cat:'refund',method:R.method,amount:refund,ref:code,order:o.code,party:'',note:'',by:me()});
+ o.history.push({at:NOW,who:me(),key:'returned',a:{code},tone:''});S.ret=null;S.scr='order';render();focusLater('#pageTitle');toast(t('orders.return.done',{code}),{undo:snap})}
+
+/* ---------- Kho: tồn ba số, sổ biến động, điều chỉnh (S04, S05) ---------- */
+function stockList(){const vs=VAR.filter(v=>v.track&&ST(v.id));const V3={all:()=>true,low:v=>lowOf(v.id)==='low',out:v=>lowOf(v.id)==='out'};
+ const views=[['all',A('all')],['low',t('inventory.view.low')],['out',t('inventory.view.out')]].map(([k,l])=>[k,l,S.state==='empty'?0:vs.filter(V3[k]).length]);
+ const rs=vs.filter(V3[S.view]||V3.all).filter(v=>!S.q||hit(vname(v)+' '+v.sku+' '+v.bar,S.q));
+ let body;if(S.state==='denied')body=denied();else if(S.state==='error')body=errBlock(A('load_error'));else if(S.state==='empty')body=stateBlock('',t('inventory.empty'),t('inventory.empty_body'));
+ else if(S.state==='loading')body=`<div class="block">${skRows(6)}</div>`;else if(!rs.length)body=stateBlock('',A('no_results').replace('{conditions}',[S.q&&`“${S.q}”`,S.view!=='all'&&views.find(v=>v[0]===S.view)[1]].filter(Boolean).join(', ')),'',`<button class="btn" data-act="clear">${esc(A('clear'))}</button>`);
+ else if(wide())body=gridTable([{label:t('inventory.field.variant'),icon:'type'},{label:t('catalog.field.sku'),icon:'type'},{label:t('inventory.field.on_hand'),icon:'hash',num:1},{label:t('inventory.field.reserved'),icon:'hash',num:1},{label:t('inventory.field.available'),icon:'hash',num:1}],rs.map(v=>{const s=ST(v.id);return `<tr><td class="pin"><button class="cellbtn" data-variant="${v.id}"><span class="trunc">${esc(vname(v))}</span></button></td><td class="code">${v.sku?esc(v.sku):dash}</td><td class="num">${NUM.format(s.on)}</td><td class="num">${s.res?NUM.format(s.res):dash}</td><td class="num"><span class="cellv" style="justify-content:flex-end">${stockState(v.id)}<b>${NUM.format(avail(v.id))}</b></span></td><td class="fill"></td></tr>`}).join(''));
+ else body=`<div class="block">${rs.map(v=>{const s=ST(v.id);return `<button class="mrow" data-variant="${v.id}"><span class="mrow-main"><span class="mrow-title" style="white-space:normal">${esc(vname(v))}</span><span class="mrow-sub">${esc(t('inventory.row_sub',{on:NUM.format(s.on),res:NUM.format(s.res)}))}</span></span><span class="mrow-side"><b>${NUM.format(avail(v.id))}</b><span class="sub xs">${esc(t('inventory.available_short'))}</span>${stockState(v.id)}</span></button>`}).join('')}</div>`;
+ const chrome=S.state==='denied'?'':listChrome(views,t('orders.search_items'));
+ if(!wide())return page({title:t('inventory.module.label'),icon:'warehouse',body:chrome+body});
+ return `<main class="sheet page" id="main" tabindex="-1"><div class="pagebar">${I('warehouse','ic-md mod-ic')}<h1 id="pageTitle" class="grow" tabindex="-1">${esc(t('inventory.module.label'))}</h1></div>${chrome}${body.startsWith('<div class="gridwrap')?body:`<div class="fullwrap">${body}</div>`}</main>`}
+function variantPage(){const v=V(S.id),s=ST(v.id);
+ if(S.state==='denied')return page({title:t('inventory.module.label'),back:'tostock',body:denied()});
+ const acts=owner()?`<div class="cmds"><button class="btn primary" data-act="adjust" id="adjBtn">${esc(t('inventory.adjust'))}</button></div>`:'';
+ const stats=`<div class="stats three"><div class="stat"><span class="lab">${esc(t('inventory.field.on_hand'))}</span><span class="num">${NUM.format(s.on)}</span><span class="hint">${esc(t('inventory.on_hand_hint'))}</span></div><div class="stat"><span class="lab">${esc(t('inventory.field.reserved'))}</span><span class="num">${NUM.format(s.res)}</span><span class="hint">${esc(t('inventory.reserved_hint'))}</span></div><div class="stat"><span class="lab">${esc(t('inventory.field.available'))}</span><span class="num">${NUM.format(avail(v.id))}</span><span class="hint">${esc(t('inventory.available_hint'))}</span></div></div>`;
+ const led=DB.ledger.filter(l=>l.vid===v.id).sort((a,b)=>b.at.localeCompare(a.at));
+ const rows=S.state==='loading'?skRows(4):led.length?`<ul class="blk-list">${led.map(l=>`<li class="lrow"><span class="grow"><span>${esc(t('inventory.reason.'+l.reason))}${l.ref?' '+`<button class="chip-hit" data-ref="${l.ref}" style="min-height:0;vertical-align:middle">${docChip(l.ref)}</button>`:''}</span>${l.note?`<span class="sub xs">${esc(l.note)}</span>`:''}<span class="sub xs">${esc(memberName(l.by))}, ${esc(fmtDT(l.at))}</span></span><span class="end">${l.dOn?`<b class="signnum">${l.dOn>0?'+':'−'}${Math.abs(l.dOn)}</b>`:''}${l.dRes?`<span class="xs ${l.dOn?'sub':''}">${esc(t('inventory.ledger_reserved',{n:(l.dRes>0?'+':'−')+Math.abs(l.dRes)}))}</span>`:''}<span class="sub xs">${esc(t('inventory.ledger_after',{n:l.after}))}</span></span></li>`).join('')}</ul>`:`<p class="sub" style="padding:var(--kb-space-3) var(--kb-space-4)">${esc(t('admin.related_empty'))}</p>`;
+ return page({title:vname(v),back:'tostock',cmds:acts,meta:`<div class="badges">${stockState(v.id)}${v.sku?`<span class="pill-tag code">${esc(v.sku)}</span>`:''}<span class="sub">${esc(t('inventory.threshold',{n:3}))}</span></div>`,body:`<div class="colstack">${blk(t('inventory.module.label'),stats,{list:true})}${blk(t('inventory.ledger'),rows,{list:true})}</div>`})}
+function adjustDialog(){const v=V(S.id),s=ST(v.id);let mode='count';
+ const el=openDialog({title:t('inventory.adjust.title',{name:vname(v)}),body:`<fieldset class="seg"><legend>${esc(t('inventory.adjust.mode'))}</legend>${['count','delta'].map(m=>`<label><input type="radio" name="am" value="${m}" ${m==='count'?'checked':''}>${esc(t('inventory.adjust.'+m))}</label>`).join('')}</fieldset>
+  <p>${esc(t('inventory.adjust.current',{n:s.on}))}</p><div class="field"><label class="flab" for="aval" id="avalLab">${esc(t('inventory.adjust.counted'))}</label>${inp('aval','',{mode:'numeric'})}<p class="fmsg" id="aval-m"></p></div>
+  <fieldset class="plain"><legend class="legend">${esc(t('inventory.adjust.reason'))}</legend><div class="radios" id="areasons"></div></fieldset>
+  <div class="field"><label class="flab" for="anote">${esc(t('inventory.adjust.note'))}</label><textarea id="anote" rows="2" aria-describedby="anote-m"></textarea><p class="fmsg" id="anote-m"></p></div>`,
+  foot:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn primary" data-dlg="ok" id="aOk">${esc(t('inventory.adjust.submit'))}</button>`,back:'#adjBtn',noOutside:true,
+  onAct:a=>{if(a!=='ok')return closeDialog();const r=calc();if(r.err){msg(r.err,'bad');el.querySelector('#aval').setAttribute('aria-invalid','true');el.querySelector('#aval').focus();return}if(!r.d){el.querySelector('#aval').focus();return}
+   const reason=el.querySelector('input[name=ar]:checked').value,note=el.querySelector('#anote');if(reason==='other'&&!note.value.trim()){note.setAttribute('aria-invalid','true');$('anote-m').className='fmsg bad';$('anote-m').innerHTML=errMsg(t('orders.error.reason_note'));note.focus();return}
+   const snap=structuredClone(DB);s.on+=r.d;DB.ledger.push({vid:v.id,at:NOW,reason,dOn:r.d,dRes:0,after:s.on,ref:'',by:me(),note:note.value.trim()});closeDialog(false);render();focusLater('#pageTitle');toast(t('inventory.adjust.done',{name:vname(v),change:(r.d>0?'+':'−')+Math.abs(r.d),n:s.on}),{undo:snap})}});
+ const reasons=m=>(m==='count'?['stocktake','lost','damaged','internal','other']:['damaged','lost','internal','other']).map((r,i)=>`<label class="radio"><input type="radio" name="ar" value="${r}" ${i===0?'checked':''}>${esc(t('inventory.reason.'+r))}</label>`).join('');
+ const msg=(h,cls='')=>{$('aval-m').className='fmsg '+cls;$('aval-m').innerHTML=h};
+ const calc=()=>{const raw=el.querySelector('#aval').value.trim().replace('−','-');if(raw==='')return {};const n=/^-?\d+$/.test(raw)?parseInt(raw,10):NaN;
+  if(mode==='count'){if(isNaN(n)||n<0)return {err:errMsg(t('inventory.adjust.error_count'))};return {d:n-s.on,after:n}}if(isNaN(n)||n===0)return {err:errMsg(t('inventory.adjust.error_delta'))};return {d:n,after:s.on+n}};
+ const upd=()=>{el.querySelector('#aval').removeAttribute('aria-invalid');const r=calc(),ok=el.querySelector('#aOk');ok.removeAttribute('aria-disabled');
+  if(r.err)return msg(r.err,'bad');if(r.d==null)return msg(mode==='delta'?esc(t('inventory.adjust.delta_hint')):'');
+  if(r.d===0){ok.setAttribute('aria-disabled','true');return msg(esc(t('inventory.adjust.no_diff')))}
+  if(r.after<s.res)return msg(`${I('circle-alert')}<span>${esc(t('inventory.adjust.diff',{n:(r.d>0?'+':'−')+Math.abs(r.d)}))}. ${esc(t('inventory.adjust.below_reserved',{reserved:s.res,available:r.after-s.res}))}</span>`,'warn');
+  msg(esc(t('inventory.adjust.diff',{n:(r.d>0?'+':'−')+Math.abs(r.d)})))};
+ el.querySelector('#areasons').innerHTML=reasons(mode);
+ el.querySelectorAll('input[name=am]').forEach(x=>x.onchange=()=>{mode=x.value;$('avalLab').textContent=t(mode==='count'?'inventory.adjust.counted':'inventory.adjust.delta_field');el.querySelector('#aval').value='';el.querySelector('#aval').inputMode=mode==='count'?'numeric':'text';el.querySelector('#areasons').innerHTML=reasons(mode);upd()});
+ el.querySelector('#aval').oninput=upd;el.querySelector('#aval').focus()}
+
+/* ---------- Nhập hàng (S14, S15) ---------- */
+const RC=code=>DB.receipts.find(r=>r.code===code);
+function receiptsList(){if(!owner())return page({title:t('purchasing.module.label'),icon:'truck',body:denied()});
+ const RV={all:()=>true,draft:r=>r.status==='draft',owing:r=>rTotals(r).owing>0};const views=[['all',A('all')],['draft',t('purchasing.view.draft')],['owing',t('purchasing.view.owing')]].map(([k,l])=>[k,l,S.state==='empty'?0:DB.receipts.filter(RV[k]).length]);
+ const rs=DB.receipts.filter(RV[S.view]||RV.all).filter(r=>!S.q||hit(r.code+' '+(SP(r.supplier)?.name||''),S.q));
+ const act=`<button class="btn primary" data-act="newreceipt">${I('plus')}${esc(t('purchasing.create'))}</button>`;
+ let body;if(S.state==='denied')body=denied();else if(S.state==='error')body=errBlock(A('load_error'));else if(S.state==='empty')body=stateBlock('',t('purchasing.empty'),t('purchasing.empty_body'),act);else if(S.state==='loading')body=`<div class="block">${skRows(4)}</div>`;
+ else if(wide())body=gridTable([{label:t('purchasing.field.code'),icon:'type'},{label:t('purchasing.field.supplier'),icon:'link-2'},{label:t('purchasing.field.date'),icon:'calendar'},{label:t('purchasing.field.status'),icon:'square-chevron-down'},{label:t('purchasing.field.total'),icon:'banknote',num:1},{label:t('purchasing.field.owing'),icon:'banknote',num:1}],rs.map(r=>{const tt=rTotals(r);return `<tr><td class="pin"><button class="cellbtn code" data-receipt="${r.code}">${esc(r.code)}</button></td><td>${r.supplier?chip(SP(r.supplier).name):`<span class="muted">${esc(t('purchasing.no_supplier'))}</span>`}</td><td>${esc(fmtDate(r.date))}</td><td>${rBadge(r)}</td><td class="num">${money(tt.total)}</td><td class="num">${tt.owing?money(tt.owing):dash}</td><td class="fill"></td></tr>`}).join(''));
+ else body=`<div class="block">${rs.map(r=>{const tt=rTotals(r);return `<button class="mrow" data-receipt="${r.code}"><span class="mrow-main"><span class="mrow-title">${esc(r.supplier?SP(r.supplier).name:t('purchasing.no_supplier'))}</span><span class="mrow-sub"><span class="code">${esc(r.code)}</span>, ${esc(fmtDate(r.date))}</span></span><span class="mrow-side"><b>${money(tt.total)}</b>${tt.owing?`<span class="warn-text xs">${esc(t('purchasing.owing_text',{amount:money(tt.owing)}))}</span>`:rBadge(r)}</span></button>`}).join('')}</div>`;
+ const chrome=listChrome(views,t('purchasing.search'));
+ if(!wide())return page({title:t('purchasing.module.label'),icon:'truck',actions:act,body:chrome+body});
+ return `<main class="sheet page" id="main" tabindex="-1"><div class="pagebar">${I('truck','ic-md mod-ic')}<h1 id="pageTitle" class="grow" tabindex="-1">${esc(t('purchasing.module.label'))}</h1>${act}</div>${chrome}${body.startsWith('<div class="gridwrap')?body:`<div class="fullwrap">${body}</div>`}</main>`}
+function receiptForm(){if(!owner())return page({title:t('purchasing.new_title'),back:'toreceipts',body:denied()});
+ if(!S.rdraft)S.rdraft={supplier:1,date:TODAY,lines:[],prepay:'',method:'cash',note:'',err:{},banner:''};const d=S.rdraft;
+ const total=d.lines.reduce((s,l)=>s+(toInt(l.qtyRaw)>0?toInt(l.qtyRaw):0)*(toInt(l.costRaw)||0),0);
+ const sp=d.supplier&&SP(d.supplier);
+ const head=blk(t('purchasing.field.supplier'),`<div class="field"><span class="flab sr" id="supLab">${esc(t('purchasing.field.supplier'))}</span><div class="inrow"><button class="btn pickbtn" data-act="picksup" id="supBtn" aria-labelledby="supLab supBtn" style="justify-content:flex-start">${sp?chip(sp.name):`<span>${esc(t('purchasing.no_supplier'))}</span>`}${I('chevron-down')}</button>${sp?`<button class="btn ghost" data-act="unsup">${esc(A('remove_choice'))}</button>`:''}</div></div>${field('rdate',t('purchasing.field.date'),inp('rdate',d.date,{type:'date',extra:`max="${TODAY}"`}))}`);
+ const lines=blk(t('orders.block.lines'),`${d.lines.length?`<ul class="blk-list">${d.lines.map((l,i)=>lineRow(l,i,d,'receipt')).join('')}</ul>`:`<p class="fmsg ${d.err.lines?'bad':''}" style="padding:var(--kb-space-3) var(--kb-space-4) 0" id="lines-m">${d.err.lines?errMsg(d.err.lines):esc(t('purchasing.lines_empty'))}</p>`}<div class="blk-b"><button class="btn" data-act="pickr" id="addItem">${I('plus')}${esc(t('orders.add_item'))}</button></div>`,{list:true});
+ const pay=blk(t('orders.block.money'),`<div class="kv total"><span>${esc(t('purchasing.field.total'))}</span><span>${money(total)}</span></div>${field('prepay',t('purchasing.prepay'),moneyInp('prepay',d.prepay,d.err.prepay),d.err.prepay?errMsg(d.err.prepay):esc(t('purchasing.prepay_hint')),d.err.prepay?'bad':'')}<fieldset class="seg"><legend>${esc(t('cashbook.field.method'))}</legend>${['cash','bank'].map(m=>`<label><input type="radio" name="rpm" value="${m}" ${d.method===m?'checked':''}>${esc(t('cashbook.method.'+m))}</label>`).join('')}</fieldset><div class="field"><label class="flab" for="rnote2">${esc(t('purchasing.field.note'))}</label><textarea id="rnote2" rows="2">${esc(d.note)}</textarea></div>`);
+ const banner=d.banner?`<div class="box bad" role="alert" tabindex="-1">${I('circle-alert')}<span>${esc(d.banner)}</span></div>`:'';
+ const foot=`<span class="tot"><span class="sub xs">${esc(t('purchasing.field.total'))}</span><b>${money(total)}</b></span><span class="btn-stack"><button class="btn" data-act="rsave" data-mode="draft">${esc(t('purchasing.save_draft'))}</button><button class="btn primary" data-act="rsave" data-mode="receive">${esc(t('purchasing.receive'))}</button></span>`;
+ return page({title:t('purchasing.new_title'),back:'toreceipts',body:`<form id="pform" novalidate onsubmit="return false"><div class="twocol"><div class="colstack">${banner}${head}${lines}</div><div class="colstack sticky">${pay}</div></div></form>`,foot})}
+function saveReceipt(mode){const d=S.rdraft;d.err={};d.banner='';const total=d.lines.reduce((s,l)=>s+(toInt(l.qtyRaw)||0)*(toInt(l.costRaw)||0),0);
+ if(!d.lines.length)d.err.lines=t('purchasing.error.no_lines');d.lines.forEach((l,i)=>{if(!(toInt(l.qtyRaw)>0))d.err['line'+i]={f:'qty',m:t('orders.error.qty')};else if(isNaN(toInt(l.costRaw))||toInt(l.costRaw)<0)d.err['line'+i]={f:'price',m:t('orders.error.price')}});
+ const pre=d.prepay===''?0:toInt(d.prepay);if(isNaN(pre)||pre<0)d.err.prepay=t('orders.error.amount');else if(pre>total)d.err.prepay=t('purchasing.error.prepay_over',{amount:money(total)});
+ if(Object.keys(d.err).length){render();(document.querySelector('#pform [aria-invalid=true]')||$('addItem'))?.focus();return}
+ if(S.state==='offline'){d.banner=t('orders.error.offline');render();return}
+ const snap=structuredClone(DB),code=nextCode('PN'),r={code,status:mode==='receive'?'received':'draft',supplier:d.supplier,date:d.date,lines:d.lines.map(l=>({vid:l.vid,qty:toInt(l.qtyRaw),cost:toInt(l.costRaw),name:l.name})),note:d.note};DB.receipts.unshift(r);
+ let n=0;if(mode==='receive'){r.lines.forEach(l=>{const v=V(l.vid);v.cost=l.cost;if(v.track&&ST(l.vid)){const s=ST(l.vid);s.on+=l.qty;n+=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'receipt',dOn:l.qty,dRes:0,after:s.on,ref:code,by:me()})}});if(pre>0)DB.cash.push({code:nextCode('PC'),date:d.date,type:'out',cat:'supplier',method:d.method,amount:pre,ref:code,order:'',party:'',note:'',by:me()})}
+ S.rdraft=null;S.scr='receipt';S.id=code;render();focusLater('#pageTitle');toast(mode==='receive'?t('purchasing.done.receive',{code}):t('purchasing.done.draft',{code}),{undo:snap,body:mode==='receive'?t('purchasing.done.receive_body',{n}):''})}
+function receiptPage(){if(!owner())return page({title:t('purchasing.module.label'),back:'toreceipts',body:denied()});const r=RC(S.id);if(!r)return page({title:t('purchasing.module.label'),back:'toreceipts',body:stateBlock('',A('missing'))});const tt=rTotals(r);
+ const prim=r.status==='draft'?['receive',t('purchasing.receive')]:tt.owing?['pay',t('purchasing.cmd.pay')]:null;
+ const acts=`<div class="macts">${prim?`<button class="btn primary" data-rcmd="${prim[0]}">${esc(prim[1])}</button>`:''}${r.status!=='cancelled'?`<button class="btn ${prim?'icon':''}" data-act="rmore" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t('purchasing.more',{code:r.code}))}">${I('ellipsis','ic-md')}</button>`:''}</div>`.replace('class="macts"','class="cmds"');
+ const lines=`<ul class="blk-list">${r.lines.map(l=>`<li class="oline"><div class="ol-top"><div class="ol-name">${esc(l.name)}<div class="ol-meta"><span>${esc(t('orders.line.math',{qty:l.qty,price:money(l.cost)}))}</span></div></div><span class="ol-amt">${money(l.qty*l.cost)}</span></div></li>`).join('')}</ul>`;
+ const pays=DB.cash.filter(c=>c.ref===r.code);
+ const moneyB=`<div class="kv total"><span>${esc(t('purchasing.field.total'))}</span><span>${money(tt.total)}</span></div><div class="kv"><span>${esc(t('purchasing.field.paid'))}</span><span>${money(tt.paid)}</span></div>${r.status==='received'?`<div class="kv"><span>${esc(t('purchasing.field.owing'))}</span><span>${tt.owing?`<span class="warn-text">${money(tt.owing)}</span>`:money(0)}</span></div>`:''}`;
+ const info=`<dl class="dl">${dlRow(t('purchasing.field.supplier'),r.supplier?`<button class="chip-hit" data-act="contact">${chip(SP(r.supplier).name)}</button>`:esc(t('purchasing.no_supplier')))}${dlRow(t('purchasing.field.date'),esc(fmtDate(r.date)))}${r.note?dlRow(t('purchasing.field.note'),esc(r.note)):''}</dl>`;
+ const payl=pays.length?`<ul class="blk-list">${pays.map(c=>`<li class="lrow"><span class="grow"><span class="code">${esc(c.code)}</span><span class="sub xs">${esc(t('cashbook.method.'+c.method))}, ${esc(fmtDate(c.date))}</span></span><span class="end"><b>${money(c.amount)}</b></span></li>`).join('')}</ul>`:`<p class="sub" style="padding:var(--kb-space-2) var(--kb-space-4) var(--kb-space-4)">${esc(t('purchasing.payments_empty'))}</p>`;
+ const two=wide();const L=`${blk(t('orders.block.lines'),lines,{list:true})}${blk(t('orders.block.money'),moneyB)}`,Rr=`${blk(t('purchasing.field.supplier'),info)}${blk(t('purchasing.block.payments'),payl,{list:true})}`;
+ return page({title:r.code,mono:true,back:'toreceipts',cmds:acts,meta:`<div class="badges">${rBadge(r)}${tt.owing?`<span class="warn-text">${I('circle-alert')}${esc(t('purchasing.owing_text',{amount:money(tt.owing)}))}</span>`:''}</div>`,body:two?`<div class="twocol"><div class="colstack">${L}</div><div class="colstack">${Rr}</div></div>`:`<div class="colstack">${L}${Rr}</div>`})}
+function receiptCmd(cmd){const r=RC(S.id),tt=rTotals(r);
+ if(cmd==='receive'){const snap=structuredClone(DB);let n=0;r.status='received';r.lines.forEach(l=>{const v=V(l.vid);v.cost=l.cost;if(v.track&&ST(l.vid)){const s=ST(l.vid);s.on+=l.qty;n+=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'receipt',dOn:l.qty,dRes:0,after:s.on,ref:r.code,by:me()})}});render();focusLater('#pageTitle');toast(t('purchasing.done.receive',{code:r.code}),{undo:snap,body:t('purchasing.done.receive_body',{n})});return}
+ if(cmd==='pay'){const el=openDialog({title:t('purchasing.pay.title',{code:r.code}),body:`${field('amt',t('cashbook.field.amount'),moneyInp('amt',NUM.format(tt.owing)))}<fieldset class="seg"><legend>${esc(t('cashbook.field.method'))}</legend>${['cash','bank'].map((m,i)=>`<label><input type="radio" name="pm" value="${m}" ${i===0?'checked':''}>${esc(t('cashbook.method.'+m))}</label>`).join('')}</fieldset>${field('pdate',t('cashbook.field.date'),inp('pdate',TODAY,{type:'date',extra:`max="${TODAY}"`}))}`,
+  foot:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn primary" data-dlg="ok" id="mOk">${esc(t('purchasing.pay.submit',{amount:money(tt.owing)}))}</button>`,back:'[data-rcmd="pay"]',noOutside:true,
+  onAct:a=>{if(a!=='ok')return closeDialog();const ai=el.querySelector('#amt'),v=toInt(ai.value);const bad=m=>{ai.setAttribute('aria-invalid','true');$('amt-m').className='fmsg bad';$('amt-m').innerHTML=errMsg(m);ai.focus()};
+   if(isNaN(v)||v<=0)return bad(t('orders.error.amount'));if(v>tt.owing)return bad(t('purchasing.error.pay_over',{amount:money(tt.owing)}));
+   const snap=structuredClone(DB);DB.cash.push({code:nextCode('PC'),date:el.querySelector('#pdate').value,type:'out',cat:'supplier',method:el.querySelector('input[name=pm]:checked').value,amount:v,ref:r.code,order:'',party:'',note:'',by:me()});closeDialog(false);render();focusLater('#pageTitle');toast(t('purchasing.done.pay',{amount:money(v),code:r.code}),{undo:snap})}});
+  el.querySelector('#amt').oninput=e=>{const v=toInt(e.target.value);el.querySelector('#mOk').textContent=t('purchasing.pay.submit',{amount:money(isNaN(v)?0:v)})};el.querySelector('#amt').focus();return}
+ if(cmd==='cancel'){const n=r.lines.reduce((s,l)=>s+l.qty,0),blocked=tt.paid>0&&r.status==='received';
+  openDialog({title:t('purchasing.cancel.title',{code:r.code}),body:blocked?`<div class="box warn">${I('circle-alert')}<span>${esc(t('purchasing.cancel.blocked',{amount:money(tt.paid)}))}</span></div>`:`<p class="lead">${esc(r.status==='received'?t('purchasing.cancel.body',{n}):t('purchasing.cancel.draft_body'))}</p>`,
+   foot:blocked?`<button class="btn" data-dlg="close">${esc(t('common.close'))}</button>`:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn" data-dlg="ok" style="background:var(--kb-danger-soft);color:var(--kb-danger);border-color:transparent">${esc(t('purchasing.cmd.cancel'))}</button>`,back:'[data-act="rmore"]',
+   onAct:a=>{if(a!=='ok')return closeDialog();const snap=structuredClone(DB);if(r.status==='received')r.lines.forEach(l=>{if(V(l.vid).track&&ST(l.vid)){const s=ST(l.vid);s.on-=l.qty;DB.ledger.push({vid:l.vid,at:NOW,reason:'receipt_cancel',dOn:-l.qty,dRes:0,after:s.on,ref:r.code,by:me()})}});r.status='cancelled';closeDialog(false);render();focusLater('#pageTitle');toast(t('purchasing.done.cancel',{code:r.code}),{undo:snap})}})}}
+
+/* ---------- Thu chi: sổ quỹ (S16) ---------- */
+function cashPage(){if(!owner())return page({title:t('cashbook.title'),icon:'wallet',body:denied()});
+ const act=`<button class="btn primary" data-act="newcash" id="newCash">${I('plus')}${esc(t('cashbook.create'))}</button>`;
+ if(S.state==='error')return page({title:t('cashbook.title'),icon:'wallet',actions:act,body:errBlock(A('load_error'))});
+ const noOpen=S.state==='no_opening'||!DB.opening;
+ const b=balances(),load=S.state==='loading';
+ const tabs=`<div class="tabs" role="group" aria-label="${esc(t('sales.overview.period'))}">${['today','week','month'].map(p=>`<button class="btn" data-cbp="${p}" aria-pressed="${S.cbPeriod===p}">${esc(t('sales.overview.period.'+p))}</button>`).join('')}</div>`;
+ const inR=d=>S.cbPeriod==='today'?d===TODAY:S.cbPeriod==='week'?d>='2026-12-18':d>='2026-12-01';
+ const rows=S.state==='empty'?[]:DB.cash.filter(c=>inR(c.date)).sort((a,b)=>b.date.localeCompare(a.date)||b.code.localeCompare(a.code));
+ const tin=rows.filter(c=>c.type==='in').reduce((s,c)=>s+c.amount,0),tout=rows.filter(c=>c.type==='out').reduce((s,c)=>s+c.amount,0);
+ const opening=noOpen?blk(t('cashbook.opening.title'),`<p class="lead">${esc(t('cashbook.opening.body'))}</p>${field('ocash',t('cashbook.opening.cash'),moneyInp('ocash',''))}${field('obank',t('cashbook.opening.bank'),moneyInp('obank',''))}<button class="btn primary" data-act="saveopening">${esc(t('cashbook.opening.submit'))}</button>`):'';
+ const bal=noOpen?'':blk(t('cashbook.balance'),`<div class="stats three"><div class="stat"><span class="lab">${esc(t('cashbook.method.cash'))}</span>${load?'<span class="sk"></span>':`<span class="num">${money(b.cash)}</span>`}</div><div class="stat"><span class="lab">${esc(t('cashbook.method.bank'))}</span>${load?'<span class="sk"></span>':`<span class="num">${money(b.bank)}</span>`}</div><div class="stat"><span class="hint">${esc(t('cashbook.opening_line',{cash:money(DB.opening.cash),bank:money(DB.opening.bank)}))}</span></div></div>`,{list:true});
+ const sum=`<div class="blk"><div class="blk-b" style="padding-top:var(--kb-space-3)"><div class="kv"><span>${esc(t('cashbook.period_in'))}</span><span class="signnum">+${money(tin)}</span></div><div class="kv"><span>${esc(t('cashbook.period_out'))}</span><span class="signnum">−${money(tout)}</span></div></div></div>`;
+ const refBtn=c=>c.ref?`<button class="chip-hit" data-ref="${c.ref}" style="min-height:0">${docChip(c.ref)}</button>`:'';
+ let list;if(load)list=`<div class="block">${skRows(5)}</div>`;else if(!rows.length)list=`<p class="sub">${esc(t('cashbook.empty'))}</p>`;
+ else if(wide())list=gridTable([{label:t('cashbook.field.code'),icon:'type'},{label:t('cashbook.field.date'),icon:'calendar'},{label:t('cashbook.field.category'),icon:'square-chevron-down'},{label:t('cashbook.field.ref'),icon:'link-2'},{label:t('cashbook.field.method'),icon:'square-chevron-down'},{label:t('cashbook.field.amount'),icon:'banknote',num:1}],rows.map(c=>`<tr><td class="pin"><button class="cellbtn code" data-cash="${c.code}">${esc(c.code)}</button></td><td>${esc(fmtDate(c.date))}</td><td><span class="cellv"><span class="sub">${esc(t('cashbook.type.'+c.type))}</span>${esc(t('cashbook.category.'+c.cat))}</span></td><td>${c.ref?docChip(c.ref):dash}</td><td>${esc(t('cashbook.method.'+c.method))}</td><td class="num signnum">${signed(c.amount,c.type)}</td><td class="fill"></td></tr>`).join('')).replace('class="gridwrap"','class="gridwrap" style="border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg)"');
+ else list=`<div class="block">${rows.map(c=>`<button class="mrow" data-cash="${c.code}"><span class="mrow-main"><span class="mrow-title">${esc(t('cashbook.category.'+c.cat))}</span><span class="mrow-sub"><span class="code">${esc(c.code)}</span>${c.ref?`, <span class="code">${esc(c.ref)}</span>`:''}, ${esc(t('cashbook.method.'+c.method))}, ${esc(fmtDate(c.date))}</span></span><span class="mrow-side"><b class="signnum">${signed(c.amount,c.type)}</b><span class="sub xs">${esc(t('cashbook.type.'+c.type))}</span></span></button>`).join('')}</div>`;
+ return page({title:t('cashbook.title'),icon:'wallet',actions:noOpen?'':act,body:`<div class="colstack">${opening}${bal}${noOpen?'':tabs+sum+list}</div>`})}
+function cashDialog(code){const c=code&&DB.cash.find(x=>x.code===code);
+ if(c&&c.ref){const ref=c.ref;openDialog({title:`${t('cashbook.category.'+c.cat)}`,body:`<dl class="dl">${dlRow(t('cashbook.field.code'),`<span class="code">${esc(c.code)}</span>`)}${dlRow(t('cashbook.field.amount'),signed(c.amount,c.type))}${dlRow(t('cashbook.field.method'),esc(t('cashbook.method.'+c.method)))}${dlRow(t('cashbook.field.date'),esc(fmtDate(c.date)))}${c.note?dlRow(t('cashbook.field.note'),esc(c.note)):''}</dl><div class="box info">${I('info')}<span>${esc(t('cashbook.linked_note',{ref}))}</span></div>`,foot:`<button class="btn" data-dlg="close">${esc(t('common.close'))}</button><button class="btn primary" data-dlg="open">${esc(t('cashbook.open_ref',{ref}))}</button>`,back:`[data-cash="${code}"]`,onAct:a=>{closeDialog(a!=='open');if(a==='open')openRef(ref)}});return}
+ let type=c?.type||'out';const cats={in:['other_in'],out:['ads','salary','rent','shipping','other_out']};
+ const el=openDialog({title:c?t('cashbook.edit_title',{code:c.code}):t('cashbook.new_title'),body:`<div class="box bad" role="alert" id="cErr" hidden></div><fieldset class="seg"><legend>${esc(t('cashbook.field.type'))}</legend>${['out','in'].map(x=>`<label><input type="radio" name="ct" value="${x}" ${type===x?'checked':''} ${c?'disabled':''}>${esc(t('cashbook.type.'+x))}</label>`).join('')}</fieldset>
+  ${field('ccat',t('cashbook.field.category'),`<div class="selectw"><select id="ccat"></select></div>`)}${field('camt',t('cashbook.field.amount'),moneyInp('camt',c?NUM.format(c.amount):''))}
+  <fieldset class="seg"><legend>${esc(t('cashbook.field.method'))}</legend>${['cash','bank'].map((m,i)=>`<label><input type="radio" name="cm" value="${m}" ${(c?c.method===m:i===0)?'checked':''}>${esc(t('cashbook.method.'+m))}</label>`).join('')}</fieldset>
+  ${field('cdate',t('cashbook.field.date'),inp('cdate',c?.date||TODAY,{type:'date',extra:`max="${TODAY}"`}))}${field('cparty',t(type==='in'?'cashbook.field.party_in':'cashbook.field.party_out'),inp('cparty',c?.party||'',{ac:'off'}))}<div class="field"><label class="flab" for="cnote2">${esc(t('cashbook.field.note'))}</label><textarea id="cnote2" rows="2">${esc(c?.note||'')}</textarea></div>`,
+  foot:`<button class="btn" data-dlg="close">${esc(t('common.later'))}</button><button class="btn primary" data-dlg="ok" id="cOk"></button>`,back:c?`[data-cash="${code}"]`:'#newCash',noOutside:true,
+  onAct:a=>{if(a!=='ok')return closeDialog();const ai=el.querySelector('#camt'),v=toInt(ai.value),date=el.querySelector('#cdate').value;const bad=(m,id)=>{const i=el.querySelector('#'+id);i.setAttribute('aria-invalid','true');$(id+'-m').className='fmsg bad';$(id+'-m').innerHTML=errMsg(m);i.focus()};
+   if(isNaN(v)||v<=0)return bad(t('orders.error.amount'),'camt');if(date>TODAY)return bad(t('orders.error.future_date'),'cdate');
+   if(S.state==='offline'){const e=el.querySelector('#cErr');e.hidden=false;e.innerHTML=`${I('circle-alert')}<span>${esc(t('orders.error.offline'))}</span>`;return}
+   const snap=structuredClone(DB),vals={date,cat:el.querySelector('#ccat').value,method:el.querySelector('input[name=cm]:checked').value,amount:v,party:el.querySelector('#cparty').value.trim(),note:el.querySelector('#cnote2').value.trim()};
+   if(c){Object.assign(c,vals);closeDialog(false);render();toast(t('cashbook.done_saved',{code:c.code}),{undo:snap});return}
+   const nc={code:nextCode(type==='in'?'PT':'PC'),type,ref:'',order:'',by:me(),...vals};DB.cash.push(nc);closeDialog(false);render();focusLater('#newCash');toast(t('cashbook.done',{code:nc.code,amount:signed(v,type)}),{undo:snap})}});
+ const fill=()=>{el.querySelector('#ccat').innerHTML=cats[type].map(k=>`<option value="${k}" ${c?.cat===k?'selected':''}>${esc(t('cashbook.category.'+k))}</option>`).join('');el.querySelector('#cOk').textContent=c?t('cashbook.save',{code:c.code}):t(type==='in'?'cashbook.submit_in':'cashbook.submit_out');$('cparty').previousElementSibling.textContent=t(type==='in'?'cashbook.field.party_in':'cashbook.field.party_out')};
+ el.querySelectorAll('input[name=ct]').forEach(x=>x.onchange=()=>{type=x.value;fill()});fill();(c?el.querySelector('#ccat'):el.querySelector('input[name=ct]:checked')).focus()}
+function openRef(ref){closePanelSoft();if(ref.startsWith('DH')){S.scr='order';S.id=ref}else if(ref.startsWith('PN')){S.scr='receipt';S.id=ref}else if(ref.startsWith('TH')){S.scr='order';S.id=DB.returns.find(r=>r.code===ref)?.order}render();focusLater('#pageTitle')}
+function closePanelSoft(){S.panel=null}
+
+/* ---------- Lớp nổi: hộp thoại máy tính, sheet điện thoại (KO1, KO2, KO4, KO6, KO9) ---------- */
+let DLG=null;
+function openDialog({title,body,foot='',back,onAct,noOutside=false}){closeDialog(false);const host=$('pop');const sheet=!wide();
+ host.innerHTML=`<div class="scrim" data-scrim></div><div class="dlg ${sheet?'sheetmode':''}" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"><div class="dlg-h"><h2 id="dlgTitle">${esc(title)}</h2><button class="btn ghost icon" data-dlg="close" aria-label="${esc(t('common.close'))}">${I('x','ic-md')}</button></div><div class="dlg-b">${body}</div>${foot?`<div class="dlg-f">${foot}</div>`:''}</div>`;
+ const el=host.querySelector('.dlg');DLG={el,back:back?document.querySelector(back)||document.activeElement:document.activeElement,onAct};
+ el.addEventListener('click',e=>{const b=e.target.closest('[data-dlg]');if(!b)return;if(b.getAttribute('aria-disabled')==='true')return;const a=b.dataset.dlg;if(a==='close')return closeDialog();onAct?onAct(a):closeDialog()});
+ el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input:not([type=search]):not([type=radio]):not([type=checkbox])')){e.preventDefault();onAct&&onAct('ok')}});
+ host.querySelector('[data-scrim]').onclick=()=>{if(!noOutside)closeDialog()};
+ return el}
+function closeDialog(restore=true){if(!DLG)return;const d=DLG;DLG=null;$('pop').innerHTML='';if(restore&&d.back&&d.back.isConnected)d.back.focus()}
+function openMenu(anchor,items,onPick){closeDialog(false);const host=$('pop'),sheet=!wide();anchor.setAttribute('aria-expanded','true');
+ host.innerHTML=`${sheet?'<div class="scrim" data-scrim></div>':''}<div class="pmenu ${sheet?'sheetmode':''}" role="menu">${items.map(it=>it==='sep'?'<div class="msep" role="separator"></div>':`<button class="mi ${it.danger?'danger':''}" role="menuitem" data-mi="${it.v}">${it.icon?I(it.icon):''}${esc(it.label)}</button>`).join('')}</div>`;
+ const m=host.querySelector('.pmenu');if(!sheet){const a=anchor.getBoundingClientRect(),r=$('app').getBoundingClientRect();m.style.top=(a.bottom-r.top+4)+'px';m.style.right=Math.max(8,r.right-a.right)+'px';const mb=m.getBoundingClientRect();if(mb.bottom>r.bottom){m.style.top=(a.top-r.top-mb.height-4)+'px'}}
+ DLG={el:m,back:anchor};const mis=[...m.querySelectorAll('.mi')];let act=0;mis[0]?.classList.add('is-active');mis[0]?.focus();
+ m.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();mis[act].classList.remove('is-active');act=(act+(e.key==='ArrowDown'?1:-1)+mis.length)%mis.length;mis[act].classList.add('is-active');mis[act].focus()}};
+ m.onclick=e=>{const b=e.target.closest('[data-mi]');if(!b)return;anchor.setAttribute('aria-expanded','false');closeDialog(false);onPick(b.dataset.mi)};
+ const out=e=>{if(!m.contains(e.target)&&e.target!==anchor){document.removeEventListener('pointerdown',out,true);anchor.setAttribute('aria-expanded','false');closeDialog(false)}};setTimeout(()=>document.addEventListener('pointerdown',out,true))}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(DLG){e.preventDefault();const b=DLG.back;b?.setAttribute?.('aria-expanded','false');closeDialog()}else if(S.panel&&wide()){S.panel=null;render()}}});
+
+/* ---------- Toast (KO7), hoàn tác (KN6) ---------- */
+function toast(msg,{undo,bad,body,code}={}){const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();
+ const d=document.createElement('div');d.className='toast';d.innerHTML=`${I(bad?'circle-alert':'circle-check','ic-md '+(bad?'bad':'ok'))}<p>${esc(msg)}${body?`<br><span class="sub">${esc(body)}</span>`:''}</p>${undo?`<button class="btn ghost" data-t="undo">${I('undo-2')}${esc(A('undo'))}</button>`:''}<button class="btn ghost icon" data-t="close" aria-label="${esc(t('common.close'))}">${I('x','ic-md')}</button>`;
+ d.onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;d.remove();if(b.dataset.t!=='undo')return;
+  if(S.state==='undo_conflict'&&code){toast(t('orders.error.undo_conflict',{code,status:t('orders.status.shipping')}),{bad:true});return}
+  DB=undo;S.draft=S.scr==='counter'||S.scr==='create'?S.draft:null;render();toast(A('undone'))};
+ box.append(d);if(!bad){let timer;const run=()=>{timer=setTimeout(()=>d.remove(),undo?8000:4000)};d.onpointerenter=d.onfocusin=()=>clearTimeout(timer);d.onpointerleave=run;run()}}
+const focusLater=sel=>requestAnimationFrame(()=>{const el=typeof sel==='string'?document.querySelector(sel):sel;(el||$('main'))?.focus()});
+
+/* ---------- Vẽ ---------- */
+function render(){renderSide();const c=$('content');c.className='content';
+ const s=S.scr;let html;
+ if(s==='overview')html=overview();else if(s==='orders')html=ordersList();else if(s==='create'||s==='counter'){if(!S.draft)S.draft=newDraft(s==='counter'?'counter':'delivery');html=orderForm()}
+ else if(s==='order')html=orderPage();else if(s==='return')html=returnPage();else if(s==='stock')html=stockList();else if(s==='variant')html=variantPage();
+ else if(s==='receipts')html=receiptsList();else if(s==='receipt_new')html=receiptForm();else if(s==='receipt')html=receiptPage();else if(s==='cashbook')html=cashPage();
+ else html=page({title:t({home:'nav.home',apps:'apps.title',members:'members.title',history:'commands.nav.history',settings:'nav.settings',catalog:'catalog.module.label',contacts:'contacts.module.label',tasks:'tasks.module.label'}[s]||'nav.home'),body:`<div class="state"><p>${esc(t('k01.demo.c05'))}</p></div>`});
+ if(s==='orders'&&wide()&&S.panel&&O(S.panel)&&!['denied','error','loading','empty'].includes(S.state)){if(xl())c.className='content has-panel';html+=orderPanel(O(S.panel))}
+ c.innerHTML=html;$('scr').value=DEMO_SCR.includes(s)?s:'';}
+
+/* ---------- Sự kiện ---------- */
+document.addEventListener('click',e=>{if(e.target.closest('#demo,.toast,#pop'))return;const el=e.target.closest('[data-act],[data-nav],[data-open],[data-cmd],[data-view],[data-period],[data-cbp],[data-variant],[data-receipt],[data-rcmd],[data-cash],[data-ref],[data-step],[data-rmline],[data-given],[data-rstep],[data-copy]');if(!el)return;const d=el.dataset;
+ if(el.getAttribute('aria-disabled')==='true'&&!d.act)return;
+ if(d.nav){const map={home:'overview',orders:'orders',stock:'stock',receipts:'receipts',cashbook:'cashbook'};Object.assign(S,{scr:map[d.nav]||d.nav,view:'all',q:'',panel:null,navOpen:false});render();focusLater('#pageTitle');return}
+ if(d.open){if(wide()&&S.scr==='orders'){S.panel=d.open;render();focusLater('#panelTitle')}else{S.scr='order';S.id=d.open;render();focusLater('#pageTitle')}return}
+ if(d.cmd){runCmd(d.cmd,d.code);return}
+ if(d.view){S.view=d.view;render();focusLater(`[data-view="${d.view}"]`);return}
+ if(d.period){S.period=d.period;render();focusLater(`[data-period="${d.period}"]`);return}
+ if(d.cbp){S.cbPeriod=d.cbp;render();focusLater(`[data-cbp="${d.cbp}"]`);return}
+ if(d.variant){S.scr='variant';S.id=+d.variant;render();focusLater('#pageTitle');return}
+ if(d.receipt){S.scr='receipt';S.id=d.receipt;render();focusLater('#pageTitle');return}
+ if(d.rcmd){receiptCmd(d.rcmd);return}
+ if(d.cash){cashDialog(d.cash);return}
+ if(d.ref){openRef(d.ref);return}
+ if(d.copy){navigator.clipboard?.writeText(d.copy).catch(()=>{});toast(A('copied'));return}
+ if(d.step||d.rmline){const dr=S.scr==='receipt_new'?S.rdraft:S.draft;if(d.rmline!=null){const i=+d.rmline;dr.lines.splice(i,1);dr.err={};render();focusLater(dr.lines[i]?`[data-rmline="${i}"]`:'#addItem');return}
+  const [i,dx]=d.step.split(':').map(Number),l=dr.lines[i],q=Math.max(1,(toInt(l.qtyRaw)||0)+dx);l.qtyRaw=String(q);delete dr.err['line'+i];render();focusLater(`[data-step="${d.step}"]`);return}
+ if(d.rstep){const [vid,dx]=d.rstep.split(':').map(Number),o=O(S.id),l=o.lines.find(x=>x.vid===vid),prev=DB.returns.filter(r=>r.order===o.code).reduce((s,r)=>s+r.lines.filter(x=>x.vid===vid).reduce((a,x)=>a+x.qty,0),0);S.ret.qty[vid]=String(Math.min(l.qty-prev,Math.max(0,(toInt(S.ret.qty[vid])||0)+dx)));S.ret.refund=null;delete S.ret.err['q'+vid];S.ret.banner='';render();focusLater(`[data-rstep="${d.rstep}"]`);return}
+ if(d.given){S.draft.given=NUM.format(+d.given);delete S.draft.err.given;render();focusLater(`[data-given="${d.given}"]`);return}
+ const a=d.act;
+ if(a==='nav'){S.navOpen=!S.navOpen;renderSide();document.querySelector('.navtoggle').focus()}
+ else if(a==='ws'){openMenu(el,[{v:'x',label:t('k01.demo.workspace')+' ('+t('kits.sales.name')+')',icon:'check'},'sep',{v:'new',label:t('workspace.switcher.create'),icon:'plus'}],()=>{})}
+ else if(a==='create'||a==='counter'){S.scr=a;S.draft=newDraft(a==='counter'?'counter':'delivery');S.panel=null;render();if(a==='counter')openPicker('order');else focusLater('#pageTitle')}
+ else if(a==='go:cashbook'){S.scr='cashbook';render();focusLater('#pageTitle')}
+ else if(a.startsWith('go:')){const [,scr,view]=a.split(':');Object.assign(S,{scr,view:view||'all',q:'',panel:null});render();focusLater('#pageTitle')}
+ else if(a==='tolist'){S.scr='orders';S.draft=null;render();focusLater('#pageTitle')}
+ else if(a==='toorder'){S.scr='order';S.draft=null;S.ret=null;render();focusLater('#pageTitle')}
+ else if(a==='tostock'){S.scr='stock';render();focusLater('#pageTitle')}
+ else if(a==='toreceipts'){S.scr='receipts';S.rdraft=null;render();focusLater('#pageTitle')}
+ else if(a==='omore'){const o=O(d.code),{more}=oCmds(o);openMenu(el,more.map(m=>m==='sep'?'sep':{v:m,label:t('orders.cmd.'+m),danger:m==='cancel'}),v=>runCmd(v,o.code))}
+ else if(a==='rmore'){openMenu(el,['sep',{v:'cancel',label:t('purchasing.cmd.cancel'),danger:true}].slice(1),v=>receiptCmd(v))}
+ else if(a==='views'){const vs=S.scr==='orders'?[['all',A('all')],['pending',t('orders.view.pending')],['shipping',t('orders.view.shipping')],['bounced',t('orders.view.bounced')],['unpaid',t('orders.view.unpaid')],['customers',t('orders.view.customers')]]:S.scr==='stock'?[['all',A('all')],['low',t('inventory.view.low')],['out',t('inventory.view.out')]]:[['all',A('all')],['draft',t('purchasing.view.draft')],['owing',t('purchasing.view.owing')]];openMenu(el,vs.map(([v,l])=>({v,label:l,icon:S.view===v?'check':null})),v=>{S.view=v;render();focusLater('[data-act="views"]')})}
+ else if(a==='refresh'){render();focusLater('[data-act="refresh"]')}
+ else if(a==='clear'){S.q='';S.view='all';if(S.state==='filtered')S.state='data';render();focusLater('#q')}
+ else if(a==='retryload'){S.state='data';$('st').value='data';render();focusLater('#pageTitle')}
+ else if(a==='closepanel'){const p=S.panel;S.panel=null;render();focusLater(`[data-open="${p}"]`)}
+ else if(a==='full'){S.scr='order';S.id=S.panel;S.panel=null;render();focusLater('#pageTitle')}
+ else if(a==='pick'){openPicker('order')}else if(a==='pickr'){openPicker('receipt')}
+ else if(a==='pickcust'){openCustomer()}
+ else if(a==='uncust'){S.draft.contact=null;render();focusLater('#custBtn')}
+ else if(a==='picksup'){openMenu(el,[...SUPPLIERS.map(s=>({v:String(s.id),label:s.name,icon:S.rdraft.supplier===s.id?'check':null}))],v=>{S.rdraft.supplier=+v;render();focusLater('#supBtn')})}
+ else if(a==='unsup'){S.rdraft.supplier=null;render();focusLater('#supBtn')}
+ else if(a==='moreform'){S.draft.more=!S.draft.more;render();focusLater('[data-act="moreform"]')}
+ else if(a==='submitorder'){submitOrder()}
+ else if(a==='submitreturn'){submitReturn()}
+ else if(a==='adjust'){adjustDialog()}
+ else if(a==='newreceipt'){S.scr='receipt_new';S.rdraft=null;render();focusLater('#pageTitle')}
+ else if(a==='rsave'){saveReceipt(d.mode)}
+ else if(a==='newcash'){cashDialog(null)}
+ else if(a==='contact'){toast(t('k01.demo.c05'))}
+ else if(a==='saveopening'){const c=toInt($('ocash').value),b=toInt($('obank').value);if(isNaN(c)||c<0){$('ocash').setAttribute('aria-invalid','true');$('ocash-m').className='fmsg bad';$('ocash-m').innerHTML=errMsg(t('admin.invalid_money'));$('ocash').focus();return}if(isNaN(b)||b<0){$('obank').setAttribute('aria-invalid','true');$('obank-m').className='fmsg bad';$('obank-m').innerHTML=errMsg(t('admin.invalid_money'));$('obank').focus();return}
+  const snap=structuredClone(DB);DB.opening={cash:c,bank:b};S.state='data';$('st').value='data';render();focusLater('#pageTitle');toast(t('cashbook.opening.done'),{undo:snap})}});
+/* Ô nhập trong form: giữ chữ đã gõ, không vẽ lại khi đang gõ (KC5) */
+document.addEventListener('input',e=>{const x=e.target;
+ if(x.id==='q'){clearTimeout(S.qt);const v=x.value;S.qt=setTimeout(()=>{S.q=v;render();const q=$('q');q.focus();q.setSelectionRange(v.length,v.length)},300);return}
+ const dr=S.scr==='receipt_new'?S.rdraft:S.draft;
+ if(x.dataset.lp!=null&&dr){const l=dr.lines[+x.dataset.lp];if(S.scr==='receipt_new')l.costRaw=x.value;else l.priceRaw=x.value;refreshTotals();return}
+ if(x.dataset.lq!=null&&dr){dr.lines[+x.dataset.lq].qtyRaw=x.value;refreshTotals();return}
+ if(x.dataset.rq!=null){S.ret.qty[x.dataset.rq]=x.value;S.ret.refund=null;return}
+ if(S.scr==='return'){if(x.id==='refund')S.ret.refund=x.value;if(x.id==='rnote')S.ret.note=x.value;return}
+ if(S.scr==='receipt_new'&&dr){if(x.id==='prepay')dr.prepay=x.value;if(x.id==='rdate')dr.date=x.value;if(x.id==='rnote2')dr.note=x.value;return}
+ if(!dr||!['create','counter'].includes(S.scr))return;
+ const map={recipient:'recipient',phone:'phone',addr:'addr',disc:'disc',fee:'fee',note:'note',given:'given'};if(map[x.id]){dr[map[x.id]]=x.value;if(['disc','fee','given'].includes(x.id))refreshTotals()}});
+document.addEventListener('change',e=>{const x=e.target;const dr=S.draft;
+ if(x.closest('#demo,#pop'))return;
+ if(x.name==='mode'&&dr){const keep=dr.lines;S.draft=newDraft(x.value);S.draft.lines=keep;S.scr=x.value==='counter'?'counter':'create';render();focusLater(`input[name=mode][value=${x.value}]`);return}
+ if(x.name==='discUnit'&&dr){dr.discUnit=x.value;dr.disc='';delete dr.err.disc;render();focusLater(`input[name=discUnit][value=${x.value}]`);return}
+ if(x.name==='payMethod'&&dr){dr.payMethod=x.value;dr.given='';render();focusLater(`input[name=payMethod][value=${x.value}]`);return}
+ if(x.id==='channel'&&dr){dr.channel=x.value;return}if(x.id==='assignee'&&dr){dr.assignee=x.value;return}
+ if(x.id==='createContact'&&dr){dr.createContact=x.checked;return}
+ if(x.dataset.rs!=null){S.ret.restock[x.dataset.rs]=+x.value;return}
+ if(x.name==='rr'){S.ret.reason=x.value;return}if(x.name==='rm'){S.ret.method=x.value;return}
+ if(x.name==='rpm'){S.rdraft.method=x.value;return}
+ if(x.id==='phone'||x.dataset.rq!=null||x.dataset.lq!=null||x.dataset.lp!=null||['disc','given','refund'].includes(x.id))setTimeout(rerenderKeepFocus)});
+/* Vẽ lại sau khi rời ô, focus giữ ở chỗ người dùng vừa chuyển tới (KC5, KTT12) */
+function selOf(el){if(!el||el===document.body||!el.isConnected)return null;if(el.id)return '#'+el.id;for(const k of ['step','rstep','rmline','lq','lp','rq','given','act','dlg']){const v=el.dataset?.[k];if(v!=null)return `[data-${k}="${v}"]`}if(el.name&&el.value)return `[name="${el.name}"][value="${el.value}"]`;return null}
+function rerenderKeepFocus(){if(DLG)return;const sel=selOf(document.activeElement);const sc=$('main')?.querySelector('.fullwrap')?.scrollTop;render();const w=$('main')?.querySelector('.fullwrap');if(w&&sc)w.scrollTop=sc;if(sel)document.querySelector(sel)?.focus()}
+/* Tổng tiền đổi ngay khi gõ, không vẽ lại cả form (KC5) */
+function refreshTotals(){if(S.scr==='receipt_new'){const d=S.rdraft,total=d.lines.reduce((s,l)=>s+(toInt(l.qtyRaw)>0?toInt(l.qtyRaw):0)*(toInt(l.costRaw)||0),0);document.querySelectorAll('.obar .tot b, #pform .kv.total span:last-child').forEach(x=>x.textContent=money(total));d.lines.forEach((l,i)=>{const a=document.querySelector(`[data-line="${i}"] .ol-amt`);if(a)a.textContent=money((toInt(l.costRaw)||0)*(toInt(l.qtyRaw)>0?toInt(l.qtyRaw):0))});return}
+ const d=S.draft;if(!d)return;const tt=dTotals(d);d.lines.forEach((l,i)=>{const a=document.querySelector(`[data-line="${i}"] .ol-amt`);if(a)a.textContent=money((toInt(l.priceRaw)||0)*(toInt(l.qtyRaw)>0?toInt(l.qtyRaw):0))});
+ document.querySelectorAll('.obar .tot b').forEach(x=>x.textContent=money(tt.total));const kvs=document.querySelectorAll('#oform .kv');if(kvs[0])kvs[0].lastElementChild.textContent=money(tt.sub);document.querySelectorAll('#oform .kv.total').forEach((k,i)=>{if(i===0)k.lastElementChild.textContent=money(tt.total)});
+ if(d.mode==='counter'){const g=toInt(d.given),btn=document.querySelector('[data-act="submitorder"]');if(btn&&!S.busy)btn.textContent=t('orders.submit_counter',{amount:money(isNaN(g)||g>=tt.total?tt.total:Math.max(0,g))})}}
+let lastW=0;new ResizeObserver(()=>{const w=$('app').clientWidth;if((w>=768)!==(lastW>=768)||(w>=1280)!==(lastW>=1280)||(w>=1024)!==(lastW>=1024)){closeDialog(false);render()}lastW=w}).observe($('app'));
+
+/* ---------- Khung xem thử ---------- */
+function demo(){const opt=(arr,cur,lab)=>arr.map(v=>`<option value="${v}" ${v===cur?'selected':''}>${esc(lab(v))}</option>`).join('');
+ const states=['data','loading','empty','filtered','error','denied','offline','out_of_stock','no_opening','undo_conflict'];
+ $('demo').innerHTML=`<strong>${esc(t('k01.demo.title'))}</strong>
+ <label>${esc(t('k01.demo.screen'))}<select id="scr"><option value="" hidden></option>${opt(DEMO_SCR,S.scr,v=>t('k01.demo.s.'+v))}</select></label>
+ <label>${esc(A('demo.width'))}<select id="wd">${opt(['auto','360','768','1280'],S.width,v=>v==='auto'?A('demo.width_auto'):v+'px')}</select></label>
+ <label>${esc(A('demo.state'))}<select id="st">${opt(states,S.state,v=>['out_of_stock','no_opening','undo_conflict'].includes(v)?t('k01.demo.'+v):A('demo.'+v))}</select></label>
+ <label>${esc(A('demo.role'))}<select id="rl">${opt(['owner','staff'],S.role,v=>t('k01.demo.'+v))}</select></label>
+ <label>${esc(A('demo.theme'))}<select id="th">${opt(['system','light','dark'],'system',v=>A('demo.'+v))}</select></label>`;
+ $('scr').onchange=e=>{const v=e.target.value;Object.assign(S,{scr:v,panel:null,view:'all',q:'',draft:null,ret:null,rdraft:null});if(v==='order'||v==='return')S.id=v==='return'?'DH000012':'DH000018';if(v==='variant')S.id=3;if(v==='receipt')S.id='PN000002';render();if(v==='counter')openPicker('order')};
+ $('wd').onchange=e=>{S.width=e.target.value;const a=$('app');if(S.width==='auto'){a.style.width='';delete a.dataset.fixed}else{a.style.width=S.width+'px';a.dataset.fixed=''}};
+ $('st').onchange=e=>{S.state=e.target.value;if(S.state==='filtered'){S.q='zzz'}else if(S.q==='zzz')S.q='';render()};$('rl').onchange=e=>{S.role=e.target.value;if(S.draft)S.draft.assignee=me();render()};
+ $('th').onchange=e=>{if(e.target.value==='system')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=e.target.value}}
+$('signs').innerHTML=`<span class="xs">${esc(A('demo.signs'))}</span><span class="xs" style="font-weight:var(--kb-weight-semibold)">${esc(A('demo.signs'))}</span><span class="xxl">Ỷ ỹ Ước</span><span class="xxl" style="font-weight:var(--kb-weight-regular)">Ỷ ỹ Ước</span>`;
+demo();lastW=$('app').clientWidth;render();
+</script>
+</body>
+</html>

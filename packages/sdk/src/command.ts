@@ -108,6 +108,30 @@ export interface ChangeSetPreview {
   }>;
   irreversible: Array<{ name: string; reason: string }>;
 }
+/**
+ * A command run nested under the command being inverted (ADR-026 §3.2), in
+ * execution order. `input`/`output` are the journaled history fields (scalar
+ * `audit` fields only); `changes` are the rows that command wrote.
+ */
+export interface NestedRun {
+  name: string;
+  depth: number;
+  input: unknown;
+  output: unknown;
+  changes: RowChange[];
+}
+/** ADR-026 §5: a link to a document of another module (`<module>.<table>`). */
+export const docRefSchema = z
+  .object({
+    entity: z.string().regex(/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/),
+    id: z.uuid(),
+  })
+  .strict();
+export type DocRef = z.infer<typeof docRefSchema>;
+export interface ExecuteOptions {
+  /** ADR-026 §3.4: check the nested command's permission against the actor. */
+  checkPermission?: boolean;
+}
 export interface ChangeSet {
   id: string;
   workspaceId: string;
@@ -130,8 +154,18 @@ export interface CommandContext<Database> {
   readonly source: Source;
   readonly mode: 'apply' | 'dry_run';
   readonly db: Transaction<Database>;
+  /**
+   * Module of the command that called this one; `null` at the top level
+   * (ADR-026 §5). A command writing a `docref` accepts only the caller's entities.
+   */
+  readonly callerModule: string | null;
   // Await nested commands sequentially; they share this transaction.
-  execute(call: CommandCall): Promise<unknown>;
+  execute(call: CommandCall, options?: ExecuteOptions): Promise<unknown>;
+  /**
+   * ADR-026 §4: next number of `<module>.<name>` (this command's module), as
+   * `prefix` (A–Z, 1–5 letters) + at least 6 digits. Rolled back with the batch.
+   */
+  nextNumber(series: string, options: { prefix: string }): Promise<string>;
   // Public query contracts, same workspace and transaction; actor permissions apply.
   query(name: string, input: unknown): Promise<unknown>;
   references(target: { table: string; id: string }): Promise<string[]>;
@@ -149,6 +183,21 @@ export interface CommandContext<Database> {
     paths?: string[],
     details?: Omit<RejectionDetails, 'paths' | 'fieldCodes'>,
   ): never;
+}
+/**
+ * ADR-026 §5: a command writing a `docref` accepts only a document of the
+ * module that called it, so no module can forge a link to another module's
+ * document. Top-level calls (`callerModule` null) are rejected.
+ */
+export function checkDocRefSource(
+  ctx: Pick<CommandContext<unknown>, 'callerModule' | 'reject'>,
+  source: DocRef | null | undefined,
+): void {
+  if (
+    source &&
+    (!ctx.callerModule || !source.entity.startsWith(`${ctx.callerModule}.`))
+  )
+    ctx.reject('command.invalid_source', ['source']);
 }
 export interface CommandDef<Input, Output, Database> {
   name: string;
@@ -181,8 +230,15 @@ export interface CommandDef<Input, Output, Database> {
             before?: Record<string, unknown>;
             after?: Record<string, unknown>;
           }[];
+          /**
+           * Nested runs whose inverse this command owns (ADR-026 §3.2). The
+           * command bus always passes it; direct callers may omit it.
+           */
+          nested?: NestedRun[];
         }): CommandCall[];
-      };
+      }
+    // ADR-026 §3.2: the calling command builds this one's inverse; internal only.
+    | { kind: 'caller' };
   handler: (ctx: CommandContext<Database>, input: Input) => Promise<Output>;
 }
 export interface RegisteredCommand<Database> {
@@ -197,11 +253,13 @@ export interface RegisteredCommand<Database> {
     action: string;
     costly: boolean;
   }[];
-  readonly inverse: { kind: 'none'; reason: string } | { kind: 'command' };
+  readonly inverse:
+    { kind: 'none'; reason: string } | { kind: 'command' } | { kind: 'caller' };
   buildInverse(args: {
     input: unknown;
     output: unknown;
     changes: RowChange[];
+    nested?: NestedRun[];
   }): CommandCall[];
   readonly audit?: {
     readonly input?: readonly string[];
@@ -257,6 +315,7 @@ const definitionSchema = z.object({
         (value) => typeof value === 'function',
       ),
     }),
+    z.object({ kind: z.literal('caller') }).strict(),
   ]),
 });
 const registrations = new WeakSet<object>();
@@ -285,6 +344,8 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
       def.sources[0] !== 'admin')
   )
     throw new Error('Invalid account command');
+  if (def.inverse.kind === 'caller' && def.visibility !== 'internal')
+    throw new Error('Caller inverse requires an internal command');
   if (def.risk === 'external' && !def.external?.length)
     throw new Error('External command requires effects');
   if (
@@ -306,10 +367,12 @@ export function defineCommand<Input, Output, Database = Record<string, never>>(
       input: unknown;
       output: unknown;
       changes: RowChange[];
+      nested?: NestedRun[];
     }) => {
       if (def.inverse.kind !== 'command') throw new Error('Missing inverse');
       return def.inverse.build({
-        ...args,
+        changes: args.changes,
+        nested: args.nested ?? [],
         input: args.input as Input,
         output: args.output as Output,
       });

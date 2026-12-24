@@ -661,7 +661,7 @@ export function CollectionList({
                       ...Object.values(memory.filterLabels ?? {}),
                     ]
                       .filter(Boolean)
-                      .join(' · '),
+                      .join(', '),
                   )}
                 </p>
                 <Button

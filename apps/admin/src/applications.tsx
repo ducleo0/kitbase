@@ -231,7 +231,7 @@ export function ApplicationsPage({
                 {
                   permissions: module.staffPermissionKeys
                     .map((key) => t(key))
-                    .join(' · '),
+                    .join(', '),
                 },
               )}
             </p>
@@ -394,7 +394,7 @@ export function ApplicationsPage({
                 after: kit.modules
                   .flatMap((m) => m.staffPermissionKeys)
                   .map((key) => t(key))
-                  .join(' · '),
+                  .join(', '),
               },
             ].map((row) => (
               <div className="apps-diff" key={row.label}>

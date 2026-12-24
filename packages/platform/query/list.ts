@@ -73,6 +73,16 @@ export async function collectionList<Database>(
       for (const [operator, value] of Object.entries(
         operators as Record<string, unknown>,
       )) {
+        const docref = table.columns[name]?.docref;
+        if (docref) {
+          // ADR-026 §5: index (workspace_id, <entity column>, <docref column>).
+          const target = value as { entity: string; id: string };
+          if (operator !== 'eq') throw new Error('query.invalid_input');
+          conditions.push(
+            sql`${sql.ref(`r.${docref.entityColumn}`)} = ${target.entity} and ${column} = ${target.id}`,
+          );
+          continue;
+        }
         switch (operator) {
           case 'eq':
           case 'me':

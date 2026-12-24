@@ -40,6 +40,19 @@ export function collectionLookup<Database>(
     const input = isListCollection(definition)
       ? (request as CollectionListInput)
       : collectionLookupInput.parse(request);
+    // ADR-026 §5: a docref title needs its entity column, read even when the
+    // caller did not select it and removed again before returning.
+    const requested = input.select ?? definition.fields;
+    const companions = input.include?.refs
+      ? [
+          ...new Set(
+            requested.flatMap((field) => {
+              const entity = table.columns[field]?.docref?.entityColumn;
+              return entity && !requested.includes(entity) ? [entity] : [];
+            }),
+          ),
+        ]
+      : [];
     let result: CollectionOutput;
     if (isListCollection(definition)) {
       const listInput = input as CollectionListInput;
@@ -97,6 +110,9 @@ export function collectionLookup<Database>(
         table,
         {
           ...listInput,
+          ...(listInput.select && companions.length
+            ? { select: [...listInput.select, ...companions] }
+            : {}),
           filter,
           include: listInput.include
             ? { ...listInput.include, refs: undefined, ext: undefined }
@@ -107,7 +123,7 @@ export function collectionLookup<Database>(
     } else {
       result = { items: [], nextCursor: null };
     }
-    const fields = [...new Set(['id', ...(input.select ?? definition.fields)])];
+    const fields = [...new Set(['id', ...requested, ...companions])];
     if (
       fields.some(
         (field) => field !== 'id' && !definition.fields.includes(field),
@@ -155,6 +171,61 @@ export function collectionLookup<Database>(
               title: member ? memberDisplayName(member.email) : null,
               hidden: !member,
               ...(member?.status === 'removed' ? { inactive: true } : {}),
+            };
+          }
+          continue;
+        }
+        if (column?.kind === 'docref' && column.docref) {
+          // ADR-026 §5: one read per target entity on the page (no N+1), with
+          // the reader's permission on the owner's admin reference query.
+          const entityColumn = column.docref.entityColumn;
+          const groups = new Map<string, Set<string>>();
+          for (const item of items) {
+            const id = item[field];
+            const entity = item[entityColumn];
+            if (typeof id !== 'string' || typeof entity !== 'string') continue;
+            if (!groups.has(entity)) groups.set(entity, new Set());
+            groups.get(entity)?.add(id);
+          }
+          const titles = new Map<string, unknown>();
+          for (const [entity, ids] of groups) {
+            const [targetOwner, targetEntity] = entity.split('.');
+            const target = modules.find((module) => module.id === targetOwner);
+            const targetTable = target?.tables[targetEntity ?? ''];
+            const titleField = targetTable?.titleField;
+            const queryName = target?.admin?.referenceQueries?.[entity];
+            const query = target?.queries.find(
+              (query) =>
+                query.name === queryName && query.collection?.entity === entity,
+            );
+            if (
+              !target ||
+              !targetEntity ||
+              !titleField ||
+              !query?.collection?.fields.includes(titleField) ||
+              !allowed(query.permission)
+            )
+              continue;
+            const rows = await sql<{
+              id: string;
+              title: string;
+            }>`select id, ${sql.ref(titleField)} as title from ${sql.table(`${target.id}.${targetEntity}`)} where workspace_id=${workspaceId} and id in (${sql.join([...ids])})`.execute(
+              db,
+            );
+            for (const row of rows.rows)
+              titles.set(`${entity}/${row.id}`, row.title);
+          }
+          for (const item of items) {
+            const id = item[field];
+            const entity = item[entityColumn];
+            if (typeof id !== 'string' || typeof entity !== 'string') continue;
+            const key = `${entity}/${id}`;
+            const refs = (item.refs ??= {}) as Record<string, unknown>;
+            refs[field] = {
+              entity,
+              id,
+              title: titles.get(key) ?? null,
+              hidden: !titles.has(key),
             };
           }
           continue;
@@ -236,6 +307,8 @@ export function collectionLookup<Database>(
           }
         }
     }
+    for (const item of items)
+      for (const field of companions) Reflect.deleteProperty(item, field);
     return { ...result, items };
   };
 }

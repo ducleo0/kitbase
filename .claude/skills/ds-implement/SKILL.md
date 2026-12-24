@@ -63,7 +63,7 @@ Story: <mã> · issue #<số> · Gói story: <đường dẫn pack>
 - <file test>: <ca chính>, <ca biên: workspace khác, quyền, rỗng, tiếng Việt, tiền lớn…>
 
 ## Lệnh kiểm
-- pnpm exec vitest run <file> --reporter=dot
+- pnpm test <file> --reporter=dot
 - pnpm -w lint && pnpm -w typecheck   (hoặc lệnh hẹp hơn nếu có)
 
 ## Commit
