@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.4.0 · C16-S01
+
+- Bảng `contacts.contact` khai `custom: true` (ADR-021 §3): Chủ tạo được trường tự thêm cho Liên hệ bằng `platform.define_custom_field`. Chưa có cột `custom` và chưa nhận giá trị: cột, migration và input `custom` của lệnh tạo/sửa thuộc C16-S02. Không đổi lệnh, truy vấn, sự kiện; không migration.
+
 ## 1.3.0 · C06-S09
 
 - Khai màn admin tự sinh theo hợp đồng C05 (ADR-019): danh sách, chi tiết, form tạo/sửa trên `contacts.search_contacts`; `admin.referenceQueries` cho `contacts.contact` để form báo SĐT trùng mở được liên hệ đang dùng số và để picker chọn liên hệ; icon `contact-round`.

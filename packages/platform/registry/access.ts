@@ -259,6 +259,9 @@ export function createWorkspaceModuleAccess(
         { readOnly: true, isolationLevel: 'repeatable read' },
       );
     },
+    /** Modules active now, under the lifecycle lock of a write transaction. */
+    activeModules: <Database>(db: Transaction<Database>, workspaceId: string) =>
+      available(db, workspaceId),
     queryGate: async <Database>(
       db: Transaction<Database>,
       workspaceId: string,

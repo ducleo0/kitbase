@@ -356,7 +356,7 @@ it('previews the dependency order and four staff grants, then applies only with 
           ok: true,
           output: {
             modules: [
-              { moduleId: 'contacts', version: '1.3.0', changed: true },
+              { moduleId: 'contacts', version: '1.4.0', changed: true },
               {
                 moduleId: 'tasks',
                 version: tasksManifest.version,
