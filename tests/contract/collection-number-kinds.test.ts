@@ -312,6 +312,12 @@ describe('K01-P1 AC5 · sorts with cursor on int and money', () => {
   });
 
   it('requires a (workspace_id, column) btree index for every sorted int/money column', async () => {
+    // The contract also inspects command/audit triggers; their functions
+    // only need to exist for the catalog lookup in this reduced fixture.
+    await sql`create or replace function platform.require_command() returns trigger
+        language plpgsql as $$ begin return null; end $$;
+      create or replace function platform.capture_change() returns trigger
+        language plpgsql as $$ begin return null; end $$`.execute(admin);
     const missing = async () =>
       (await inspectModuleContract(admin, module)).filter((error) =>
         error.includes('requires btree index'),
