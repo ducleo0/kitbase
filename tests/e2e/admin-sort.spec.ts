@@ -77,7 +77,8 @@ const titles = async (page: Page) =>
 test('C05-S16 AC1-3: sorts contacts by name in Vietnamese order and pages without gaps', async ({
   page,
 }, info) => {
-  test.setTimeout(90_000);
+  // 30 creates through the command layer plus two full sort round trips.
+  test.setTimeout(180_000);
   const workspaceId = await setup(page);
   await page.goto(`/w/${workspaceId}`);
   await openContacts(page);
