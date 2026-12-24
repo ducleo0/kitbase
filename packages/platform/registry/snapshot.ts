@@ -149,6 +149,15 @@ export function adminContract(manifest: Record<string, Json>): JsonObject {
   };
 }
 
+/** Sorted names of the tables that accept workspace custom fields (ADR-021 §3). */
+export function customTables(manifest: Record<string, Json>): string[] {
+  const tables = isObject(manifest.tables) ? manifest.tables : {};
+  return Object.entries(tables)
+    .filter(([, table]) => isObject(table) && table.custom === true)
+    .map(([name]) => name)
+    .sort();
+}
+
 export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
   // Explicit public contract projection: never serialize executable handler internals.
   const operations = module.commands.map((c) => ({
@@ -176,6 +185,7 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     queries,
   }) as Record<string, Json>;
   const admin = adminContract(manifest);
+  const custom = customTables(manifest);
   const contract = metadata({
     commands: operations,
     queries,
@@ -184,6 +194,8 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     operationAdapters: module.operationAdapters,
     // Keep existing contracts unchanged when optional display metadata is absent.
     ...(Object.keys(admin).length ? { admin } : {}),
+    // ADR-021 §3: workspace data may depend on a table accepting custom fields.
+    ...(custom.length ? { customTables: custom } : {}),
   });
   return {
     kind: 'module',

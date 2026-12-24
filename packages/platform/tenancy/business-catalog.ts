@@ -28,7 +28,7 @@ export async function inspectBusinessTables(
       exists(select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal and t.tgfoid='platform.require_command()'::regprocedure and t.tgtype=31 and t.tgenabled in ('O','A')) as guard,
       exists(select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal and t.tgfoid='platform.capture_change()'::regprocedure and t.tgtype=29 and t.tgenabled in ('O','A') and t.tgnargs=3) as audit
     from pg_class c join pg_namespace n on n.oid=c.relnamespace
-    where c.relkind in ('r','p') and (n.nspname not in ('platform','auth','public','information_schema') or (n.nspname='platform' and c.relname in ('module_install','kit_install','workspace_overlay'))) and n.nspname not like 'pg_%'
+    where c.relkind in ('r','p') and (n.nspname not in ('platform','auth','public','information_schema') or (n.nspname='platform' and c.relname in ('module_install','kit_install','workspace_overlay','custom_field','custom_field_snapshot'))) and n.nspname not like 'pg_%'
     order by table_name
   `.execute(db);
   const violations: BusinessTableViolation[] = [];
