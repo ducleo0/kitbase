@@ -68,3 +68,8 @@
 
 - Minor theo ADR-026 §7 (bổ sung ADR-019 §5): `adminFieldKinds` thêm `int`, `money`, `bool`. Validator nhận ba kiểu này ở cột list, detail, kanban và ô form; `address`, `json` vẫn bị từ chối, nay kiểm cả cột của view detail (đúng ADR-019 §5). Ô form `int`/`money` phải là input số nguyên (`z.number().int()`), `bool` phải là input boolean.
 - Cột `derived` (K01-P2) hiện chỉ đọc trên admin. Workspace schema có `columns[].readOnly: true` cho cột `readOnly`, `derived` hoặc `autoNumber`. Hợp đồng lệnh, truy vấn, sự kiện không đổi; không migration.
+
+### C05-S16 · sắp xếp chữ tiếng Việt
+
+- `textSortCollation` (`vi-x-icu`) là collation dùng chung cho bộ chạy danh sách và kiểm index của cột chữ trong `sorts` (ADR-024 §3).
+- Workspace schema: view `list` có thêm `sorts` (`field`, `kind`, `labelKey`) và `defaultSort` (tuỳ chọn, tương thích). Thêm phần tử vào `collection.fields`/`sorts` là minor của module. Không migration, lệnh hay sự kiện mới.

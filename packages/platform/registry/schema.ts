@@ -201,6 +201,25 @@ export function workspaceSchema(
                       }),
                     }
                   : {}),
+                ...(view.kind === 'list'
+                  ? {
+                      sorts: (collection?.sorts ?? []).flatMap((field) => {
+                        const column = table?.columns[field];
+                        return column?.labelKey
+                          ? [
+                              {
+                                field,
+                                kind: column.kind,
+                                labelKey: column.labelKey,
+                              },
+                            ]
+                          : [];
+                      }),
+                      ...(collection?.defaultSort
+                        ? { defaultSort: collection.defaultSort }
+                        : {}),
+                    }
+                  : {}),
                 namedFilters: Object.fromEntries(
                   Object.entries(collection?.namedFilters ?? {}).filter(
                     ([key]) => view.namedFilters?.includes(key),

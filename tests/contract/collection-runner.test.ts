@@ -203,7 +203,7 @@ beforeAll(async () => {
   );
   await sql`create schema sample; create schema platform;
     create table sample.record(workspace_id uuid not null, id uuid not null, title text, stage text, amount int, created_at timestamptz default '2026-01-01T00:00:00Z', primary key(workspace_id,id));
-    create index on sample.record(workspace_id,title,id); create index on sample.record(workspace_id,amount,id); create index on sample.record(workspace_id,stage,id);
+    create index on sample.record(workspace_id,title collate "vi-x-icu",id); create index on sample.record(workspace_id,amount,id); create index on sample.record(workspace_id,stage,id);
     create table platform.module_install(workspace_id uuid, module_id text, version text, status text);
     create table platform.module_version(id text, version text, manifest jsonb);
     insert into platform.module_version values ('sample','1.0.0','{"dependsOn":{}}');
@@ -769,7 +769,8 @@ it('caps total and benchmarks filtered/sorted reads with 50k rows × 5 workspace
       admin,
     )
   ).rows.map((row) => row.indexdef);
-  for (const field of ['title', 'stage', 'amount'])
+  // C05-S16: the text sort index carries the Vietnamese ICU collation.
+  for (const field of ['title COLLATE "vi-x-icu"', 'stage', 'amount'])
     expect(
       indexes.some((index) => index.includes(`(workspace_id, ${field}, id)`)),
     ).toBe(true);
