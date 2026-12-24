@@ -3,6 +3,7 @@ import { sql, type RawBuilder, type Transaction } from 'kysely';
 import { z } from 'zod';
 import { searchConditions } from './search.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
+import { textSortCollation } from '../../sdk/src/collection-schema.js';
 import type {
   CollectionDefinition,
   CollectionListInput,
@@ -43,12 +44,17 @@ export async function collectionList<Database>(
   const sort = input.sort ?? definition.defaultSort;
   const field = sort?.field ?? 'id';
   const dir = sort?.dir ?? 'asc';
+  // ORDER BY and the keyset comparison share one expression, so text pages
+  // follow the Vietnamese ICU order the sort index uses (ADR-024 §3).
   const expression = (alias: string): RawBuilder<unknown> => {
     const column = sql.ref(`${alias}.${field}`);
+    const kind = table.columns[field]?.kind;
     const values = table.columns[field]?.enumValues;
-    return table.columns[field]?.kind === 'enum' && values
-      ? sql`array_position(${[...values]}::text[], ${column}::text)`
-      : column;
+    if (kind === 'enum' && values)
+      return sql`array_position(${[...values]}::text[], ${column}::text)`;
+    if (kind === 'text')
+      return sql`${column} collate ${sql.id(textSortCollation)}`;
+    return column;
   };
   const order = expression('r');
   const conditions: RawBuilder<unknown>[] = [

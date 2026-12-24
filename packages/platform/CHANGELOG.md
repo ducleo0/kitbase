@@ -1,5 +1,13 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S16 · sắp xếp chữ theo thứ tự tiếng Việt
+
+- Bộ chạy truy vấn danh sách sắp cột `kind: 'text'` bằng `COLLATE "vi-x-icu"` ở cả `ORDER BY` lẫn so sánh keyset (ADR-024 §3); cột khác giữ nguyên. Con trỏ không đổi dạng.
+- `inspectModuleContract` bắt buộc index của cột chữ trong `sorts` là `(workspace_id, <cột> COLLATE "vi-x-icu")`; thiếu collation thì báo `requires btree index (workspace_id, <cột> COLLATE "vi-x-icu")`.
+- `contract-check`: thêm phần tử vào `collection.fields`/`collection.sorts` (kèm đúng các giá trị mới ở enum `select`/`sort.field`) là minor; bỏ phần tử hoặc enum lệch khai báo vẫn là major (ADR-009 §9).
+- Metadata admin (`platform.get_workspace_schema`): view `list` có thêm `sorts` (chỉ cột trong `sorts` của truy vấn có `labelKey`) và `defaultSort`. Thêm trường tuỳ chọn, tương thích.
+- `tenancy/collation.ts`: `inspectCollationDrift` báo collation (ICU dùng trong index, và collation mặc định của database) có phiên bản lệch sau khi đổi image Postgres, kèm index bị ảnh hưởng; `collationRepairStatements` trả lệnh `REINDEX` rồi `REFRESH VERSION`. Công cụ nâng cấp (C14-S04) gọi trước khi chạy migration. Không migration nền tảng.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).

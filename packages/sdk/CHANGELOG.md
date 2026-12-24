@@ -54,3 +54,8 @@
 - Minor theo ADR-019 §2/§6: `StateMachineDef` (`entity`, `field`, `transitions[]` với `from`, `to`, `command`, `idInput`, `toInput`, `expectedFromInput`, `optional?`), `defineStateMachine`, `findTransition`/`transitionEnabled` để lệnh dùng chung một nguồn cạnh với manifest.
 - Validator view `kanban`: bắt buộc `groupBy` là cột enum có trong `filters` và `countsBy` của query, tối đa 19 giá trị; cột thẻ theo allowlist kiểu admin. Máy được `moveWith` của kanban tham chiếu phải đúng kiểu: entity/field khớp view, cạnh duy nhất và khác nhau thuộc enum, lệnh public của chính module nhận nguồn admin, `risk: 'write'`, inverse dạng command, ba input cấp đầu khác nhau, lệnh nhận đúng `{id, đích, nguồn}` và từ chối id không phải UUID; `configDefaults.stateMachines.<máy>.optional.<khoá>` nếu khai phải là boolean. Bản ghi máy cũ không được kanban tham chiếu vẫn là metadata trơ.
 - `CommandContext.config()`; workspace schema có `board` cho view kanban.
+
+### C05-S16 · sắp xếp chữ tiếng Việt
+
+- `textSortCollation` (`vi-x-icu`) là collation dùng chung cho bộ chạy danh sách và kiểm index của cột chữ trong `sorts` (ADR-024 §3).
+- Workspace schema: view `list` có thêm `sorts` (`field`, `kind`, `labelKey`) và `defaultSort` (tuỳ chọn, tương thích). Thêm phần tử vào `collection.fields`/`sorts` là minor của module. Không migration, lệnh hay sự kiện mới.

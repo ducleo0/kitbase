@@ -48,6 +48,8 @@ export const filterOperators: Readonly<Record<string, readonly string[]>> = {
   enum: ['eq', 'in'],
   bool: ['eq'],
 };
+/** ICU collation for sortable text columns and their required indexes (ADR-024 §3). */
+export const textSortCollation = 'vi-x-icu';
 export const sortableKinds = new Set([
   'text',
   'int',
