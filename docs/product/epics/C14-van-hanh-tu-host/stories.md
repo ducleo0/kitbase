@@ -1,7 +1,7 @@
 # C14 · Vận hành bản tự host: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (PR #209, merge 23/12/2026); **ADR-023 đã duyệt** (PR #212) · PM · 24/12/2026 · Nguồn: [brief](brief.md), PDR-005, `roadmap.md` Q6, [ADR-023](../../../architecture/adr/ADR-023-nang-cap-sao-luu-khoi-phuc-tu-host.md).
-> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Issue: ISSUE_LIST. `status:ready` chỉ S01 (chỉ còn chờ C15-S02 #162, đang review ở PR #214); còn lại `status:draft` tới khi story đứng trước merge.
+> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Issue: #217 S01, #218 S02, #219 S03, #220 S04, #221 S05, #222 S06, #223 S07, #224 S08. `status:ready` chỉ S01 (chỉ còn chờ C15-S02 #162, đang review ở PR #214); còn lại `status:draft` tới khi story đứng trước merge.
 > "Người quản trị bản cài" là người chạy lệnh trên máy chủ (bản đầu: mình cài hộ, Q1). "Dữ liệu mẫu đủ loại" là bộ dữ liệu QA dựng sẵn gồm ≥ 2 workspace, thành viên hai vai trò, liên hệ, việc ở mọi trạng thái, lời mời đang chờ, nhật ký có dòng đã hoàn tác. Tên lệnh, định dạng file, cách quay về do Tech Lead chốt trong ADR #167; tiêu chí dưới đây chỉ nói kết quả. Con số ghi (C14-Qn) đã chốt 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, brief mục "Quyết định").
 >
 > **Thay đổi khi PM soát độc lập (23/12/2026):**

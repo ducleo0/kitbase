@@ -2,7 +2,7 @@
 
 > Trạng thái: **spec đã duyệt** (PR #209, merge 23/12/2026); ADR-023 đã duyệt (PR #212) · PM · 24/12/2026 · Nguồn: PDR-005, `roadmap.md` §2 M2 và Q6, `origin/main` tại `8ef6d1b`.
 > **C14-Q1–Q5 đã chốt theo đề xuất** (chat chính duyệt theo uỷ quyền 23/12/2026 của product owner), xem mục "Quyết định". PM soát độc lập 23/12/2026: tách kiểm tự động trước phát hành thành S08, sửa chỉ số mất dữ liệu cho khớp Q1, thêm N62 và câu hỏi cho Tech Lead (danh sách đổi tiêu chí ở đầu `stories.md`).
-> Thuộc mốc **M2 Giao khách đầu tiên**. Issue story: ISSUE_LIST (24/12/2026; S01 `status:ready`, còn lại `status:draft` tới khi story đứng trước merge). Tech Lead: #167 đã đóng, ADR-023 (PR #212).
+> Thuộc mốc **M2 Giao khách đầu tiên**. Issue story: #217 S01, #218 S02, #219 S03, #220 S04, #221 S05, #222 S06, #223 S07, #224 S08 (24/12/2026; S01 `status:ready`, còn lại `status:draft` tới khi story đứng trước merge). Tech Lead: #167 đã đóng, ADR-023 (PR #212).
 
 ## Vấn đề
 

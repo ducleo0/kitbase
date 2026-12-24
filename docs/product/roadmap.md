@@ -9,6 +9,8 @@
 > **23/12/2026 (đêm):** #187 xong (PR #195, QA PASS), #189 xong (PR #198), ADR-019 §6.1 làm rõ (PR #201), changelog `v0.4.0` merge (PR #202), `pnpm dev:lan` merge (PR #200, #192 còn chờ product owner thử trên điện thoại thật). Lỗi mới #197 (bảng trạng thái bỏ lượt chuyển thứ hai khi lệnh trước còn gửi): PM xếp **không chặn** tag `v0.4.0`. Còn lại trước khi M1a xong: tag `v0.4.0` và buổi đi lại.
 > **23/12/2026 (sau release):** **`v0.4.0` đã release** (C05 + C06; tag trên commit changelog `3a6d952`, PR #202). #197 sửa theo phương án A, khoá điều khiển đổi trạng thái lúc lệnh đang gửi (thiết kế PR #204, code PR #205), **đã đóng**; bản sửa nằm trên `main`, chưa có trong `v0.4.0`. M1a chỉ còn buổi đi lại của product owner trên máy tính và điện thoại. Chat chính, được product owner uỷ quyền tự quyết thứ tự và duyệt (23/12/2026), **mở lại M1b** (C15-S02–S05) chạy song song với buổi đi lại. ADR tự host đã đổi số thành **ADR-022** (PR #172, đang soát). PM sửa C15-S03 tiêu chí 5 và ghi máy chủ tối thiểu vào C15-S05 theo #166.
 > **23/12/2026 (đêm, sau):** PM viết spec **C14 · Vận hành bản tự host** (`epics/C14-van-hanh-tu-host/`, 8 story sau khi PM soát độc lập, PR #209) cùng N56–N62. C14-Q1–Q5 chốt theo đề xuất (chat chính duyệt theo uỷ quyền 23/12/2026 của product owner). ADR #167 Tech Lead viết song song. C14 chỉ code được sau C15-S02 (M1b mở lại 23/12/2026, C14-Q5).
+>
+> **24/12/2026:** spec C14 (PR #209) và ADR-023 (PR #212) đã duyệt. PM sửa S04 ca 2 (dừng → sao lưu) và ca 6 (bản đầu chỉ nâng thẳng từ bản ngay trước) theo ADR-023, tạo issue #217–#224 (PR #216).
 > Quyết định nền: PDR-004, PDR-005. Kiến trúc: ADR-001–006, 009, 014–021. Không làm: `non-goals.md`.
 >
 > **Lưu ý số ADR:** ADR-021 là "trường do workspace tự thêm" (PR #186, đã merge). ADR tự host ở PR #172 trước mang số 021, Tech Lead đã đổi thành **ADR-022** (23/12/2026, comment ở #166). Trong file này, "ADR tự host" là ADR-022 ở PR #172.
@@ -121,7 +123,7 @@ Không cần đi lại bước 1 (email bằng máy chủ của khách, thuộc 
 
 ### M2 · Giao khách đầu tiên (ngay sau M1, trước khi khách nhập dữ liệu thật)
 
-Epic **C14 · Vận hành bản tự host**. **Spec chờ duyệt** (23/12/2026, PR #209): [brief](epics/C14-van-hanh-tu-host/brief.md), [stories](epics/C14-van-hanh-tu-host/stories.md); C14-Q1–Q5 đã chốt (brief mục "Quyết định"). Code sau C15-S02 và ADR #167. Nội dung:
+Epic **C14 · Vận hành bản tự host**. **Spec đã duyệt** (PR #209), **ADR-023 đã duyệt** (PR #212): [brief](epics/C14-van-hanh-tu-host/brief.md), [stories](epics/C14-van-hanh-tu-host/stories.md); C14-Q1–Q5 đã chốt (brief mục "Quyết định"). Issue 24/12/2026: #217–#224 (S01 `status:ready`, còn lại `status:draft`). Code sau khi C15-S02 (#162, PR #214) merge. Nội dung:
 
 - Cập nhật phiên bản bằng một lệnh, tự sao lưu trước khi nâng, migration an toàn trên dữ liệu thật.
 - Sao lưu theo lịch và khôi phục, đã diễn tập khôi phục.
@@ -178,7 +180,7 @@ Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-
 | C05 | Truy vấn và admin tự sinh | 009, 018, 019, 020 | Danh sách, chi tiết, form, bảng trạng thái sinh từ manifest, dùng được trên điện thoại | M1a | **đã release** `v0.4.0` (23/12/2026): S01–S13 (S10 PR #179, S11 PR #180, S13 PR #184), #187 (PR #195). #197 bảng trạng thái xong sau tag (PR #205) |
 | C06 | Liên hệ, Công việc, kit "Khởi đầu" | 005, 009, 015, 016, 018 | Hai module dùng chung và kit mẫu | M1a | **đã release** `v0.4.0` (23/12/2026): S01–S09 (S09 PR #188); S10 hoãn |
 | C15 | **Cài đặt tự host (bản đầu)** | **ADR-022 đã duyệt (PR #172)** | Gói cài một lệnh, HTTPS, email của khách, đăng ký đóng, hướng dẫn tiếng Việt | M1a (S01), M1b (S02–S05) | spec đã duyệt 22/12/2026 (`epics/C15-cai-dat-tu-host/`); S01 **xong** (PR #173); S02–S05 tạm dừng rồi **mở lại 23/12/2026** (M1b đang làm) |
-| C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | ADR-023 (PR #212) | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | **spec chờ duyệt** (23/12/2026, PR #209, `epics/C14-van-hanh-tu-host/`, 8 story, Q1–Q5 đã chốt); code chờ ADR #167 và C15-S02 |
+| C14 | **Vận hành bản tự host** (đổi từ "vận hành nền tảng") | **ADR-023 đã duyệt (PR #212)** | Cập nhật phiên bản, sao lưu và khôi phục, dấu vết lỗi cho người cài | M2 | **spec đã duyệt** (PR #209, `epics/C14-van-hanh-tu-host/`, 8 story, issue #217–#224); ADR-023 đã duyệt (PR #212); code chờ C15-S02 (#162) |
 | C07 | Cổng LLM | cần 007 | Mọi lượt gọi LLM qua một cổng; **khoá LLM do khách cấp**; đếm lượt dùng để khách biết chi phí; che dữ liệu cá nhân | M3 | chưa |
 | C08 | Agent v0 | 021 §9 (công cụ đọc từ metadata) | Chat đọc dữ liệu và soạn bản nháp trong quyền người đang chat | M3 | chưa |
 | C09 | Tự động hoá | cần 011 | Luật sự kiện → điều kiện → hành động do kit khai | Sau | chưa |
@@ -225,7 +227,7 @@ Hiện thực ADR-021 (đã duyệt 23/12/2026, #144). PM xếp lịch theo ADR-
 PM không chốt kiến trúc. Ba issue mở 22/12/2026:
 
 1. **#166 ADR self-host: đóng gói và cài đặt** (chặn C15-S02–S05; ADR-022 ở PR #172 đang soát; mở lại 23/12/2026 cùng M1b): gói chạy, máy chủ tối thiểu, HTTPS và tên miền, file cấu hình và bí mật, email SMTP, cách tạo người quản trị đầu tiên, đăng ký đóng.
-2. **#167 ADR cập nhật phiên bản và sao lưu** (chặn C14, M2): khách tự nâng cấp thì migration, snapshot module (ADR-016 §5–§6), tương thích ngược, sao lưu trước khi nâng, khôi phục.
+2. **#167 ADR cập nhật phiên bản và sao lưu** (đã đóng: ADR-023 duyệt ở PR #212): khách tự nâng cấp thì migration, snapshot module (ADR-016 §5–§6), tương thích ngược, sao lưu trước khi nâng, khôi phục.
 3. **#168 Rà ADR hiện có theo hướng tự host:** ADR-001 (H1/H2 nơi đặt máy chủ), ADR-003 (role database ở bản cài của khách), ADR-006 (email, Google), ADR-016 (pipeline deploy, role registry), C07 (khoá LLM khách cấp), C14 cũ (staging).
 
 ## 8. Issue theo mốc
@@ -237,7 +239,7 @@ Mô tả mọi issue đang mở đã viết lại theo khuôn dễ đọc ngày 
 | M1a · chuẩn bị `v0.4.0`, không chặn tag | #192 mở bản local trên điện thoại thật (PR #200 đã merge; còn tiêu chí 11: product owner thử trên điện thoại thật trong buổi đi lại) |
 | M1b · story (mở lại 23/12/2026) | #162 C15-S02, #163 C15-S03, #164 C15-S04, #165 C15-S05 |
 | M1b · Tech Lead (mở lại 23/12/2026) | #166 ADR-022 tự host (PR #172, đang soát), #168 rà ADR hiện có |
-| M2 · Tech Lead | #167 ADR cập nhật và sao lưu |
-| M2 · story | Chưa tạo issue: tạo sau khi spec C14 (PR #209) merge |
+| M2 · story (tạo 24/12/2026) | `status:ready`: #217 C14-S01 (chờ C15-S02 merge). `status:draft` tới khi story đứng trước merge: #218 C14-S02, #219 C14-S03, #220 C14-S04, #221 C14-S05, #222 C14-S06, #223 C14-S07, #224 C14-S08 |
 | Đã đóng 22/12/2026 | #149 khoá icon trong manifest: ADR-019 §7 đã duyệt, C05-S12 merge PR #154 |
 | Đã đóng 23/12/2026 | #134 C05-S09 (PR #159), #161 C15-S01 (PR #173), #156 icon "đã hoàn tác" (PR #171), #169 CI e2e quá giờ (PR #170), #135 C05-S10 (PR #179), #136 C05-S11 (PR #180), #183 C05-S13 (PR #184), #105 C06-S09 (PR #188), #187 (PR #195), #189 (PR #198), #126 đầu mối C05, #144 lịch trường tự thêm (Q9), #197 bảng trạng thái khoá lúc đang gửi (PR #205) |
+| Đã đóng 24/12/2026 | #167 ADR cập nhật và sao lưu (ADR-023, PR #212) |
