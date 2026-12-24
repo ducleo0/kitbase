@@ -93,15 +93,25 @@ function mailFields(mode: EnvironmentMode) {
 const DOMAIN =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
+/**
+ * Browsers send `Origin` with a lower-case host and no trailing slash. Compose
+ * builds APP_ORIGIN from KITBASE_DOMAIN as typed (`App.Tiemlan.VN`), so the
+ * API compares against the normalised origin or it would refuse every login.
+ */
+const toOrigin = (value: string) => new URL(value).origin;
+
 function runtimeFields(mode: EnvironmentMode) {
   const production = mode === 'production';
   return {
     NODE_ENV: z.string().optional(),
     APP_ORIGIN: production
-      ? z.url().refine(isPublicHttpsOrigin, {
-          params: problemCode('not_allowed_in_production'),
-        })
-      : z.url().default('http://127.0.0.1:5173'),
+      ? z
+          .url()
+          .refine(isPublicHttpsOrigin, {
+            params: problemCode('not_allowed_in_production'),
+          })
+          .transform(toOrigin)
+      : z.url().default('http://127.0.0.1:5173').transform(toOrigin),
     DATABASE_APP_URL: production
       ? z.url()
       : z.url().default(LOCAL_APP_DATABASE),
@@ -264,7 +274,11 @@ const hexSecret = secret.regex(/^[0-9a-f]+$/i);
  * they can be placed in a connection URL without encoding.
  */
 export const installerConfig = z.object({
-  KITBASE_DOMAIN: z.string().regex(DOMAIN),
+  // DNS names are case-insensitive; Caddy and the browser use lower case.
+  KITBASE_DOMAIN: z
+    .string()
+    .regex(DOMAIN)
+    .transform((domain) => domain.toLowerCase()),
   SMTP_HOST: hostName,
   SMTP_PORT: port,
   SMTP_SECURITY: smtpSecurity,

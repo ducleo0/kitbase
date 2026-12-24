@@ -2,6 +2,15 @@
 # certificate for KITBASE_DOMAIN and redirects http:// to https://.
 # Do not add trusted_proxies: Caddy must replace any X-Forwarded-For sent by a
 # browser with the real client address, which the API uses for rate limits.
+# HTTP/1.1 and HTTP/2 only (ADR-022 §3: no HTTP/3). Caddy would otherwise
+# advertise h3 (Alt-Svc) on 443/udp, which the install neither publishes nor
+# asks the installer to open in the firewall.
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
 {$KITBASE_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy api:3000

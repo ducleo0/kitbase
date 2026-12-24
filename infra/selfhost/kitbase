@@ -151,7 +151,7 @@ cmd_up() {
   wait_healthy api
   wait_healthy workers
   wait_healthy caddy
-  say "Kitbase is running: https://$(sed -n 's/^KITBASE_DOMAIN=//p' "$ENV_FILE" | tail -n 1)"
+  say "Kitbase is running: https://$(sed -n 's/^KITBASE_DOMAIN=//p' "$ENV_FILE" | tail -n 1 | tr '[:upper:]' '[:lower:]')"
 }
 
 cmd_down() {

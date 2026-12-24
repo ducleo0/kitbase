@@ -26,6 +26,8 @@ export SMOKE_MAIL_PORT="${SMOKE_MAIL_PORT:-18025}"
 # check-config read a quoted kitbase.env value the same way.
 export SMOKE_SMTP_PASSWORD="sm0ke\$pa#ss-$(openssl rand -hex 8)"
 domain="smoke.kitbase.test"
+# What the smoke installer types in kitbase.env (AC2: any case is accepted).
+typed_domain="Smoke.Kitbase.Test"
 image="kitbase:$KITBASE_VERSION"
 work="$(mktemp -d)"
 install="$work/kitbase"
@@ -204,7 +206,9 @@ expect_refused 'KITBASE_DOMAIN: invalid_format' 'AUTH_SECRET: too_short'
 set_env AUTH_SECRET "$(env_value INVITATION_TOKEN_SECRET)"
 expect_refused 'INVITATION_TOKEN_SECRET: must_differ'
 set_env AUTH_SECRET "$saved_auth"
-set_env KITBASE_DOMAIN "$domain"
+# Typed in capitals, as an installer may copy it. Browsers send the Origin in
+# lower case, so the login steps below fail if APP_ORIGIN keeps the capitals.
+set_env KITBASE_DOMAIN "$typed_domain"
 kb check | grep -q 'kitbase.env: ok' || die "check rejected a valid kitbase.env"
 pass "each problem named with its code, no value printed, nothing created"
 
@@ -232,6 +236,7 @@ dc cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/nu
 https --dump-header "$work/login.h" --output "$work/login.html" "$(url /login)"
 grep -q '^HTTP/[0-9.]* 200' "$work/login.h" || die "login page status: $(head -n 1 "$work/login.h")"
 grep -qi '^strict-transport-security: max-age=31536000' "$work/login.h" || die "no HSTS header"
+! grep -qi '^alt-svc:.*h3' "$work/login.h" || die "HTTP/3 advertised but 443/udp is not published"
 grep -qi '^cache-control: no-cache' "$work/login.h" || die "index.html is cached"
 grep -q 'id="root"' "$work/login.html" || die "login page is not the admin"
 asset="$(grep -o '/assets/[^"]*\.js' "$work/login.html" | head -n 1)"
@@ -240,7 +245,7 @@ grep -qi '^cache-control: public, max-age=31536000, immutable' "$work/asset.h" |
 redirect="$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' \
   --resolve "$domain:$SMOKE_HTTP_PORT:127.0.0.1" "http://$domain:$SMOKE_HTTP_PORT/login")"
 [[ "$redirect" =~ ^30[178]\ https://$domain ]] || die "http does not redirect to https: $redirect"
-pass "200 with a verified certificate, HSTS, http -> https, admin assets cached"
+pass "200 with a verified certificate, HSTS, no h3, http -> https, admin assets cached"
 
 step "Seed: two owners sign in by email and create a workspace each"
 pg_url() { printf 'postgres://%s:%s@127.0.0.1:%s/%s' "$1" "$2" "$SMOKE_POSTGRES_PORT" "${3:-kitbase}"; }
@@ -250,7 +255,7 @@ for owner in a b; do
   email="smoke-$owner@kitbase.test"
   (cd "$root" && DATABASE_SYS_URL="$sys_url" pnpm --silent admin:allowlist add "$email" >/dev/null)
   https --fail --output /dev/null -X POST -H "Origin: https://$domain" -H 'Content-Type: application/json' \
-    --data "{\"email\":\"$email\"}" "$(url /api/auth/login/start)" || die "login/start $owner"
+    --data "{\"email\":\"$email\"}" "$(url /api/auth/login/start)" || die "login/start $owner (Origin in lower case, KITBASE_DOMAIN typed $typed_domain)"
   otp=""
   for _ in $(seq 1 30); do
     otp="$(curl --silent "http://127.0.0.1:$SMOKE_MAIL_PORT/api/v1/search?query=to:$email" |

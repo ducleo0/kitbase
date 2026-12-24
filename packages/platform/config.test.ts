@@ -111,6 +111,13 @@ describe('installer configuration (kitbase.env)', () => {
     ).toEqual({ KITBASE_DOMAIN: 'invalid_format' });
   });
 
+  it('accepts a domain typed in upper case and keeps it in lower case', () => {
+    expect(
+      checkInstallerConfig({ ...installer, KITBASE_DOMAIN: 'App.Tiemlan.VN' })
+        .KITBASE_DOMAIN,
+    ).toBe('app.tiemlan.vn');
+  });
+
   it('requires different login and invitation secrets', () => {
     expect(
       problems(() =>
@@ -242,6 +249,13 @@ describe('process configuration', () => {
     expect(loadWorkerConfig(production).APP_ORIGIN).toBe(
       'https://app.tiemlan.vn',
     );
+  });
+
+  it('production APP_ORIGIN built from an upper-case domain matches what a browser sends', () => {
+    // compose: APP_ORIGIN=https://${KITBASE_DOMAIN} with the domain as typed.
+    const typed = { ...production, APP_ORIGIN: 'https://App.Tiemlan.VN' };
+    expect(loadApiConfig(typed).APP_ORIGIN).toBe('https://app.tiemlan.vn');
+    expect(loadWorkerConfig(typed).APP_ORIGIN).toBe('https://app.tiemlan.vn');
   });
 
   it('production API refuses one secret for both login and invitations', () => {
