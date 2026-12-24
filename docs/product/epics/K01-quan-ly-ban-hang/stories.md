@@ -1,14 +1,20 @@
 # K01 · Kit "Quản lý bán hàng": stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (product owner, 24/12/2026; Q1–Q9 theo đề xuất, nên S18 giữ) · PM · 24/12/2026 · Nguồn: [brief](brief.md), `origin/main` tại `cdcc100`.
-> **18 story:** 16 `size:core` (tiền, dữ liệu khách, quyền, tồn kho dùng chung), 2 `size:routine` (S05, S13).
-> **Issue (24/12/2026):** S01 #240, S02 #241, S03 #242, S04 #243, S05 #244, S06 #245, S07 #246, S08 #247, S09 #248, S10 #249, S11 #250, S12 #251, S13 #252, S14 #253, S15 #254, S16 #255, S17 #256, S18 #257. Cổng: ADR-026 #274 (Tech Lead), UX luồng K01 #275, khoá chữ #276. Mọi story `status:draft` tới khi cổng và story đứng trước xong.
-> Tên bảng, trường, trạng thái theo mục "Module và bảng" của brief. "Quyền xem đơn", "quyền sửa giá"... là khoá quyền module theo ADR-015; tên khoá do Dev đặt. "Cổng N" là mục N trong "Cổng kỹ thuật" của brief (ADR-026 dự kiến).
+> **22 story:** 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 4 story lõi P1–P4 theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-hang-ton-kho.md) §11 (`size:core`, thêm 24/12/2026 sau khi ADR-026 duyệt, Q1–Q4 theo đề xuất).
+> **Issue (24/12/2026):** S01 #240, S02 #241, S03 #242, S04 #243, S05 #244, S06 #245, S07 #246, S08 #247, S09 #248, S10 #249, S11 #250, S12 #251, S13 #252, S14 #253, S15 #254, S16 #255, S17 #256, S18 #257. Cổng: ADR-026 #274 (Tech Lead), UX luồng K01 #275, khoá chữ #276. Mọi story `status:draft` tới khi cổng và story đứng trước xong. Story lõi (24/12/2026): P1 #280, P2 #281 (`status:ready`), P3 #282, P4 #283 (`status:draft`, chờ UX #275).
+> Tên bảng, trường, trạng thái theo mục "Module và bảng" của brief. "Quyền xem đơn", "quyền sửa giá"... là khoá quyền module theo ADR-015; tên khoá do Dev đặt. "Cổng N" là mục N trong "Cổng kỹ thuật" của brief, đã chốt ở ADR-026 (duyệt 24/12/2026).
 
 ## Thứ tự và đợt
 
 ```mermaid
 flowchart LR
+  subgraph D0["Lõi · ADR-026"]
+    P1["P1 · Tiền, số, đúng/sai trên admin"]
+    P2["P2 · Lớp lệnh cho chứng từ"]
+    P3["P3 · Form có dòng con, tính thử"]
+    P4["P4 · Form thao tác, tạo từ bản ghi cha"]
+  end
   subgraph D1["Đợt 1 · Sản phẩm, tồn kho"]
     S01["S01 · Sản phẩm, nhóm hàng"] --> S02["S02 · Biến thể"]
     S01 --> S03["S03 · Kit Bán hàng"]
@@ -33,6 +39,16 @@ flowchart LR
     S18["S18 · Tổng quan"]
   end
   S04 --> S06
+  P1 --> S01
+  P2 --> S04
+  P2 --> S06
+  P3 --> S06
+  P3 --> S12
+  P3 --> S14
+  P3 --> P4
+  P4 --> S08
+  P4 --> S09
+  P4 --> S10
   S03 --> S06
   S04 --> S14
   S10 --> S15
@@ -44,17 +60,20 @@ flowchart LR
 
 | Story | Chờ thêm | Cần UX | Cần ADR |
 |---|---|---|---|
-| S01, S02 | Cổng 5 (kiểu tiền trên cột module) | Khoá chữ (`ux-lite`) | ADR-026 cổng 5 |
+| P1, P2 | — | Không | ADR-026 §3–§5, §7 (đã duyệt) |
+| P3, P4 | UX #275 theo ADR-026 §6; P4 sau P3 | Có (#275) | ADR-026 §6 |
+| S01 | P1 | Khoá chữ (`ux-lite`) | ADR-026 §7 |
+| S02 | S01 | Khoá chữ | ADR-026 §7 |
 | S03 | S01 | Không (màn Ứng dụng C06-S08) | Không (ADR-005, 015, 016) |
-| S04 | S02 | Khoá chữ | ADR-026 cổng 2 |
+| S04 | S02, P2 | Khoá chữ | ADR-026 §2, §3 |
 | S05 | S04 | Khoá chữ | Không |
-| S06, S07 | S03, S04 | **Có** (luồng K01: tạo đơn nhiều dòng) | ADR-026 cổng 1, 3 |
-| S08, S09 | S07 | **Có** (chi tiết đơn, các bước) | ADR-026 cổng 2 |
-| S10 | S08 | **Có** (thu tiền đơn) | ADR-026 cổng 4 |
+| S06, S07 | S03, S04, P2, P3 | **Có** (luồng K01: tạo đơn nhiều dòng) | ADR-026 §4, §6 |
+| S08, S09 | S07, P4 | **Có** (chi tiết đơn, các bước) | ADR-026 §2.3, §3.3, §6.3 |
+| S10 | S08, P4 | **Có** (thu tiền đơn) | ADR-026 §1, §6.3 |
 | S11 | S09, S10 | **Có** (bán tại quầy) | Không thêm |
-| S12 | S09, S10 | **Có** (phiếu trả) | ADR-026 cổng 1, 4 |
+| S12 | S09, S10, P3 | **Có** (phiếu trả) | ADR-026 §1, §6 |
 | S13 | S03 | Khoá chữ | Không |
-| S14 | S13, S04 | **Có** (phiếu nhập) | ADR-026 cổng 1, 3 |
+| S14 | S13, S04, P3 | **Có** (phiếu nhập) | ADR-026 §4, §6 |
 | S15 | S14, S10 | Khoá chữ | ADR-026 cổng 4 |
 | S16 | S10 | **Có** (sổ quỹ, tồn quỹ) | Không thêm |
 | S17 | S09 | Khoá chữ | Không (ADR-005 C3 bảng phụ) |
@@ -72,6 +91,94 @@ flowchart LR
   - `packages/platform` không nhắc id module hay kit của K01.
   - Đổi manifest hoặc schema sự kiện thì ghi `CHANGELOG.md` của module.
 - Dữ liệu chạy nghiệm thu: theo "Ví dụ nghiệm thu" của brief.
+
+---
+
+## Lõi · ADR-026 (thêm 24/12/2026)
+
+Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-hang-ton-kho.md) §11, đứng trước story nghiệp vụ dùng chúng. Mọi phần thêm vào lõi dùng chung cho kit sau: `packages/platform` không nhắc id module hay kit của K01; test lõi dùng **module fixture trung lập** (như C02, C05). Mọi test chạy trên Postgres thật; bằng chứng theo ADR-026 §12. Thứ tự: P1 và P2 song song ngay; P3 sau UX #275 (mục 6); P4 sau P3. Tech Lead cập nhật `module-manifest.md` chuẩn 1.4 khi P2, P3 bắt đầu.
+
+### K01-P1 · Tiền, số, đúng/sai trên admin tự sinh
+
+**Là** người dùng admin, **tôi muốn** cột số tiền, số lượng và có/không của module hiện, nhập, lọc, sắp đúng định dạng **để** dùng được giá bán, tồn kho, cờ theo dõi tồn trên mọi màn.
+
+**Tiêu chí chấp nhận**
+
+1. Given module fixture khai cột `int`, `money`, `bool` trong list, detail, form, When validator chạy, Then nhận (allowlist ADR-019 §5 thêm ba kiểu); `address`, `json` vẫn bị từ chối.
+2. Given cột `money` 1250000, When hiện trên bảng, panel, chi tiết, điện thoại, Then `1.250.000 ₫` căn phải; `int` 1096 hiện `1.096`; `bool` hiện ô vuông + Có/Không, đúng mẫu C16 (flow C05 bảng "Hiện và sửa theo kiểu").
+3. Given ô nhập tiền, When gõ `1250000` hoặc `1.250.000`, Then gửi số nguyên 1250000; gõ chữ hoặc phần thập phân, Then `admin.invalid_money` tại ô, không gửi. `int` sai báo `admin.invalid_int`.
+4. Given ô `bool` trên bảng (≥768px) có quyền sửa, When bấm, Enter hoặc Space, Then đổi và lưu ngay, có toast Hoàn tác (C05-S18).
+5. Given lọc cột `int`/`money` với `eq`, `gt`, `gte`, `lt`, `lte`, `isNull` và `bool` với `eq`, When gọi truy vấn và dùng Lọc trên admin, Then đúng; cột `int`/`money` trong `sorts` sắp đúng, có index.
+6. Given cột khai `derived`, When hiện, Then chỉ đọc ở mọi nơi (không ô sửa, không có trong form); vẫn lọc, sắp, dùng trong bộ lọc có tên được (ADR-026 §7).
+7. Given renderer và ô nhập, When so với C16-S06 (#270), Then dùng chung một bộ (story nào làm trước thì dựng, story sau dùng lại); PR ghi rõ bộ nào dùng chung.
+
+**Agent:** không thêm; công cụ đọc nhận giá trị số nguyên như hiện tại.
+**Ngoài phạm vi:** số thập phân cho cột module, `address`, `json`; font cột số ngoài mẫu đã duyệt.
+**Phụ thuộc:** ADR-026 §7; ADR-019 §5; C05-S18 cho ca 4 (chưa merge thì ca 4 kiểm ở form, ghi trong PR). **Size:** core.
+
+---
+
+### K01-P2 · Lớp lệnh cho chứng từ: cột suy ra, hoàn tác lồng, số chứng từ, liên kết chứng từ
+
+**Là** người viết module chứng từ, **tôi muốn** Lớp lệnh hỗ trợ cột tổng dồn, hoàn tác qua lệnh lồng, mã chứng từ tự tăng và liên kết ngược tới chứng từ của module khác **để** đơn, tồn, tiền luôn đúng khi nhiều người thao tác và khi hoàn tác.
+
+**Tiêu chí chấp nhận**
+
+1. **Cột `derived`:** Given module fixture có bảng tổng dồn khai `derived`, When hoàn tác lần chạy A sau khi lần chạy B (khác chứng từ) đã đổi cùng dòng tổng dồn, Then hoàn tác A thành công và số tổng dồn đúng (lệnh ngược cộng trừ số chênh); cột không `derived` bị đổi sau vẫn chặn vì xung đột như cũ. Validator từ chối `derived` trên kiểu ngoài `int`, `money`, `bool`, `enum`, `date`, `datetime` và khi làm đích binding form; lệnh chỉ đổi cột `derived` không tăng `revision`.
+2. **Dấu vân tay (Q2 a):** Given bản nháp chạy thử, When chỉ cột `derived` hoặc `autoNumber` đổi trước lúc duyệt, Then duyệt không yêu cầu bản nháp mới; lệnh vẫn kiểm lại điều kiện (ví dụ đủ hàng) lúc áp dụng. ADR-002 §4 ghi theo.
+3. **Hoàn tác lồng:** Given lệnh cấp trên cùng gọi lồng hai lệnh `internal` có `inverse: { kind: 'caller' }`, When hoàn tác, Then lõi chỉ gọi `inverse.build` của lệnh cấp trên cùng, kèm `nested` (tên, input, output theo thứ tự chạy); kiểm xung đột chạy trên mọi `audit_change` của lần chạy. Lệnh `caller` ở cấp trên cùng: validator và lõi từ chối. Lệnh lồng có `inverse: none` vẫn chặn hoàn tác cả lần chạy. `platform.install_kit` không đổi hành vi.
+4. **Lệnh lồng có kiểm quyền:** Given `ctx.execute(call, { checkPermission: true })` và actor thiếu khoá quyền của lệnh lồng, When chạy, Then `workspace.forbidden`, cả lô không lưu; không có cờ thì giữ hành vi ADR-002 §3.
+5. **Số chứng từ:** Given 20 lần tạo song song trên cùng dãy, When áp dụng, Then 20 mã khác nhau liên tiếp (`prefix` + tối thiểu 6 chữ số); chạy thử không tiêu số; hoàn tác tạo bỏ trống số, làm lại giữ mã cũ; dãy của workspace A và B độc lập (RLS); `series` không thuộc module đang chạy bị từ chối; `prefix` ngoài A–Z 1–5 ký tự bị từ chối. Cột `autoNumber` là `readOnly`, unique `(workspace_id, code)`, bỏ khỏi dấu vân tay.
+6. **`docref`:** Given lệnh `internal` nhận `source`, When gọi lồng từ module khác với `source.entity` không thuộc `ctx.callerModule`, Then bị từ chối; gọi ở cấp trên cùng thì `callerModule` là `null` và bị từ chối. Đọc `include.refs` cho cột `docref`: gom theo entity, không N+1; người không có quyền xem đích hoặc module đích tắt thấy `{ hidden: true }`, không có tiêu đề; lọc `eq` theo `{ entity, id }` dùng index.
+7. Given migration, When nâng từ bản trước trên dữ liệu có sẵn, Then chỉ thêm `platform.document_sequence` (RLS, không trigger nhật ký), không đổi bảng cũ, không backfill; sao lưu, khôi phục (ADR-023) có bảng mới.
+8. Given toàn bộ test C01–C06, C14 hiện có, When chạy, Then đạt nguyên trạng.
+
+**Agent:** không thêm công cụ; bản nháp agent hưởng Q2 (a) ở ca 2.
+**Ngoài phạm vi:** dò `docref` ngược khi xoá đích (ADR-026 §3.3 không cần); đổi tiền tố đã cấp.
+**Phụ thuộc:** ADR-026 §3.1–§3.4, §4, §5, Q2; ADR-002, ADR-009 §6. **Size:** core.
+
+---
+
+### K01-P3 · Form có dòng con và tính thử
+
+**Là** người tạo chứng từ, **tôi muốn** nhập nhiều dòng trong một form và thấy tiền tính lại ngay khi gõ **để** lập đơn, phiếu nhập, phiếu trả trên một màn, cả trên điện thoại.
+
+**Tiêu chí chấp nhận**
+
+1. Given module fixture khai `form.lines` (input mảng, entity dòng cùng module, `parentColumn`, `query`, `lineIdInput`, `fields`, `bindings`, `min`, `max` ≤ 100), When validator chạy, Then nhận; binding dòng trỏ cột không có, `readOnly`, `derived`, sai kiểu, `parentColumn` không phải `ref` về entity của form hoặc không có trong `filters` của `lines.query`, phần tử có ô lồng hai cấp: bị từ chối.
+2. Given form tạo, When thêm, bớt dòng rồi lưu, Then gửi một lệnh với cả mảng; số dòng ngoài `min`…`max` không gửi được, báo tại form.
+3. Given form sửa, When chỉ đổi ô đầu chứng từ, Then gửi patch không có mảng dòng; When thêm, bớt hoặc đổi bất kỳ dòng nào, Then gửi toàn bộ mảng hiện tại (dòng cũ mang id, dòng mới không id, dòng vắng = bỏ); nhật ký ghi theo từng dòng; form nạp dòng bằng một lượt đọc cùng lô với đầu chứng từ.
+4. Given `form.quote`, When đổi ô ảnh hưởng tới tiền hoặc dòng, Then admin gọi tính thử sau 300 ms kể từ lần gõ cuối, tối đa một yêu cầu đang chạy (yêu cầu cũ bị bỏ); hiện `values`, `lines[].values`, `issues` đúng ô; `defaults` chỉ điền ô còn trống, ô người dùng đã sửa không bị ghi đè.
+5. Given lệnh lưu, When `quote` và lệnh cùng dữ liệu, Then cùng kết quả (một hàm tính dùng chung, test so); `quote` không ghi, không tạo bản nháp, không trả giá vốn, đánh dấu `pii`; p95 < 150 ms cho 20 dòng trên fixture.
+6. Given lỗi theo dòng `lines.2.quantity` hoặc lỗi cấp dòng `lines.2`, When lưu, Then focus đúng ô của dòng 3 hoặc hiện lỗi dưới dòng 3; dữ liệu đã nhập còn.
+7. Given hai form cùng entity + mode phân biệt bằng `key`, When metadata trả về, Then admin mở đúng form theo `key`; form không `key` của module hiện có giữ nhận diện cũ, test hợp đồng C05, C06 đạt nguyên trạng.
+8. Given `contract-check` (ADR-019 §6.1, #198), When thêm form có `key` mới, `quote`, ô `lines.fields` thì minor; bỏ, đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `quote`, giảm `max` thì major.
+9. Given 360px, When nhập dòng, Then trình bày theo thiết kế UX #275 (dòng là thẻ xếp dọc, chọn hàng toàn màn) và làm được không xoay ngang, không phóng to.
+
+**Agent:** `quote` là công cụ đọc ("báo giá đơn này") khi module khai.
+**Ngoài phạm vi:** dòng lồng hai cấp, kéo thả dòng, quét mã vạch (ADR-026 §6.6: quay lại Tech Lead).
+**Phụ thuộc:** UX #275 theo ADR-026 §6; ADR-026 §6.1, §6.2, §6.4, §6.5, §6.6; ADR-019 §2–§4. **Size:** core.
+
+---
+
+### K01-P4 · Form thao tác và form tạo từ bản ghi cha
+
+**Là** người xử lý chứng từ, **tôi muốn** bấm một nút trên trang chi tiết (giao đi, huỷ có lý do, thu tiền) và nhập vài ô cần thiết **để** đi tiếp bước nghiệp vụ mà không mở form sửa cả chứng từ.
+
+**Tiêu chí chấp nhận**
+
+1. Given module fixture khai form `mode: 'action'` với `idInput` và lệnh của chính module, When mở trang chi tiết hoặc panel xem nhanh, Then có nút thao tác; ô bắt buộc được kiểm trước khi gửi; gửi đủ mọi ô (không tính patch).
+2. Given `availableWhen: { field, in }`, When trạng thái bản ghi ngoài danh sách, Then nút ẩn; gọi lệnh trực tiếp vẫn bị lệnh từ chối theo trạng thái.
+3. Given form `create` của bảng con khai `parent: { input, entity }`, When mở từ trang chi tiết của bản ghi cha, Then admin điền `parent.input` bằng id cha và không hiện ô đó; lưu xong về trang cha, có toast Hoàn tác. Áp dụng được cho entity của module khác mà module có `dependsOn` (ví dụ form của Kho mở từ trang biến thể của Sản phẩm).
+4. Given cạnh máy trạng thái khai `form: '<key>'`, When thả thẻ trên bảng theo trạng thái hoặc đổi trạng thái trên dòng (C05-S19), Then mở form thao tác đó với `toInput`, `expectedFromInput` điền sẵn; huỷ form thì thẻ về cột cũ, không gửi gì. Cạnh không khai `form` giữ đúng ADR-019 §2.
+5. Given lỗi lệnh (trạng thái đã đổi, thiếu quyền), When gửi form thao tác, Then lỗi hiện trong form, dữ liệu đã nhập còn; khoá chống gửi lặp như form hiện có.
+6. Given vai chỉ xem hoặc thiếu khoá quyền của lệnh, When mở chi tiết, Then không có nút.
+7. Given `contract-check`, When thêm form `action` có `key` mới hoặc `form` cho cạnh mới thì minor; bỏ, đổi `form` của cạnh đã có, `parent` đã có thì major.
+8. Given 360px, When dùng nút thao tác và form tạo từ bản ghi cha, Then theo thiết kế UX #275, vùng chạm 44px.
+
+**Agent:** không thêm; agent gọi thẳng lệnh tương ứng.
+**Ngoài phạm vi:** thao tác hàng loạt (N42).
+**Phụ thuộc:** K01-P3 (khối `form` 1.4, `key`); UX #275; ADR-026 §6.3, §6.6; C05-S19 cho ca 4 phần "đổi trạng thái trên dòng" (chưa merge thì kiểm phần bảng theo trạng thái, ghi trong PR). **Size:** core.
 
 ---
 
@@ -95,7 +202,7 @@ flowchart LR
 
 **Agent:** tạo, sửa sản phẩm và đổi giá là công cụ soạn bản nháp; tìm sản phẩm theo tên/mã là công cụ đọc ("áo thun đen giá bao nhiêu"). Giá vốn chỉ trả cho người có quyền xem giá vốn.
 **Ngoài phạm vi:** biến thể nhiều thuộc tính (S02), tồn (S04), ảnh (N72), nhóm nhiều-nhiều (N72), thuế (N76), nhập Excel (N75).
-**Phụ thuộc:** ADR-026 cổng 5; ADR-005, 015, 016, 018, 024. Khoá chữ `ux-lite`. **Size:** core (tiền, quyền theo trường).
+**Phụ thuộc:** **K01-P1** (tiền, số, đúng/sai trên admin); ADR-026 §1 (giá vốn: hai truy vấn danh sách biến thể), §7; ADR-005, 015, 016, 018, 024. Khoá chữ `ux-lite`. **Size:** core (tiền, quyền theo trường).
 
 ---
 
@@ -158,7 +265,7 @@ flowchart LR
 
 **Agent:** đọc tồn và sổ biến động là công cụ đọc ("áo đen M còn mấy cái"); khai tồn ban đầu là công cụ soạn bản nháp.
 **Ngoài phạm vi:** nhiều kho (N66), hàng đang về (N67), giá trị tồn kho theo giá vốn (N69).
-**Phụ thuộc:** S02; ADR-026 cổng 2. **Size:** core (dùng chung cho đơn và nhập hàng, đồng thời).
+**Phụ thuộc:** S02, **K01-P2** (`derived`, `caller`, `docref`); ADR-026 §2 (lệnh `inventory.move_stock`, thứ tự khoá), §3. Theo ADR-026 Q3 (a): biến thể mới hoặc đổi tên hiện ở danh sách Tồn kho sau vài giây; khai tồn ban đầu ngay sau khi tạo sản phẩm vẫn được. **Size:** core (dùng chung cho đơn và nhập hàng, đồng thời).
 
 ---
 
@@ -203,7 +310,7 @@ flowchart LR
 
 **Agent:** tạo đơn, sửa dòng là công cụ soạn bản nháp; tìm đơn theo mã là công cụ đọc. Agent M3 dùng lệnh này để soạn đơn từ đoạn chat dán vào (N19).
 **Ngoài phạm vi:** khách, người nhận, kênh, giảm giá, phí giao (S07); giữ hàng (S08); giảm giá từng dòng; quét mã vạch (N70).
-**Phụ thuộc:** S03, S04; ADR-026 cổng 1, 3; UX luồng K01. Nếu ADR chọn mở rộng form admin chung cho dòng con, Tech Lead có thể tách phần lõi thành story riêng đứng trước. **Size:** core (tiền).
+**Phụ thuộc:** S03, S04, **K01-P2** (số chứng từ), **K01-P3** (form có dòng con, tính thử); ADR-026 §4, §6; UX luồng K01 (#275). **Size:** core (tiền).
 
 ---
 
@@ -247,7 +354,7 @@ flowchart LR
 
 **Agent:** xác nhận, bỏ xác nhận, huỷ là công cụ soạn bản nháp ("huỷ đơn DH000012 vì khách không nghe máy").
 **Ngoài phạm vi:** xác nhận nhiều đơn một lúc (N42), tự huỷ đơn quá hạn (C09).
-**Phụ thuộc:** S07, S04; ADR-026 cổng 2; UX chi tiết đơn. **Size:** core (tồn dùng chung, đồng thời).
+**Phụ thuộc:** S07, S04, **K01-P4** (form thao tác: huỷ có lý do; cạnh máy trạng thái mở form); ADR-026 §2.3, §3.3, §6.3; UX chi tiết đơn (#275). **Size:** core (tồn dùng chung, đồng thời).
 
 ---
 
@@ -269,7 +376,7 @@ flowchart LR
 
 **Agent:** giao đi, giao thành công, hoàn về là công cụ soạn bản nháp; lọc đơn đang giao là công cụ đọc ("đơn nào gửi GHTK quá 5 ngày chưa xong").
 **Ngoài phạm vi:** tạo vận đơn qua API hãng, cập nhật trạng thái tự động, đối soát COD (N63); giao một phần (N73); in phiếu giao (N71).
-**Phụ thuộc:** S08. **Size:** core (tồn, tiền thu hộ, dữ liệu khách).
+**Phụ thuộc:** S08, **K01-P4** (form thao tác giao đi). **Size:** core (tồn, tiền thu hộ, dữ liệu khách).
 
 ---
 
@@ -291,7 +398,7 @@ flowchart LR
 
 **Agent:** ghi thu tiền đơn là công cụ soạn bản nháp ("anh Minh chuyển khoản 320k cho đơn DH000012"); trạng thái thanh toán là công cụ đọc.
 **Ngoài phạm vi:** cổng thanh toán, VietQR tự đối soát (N63); thu nhiều đơn một lần; hoàn tiền (S12); sổ quỹ (S16).
-**Phụ thuộc:** S08; ADR-026 cổng 4; UX thu tiền. **Size:** core (tiền, quyền).
+**Phụ thuộc:** S08, **K01-P4** (form tạo từ bản ghi cha); ADR-026 §1 (`order_payment`, lệnh lồng sang Thu chi); UX thu tiền (#275). **Size:** core (tiền, quyền).
 
 ---
 
@@ -354,7 +461,7 @@ flowchart LR
 
 **Agent:** lập phiếu nhập, chuyển Đã nhập là công cụ soạn bản nháp ("nhập 20 áo đen M giá 85k của xưởng Bình").
 **Ngoài phạm vi:** đặt hàng nhà cung cấp, trả hàng nhà cung cấp, lô, hạn dùng (N67, N76); giá vốn bình quân (N69).
-**Phụ thuộc:** S13, S04; ADR-026 cổng 1, 3; UX phiếu nhập. **Size:** core (tiền, tồn).
+**Phụ thuộc:** S13, S04, **K01-P3**; ADR-026 §1, §4, §6; UX phiếu nhập (#275). **Size:** core (tiền, tồn).
 
 ---
 
@@ -397,7 +504,7 @@ flowchart LR
 
 **Agent:** lập phiếu trả là công cụ soạn bản nháp ("anh Minh trả 1 áo đen M lỗi, hoàn 150k").
 **Ngoài phạm vi:** đổi hàng một bước (N73), trả hàng cho nhà cung cấp (N67).
-**Phụ thuộc:** S09, S10; ADR-026 cổng 1, 4; UX phiếu trả. **Size:** core (tiền, tồn).
+**Phụ thuộc:** S09, S10, **K01-P3**; ADR-026 §1, §3.3, §6; UX phiếu trả (#275). **Size:** core (tiền, tồn).
 
 ---
 
@@ -424,20 +531,20 @@ flowchart LR
 
 ### K01-S17 · Lịch sử mua trên trang khách
 
-**Là** Chủ, **tôi muốn** mở một liên hệ và thấy khách đã mua bao nhiêu đơn, tổng bao nhiêu tiền, lần cuối khi nào **để** chăm sóc khách quen.
+**Là** Chủ, **tôi muốn** mở một liên hệ và thấy khách đã mua bao nhiêu đơn, tổng bao nhiêu tiền, lần cuối khi nào, và xem danh sách khách đã mua **để** chăm sóc khách quen.
 
 **Tiêu chí chấp nhận**
 
 1. Given anh Minh có 2 đơn Hoàn thành (320.000đ, 150.000đ) và 1 đơn Đã huỷ, When mở trang anh Minh, Then thấy số đơn 2, tổng mua 470.000đ, lần mua gần nhất, và danh sách đơn của anh (cả đơn huỷ) mở được từng đơn.
 2. Given đơn có phiếu trả hoàn 150.000đ, When tính tổng mua, Then trừ số đã hoàn.
 3. Given đơn chuyển Hoàn thành, bị huỷ, trả hàng, hoặc hoàn tác các bước đó, When xem lại, Then số liệu đúng ngay sau lần chạy đó.
-4. Given danh sách liên hệ, When lọc "Đã từng mua" hoặc sắp theo tổng mua, Then đúng.
+4. Given module Đơn hàng có danh sách "Khách đã mua" (một dòng mỗi liên hệ có ít nhất một đơn Hoàn thành: tên, số đơn, tổng mua, lần mua gần nhất), When lọc hoặc sắp theo số đơn, tổng mua, lần mua gần nhất, Then đúng; bấm một dòng mở liên hệ đó. Danh sách Liên hệ chỉ hiện các số này, không lọc hay sắp theo chúng (ADR-026 Q4 (a), ADR-009 §6). **Sửa 24/12/2026:** thay ca 4 cũ "lọc Đã từng mua, sắp theo tổng mua trên danh sách Liên hệ".
 5. Given Nhân viên không có quyền xem đơn, When mở liên hệ, Then không thấy số liệu mua và danh sách đơn.
 6. Given module Đơn hàng tắt, When mở liên hệ, Then trang liên hệ vẫn mở được, phần mua hàng không hiện (ADR-020).
 
 **Agent:** lịch sử mua của khách là công cụ đọc ("anh Minh mua bao nhiêu lần rồi").
 **Ngoài phạm vi:** nhóm khách, hạng thành viên, điểm thưởng (N68).
-**Phụ thuộc:** S09; ADR-005 C3 (bảng phụ), ADR-020. **Size:** core (dữ liệu khách).
+**Phụ thuộc:** S09; ADR-005 C3 (bảng phụ), ADR-020; ADR-026 §1 (`customer_stats` tính lại trong cùng lệnh, cột `derived`), Q4. **Size:** core (dữ liệu khách).
 
 ---
 

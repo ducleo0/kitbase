@@ -297,7 +297,7 @@ Nhân viên **không thấy giá vốn** ở bất kỳ màn nào. Tên khoá qu
 
 ## Cổng kỹ thuật (cần Tech Lead, ADR mới)
 
-Đề xuất gộp một ADR (gợi ý **ADR-026 · Chứng từ bán hàng và tồn kho**, issue #274). Người dùng duyệt trước khi story tương ứng sang `ready`.
+**Đã chốt:** [ADR-026 · Chứng từ bán hàng và tồn kho](../../../architecture/adr/ADR-026-chung-tu-ban-hang-ton-kho.md) (#274), product owner duyệt 24/12/2026, Q1–Q4 theo đề xuất: chứng từ nhiều dòng làm trên admin chung, tách 4 story lõi K01-P1–P4 (#280–#283); dấu vân tay bỏ cột suy ra; Tồn kho thấy biến thể mới sau vài giây; danh sách "Khách đã mua" nằm trong Đơn hàng (K01-S17 ca 4). Các điểm dưới đây giữ làm lịch sử câu hỏi.
 
 1. **Chứng từ có nhiều dòng** (S06, S12, S14): đơn hàng, phiếu trả, phiếu nhập gồm phần đầu và nhiều dòng, tạo và sửa trong một lệnh, trên điện thoại. Admin tự sinh hiện chỉ có form một bản ghi (ADR-019). Chọn: mở rộng hợp đồng form của admin tự sinh cho "dòng con" (dùng lại cho mọi kit sau) hay dùng màn làm tay của module (`admin.screens`, N46). PM nghiêng về mở rộng admin chung vì ba chứng từ của K01 và kit sau đều cần.
 2. **Tồn kho đồng thời và giữ hàng** (S04, S07, S08): hai lệnh cùng lấy món cuối; lệnh Đơn hàng đổi tồn của Kho trong cùng transaction (lệnh lồng, ADR-002 §3); hoàn tác một bước có đổi tồn.
@@ -365,7 +365,7 @@ Shop "Tiệm Lan" bán áo. Chị Lan (Chủ), bạn Hoa (Nhân viên). Dữ li�
 
 ## Bàn giao
 
-- **18 story** trong [stories.md](stories.md): 16 `size:core`, 2 `size:routine` (S05, S13). S18 giữ (Q5 = b).
+- **22 story** trong [stories.md](stories.md): 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 4 story lõi P1–P4 (`size:core`, ADR-026 §11). S18 giữ (Q5 = b).
 - Cần: ADR-026 (Tech Lead), UX luồng K01, UX-lite khoá chữ.
 - Issue: tạo 24/12/2026 (danh sách ở đầu `stories.md`). Story `status:draft` tới khi ADR-026, UX luồng K01 và khoá chữ tương ứng xong.
 
