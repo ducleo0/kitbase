@@ -158,6 +158,22 @@ export function customTables(manifest: Record<string, Json>): string[] {
     .sort();
 }
 
+/**
+ * Tables Relation fields may point at, with their reference check, as sorted
+ * `<table>:<resolve>` (ADR-025 §3.1). Workspace data may depend on them.
+ */
+export function relationTargets(manifest: Record<string, Json>): string[] {
+  const tables = isObject(manifest.tables) ? manifest.tables : {};
+  return Object.entries(tables)
+    .flatMap(([name, table]) => {
+      const target = isObject(table) ? table.relationTarget : undefined;
+      return isObject(target) && typeof target.resolve === 'string'
+        ? [`${name}:${target.resolve}`]
+        : [];
+    })
+    .sort();
+}
+
 export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
   // Explicit public contract projection: never serialize executable handler internals.
   const operations = module.commands.map((c) => ({
@@ -186,6 +202,7 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
   }) as Record<string, Json>;
   const admin = adminContract(manifest);
   const custom = customTables(manifest);
+  const targets = relationTargets(manifest);
   const contract = metadata({
     commands: operations,
     queries,
@@ -196,6 +213,8 @@ export function snapshotModule(module: ModuleManifest): ManifestSnapshot {
     ...(Object.keys(admin).length ? { admin } : {}),
     // ADR-021 §3: workspace data may depend on a table accepting custom fields.
     ...(custom.length ? { customTables: custom } : {}),
+    // ADR-025 §3.1: Relation values of a workspace may point at these tables.
+    ...(targets.length ? { relationTargets: targets } : {}),
   });
   return {
     kind: 'module',

@@ -1,5 +1,11 @@
 # Công việc
 
+## 4.6.0 · C16-S04
+
+- Truy vấn công khai mới `tasks.resolve_tasks` (`{ ids }` → `{ items: { id }[] }`, quyền `tasks.view_tasks`, không dữ liệu cá nhân) theo ADR-018 §2.
+- Bảng `tasks.task` khai `relationTarget: { resolve: 'tasks.resolve_tasks' }` (ADR-025 §3.1): trường Relation trỏ được tới Công việc. Migration `1009_task_relation_target.sql` chỉ gọi `platform.register_relation_target('tasks.task'::regclass)`.
+- `tasks.revert_task_creation` gọi `ctx.references` sau khi khoá dòng: việc còn được liên kết → từ chối mới `tasks.task_in_use` với `referencedBy`. `tasks.restore_task` kiểm lại id Relation sẽ gắn lại (`validateRestore`). `tasks.list_tasks`, `tasks.list_contact_tasks` nhận `refs['custom.<key>']` cho trường Relation. Thêm truy vấn, khai báo và output tuỳ chọn: minor.
+
 ## 4.5.0 · C16-S03
 
 - `tasks.list_tasks` và `tasks.list_contact_tasks` (bảng `tasks.task` khai `custom`) sinh thêm hợp đồng đọc trường tự thêm (ADR-021 §5, ADR-025 §2, §7): `include.custom`, `filter['custom.<key>']` (`eq`, `in` tối đa 20, `isNull` theo kiểu), `sort.field: 'custom.<key>'` với kiểu sắp được. Không đổi lệnh, sự kiện; không migration (dùng index GIN của 4.4.0). Thêm input/output tuỳ chọn: minor.

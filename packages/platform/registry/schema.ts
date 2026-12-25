@@ -1,3 +1,4 @@
+import { visibleCustomFields } from '../fields/relation.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -295,6 +296,8 @@ function customFieldsMetadata(
   module: ModuleManifest,
   allowed: (permission: string) => boolean,
   definitions: ReadonlyMap<string, readonly CustomFieldDefinition[]>,
+  // ADR-025 §3.2: a Relation field whose target module is off is hidden.
+  modules: readonly ModuleManifest[],
 ) {
   const entries = customEntities(module)
     .filter((entity) =>
@@ -309,31 +312,33 @@ function customFieldsMetadata(
       (entity) =>
         [
           entity,
-          (definitions.get(entity) ?? []).map((field) => ({
-            key: field.key,
-            kind: field.kind,
-            label: field.label,
-            pii: field.pii,
-            position: field.position,
-            sortable: isSortableCustomKind(field.kind),
-            ...(field.enumValues
-              ? {
-                  enumValues: field.enumValues.map(
-                    ({ value, label, archived, color }) => ({
-                      value,
-                      label,
-                      archived,
-                      color,
-                    }),
-                  ),
-                }
-              : {}),
-            ...(field.scale === undefined ? {} : { scale: field.scale }),
-            ...(field.target === undefined ? {} : { target: field.target }),
-            ...(field.multiple === undefined
-              ? {}
-              : { multiple: field.multiple }),
-          })),
+          visibleCustomFields(definitions.get(entity) ?? [], modules).map(
+            (field) => ({
+              key: field.key,
+              kind: field.kind,
+              label: field.label,
+              pii: field.pii,
+              position: field.position,
+              sortable: isSortableCustomKind(field.kind),
+              ...(field.enumValues
+                ? {
+                    enumValues: field.enumValues.map(
+                      ({ value, label, archived, color }) => ({
+                        value,
+                        label,
+                        archived,
+                        color,
+                      }),
+                    ),
+                  }
+                : {}),
+              ...(field.scale === undefined ? {} : { scale: field.scale }),
+              ...(field.target === undefined ? {} : { target: field.target }),
+              ...(field.multiple === undefined
+                ? {}
+                : { multiple: field.multiple }),
+            }),
+          ),
         ] as const,
     );
   return entries.length ? { customFields: Object.fromEntries(entries) } : {};
@@ -600,7 +605,7 @@ export function workspaceSchema(
       .filter((screen) => allowed(screen.permission))
       .map(({ id, labelKey }) => ({ id, labelKey })),
     ...(customFields
-      ? customFieldsMetadata(module, allowed, customFields)
+      ? customFieldsMetadata(module, allowed, customFields, modules)
       : {}),
     ...(() => {
       const references = Object.entries(

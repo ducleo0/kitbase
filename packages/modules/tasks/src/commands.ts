@@ -139,7 +139,7 @@ export const createTask = defineCommand<CreateTaskInput, TaskOutput, DB>({
     const custom =
       input.custom === undefined
         ? {}
-        : (await ctx.customFields(taskEntity)).write({}, input.custom);
+        : await (await ctx.customFields(taskEntity)).write({}, input.custom);
     const taskId = ctx.newId();
     await ctx.db
       .insertInto('tasks.task')
@@ -190,10 +190,9 @@ export const updateTask = defineCommand<
     const custom =
       input.custom === undefined
         ? current.custom
-        : (await ctx.customFields(taskEntity)).write(
-            current.custom,
-            input.custom,
-          );
+        : await (
+            await ctx.customFields(taskEntity)
+          ).write(current.custom, input.custom);
     const snapshotId = await snapshot(ctx, current);
     await ctx.db
       .updateTable('tasks.task')
@@ -376,6 +375,11 @@ export const restoreTask = defineCommand<
       custom: JSON.stringify(saved.custom),
     };
     await validateContact(ctx, saved.contact_id, current?.contact_id ?? null);
+    // ADR-025 §3.6: Relation ids the undo would link again are checked again.
+    if (Object.keys(saved.custom ?? {}).length)
+      await (
+        await ctx.customFields(taskEntity)
+      ).validateRestore(current?.custom ?? {}, saved.custom);
     if (!current) {
       await ctx.db
         .insertInto('tasks.task')
@@ -439,6 +443,13 @@ export const revertTaskCreation = defineCommand<
   async handler(ctx, input) {
     const current = await lock(ctx, input.taskId);
     if (!current) return ctx.reject(errors.taskNotFound, ['taskId']);
+    // ADR-025 §3.1, §3.4: a task still linked by a Relation value stays.
+    const referencedBy = await ctx.references({
+      table: taskEntity,
+      id: current.id,
+    });
+    if (referencedBy.length)
+      return ctx.reject(errors.taskInUse, undefined, { referencedBy });
     const snapshotId = await snapshot(ctx, current);
     await ctx.db
       .deleteFrom('tasks.task')

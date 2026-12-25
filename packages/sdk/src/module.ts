@@ -162,6 +162,9 @@ const table = z.strictObject({
   aggregateRoot: z.boolean().optional(),
   // ADR-021 §3 (manifest 1.3): the table accepts fields added by a workspace.
   custom: z.literal(true).optional(),
+  // ADR-025 §3.1 (manifest 1.3): Relation fields may point at this table;
+  // `resolve` is the module's ADR-018 §2 reference check (`{ ids }` → ids).
+  relationTarget: z.strictObject({ resolve: name }).optional(),
   columns: z.record(id, column),
 });
 const tool = z.strictObject({
@@ -581,6 +584,39 @@ export function validateModuleManifest(
       )
     )
       fail(`tables.${name}.custom`, 'requires a list query on the table');
+    // ADR-025 §3.1: a title, a list query showing it, and a reference check
+    // of this module that answers `{ ids }` with `{ items: { id }[] }`.
+    if (table.relationTarget) {
+      const path = `tables.${name}.relationTarget`;
+      const entity = `${manifest.id}.${name}`;
+      if (
+        !table.titleField ||
+        !manifest.queries.some(
+          (query) =>
+            query.collection &&
+            isListCollection(query.collection) &&
+            query.collection.entity === entity &&
+            query.collection.fields.includes(table.titleField ?? ''),
+        )
+      )
+        fail(path, 'requires titleField and a list query showing it');
+      const resolve = manifest.queries.find(
+        (query) => query.name === table.relationTarget?.resolve,
+      );
+      const sample = '00000000-0000-4000-8000-000000000000';
+      if (
+        !resolve ||
+        resolve.collection ||
+        !resolve.input.safeParse({ ids: [sample] }).success ||
+        !resolve.output.safeParse({ items: [{ id: sample }] }).success ||
+        resolve.output.safeParse({ items: [{ id: sample, title: 'x' }] })
+          .success
+      )
+        fail(
+          `${path}.resolve`,
+          'requires a reference check query of the module',
+        );
+    }
   }
   // ADR-026 §3.1, §4, §5: derived, auto-number and docref columns.
   for (const [tableName, table] of Object.entries(manifest.tables))

@@ -2,6 +2,7 @@ import {
   adminContract,
   canonical,
   customTables,
+  relationTargets,
   type Json,
   type JsonObject,
   type ManifestSnapshot,
@@ -12,6 +13,7 @@ import {
   customFilterSchema,
   customSortFieldSchema,
 } from '../../sdk/src/collection-schema.js';
+import { customRelationRefs } from '../../sdk/src/query.js';
 
 type Change = 'none' | 'minor' | 'major';
 const collections = [
@@ -183,6 +185,61 @@ function withoutCustomInput(input: Json | undefined): {
   };
 }
 
+// ADR-025 §3.5: a list on a table declaring `custom` names Relation targets
+// in `refs['custom.<key>']` (as `additionalProperties` of `refs`).
+const customRefsJson = canonical(
+  (() => {
+    const json: Record<string, unknown> = {
+      ...z.toJSONSchema(customRelationRefs, { io: 'input' }),
+    };
+    delete json.$schema;
+    return json as Json;
+  })(),
+);
+/**
+ * The output schema without the generated Relation `refs` fragment, and
+ * whether it had it. Gaining it is an addition; losing it breaks readers.
+ */
+function withoutCustomRefs(output: Json | undefined): {
+  output: Json | undefined;
+  custom: boolean;
+} {
+  const items =
+    isObject(output) && isObject(output.properties)
+      ? output.properties.items
+      : undefined;
+  const item = isObject(items) && isObject(items.items) ? items.items : {};
+  const properties = isObject(item.properties) ? item.properties : {};
+  const refs = properties.refs;
+  if (
+    !isObject(output) ||
+    !isObject(output.properties) ||
+    !isObject(items) ||
+    !isObject(refs) ||
+    canonical(refs.additionalProperties) !== customRefsJson
+  )
+    return { output, custom: false };
+  return {
+    custom: true,
+    output: {
+      ...output,
+      properties: {
+        ...output.properties,
+        items: {
+          ...items,
+          items: {
+            ...item,
+            properties: {
+              ...properties,
+              refs: { ...refs, additionalProperties: false },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
 /** Command/query declaration: exact policy, additive collection and schemas. */
 function operationChange(before: JsonObject, after: JsonObject): Change {
   const policy = ['input', 'output', 'collection', 'labelKey'];
@@ -261,11 +318,16 @@ function operationChange(before: JsonObject, after: JsonObject): Change {
     ),
   );
   if (change === 'major') return change;
+  const previousOutput = withoutCustomRefs(before.output),
+    currentOutput = withoutCustomRefs(after.output);
+  if (previousOutput.custom && !currentOutput.custom) return 'major';
+  if (currentOutput.custom && !previousOutput.custom)
+    change = highest(change, 'minor');
   return highest(
     change,
     schemaChange(
-      before.output,
-      after.output,
+      previousOutput.output,
+      currentOutput.output,
       new Map([[matchesOutput, filters.output]]),
     ),
   );
@@ -517,6 +579,14 @@ export function contractChange(
   if ([...customBefore].some((table) => !customAfter.has(table)))
     return 'major';
   if ([...customAfter].some((table) => !customBefore.has(table)))
+    change = highest(change, 'minor');
+  // ADR-025 §3.1: workspace Relation values point at these tables, so
+  // withdrawing one (or changing its reference check) is breaking.
+  const targetsBefore = new Set(relationTargets(previous.manifest));
+  const targetsAfter = new Set(relationTargets(current.manifest));
+  if ([...targetsBefore].some((target) => !targetsAfter.has(target)))
+    return 'major';
+  if ([...targetsAfter].some((target) => !targetsBefore.has(target)))
     change = highest(change, 'minor');
   return highest(
     change,

@@ -1,5 +1,5 @@
 import { defineModule } from '@kitbase/sdk';
-import { listTasks, listContactTasks } from './queries.js';
+import { listTasks, listContactTasks, resolveTasks } from './queries.js';
 import {
   createTask,
   updateTask,
@@ -16,6 +16,7 @@ import {
   tasksCommandNames,
   tasksEventNames,
   tasksPermissions,
+  tasksQueryNames,
 } from './contract.js';
 import {
   taskStatuses,
@@ -68,7 +69,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.5.0',
+  version: '4.6.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -82,6 +83,8 @@ export const tasksManifest = defineModule({
       aggregateRoot: true,
       // ADR-021 §3: workspaces may add their own fields (C16).
       custom: true,
+      // ADR-025 §3.1: Relation fields may link to a task (C16-S04).
+      relationTarget: { resolve: tasksQueryNames.resolve },
       columns: {
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },
@@ -116,7 +119,7 @@ export const tasksManifest = defineModule({
   },
   stateMachines: { [taskStatusMachineName]: taskStatusMachine },
   commands: [...tasksCommands],
-  queries: [listTasks, listContactTasks],
+  queries: [listTasks, listContactTasks, resolveTasks],
   events: [
     {
       type: tasksEventNames.assigned,

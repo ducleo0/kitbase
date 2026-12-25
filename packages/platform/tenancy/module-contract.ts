@@ -124,6 +124,33 @@ export async function inspectModuleContract(
     )
       errors.push(`${entity}.custom: requires GIN index (custom jsonb_ops)`);
   }
+  // ADR-025 §3.1: `relationTarget` and the core delete guard come together,
+  // both ways; the guard calls the core function, before each deleted row.
+  const guarded = new Set(
+    (
+      await sql<{ table_name: string }>`
+        select c.relname as table_name from pg_trigger t
+        join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname=${manifest.id} and t.tgname='relation_target_guard' and not t.tgisinternal
+          and t.tgfoid='platform.guard_relation_target()'::regprocedure
+          and t.tgtype=11 and t.tgenabled in ('O','A')
+      `.execute(db)
+    ).rows.map((row) => row.table_name),
+  );
+  for (const table of new Set([
+    ...guarded,
+    ...Object.entries(manifest.tables)
+      .filter(([, declared]) => declared.relationTarget)
+      .map(([name]) => name),
+  ]))
+    if (!guarded.has(table))
+      errors.push(
+        `${manifest.id}.${table}: relationTarget requires platform.register_relation_target`,
+      );
+    else if (!manifest.tables[table]?.relationTarget)
+      errors.push(
+        `${manifest.id}.${table}: relation guard requires tables.${table}.relationTarget`,
+      );
   for (const query of manifest.queries) {
     const collection = query.collection;
     if (!collection) continue;
