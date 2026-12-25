@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P4 · form thao tác và form tạo từ bản ghi cha
+
+- `contract-check` (ADR-026 §6.6): minor khi thêm form có `key` mới (gồm form `action`), thêm cạnh mới có `form`, thêm `availableWhen`, đổi `labelKey`. Major khi bỏ form, thêm/bỏ/đổi `form` của cạnh đã có, đổi hoặc bỏ `availableWhen` đã có, thêm/đổi/bỏ `parent`.
+- Metadata workspace: form `action` và form có `parent` đi theo quyền như mọi view (quyền view, quyền lệnh). Cạnh kanban có `form` chỉ hiện khi người dùng mở được form đó.
+- Không đổi lệnh, sự kiện, truy vấn hay migration của nền tảng.
+
 ## C14-S02 · khôi phục từ bản sao lưu
 
 - CLI migrate (`apps/api/src/migrate.ts`, lệnh `migrate` của image): thêm thao tác `bootstrap` (tạo role còn thiếu bằng mật khẩu hiện tại và cấp quyền cấp database, không tạo schema, để `pg_restore` nạp bản sao lưu vào database rỗng; `bootstrapDatabase` trong `runner.ts`) và tuỳ chọn `--database <tên>` cho `migrate`, `bootstrap` (cùng máy chủ, cùng đăng nhập, chỉ đổi tên database; tên `[a-z][a-z0-9_]{0,62}`). `reset` không nhận `--database`; tuỳ chọn lạ bị từ chối.

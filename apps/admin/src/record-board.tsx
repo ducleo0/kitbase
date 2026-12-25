@@ -17,7 +17,8 @@ import {
   formatAdminValue,
   type ListMemory,
 } from './collection-list.js';
-import { rejectionCopy, SavedToast } from './record-form.js';
+import { edgeInput } from './form-actions.js';
+import { RecordForm, rejectionCopy, SavedToast } from './record-form.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
@@ -108,6 +109,14 @@ export function RecordBoard({
   const [over, setOver] = useState<string>();
   const [denied, setDenied] = useState<string>();
   const [moved, setMoved] = useState<{ runId: string }>();
+  // ADR-026 §6.3: an edge with `form` opens that action form before moving.
+  const [formMove, setFormMove] = useState<{
+    row: Row;
+    from: string;
+    to: string;
+    form: View;
+    fixed: Record<string, string>;
+  }>();
   const [problem, setProblem] = useState<Problem>();
   const columnsRef = useRef<Columns | undefined>(undefined);
   columnsRef.current = columns;
@@ -407,6 +416,33 @@ export function RecordBoard({
     );
     if (!transition) {
       setProblem({ text: vi['admin.transition_denied'] });
+      return;
+    }
+    if (transition.form !== undefined) {
+      // The card stays in its column until the form is saved; closing the
+      // form sends nothing (K01-P4 ca 4).
+      const form = schema.modules
+        .flatMap((module) => module.views)
+        .find(
+          (candidate) =>
+            candidate.kind === 'form' &&
+            candidate.entity === view.entity &&
+            candidate.formMode === 'action' &&
+            candidate.form?.key === transition.form,
+        );
+      if (!form || !id || moving.current) {
+        if (!form) setProblem({ text: vi['admin.transition_denied'] });
+        return;
+      }
+      setProblem(undefined);
+      setMoved(undefined);
+      setFormMove({
+        row,
+        from,
+        to,
+        form,
+        fixed: edgeInput(transition, id, from, to),
+      });
       return;
     }
     const before = columnsRef.current;
@@ -863,6 +899,48 @@ export function RecordBoard({
             // The sheet does not hand focus back; return it to its opener.
             if (typeof menu.id === 'string') refocus.current = menu.id;
             setMenu(undefined);
+          }}
+        />
+      )}
+      {formMove && (
+        <RecordForm
+          workspaceId={workspaceId}
+          view={formMove.form}
+          schema={schema}
+          fixed={formMove.fixed}
+          dialog={{
+            title: adminLabel(formMove.form.form?.labelKey),
+            subtitle: title ? formatAdminValue(title, formMove.row) : undefined,
+            submit: adminLabel(formMove.form.form?.labelKey),
+          }}
+          onCancel={() => {
+            const { row, from } = formMove;
+            if (typeof row.id === 'string') refocus.current = row.id;
+            setFormMove(undefined);
+            setProblem({
+              text: vi['admin.board_reverted']
+                .replace('{name}', title ? formatAdminValue(title, row) : '')
+                .replace('{status}', label(from)),
+            });
+          }}
+          onOpen={(entity, id) => {
+            if (entity === view.entity) onOpen?.(id);
+          }}
+          onDenied={() => {
+            setFormMove(undefined);
+          }}
+          onSaved={({ runId }) => {
+            const { row, from, to } = formMove;
+            if (typeof row.id === 'string') refocus.current = row.id;
+            setFormMove(undefined);
+            const current = columnsRef.current;
+            if (current) setColumns(relocate(current, row, from, to));
+            setMoved({ runId });
+            window.dispatchEvent(
+              new CustomEvent('workspace-metadata-invalidated', {
+                detail: { workspaceId },
+              }),
+            );
           }}
         />
       )}

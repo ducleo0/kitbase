@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import {
   Button,
+  Dialog,
   formatWholeNumber,
   parseWholeNumber,
 } from '../../../packages/ui/src/index.js';
@@ -25,6 +26,7 @@ import {
   parseLinePath,
   type LineState,
 } from './form-lines.js';
+import { actionInput } from './form-actions.js';
 import { QuoteScheduler } from './quote-scheduler.js';
 import { QuoteValues, RecordLines, type LineQuote } from './record-lines.js';
 import { request, RequestError } from './request.js';
@@ -176,11 +178,23 @@ type Reference =
       linked: boolean;
     };
 
+/** ADR-026 §6.3: an action or parent form shown as a dialog (sheet below 768px). */
+export interface FormDialog {
+  title: string;
+  /** Record the action is on, e.g. its code. */
+  subtitle?: string | undefined;
+  submit: string;
+  /** After a rejection no input explains: the sentence when the record moved on. */
+  conflict?: (() => Promise<string | undefined>) | undefined;
+}
+
 export function RecordForm({
   workspaceId,
   view,
   schema,
   id,
+  fixed = {},
+  dialog,
   onCancel,
   onSaved,
   onOpen,
@@ -190,6 +204,9 @@ export function RecordForm({
   view: View;
   schema: Schema;
   id?: string | undefined;
+  /** Inputs the admin fills and never shows: action id/target/source, parent id. */
+  fixed?: Readonly<Record<string, string>> | undefined;
+  dialog?: FormDialog | undefined;
   onCancel: () => void;
   onSaved: (saved: { id: string; runId: string }) => void;
   onOpen: (entity: string, id: string) => void;
@@ -198,6 +215,8 @@ export function RecordForm({
   const form = view.form;
   const fields = form?.fields ?? [];
   const editing = view.formMode === 'edit';
+  // ADR-026 §6.3: every field is sent, required ones checked, nothing loaded.
+  const acting = view.formMode === 'action';
   const [values, setValues] = useState<Values>({});
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
@@ -348,6 +367,8 @@ export function RecordForm({
     }
     if (editing && form.idInput && id && accepted.has(form.idInput))
       input[form.idInput] = id;
+    for (const [name, value] of Object.entries(fixed))
+      if (accepted.has(name)) input[name] = value;
     if (linesMeta && accepted.has(linesMeta.input))
       input[linesMeta.input] = lines.map((line) =>
         lineElement(line, linesMeta, toWire),
@@ -551,7 +572,8 @@ export function RecordForm({
   }
 
   function payload(): Record<string, unknown> | undefined {
-    const input: Record<string, unknown> = {};
+    if (acting) return actionInput(fields, values, toWire, fixed);
+    const input: Record<string, unknown> = { ...fixed };
     for (const field of fields) {
       const raw = values[field.input] ?? '';
       // Same trimming as validate(): a blank optional input is not a value.
@@ -570,7 +592,8 @@ export function RecordForm({
         lineElement(line, linesMeta, toWire),
       );
     if (editing) {
-      if (!Object.keys(input).length) return undefined;
+      if (Object.keys(input).length === Object.keys(fixed).length)
+        return undefined;
       if (form?.idInput && id) input[form.idInput] = id;
     }
     return input;
@@ -720,6 +743,12 @@ export function RecordForm({
             detail: { workspaceId },
           }),
         );
+        // ADR-026 §6.3 (K01-P4 ca 5): a dialog keeps what was typed.
+        if (dialog) {
+          setBannerText(vi['admin.action_denied']);
+          setBanner('rejected');
+          return;
+        }
         onDenied();
         return;
       }
@@ -811,7 +840,9 @@ export function RecordForm({
       }
       setErrors(next);
       if (!Object.keys(next).length) {
-        setBannerText(known ?? vi['admin.save_error']);
+        // The record may have moved on since the button was shown.
+        const moved = await dialog?.conflict?.().catch(() => undefined);
+        setBannerText(moved ?? known ?? vi['admin.save_error']);
         setBanner('rejected');
         return;
       }
@@ -852,296 +883,312 @@ export function RecordForm({
         <Button onClick={onCancel}>{vi['admin.back']}</Button>
       </section>
     );
-  return (
-    <section className="collection-page record-form-page">
-      <h1>{vi[editing ? 'admin.edit' : 'admin.create']}</h1>
-      <form
-        className="record-form"
-        noValidate
-        onSubmit={(event) => void save(event)}
+  const body = (
+    <form
+      className={`record-form${dialog ? ' record-form-dialog' : ''}`}
+      noValidate
+      onSubmit={(event) => void save(event)}
+    >
+      <div
+        ref={bannerRef}
+        className="record-banner"
+        role="alert"
+        hidden={!banner}
       >
-        <div
-          ref={bannerRef}
-          className="record-banner"
-          role="alert"
-          hidden={!banner}
-        >
-          {banner === 'session' ? (
-            <>
-              <p>{vi['admin.session_error']}</p>
-              <Button
-                onClick={() => {
-                  window.open('/login', '_blank', 'noopener');
+        {banner === 'session' ? (
+          <>
+            <p>{vi['admin.session_error']}</p>
+            <Button
+              onClick={() => {
+                window.open('/login', '_blank', 'noopener');
+              }}
+            >
+              {vi['admin.sign_in']}
+            </Button>
+          </>
+        ) : banner === 'rejected' ? (
+          <p>{bannerText}</p>
+        ) : banner ? (
+          <p>{vi['admin.save_error']}</p>
+        ) : null}
+      </div>
+      {linesMeta && (
+        <RecordLines
+          workspaceId={workspaceId}
+          schema={schema}
+          meta={linesMeta}
+          quote={quoteMeta}
+          lines={lines}
+          quotes={lineQuotes}
+          issues={issues}
+          errors={errors}
+          countError={errors[linesMeta.input]}
+          register={register}
+          onAdd={() => {
+            const line = emptyLine(nextUid());
+            const first = linesMeta.fields[0];
+            if (first) focusAfter.current = lineKey(line.uid, first.input);
+            setLines((current) => [...current, line]);
+          }}
+          onRemove={(uid) => {
+            focusAfter.current = linesMeta.input;
+            setLines((current) => current.filter((line) => line.uid !== uid));
+            setErrors((current) =>
+              Object.fromEntries(
+                Object.entries(current).filter(
+                  ([key]) =>
+                    key !== lineKey(uid) && !key.startsWith(`${lineKey(uid)}:`),
+                ),
+              ),
+            );
+          }}
+          onEdit={(uid, input, value) => {
+            setLines((current) =>
+              current.map((line) =>
+                line.uid === uid ? editLine(line, input, value) : line,
+              ),
+            );
+          }}
+          onPick={(uid, input, choice) => {
+            setLines((current) =>
+              current.map((line) => {
+                if (line.uid !== uid) return line;
+                const edited = editLine(line, input, choice?.id ?? '');
+                const choices = Object.fromEntries(
+                  Object.entries(line.choices).filter(
+                    ([name]) => name !== input,
+                  ),
+                );
+                return {
+                  ...edited,
+                  choices: choice ? { ...choices, [input]: choice } : choices,
+                };
+              }),
+            );
+          }}
+        />
+      )}
+      {fields.map((field) => {
+        const htmlId = `record-field-${field.input}`;
+        const error = errors[field.input];
+        const common = {
+          id: htmlId,
+          name: field.input,
+          ref: (element: HTMLElement | null) => {
+            inputs.current.set(field.input, element);
+          },
+          value: values[field.input] ?? '',
+          'aria-describedby': `${htmlId}-error`,
+          'aria-invalid': error !== undefined ? true : undefined,
+          'aria-required': field.required ? true : undefined,
+          className: 'input record-input',
+        } as const;
+        const change = (value: string) => {
+          setValues((current) => ({ ...current, [field.input]: value }));
+        };
+        const fieldRef =
+          reference && reference.field === field.input ? reference : undefined;
+        return (
+          <div className="field record-field" key={field.input}>
+            <label htmlFor={picked(field) ? undefined : htmlId}>
+              {field.required
+                ? fill(vi['admin.required'], { field: label(field) })
+                : label(field)}
+            </label>
+            {picked(field) ? (
+              <RecordPicker
+                workspaceId={workspaceId}
+                schema={schema}
+                field={{
+                  kind: field.kind === 'ref' ? 'ref' : 'member',
+                  ref: field.ref,
+                  label: label(field),
+                }}
+                value={values[field.input] ?? ''}
+                choice={choices[field.input]}
+                htmlId={htmlId}
+                describedBy={`${htmlId}-error`}
+                invalid={error !== undefined}
+                required={field.required}
+                buttonRef={(element) => {
+                  inputs.current.set(field.input, element);
+                }}
+                onPick={(next) => {
+                  change(next?.id ?? '');
+                  setChoices((current) => {
+                    const rest = Object.fromEntries(
+                      Object.entries(current).filter(
+                        ([input]) => input !== field.input,
+                      ),
+                    );
+                    return next ? { ...rest, [field.input]: next } : rest;
+                  });
+                }}
+              />
+            ) : field.kind === 'bool' ? (
+              <input
+                id={htmlId}
+                name={field.input}
+                ref={(element) => {
+                  inputs.current.set(field.input, element);
+                }}
+                type="checkbox"
+                className="record-check"
+                checked={values[field.input] === 'true'}
+                aria-describedby={`${htmlId}-error`}
+                aria-invalid={error !== undefined ? true : undefined}
+                onChange={(event) => {
+                  change(String(event.target.checked));
+                }}
+              />
+            ) : field.kind === 'longtext' ? (
+              <textarea
+                {...common}
+                maxLength={field.maxLength}
+                onChange={(event) => {
+                  change(event.target.value);
+                }}
+              />
+            ) : field.kind === 'enum' ? (
+              <select
+                {...common}
+                onChange={(event) => {
+                  change(event.target.value);
                 }}
               >
-                {vi['admin.sign_in']}
-              </Button>
-            </>
-          ) : banner === 'rejected' ? (
-            <p>{bannerText}</p>
-          ) : banner ? (
-            <p>{vi['admin.save_error']}</p>
-          ) : null}
-        </div>
-        {linesMeta && (
-          <RecordLines
-            workspaceId={workspaceId}
-            schema={schema}
-            meta={linesMeta}
-            quote={quoteMeta}
-            lines={lines}
-            quotes={lineQuotes}
-            issues={issues}
-            errors={errors}
-            countError={errors[linesMeta.input]}
-            register={register}
-            onAdd={() => {
-              const line = emptyLine(nextUid());
-              const first = linesMeta.fields[0];
-              if (first) focusAfter.current = lineKey(line.uid, first.input);
-              setLines((current) => [...current, line]);
-            }}
-            onRemove={(uid) => {
-              focusAfter.current = linesMeta.input;
-              setLines((current) => current.filter((line) => line.uid !== uid));
-              setErrors((current) =>
-                Object.fromEntries(
-                  Object.entries(current).filter(
-                    ([key]) =>
-                      key !== lineKey(uid) &&
-                      !key.startsWith(`${lineKey(uid)}:`),
-                  ),
-                ),
-              );
-            }}
-            onEdit={(uid, input, value) => {
-              setLines((current) =>
-                current.map((line) =>
-                  line.uid === uid ? editLine(line, input, value) : line,
-                ),
-              );
-            }}
-            onPick={(uid, input, choice) => {
-              setLines((current) =>
-                current.map((line) => {
-                  if (line.uid !== uid) return line;
-                  const edited = editLine(line, input, choice?.id ?? '');
-                  const choices = Object.fromEntries(
-                    Object.entries(line.choices).filter(
-                      ([name]) => name !== input,
-                    ),
-                  );
-                  return {
-                    ...edited,
-                    choices: choice ? { ...choices, [input]: choice } : choices,
-                  };
-                }),
-              );
-            }}
-          />
-        )}
-        {fields.map((field) => {
-          const htmlId = `record-field-${field.input}`;
-          const error = errors[field.input];
-          const common = {
-            id: htmlId,
-            name: field.input,
-            ref: (element: HTMLElement | null) => {
-              inputs.current.set(field.input, element);
-            },
-            value: values[field.input] ?? '',
-            'aria-describedby': `${htmlId}-error`,
-            'aria-invalid': error !== undefined ? true : undefined,
-            'aria-required': field.required ? true : undefined,
-            className: 'input record-input',
-          } as const;
-          const change = (value: string) => {
-            setValues((current) => ({ ...current, [field.input]: value }));
-          };
-          const fieldRef =
-            reference && reference.field === field.input
-              ? reference
-              : undefined;
-          return (
-            <div className="field record-field" key={field.input}>
-              <label htmlFor={picked(field) ? undefined : htmlId}>
-                {field.required
-                  ? fill(vi['admin.required'], { field: label(field) })
-                  : label(field)}
-              </label>
-              {picked(field) ? (
-                <RecordPicker
-                  workspaceId={workspaceId}
-                  schema={schema}
-                  field={{
-                    kind: field.kind === 'ref' ? 'ref' : 'member',
-                    ref: field.ref,
-                    label: label(field),
-                  }}
-                  value={values[field.input] ?? ''}
-                  choice={choices[field.input]}
-                  htmlId={htmlId}
-                  describedBy={`${htmlId}-error`}
-                  invalid={error !== undefined}
-                  required={field.required}
-                  buttonRef={(element) => {
-                    inputs.current.set(field.input, element);
-                  }}
-                  onPick={(next) => {
-                    change(next?.id ?? '');
-                    setChoices((current) => {
-                      const rest = Object.fromEntries(
-                        Object.entries(current).filter(
-                          ([input]) => input !== field.input,
-                        ),
-                      );
-                      return next ? { ...rest, [field.input]: next } : rest;
-                    });
-                  }}
-                />
-              ) : field.kind === 'bool' ? (
-                <input
-                  id={htmlId}
-                  name={field.input}
-                  ref={(element) => {
-                    inputs.current.set(field.input, element);
-                  }}
-                  type="checkbox"
-                  className="record-check"
-                  checked={values[field.input] === 'true'}
-                  aria-describedby={`${htmlId}-error`}
-                  aria-invalid={error !== undefined ? true : undefined}
-                  onChange={(event) => {
-                    change(String(event.target.checked));
-                  }}
-                />
-              ) : field.kind === 'longtext' ? (
-                <textarea
-                  {...common}
-                  maxLength={field.maxLength}
-                  onChange={(event) => {
-                    change(event.target.value);
-                  }}
-                />
-              ) : field.kind === 'enum' ? (
-                <select
-                  {...common}
-                  onChange={(event) => {
-                    change(event.target.value);
-                  }}
-                >
-                  <option value="">
-                    {fill(vi['admin.pick'], { field: label(field) })}
+                <option value="">
+                  {fill(vi['admin.pick'], { field: label(field) })}
+                </option>
+                {Object.entries(field.enumLabels ?? {}).map(([value, key]) => (
+                  <option key={value} value={value}>
+                    {adminLabel(key)}
                   </option>
-                  {Object.entries(field.enumLabels ?? {}).map(
-                    ([value, key]) => (
-                      <option key={value} value={value}>
-                        {adminLabel(key)}
-                      </option>
-                    ),
-                  )}
-                </select>
-              ) : (
-                <input
-                  {...common}
-                  type={
-                    field.kind === 'phone'
-                      ? 'tel'
-                      : field.kind === 'email'
-                        ? 'email'
-                        : field.kind === 'date'
-                          ? 'date'
-                          : field.kind === 'datetime'
-                            ? 'datetime-local'
-                            : 'text'
-                  }
-                  inputMode={
-                    field.kind === 'phone'
-                      ? 'tel'
-                      : field.kind === 'email'
-                        ? 'email'
-                        : numeric(field)
-                          ? 'numeric'
-                          : undefined
-                  }
-                  autoComplete="off"
-                  maxLength={field.maxLength}
-                  onChange={(event) => {
-                    change(event.target.value);
-                  }}
-                />
-              )}
-              <div className="record-error" id={`${htmlId}-error`}>
-                {error && <p>{error}</p>}
-                {!error && issues[field.input] && (
-                  <p className="record-issue">{issues[field.input]}</p>
-                )}
-                {fieldRef?.state === 'loading' && (
-                  <p role="status">{vi['admin.reference_loading']}</p>
-                )}
-                {fieldRef?.state === 'unavailable' && (
-                  <p>{vi['admin.reference_unavailable']}</p>
-                )}
-                {fieldRef?.state === 'error' && (
-                  <p>
-                    {vi['admin.load_error']}{' '}
-                    <Button
-                      onClick={() => {
-                        void resolveReference(
-                          fieldRef.field,
-                          fieldRef.entity,
-                          fieldRef.id,
-                        );
-                      }}
-                    >
-                      {vi['common.retry']}
-                    </Button>
-                  </p>
-                )}
-                {fieldRef?.state === 'ready' &&
-                  (fieldRef.linked ? (
-                    <a
-                      href={`/w/${workspaceId}/collections/${fieldRef.entity}/${encodeURIComponent(fieldRef.id)}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        onOpen(fieldRef.entity, fieldRef.id);
-                      }}
-                    >
-                      {fill(vi['admin.open_reference'], {
-                        name: fieldRef.name,
-                      })}
-                    </a>
-                  ) : (
-                    <p>{fieldRef.name}</p>
-                  ))}
-              </div>
-            </div>
-          );
-        })}
-        {quoteMeta && (
-          <div className="record-quote">
-            <div aria-live="polite">
-              <QuoteValues
-                className="record-quote-values"
-                columns={quoteMeta.values}
-                values={quoteValues}
+                ))}
+              </select>
+            ) : (
+              <input
+                {...common}
+                type={
+                  field.kind === 'phone'
+                    ? 'tel'
+                    : field.kind === 'email'
+                      ? 'email'
+                      : field.kind === 'date'
+                        ? 'date'
+                        : field.kind === 'datetime'
+                          ? 'datetime-local'
+                          : 'text'
+                }
+                inputMode={
+                  field.kind === 'phone'
+                    ? 'tel'
+                    : field.kind === 'email'
+                      ? 'email'
+                      : numeric(field)
+                        ? 'numeric'
+                        : undefined
+                }
+                autoComplete="off"
+                maxLength={field.maxLength}
+                onChange={(event) => {
+                  change(event.target.value);
+                }}
               />
-            </div>
-            <p role="status" className="record-quote-status">
-              {quoteBusy ? vi['admin.quote_loading'] : ''}
-            </p>
-            {quoteFailed && (
-              <p className="record-hint">{vi['admin.quote_error']}</p>
             )}
+            <div className="record-error" id={`${htmlId}-error`}>
+              {error && <p>{error}</p>}
+              {!error && issues[field.input] && (
+                <p className="record-issue">{issues[field.input]}</p>
+              )}
+              {fieldRef?.state === 'loading' && (
+                <p role="status">{vi['admin.reference_loading']}</p>
+              )}
+              {fieldRef?.state === 'unavailable' && (
+                <p>{vi['admin.reference_unavailable']}</p>
+              )}
+              {fieldRef?.state === 'error' && (
+                <p>
+                  {vi['admin.load_error']}{' '}
+                  <Button
+                    onClick={() => {
+                      void resolveReference(
+                        fieldRef.field,
+                        fieldRef.entity,
+                        fieldRef.id,
+                      );
+                    }}
+                  >
+                    {vi['common.retry']}
+                  </Button>
+                </p>
+              )}
+              {fieldRef?.state === 'ready' &&
+                (fieldRef.linked ? (
+                  <a
+                    href={`/w/${workspaceId}/collections/${fieldRef.entity}/${encodeURIComponent(fieldRef.id)}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onOpen(fieldRef.entity, fieldRef.id);
+                    }}
+                  >
+                    {fill(vi['admin.open_reference'], {
+                      name: fieldRef.name,
+                    })}
+                  </a>
+                ) : (
+                  <p>{fieldRef.name}</p>
+                ))}
+            </div>
           </div>
-        )}
-        <div className="record-savebar">
-          <Button tone="primary" type="submit" disabled={busy}>
-            {vi[busy ? 'admin.saving' : 'admin.save']}
-          </Button>
-          <Button onClick={onCancel}>{vi['admin.cancel']}</Button>
+        );
+      })}
+      {quoteMeta && (
+        <div className="record-quote">
+          <div aria-live="polite">
+            <QuoteValues
+              className="record-quote-values"
+              columns={quoteMeta.values}
+              values={quoteValues}
+            />
+          </div>
+          <p role="status" className="record-quote-status">
+            {quoteBusy ? vi['admin.quote_loading'] : ''}
+          </p>
+          {quoteFailed && (
+            <p className="record-hint">{vi['admin.quote_error']}</p>
+          )}
         </div>
-      </form>
+      )}
+      <div
+        className={dialog ? 'actions record-dialog-actions' : 'record-savebar'}
+      >
+        <Button tone="primary" type="submit" disabled={busy}>
+          {busy ? vi['admin.saving'] : (dialog?.submit ?? vi['admin.save'])}
+        </Button>
+        <Button onClick={onCancel}>
+          {dialog ? vi['common.close'] : vi['admin.cancel']}
+        </Button>
+      </div>
+    </form>
+  );
+  // ADR-026 §6.3: dialog on desktop, bottom sheet below 768px (components/K01 §7).
+  if (dialog)
+    return (
+      <Dialog title={dialog.title} onClose={onCancel} className="record-dialog">
+        {dialog.subtitle && (
+          <p className="record-dialog-subtitle">{dialog.subtitle}</p>
+        )}
+        {body}
+      </Dialog>
+    );
+  return (
+    <section className="collection-page record-form-page">
+      <h1>
+        {form.labelKey
+          ? adminLabel(form.labelKey)
+          : vi[editing ? 'admin.edit' : 'admin.create']}
+      </h1>
+      {body}
     </section>
   );
 }

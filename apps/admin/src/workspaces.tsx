@@ -98,8 +98,12 @@ export function WorkspaceApp({
     entity: string;
     id: string;
     created: boolean;
+    /** Toast sentence; the generic "saved" when absent. */
+    text?: string;
   }>();
   const [detailRevision, setDetailRevision] = useState(0);
+  // ADR-026 §6.3: title of the parent a page form was opened from.
+  const parentTitle = useRef<{ id: string; title: string }>(undefined);
   const [navigationOpen, setNavigationOpen] = useState(true);
   const metadataRequest = useRef(0);
   async function loadSchema(
@@ -760,9 +764,12 @@ export function WorkspaceApp({
                 <p role="status">{t('common.loading')}</p>
               ) : (
                 (() => {
-                  const [entity = '', segment, action, formKey] = page
+                  const [entity = '', segment, action, formKey, childKey] = page
                     .slice('collections/'.length)
                     .split('/');
+                  // ADR-026 §6.3: `<id>/add/<child entity>[/<key>]` opens a
+                  // create form of a child record from its parent's page.
+                  const adding = action === 'add' && !!formKey;
                   // ADR-026 §6.4: `new/<key>` and `<id>/edit/<key>` open a
                   // keyed form; without a key the unkeyed form opens.
                   const creating = segment === 'new' && !formKey;
@@ -806,6 +813,26 @@ export function WorkspaceApp({
                     'edit',
                     action === 'edit' ? formKey : undefined,
                   );
+                  // ADR-026 §6.3: action forms of this entity, and create forms
+                  // of any module whose parent is this entity.
+                  const actionForms = (forms ?? []).filter(
+                    (entry) => entry.formMode === 'action',
+                  );
+                  const parentForms = schema.modules.flatMap((candidate) =>
+                    candidate.views.filter(
+                      (entry) =>
+                        entry.kind === 'form' &&
+                        entry.formMode === 'create' &&
+                        entry.form?.parent?.entity === entity,
+                    ),
+                  );
+                  const addForm = adding
+                    ? parentForms.find(
+                        (entry) =>
+                          entry.entity === formKey &&
+                          entry.form?.key === childKey,
+                      )
+                    : undefined;
                   const navigate = (
                     target: string,
                     id?: string,
@@ -834,6 +861,7 @@ export function WorkspaceApp({
                         workspaceId={context.workspace.id}
                         runId={saved.runId}
                         schema={schema}
+                        {...(saved.text ? { text: saved.text } : {})}
                         onClose={() => {
                           setSaved(undefined);
                         }}
@@ -844,6 +872,60 @@ export function WorkspaceApp({
                         }}
                       />
                     );
+                  if (adding && recordId) {
+                    const parentInput = addForm?.form?.parent?.input;
+                    if (!addForm || !parentInput)
+                      return (
+                        <>
+                          <h1>{t('workspace.forbidden.title')}</h1>
+                          <p>{t('admin.denied')}</p>
+                          <Button
+                            onClick={() => {
+                              navigate(entity, recordId);
+                            }}
+                          >
+                            {t('admin.back')}
+                          </Button>
+                        </>
+                      );
+                    return (
+                      <RecordForm
+                        key={`${context.workspace.id}/${page}`}
+                        workspaceId={context.workspace.id}
+                        view={addForm}
+                        schema={schema}
+                        fixed={{ [parentInput]: recordId }}
+                        onCancel={() => {
+                          navigate(entity, recordId);
+                        }}
+                        onDenied={() => {
+                          setPage(page);
+                        }}
+                        onOpen={navigate}
+                        onSaved={({ runId }) => {
+                          const title =
+                            parentTitle.current?.id === recordId
+                              ? parentTitle.current.title
+                              : undefined;
+                          setSaved({
+                            workspaceId: context.workspace.id,
+                            runId,
+                            entity,
+                            id: recordId,
+                            created: false,
+                            ...(title
+                              ? {
+                                  text: t('admin.parent_done', {
+                                    parent: title,
+                                  }),
+                                }
+                              : {}),
+                          });
+                          navigate(entity, recordId);
+                        }}
+                      />
+                    );
+                  }
                   if (creating || action === 'edit') {
                     const formView = creating ? createForm : editForm;
                     if (!formView)
@@ -945,6 +1027,29 @@ export function WorkspaceApp({
                           workspaceId={context.workspace.id}
                           id={recordId}
                           view={detail}
+                          schema={schema}
+                          actions={actionForms}
+                          parents={parentForms}
+                          onActed={({ runId, text }) => {
+                            stale();
+                            setSaved({
+                              workspaceId: context.workspace.id,
+                              runId,
+                              entity,
+                              id: recordId,
+                              created: false,
+                              text,
+                            });
+                            setDetailRevision((value) => value + 1);
+                          }}
+                          onAddPage={(form, title) => {
+                            parentTitle.current = { id: recordId, title };
+                            navigate(
+                              entity,
+                              recordId,
+                              `/add/${form.entity}${form.form?.key ? `/${form.form.key}` : ''}`,
+                            );
+                          }}
                           editView={editForm}
                           onEdit={() => {
                             navigate(entity, recordId, '/edit');

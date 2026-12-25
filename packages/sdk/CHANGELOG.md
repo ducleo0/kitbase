@@ -1,5 +1,11 @@
 # SDK
 
+## K01-P4 · form thao tác và form tạo từ bản ghi cha
+
+- Khối `form` (manifest 1.4, đều tuỳ chọn): `mode: 'action'` (nút trên trang chi tiết, gắn lệnh của module, bắt buộc `idInput` uuid cấp đầu và `key`; ô bắt buộc theo input lệnh, gửi đủ mọi ô), `parent: { input, entity }` (chỉ form `create`; `input` là uuid bắt buộc ngoài `fields`; `entity` là bảng của module hoặc của module trong `dependsOn`), `availableWhen: { field, in }` (chỉ `action`; cột của entity, giá trị enum hợp lệ, có trong truy vấn của view chi tiết), `labelKey` (nhãn nút và tiêu đề hộp lệnh; bắt buộc với form `action` và form có `parent`). ADR-026 §6.3.
+- `StateMachineDef.transitions[i].form` (khoá của form `action` cùng entity, cùng lệnh, cùng `idInput`): cạnh có `form` không cần lệnh nhận đúng ba input; form không được hiện `toInput`/`expectedFromInput`; một form chỉ một cạnh trên mỗi trạng thái nguồn. Input đích và nguồn của các cạnh trỏ tới form được coi là admin tự điền khi kiểm "required input not bound".
+- `workspaceSchemaOutput`: `formMode: 'action'`; `form.labelKey`, `form.parent`, `form.availableWhen`, `form.transitions` (cạnh đang bật mở form này, để trang chi tiết chọn cạnh theo trạng thái; danh sách rỗng khi mọi cạnh bị tắt); `board.transitions[i].form`.
+
 ## K01-P3 · form có dòng con và tính thử
 
 - Khối `form` của view (manifest 1.4, đều tuỳ chọn): `key` (nhiều form cùng entity + mode, ADR-026 §6.4), `lines` (`input`, `entity`, `parentColumn`, `query`, `lineIdInput`, `fields`, `bindings`, `min`, `max` ≤ 100; ADR-026 §6.1), `quote` (truy vấn tính thử, ADR-026 §6.2). Validator kiểm binding dòng như ADR-019 §3 (cột có, không `readOnly`/`derived`/`autoNumber`, kiểu hợp), `parentColumn` là `ref` về entity của form và nằm trong `filters` của `lines.query`, phần tử phẳng, `lineIdInput` uuid không bắt buộc, mảng dòng không bắt buộc ở form sửa; `quote` là truy vấn của module, cùng khoá quyền với view, output `{ values, lines[{ values, defaults? }], issues[{ code, field }] }`.

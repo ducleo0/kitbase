@@ -1668,3 +1668,39 @@ span.board-title {
     scroll-behavior: auto;
   }
 }
+/* K01-P4 · Hộp lệnh (components/K01.md §7): lệnh chính đầu trang, các lệnh
+   khác trong "Việc khác"; hộp thoại ở máy tính, sheet đáy dưới 768px */
+.record-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.record-commands .btn {
+  overflow-wrap: anywhere;
+}
+.record-dialog {
+  max-height: calc(100% - var(--kb-space-8));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.record-dialog .sheet-title {
+  overflow-wrap: anywhere;
+}
+.sheet.record-dialog .record-dialog-subtitle {
+  margin: var(--kb-space-1) 0 var(--kb-space-4);
+  font-family: var(--kb-font-mono);
+  color: var(--kb-text-muted);
+}
+.record-form-dialog {
+  max-width: none;
+}
+@media (max-width: 767px) {
+  .record-commands {
+    flex: 1 1 100%;
+  }
+  .record-commands .btn {
+    flex: 1 1 auto;
+  }
+}
