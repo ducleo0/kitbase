@@ -38,6 +38,7 @@ import {
   workspaceEvents,
 } from '../../packages/platform/identity/workspaces.js';
 import { vi } from '../../packages/platform/i18n/vi.js';
+import { formCopyProblems } from '../../packages/platform/i18n/form-copy.js';
 import { starterKit } from '../../packages/kits/starter/manifest.js';
 import { contactsPermissions } from '../../packages/modules/contacts/src/contract.js';
 import { tasksPermissions } from '../../packages/modules/tasks/src/contract.js';
@@ -305,6 +306,10 @@ describe('C06-S09 generated screens', () => {
     );
     const copy = vi as Readonly<Record<string, string>>;
     expect([...new Set(keys.filter((key) => !copy[key]))]).toEqual([]);
+    // K01-P5: dialog titles and sentences of the forms, same approved copy.
+    expect(
+      productModules.flatMap((module) => formCopyProblems(module, copy)),
+    ).toEqual([]);
   });
 
   it('shows staff with view-only grants no edit route, and refuses their direct writes (AC5)', async () => {

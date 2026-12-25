@@ -1,5 +1,12 @@
 # SDK
 
+## K01-P5: khoá hộp lệnh (titleKey, tone, bodyKey, prefill)
+
+- Khối `form` (manifest 1.4, đều tuỳ chọn, #310, ADR-026 §6.3, `module-manifest.md` §3.7): `titleKey` (tiêu đề hộp, chỗ trống `{code}`/`{name}` là giá trị `titleField` của bản ghi nguồn), `bodyKey` (câu hậu quả đầu thân hộp, không chỗ trống), `tone: 'danger'` (giá trị khác bị từ chối), `prefill: Record<input, cột>` (giá trị đầu lấy từ cột của bản ghi nguồn). Bản ghi nguồn là bản ghi đang mở (form `action`) hoặc bản ghi cha (form có `parent`).
+- Validator (`adminDialogProblems`): `titleKey`/`bodyKey`/`prefill` chỉ trên form `action` hoặc có `parent` (`requires action or parent form`); `tone` chỉ trên `action` (`requires action form`); `tone: 'danger'` bắt buộc `bodyKey` (`danger tone requires bodyKey`); `prefill` cần cha cùng module (`requires parent in this module`); khoá `prefill` phải là ô hiện trong form, không phải `idInput`, `parent.input`, `lines.input`, input đích/nguồn của cạnh (`requires a shown form field`); cột có trên entity nguồn (`unknown column <cột>`), kiểu hợp input (`input type incompatible with <kind>`, `compatibleWithKind`), có view chi tiết của entity nguồn đọc cột (`requires a detail view reading the field`).
+- `workspaceSchemaOutput`: `form.titleKey`, `form.bodyKey`, `form.tone`, `form.prefill`, chỉ có khi module khai. Module không khai giữ nguyên metadata và `contract_hash`.
+- Chữ của `titleKey`/`bodyKey` kiểm ở nền tảng (`formCopyProblems`), không ở SDK.
+
 ## K01-S01 · icon Sản phẩm
 
 - `moduleIconNames` thêm `shopping-bag` (ADR-026 §8, KI8): minor, manifest cũ không đổi.

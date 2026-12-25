@@ -4,6 +4,13 @@
 
 - `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.
 
+## K01-P5: khoá hộp lệnh (titleKey, tone, bodyKey, prefill)
+
+- `contract-check` (ADR-026 §6.6): thêm, đổi hoặc bỏ `form.titleKey`, `form.bodyKey`, `form.tone`, `form.prefill` là minor, không bao giờ major. Bốn khoá vào phần admin của `contract_hash`.
+- Metadata workspace của form mang bốn khoá khi module khai.
+- `i18n/form-copy.ts`: `formCopyProblems(manifest, copy)` kiểm `titleKey`, `bodyKey` có trong copy, chỗ trống của tiêu đề chỉ `{code}`, `{name}`, câu hậu quả không chỗ trống. Chạy trong test trên mọi module của repo.
+- Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
+
 ## K01-S01 · nhãn giá trị enum dùng chung trong module
 
 - `platform.get_workspace_schema`: khoá nhãn giá trị enum vẫn là `<entity>.<cột>.<giá trị>`; chỉ khi khoá đó không có trong `copy/vi.md` mà có `<module>.<cột>.<giá trị>` thì dùng khoá module (ví dụ `catalog.status.selling`). Metadata của module hiện có không đổi. Không đổi lệnh, sự kiện, migration.

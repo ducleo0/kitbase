@@ -48,7 +48,12 @@ export function QuickViewHost({
     | undefined;
   /** A parent form with lines opens as a page (components/K01 §1). */
   onAddPage?:
-    | ((entity: string, id: string, form: View, parentTitle: string) => void)
+    | ((
+        entity: string,
+        id: string,
+        form: View,
+        parent: { title: string; row: Record<string, unknown> },
+      ) => void)
     | undefined;
   /** Bumped by the caller after a save or undo so the panel reads again. */
   revision?: number | undefined;
@@ -190,8 +195,8 @@ export function QuickViewHost({
               if (target !== entity) return;
               setChanged((last) => ({ id: open.id, n: (last?.n ?? 0) + 1 }));
             }}
-            onAddPage={(form, title) => {
-              onAddPage?.(target, open.id, form, title);
+            onAddPage={(form, parent) => {
+              onAddPage?.(target, open.id, form, parent);
             }}
             onBack={close}
             onOpen={(next, id) => {
