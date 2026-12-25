@@ -17,6 +17,8 @@ export const stateTransitionSchema = z.strictObject({
   expectedFromInput: inputName,
   // Configuration switch, not a permission (ADR-019 §2).
   optional: id.optional(),
+  // ADR-026 §6.3: moving opens the action form with this key first.
+  form: id.optional(),
 });
 export const stateMachineSchema = z.strictObject({
   entity: qualified,
@@ -104,6 +106,16 @@ export function stateMachineProblems(
     >;
     commands: ReadonlyMap<string, CommandShape>;
     configDefaults?: Config | undefined;
+    /** Action forms of the module by `key` (ADR-026 §6.3). */
+    actionForms?: ReadonlyMap<
+      string,
+      {
+        entity: string;
+        command: string;
+        idInput: string;
+        fields: readonly string[];
+      }
+    >;
   },
 ): [string, string][] {
   const path = `stateMachines.${machine}`;
@@ -119,6 +131,7 @@ export function stateMachineProblems(
   const values = column?.kind === 'enum' ? (column.enumValues ?? []) : [];
   if (!values.length) problems.push([`${path}.field`, 'requires enum column']);
   const pairs = new Set<string>();
+  const formSources = new Set<string>();
   definition.transitions.forEach((transition, index) => {
     const at = `${path}.transitions.${String(index)}`;
     const pair = `${transition.from}\u0000${transition.to}`;
@@ -172,6 +185,32 @@ export function stateMachineProblems(
     for (const name of names)
       if (!Object.hasOwn(properties, name))
         problems.push([`${at}.${name}`, 'not a top-level command input']);
+    if (transition.form !== undefined) {
+      // ADR-026 §6.3: the form collects the other inputs; the admin fills
+      // id, target and source. The form validator checks the input shapes.
+      const form = context.actionForms?.get(transition.form);
+      if (
+        !form ||
+        form.entity !== definition.entity ||
+        form.command !== transition.command ||
+        form.idInput !== transition.idInput
+      )
+        problems.push([
+          `${at}.form`,
+          'requires action form of the same entity, command and idInput',
+        ]);
+      else if (
+        form.fields.includes(transition.toInput) ||
+        form.fields.includes(transition.expectedFromInput)
+      )
+        problems.push([`${at}.form`, 'target and source are not form fields']);
+      // The detail page picks the edge by the record's state.
+      const source = `${transition.from}\u0000${transition.form}`;
+      if (formSources.has(source))
+        problems.push([`${at}.form`, 'one edge per form and source state']);
+      formSources.add(source);
+      return;
+    }
     // Exactly what the admin sends must be accepted, and only that.
     const sample = {
       [transition.idInput]: '00000000-0000-4000-8000-000000000000',

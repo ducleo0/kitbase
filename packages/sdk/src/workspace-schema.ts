@@ -34,15 +34,38 @@ export const workspaceSchemaOutput = z.object({
           labelKey: z.string(),
           query: z.string().optional(),
           command: z.string().optional(),
-          formMode: z.enum(['create', 'edit']).optional(),
+          formMode: z.enum(['create', 'edit', 'action']).optional(),
           // ADR-019 §3: present only for forms declared with full metadata.
           form: z
             .object({
               // ADR-026 §6.4: present when several forms share entity + mode.
               key: z.string().optional(),
+              // K01-P4: button and dialog title of action and parent forms.
+              labelKey: z.string().optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
               fields: z.array(formField),
+              // ADR-026 §6.3: create form opened from the parent's detail page.
+              parent: z
+                .object({ input: z.string(), entity: z.string() })
+                .optional(),
+              // ADR-026 §6.3, action only: states that show the button.
+              availableWhen: z
+                .object({ field: z.string(), in: z.array(z.string()) })
+                .optional(),
+              // ADR-026 §6.3: enabled board edges that open this action form;
+              // the record's state picks the edge whose inputs the admin fills.
+              transitions: z
+                .array(
+                  z.object({
+                    field: z.string(),
+                    from: z.string(),
+                    to: z.string(),
+                    toInput: z.string(),
+                    expectedFromInput: z.string(),
+                  }),
+                )
+                .optional(),
               // ADR-026 §6.1: child lines of the document.
               lines: z
                 .object({
@@ -85,6 +108,8 @@ export const workspaceSchemaOutput = z.object({
                   idInput: z.string(),
                   toInput: z.string(),
                   expectedFromInput: z.string(),
+                  // ADR-026 §6.3: key of the action form to open first.
+                  form: z.string().optional(),
                 }),
               ),
             })
