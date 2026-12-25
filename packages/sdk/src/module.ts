@@ -358,7 +358,13 @@ export function defineModule<const T extends ModuleManifest>(definition: T): T {
     if (!query.collection) continue;
     const entity = query.collection.entity.split('.')[1] ?? '';
     const table = definition.tables[entity];
-    if (table) bindCollectionOutput(query.collection, table.columns);
+    if (table)
+      bindCollectionOutput(
+        query.collection,
+        table.columns,
+        {},
+        { custom: table.custom === true },
+      );
   }
   const freeze = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return;

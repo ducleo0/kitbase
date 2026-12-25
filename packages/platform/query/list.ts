@@ -4,6 +4,13 @@ import { z } from 'zod';
 import { searchConditions } from './search.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import { textSortCollation } from '../../sdk/src/collection-schema.js';
+import {
+  customFieldKey,
+  planCustomFilter,
+  planCustomSort,
+  type CustomCondition,
+  type QueryField,
+} from '../fields/query.js';
 import type {
   CollectionDefinition,
   CollectionListInput,
@@ -26,6 +33,32 @@ const cursorSchema = z.strictObject({
   h: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const invalidCursor = () => new Error('query.cursor_expired');
+/**
+ * `query.invalid_input` naming the refused input path, so admin can drop a
+ * condition on an archived or unknown custom field (C16-S03 AC5).
+ */
+export const invalidQueryInput = (paths: string[]) =>
+  Object.assign(new Error('query.invalid_input'), { paths });
+
+/** One planned custom field condition as bound SQL on `r.custom`. */
+function customCondition(condition: CustomCondition): RawBuilder<unknown> {
+  const column = sql.ref('r.custom');
+  switch (condition.op) {
+    case 'contains':
+      return sql`(${sql.join(
+        condition.documents.map(
+          (document) => sql`${column} @> ${JSON.stringify(document)}::jsonb`,
+        ),
+        sql` or `,
+      )})`;
+    case 'excludes':
+      return sql`not (${column} @> ${JSON.stringify(condition.document)}::jsonb)`;
+    case 'hasKey':
+      return condition.present
+        ? sql`${column} ? ${condition.key}`
+        : sql`not (${column} ? ${condition.key})`;
+  }
+}
 
 /** Only validated manifest identifiers become SQL identifiers; all values are bound. */
 export async function collectionList<Database>(
@@ -37,16 +70,47 @@ export async function collectionList<Database>(
   namedFilters: Readonly<
     Record<string, Record<string, Record<string, unknown>>>
   > = {},
+  // Active custom fields by key, read by collectionLookup when the input
+  // names any (ADR-021 §5); absent keys are archived or unknown.
+  customFields: ReadonlyMap<string, QueryField> = new Map(),
 ): Promise<CollectionOutput> {
   // Expansion and contextual member/date values are handled by collectionLookup.
   if (input.include?.ext || input.include?.refs)
     throw new Error('query.invalid_input');
+  if (input.include?.custom && !table.custom)
+    throw new Error('query.invalid_input');
   const sort = input.sort ?? definition.defaultSort;
   const field = sort?.field ?? 'id';
   const dir = sort?.dir ?? 'asc';
+  // ADR-025 §7.1: one custom field may order the page, keyed by `id` as well.
+  const sortKey = customFieldKey(field);
+  const sortField =
+    sortKey === undefined ? undefined : customFields.get(sortKey);
+  const customSort =
+    sortField && table.custom ? planCustomSort(sortField) : undefined;
+  // A field archived between two pages expires the cursor (ADR-025 §7.2);
+  // from the first page on it is refused by name (C16-S03 AC5).
+  if (sortKey !== undefined && !customSort)
+    throw input.cursor ? invalidCursor() : invalidQueryInput(['sort.field']);
   // ORDER BY and the keyset comparison share one expression, so text pages
   // follow the Vietnamese ICU order the sort index uses (ADR-024 §3).
   const expression = (alias: string): RawBuilder<unknown> => {
+    if (customSort && sortKey !== undefined) {
+      const custom = sql.ref(`${alias}.custom`);
+      switch (customSort.kind) {
+        case 'text':
+          return sql`(${custom} ->> ${sortKey}) collate ${sql.id(textSortCollation)}`;
+        case 'numeric':
+          return sql`(${custom} -> ${sortKey})::numeric`;
+        case 'time':
+          // Fixed-width UTC text: text order is time order (ADR-025 §7.1).
+          return sql`(${custom} ->> ${sortKey}) collate "C"`;
+        case 'option':
+          return sql`array_position(${customSort.options}::text[], ${custom} ->> ${sortKey})`;
+        case 'flag':
+          return sql`(${custom} ? ${sortKey})`;
+      }
+    }
     const column = sql.ref(`${alias}.${field}`);
     const kind = table.columns[field]?.kind;
     const values = table.columns[field]?.enumValues;
@@ -69,6 +133,16 @@ export async function collectionList<Database>(
   const filterConditions = (filter: Record<string, unknown>) => {
     const conditions: RawBuilder<unknown>[] = [];
     for (const [name, operators] of Object.entries(filter)) {
+      const key = customFieldKey(name);
+      if (key !== undefined) {
+        const customField = table.custom ? customFields.get(key) : undefined;
+        const planned =
+          customField &&
+          planCustomFilter(customField, operators as Record<string, unknown>);
+        if (!planned) throw invalidQueryInput([`filter.${name}`]);
+        conditions.push(...planned.map(customCondition));
+        continue;
+      }
       const column = sql.ref(`r.${name}`);
       for (const [operator, value] of Object.entries(
         operators as Record<string, unknown>,
@@ -140,6 +214,9 @@ export async function collectionList<Database>(
           : undefined,
         q: input.q,
         sort: { field, dir },
+        // ADR-025 §7.2: editing the sorted field's definition between pages
+        // (option order, scale, archive) expires the cursor.
+        ...(sortField ? { sortRevision: sortField.revision } : {}),
       }),
     )
     .digest('hex');
@@ -156,6 +233,10 @@ export async function collectionList<Database>(
     }
   }
   const fields = [...new Set(['id', ...(input.select ?? definition.fields)])];
+  // Read in the same statement as the row (ADR-021 §5).
+  const customValues = input.include?.custom
+    ? sql`, ${sql.ref('r.custom')} as custom`
+    : sql``;
   const matches = input.include?.matches
     ? sql`, array_remove(array[${sql.join(
         Object.entries(namedFilters)
@@ -180,7 +261,7 @@ export async function collectionList<Database>(
     valid: boolean;
   }>`
     with anchor as (select * from ${sql.table(definition.entity)} a where a.workspace_id=${workspaceId} and a.id=${after ?? null}),
-    page as (select ${sql.join(fields.map((name) => (table.columns[name]?.kind === 'datetime' ? sql`to_char(${sql.ref(`r.${name}`)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${sql.ref(name)}` : sql.ref(`r.${name}`))))}${matches}
+    page as (select ${sql.join(fields.map((name) => (table.columns[name]?.kind === 'datetime' ? sql`to_char(${sql.ref(`r.${name}`)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ${sql.ref(name)}` : sql.ref(`r.${name}`))))}${customValues}${matches}
       from ${sql.table(definition.entity)} r where ${where} and ${pageCondition}
       order by ${order} ${sql.raw(dir)} nulls last, r.id ${sql.raw(dir)} limit ${limit + 1})
     select coalesce((select jsonb_agg(to_jsonb(page)) from page), '[]'::jsonb) as items,
@@ -192,6 +273,16 @@ export async function collectionList<Database>(
   if (!row.valid) throw invalidCursor();
   const more = row.items.length > limit;
   const items = row.items.slice(0, limit);
+  // Only keys of active fields: values of archived ones stay stored, unread.
+  if (input.include?.custom)
+    for (const item of items) {
+      const stored = item.custom;
+      item.custom = Object.fromEntries(
+        Object.entries(
+          stored !== null && typeof stored === 'object' ? stored : {},
+        ).filter(([key]) => customFields.has(key)),
+      );
+    }
   const output: CollectionOutput = {
     items,
     nextCursor: more

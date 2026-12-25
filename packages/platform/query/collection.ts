@@ -11,6 +11,8 @@ import { collectionLookupInput } from '../../sdk/src/query.js';
 import { isListCollection } from '../../sdk/src/collection-schema.js';
 import { collectionList } from './list.js';
 import { memberDisplayName } from '../identity/member-names.js';
+import { readQueryCustomFields } from '../fields/commands.js';
+import { customFieldKey, type QueryField } from '../fields/query.js';
 
 /** Identifiers come exclusively from validated, active module metadata. */
 export function collectionLookup<Database>(
@@ -103,6 +105,21 @@ export function collectionLookup<Database>(
           (listInput.include?.matches && named.markRows)
         )
           namedFilters[key] = await resolve(named.filter);
+      // ADR-021 §5: definitions are read once, only when the input names a
+      // custom field, under the same RLS transaction as the rows.
+      const customFields = new Map<string, QueryField>();
+      if (
+        table.custom &&
+        (listInput.include?.custom ||
+          customFieldKey(listInput.sort?.field ?? '') !== undefined ||
+          Object.keys(filter).some((key) => customFieldKey(key) !== undefined))
+      )
+        for (const field of await readQueryCustomFields(
+          db,
+          workspaceId,
+          definition.entity,
+        ))
+          customFields.set(field.key, field);
       result = await collectionList(
         db,
         workspaceId,
@@ -119,6 +136,7 @@ export function collectionLookup<Database>(
             : undefined,
         },
         namedFilters,
+        customFields,
       );
     } else {
       result = { items: [], nextCursor: null };

@@ -209,9 +209,20 @@ export function createWorkspaceModuleAccess(
                   ['query.cursor_expired', 'query.invalid_input'].includes(
                     error.message,
                   )
-                )
-                  results.push({ ok: false, code: error.message });
-                else throw error;
+                ) {
+                  // C16-S03: a refused custom field names its input path.
+                  const paths =
+                    'paths' in error &&
+                    Array.isArray(error.paths) &&
+                    error.paths.every((path) => typeof path === 'string')
+                      ? error.paths
+                      : undefined;
+                  results.push({
+                    ok: false,
+                    code: error.message,
+                    ...(paths ? { paths } : {}),
+                  });
+                } else throw error;
               }
             } catch (error) {
               logger.info({

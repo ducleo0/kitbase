@@ -24,6 +24,12 @@ import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
 } from '../../sdk/src/workspace-schema.js';
+import { isListCollection } from '../../sdk/src/collection-schema.js';
+import {
+  readCustomFieldsByEntity,
+  type CustomFieldDefinition,
+} from '../fields/commands.js';
+import { isSortableCustomKind } from '../fields/query.js';
 
 import { vi } from '../i18n/vi.js';
 
@@ -274,12 +280,74 @@ function boardMetadata(
   };
 }
 
+/** Entities of a module that accept custom fields (ADR-021 §3). */
+export function customEntities(module: ModuleManifest): string[] {
+  return Object.entries(module.tables)
+    .filter(([, table]) => table.custom === true)
+    .map(([name]) => `${module.id}.${name}`);
+}
+
+/**
+ * ADR-021 §5: active fields of each `custom` entity whose list the actor may
+ * read. Kinds this release does not know never reach here (§8.4).
+ */
+function customFieldsMetadata(
+  module: ModuleManifest,
+  allowed: (permission: string) => boolean,
+  definitions: ReadonlyMap<string, readonly CustomFieldDefinition[]>,
+) {
+  const entries = customEntities(module)
+    .filter((entity) =>
+      module.queries.some(
+        (query) =>
+          query.collection?.entity === entity &&
+          isListCollection(query.collection) &&
+          allowed(query.permission),
+      ),
+    )
+    .map(
+      (entity) =>
+        [
+          entity,
+          (definitions.get(entity) ?? []).map((field) => ({
+            key: field.key,
+            kind: field.kind,
+            label: field.label,
+            pii: field.pii,
+            position: field.position,
+            sortable: isSortableCustomKind(field.kind),
+            ...(field.enumValues
+              ? {
+                  enumValues: field.enumValues.map(
+                    ({ value, label, archived, color }) => ({
+                      value,
+                      label,
+                      archived,
+                      color,
+                    }),
+                  ),
+                }
+              : {}),
+            ...(field.scale === undefined ? {} : { scale: field.scale }),
+            ...(field.target === undefined ? {} : { target: field.target }),
+            ...(field.multiple === undefined
+              ? {}
+              : { multiple: field.multiple }),
+          })),
+        ] as const,
+    );
+  return entries.length ? { customFields: Object.fromEntries(entries) } : {};
+}
+
 /** Only active manifests supplied by the workspace gate may reach this projector. */
 export function workspaceSchema(
   modules: readonly ModuleManifest[],
   actor: CommandActor,
   // Effective configuration per module id (ADR-019 §2 optional transitions).
   configs: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map(),
+  // Active custom field definitions by entity (C16-S03); without it the
+  // projection omits `customFields` (pure callers without a database).
+  customFields?: ReadonlyMap<string, readonly CustomFieldDefinition[]>,
 ): WorkspaceSchema {
   const allowed = (permission: string) =>
     actor.kind === 'user' && actor.permissions.has(permission);
@@ -531,6 +599,9 @@ export function workspaceSchema(
     screens: (module.admin?.screens ?? [])
       .filter((screen) => allowed(screen.permission))
       .map(({ id, labelKey }) => ({ id, labelKey })),
+    ...(customFields
+      ? customFieldsMetadata(module, allowed, customFields)
+      : {}),
     ...(() => {
       const references = Object.entries(
         module.admin?.referenceQueries ?? {},
@@ -579,6 +650,21 @@ export const workspaceSchemaQuery = defineQuery({
             context.modules.filter((module) => module.core),
           )
         : new Map<string, Record<string, unknown>>();
-    return workspaceSchema(context.modules, context.actor, configs);
+    // ADR-021 §5: definitions are data, read in the same transaction; they
+    // enter `schemaHash` so admin and agent reload when a field changes.
+    const customFields =
+      context.db && context.workspaceId
+        ? await readCustomFieldsByEntity(
+            context.db,
+            context.workspaceId,
+            context.modules.flatMap(customEntities),
+          )
+        : undefined;
+    return workspaceSchema(
+      context.modules,
+      context.actor,
+      configs,
+      customFields,
+    );
   },
 });
