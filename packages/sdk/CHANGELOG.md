@@ -1,5 +1,17 @@
 # SDK
 
+## C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
+
+- Manifest 1.3: `TableMeta.relationTarget?: { resolve }` (ADR-025 §3.1). Validator đòi `titleField`, truy vấn danh sách của bảng chứa `titleField`, và `resolve` là truy vấn của chính module nhận `{ ids }`, trả `{ items: { id }[] }` không trường nào khác.
+- `CustomFieldsHelper`: `validatePatch` và `write` thành **async** (kiểm id Relation mới gắn); thêm `validateRestore(current, snapshot)` cho hoàn tác từ snapshot. Module gọi phải `await`.
+- Query: `customRelationRef` (`{ id, title, hidden, missing? }`, `title` mang `pii`) và `customRelationRefs` (một ref hoặc mảng). Danh sách trên bảng khai `custom` nhận thêm `refs['custom.<key>']`.
+- `workspaceSchemaOutput`: `modules[].relationTargets?: { entity, labelKey }[]` (ADR-025 §3.2, làm rõ 25/12/2026): bảng khai `relationTarget` của module đang bật, nhãn là `TableMeta.labelKey`. Cộng thêm; có cho mọi người đọc được metadata, vào `schemaHash` (workspace có module `contacts` hoặc `tasks` đổi `schemaHash` một lần khi nâng cấp).
+
+## C16-S05a · id của trường tự thêm và danh sách trường
+
+- `customFieldMetadata` thêm `id` (uuid, bắt buộc): `fieldId` mà `platform.update_custom_field`, `archive_custom_field`, `restore_custom_field` nhận. Cộng thêm vào `workspaceSchemaOutput`; `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp.
+- `customFieldListItem` (= `customFieldMetadata` + `status: 'active' | 'archived'`), `customFieldListOutput` (`{ fields }`) và kiểu `CustomFieldListItem`: output của truy vấn `platform.list_custom_fields`, admin dùng chung kiểu.
+
 ## C05-S19 · đổi trạng thái ngay trên dòng
 
 - View `list` được khai `moveWith: 'stateMachine:<tên>'` (ADR-024 §2, trường optional sẵn có, minor; manifest cũ không đổi). Khi khai, máy được kiểm như máy của kanban (cạnh duy nhất, giá trị enum, lệnh public của module nhận nguồn admin, inverse dạng command, ba input, cạnh có `form`), trừ hai điểm: `field` của máy phải nằm trong `columns` của list (`must be a column of the list`) thay cho `groupBy`, và không có giới hạn 19 cột. Máy khác entity: `must match the list entity`.

@@ -891,6 +891,38 @@ describe('undoing an edit (AC5, ADR-025 §3.6)', () => {
 });
 
 describe('target module off (AC6, ADR-025 §3.2)', () => {
+  it('lists valid targets of active modules for every metadata reader (làm rõ 25/12/2026)', async () => {
+    const id = await workspace();
+    const targets = async (actor?: UserActor) => {
+      const result = await read(id, 'platform.get_workspace_schema', {}, actor);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      const data = result.data as unknown as {
+        modules: {
+          id: string;
+          relationTargets?: { entity: string; labelKey: string }[];
+        }[];
+      };
+      return Object.fromEntries(
+        data.modules.map((module) => [module.id, module.relationTargets]),
+      );
+    };
+    const expected = {
+      contacts: [
+        { entity: 'contacts.contact', labelKey: 'contacts.module.label' },
+      ],
+      tasks: [{ entity: 'tasks.task', labelKey: 'tasks.module.label' }],
+    };
+    expect(await targets()).toMatchObject(expected);
+    // Staff who cannot read contacts still sees the structure, no data.
+    expect(await targets(staff('identity.view_workspace'))).toMatchObject(
+      expected,
+    );
+    await applied(id, 'platform.uninstall_module', { moduleId: 'tasks' });
+    const off = await targets();
+    expect(off).not.toHaveProperty('tasks');
+    expect(off.contacts).toEqual(expected.contacts);
+  });
+
   it('hides the field and refuses writes; turning it back on shows the same value', async () => {
     const id = await workspace();
     const field = await relation(id, 'contacts.contact', 'tasks.task', true);

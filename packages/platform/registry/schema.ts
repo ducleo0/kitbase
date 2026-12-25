@@ -31,7 +31,7 @@ import {
   readCustomFieldsByEntity,
   type CustomFieldDefinition,
 } from '../fields/commands.js';
-import { isSortableCustomKind } from '../fields/query.js';
+import { customFieldMetadataItem } from '../fields/metadata.js';
 
 import { vi } from '../i18n/vi.js';
 
@@ -319,35 +319,28 @@ function customFieldsMetadata(
         [
           entity,
           visibleCustomFields(definitions.get(entity) ?? [], modules).map(
-            (field) => ({
-              key: field.key,
-              kind: field.kind,
-              label: field.label,
-              pii: field.pii,
-              position: field.position,
-              sortable: isSortableCustomKind(field.kind),
-              ...(field.enumValues
-                ? {
-                    enumValues: field.enumValues.map(
-                      ({ value, label, archived, color }) => ({
-                        value,
-                        label,
-                        archived,
-                        color,
-                      }),
-                    ),
-                  }
-                : {}),
-              ...(field.scale === undefined ? {} : { scale: field.scale }),
-              ...(field.target === undefined ? {} : { target: field.target }),
-              ...(field.multiple === undefined
-                ? {}
-                : { multiple: field.multiple }),
-            }),
+            customFieldMetadataItem,
           ),
         ] as const,
     );
   return entries.length ? { customFields: Object.fromEntries(entries) } : {};
+}
+
+/**
+ * ADR-025 §3.2 (làm rõ 25/12/2026): the tables of an active module that
+ * declare `relationTarget`, with their label, for the admin's target picker
+ * and the label of an existing field's target. Structure only, no data, so
+ * not filtered by permission; `define_custom_field` stays the gate.
+ */
+function relationTargetsMetadata(module: ModuleManifest) {
+  const targets = Object.entries(module.tables)
+    .filter(([, table]) => table.relationTarget)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([table, meta]) => ({
+      entity: `${module.id}.${table}`,
+      labelKey: meta.labelKey,
+    }));
+  return targets.length ? { relationTargets: targets } : {};
 }
 
 /** Only active manifests supplied by the workspace gate may reach this projector. */
@@ -613,6 +606,7 @@ export function workspaceSchema(
     ...(customFields
       ? customFieldsMetadata(module, allowed, customFields, modules)
       : {}),
+    ...relationTargetsMetadata(module),
     ...(() => {
       const references = Object.entries(
         module.admin?.referenceQueries ?? {},

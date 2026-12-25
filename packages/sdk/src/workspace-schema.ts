@@ -21,9 +21,11 @@ const quoteColumn = z.object({
 });
 /**
  * ADR-021 §5, ADR-025 §1, §7.1: an active workspace custom field. `label` and
- * option labels are business data shown as typed, not copy keys.
+ * option labels are business data shown as typed, not copy keys. `id` is the
+ * `fieldId` the field management commands take (ADR-021 "Làm rõ" 25/12/2026).
  */
 export const customFieldMetadata = z.object({
+  id: z.uuid(),
   key: z.string(),
   kind: z.string(),
   label: z.string(),
@@ -44,6 +46,18 @@ export const customFieldMetadata = z.object({
   target: z.string().optional(),
   multiple: z.boolean().optional(),
 });
+/**
+ * `platform.list_custom_fields` (ADR-021 "Làm rõ" 25/12/2026, #269): every
+ * field of one entity, active ones (by `position`, `key`) then archived ones
+ * (by `key`). Owner-only; never part of `schemaHash`.
+ */
+export const customFieldListItem = customFieldMetadata.extend({
+  status: z.enum(['active', 'archived']),
+});
+export const customFieldListOutput = z.object({
+  fields: z.array(customFieldListItem),
+});
+export type CustomFieldListItem = z.infer<typeof customFieldListItem>;
 export const workspaceSchemaOutput = z.object({
   schemaHash: z.string(),
   modules: z.array(
@@ -221,6 +235,12 @@ export const workspaceSchemaOutput = z.object({
       // read, its active fields in display order (empty array when none).
       customFields: z
         .record(z.string(), z.array(customFieldMetadata))
+        .optional(),
+      // ADR-025 §3.2 (làm rõ 25/12/2026): tables of this active module a
+      // Relation field may point to, with the table label. No data; shown to
+      // every reader of the module's metadata.
+      relationTargets: z
+        .array(z.object({ entity: z.string(), labelKey: z.string() }))
         .optional(),
       // ADR-019 §4: only entities whose title query the actor may read.
       references: z

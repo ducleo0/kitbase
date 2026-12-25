@@ -678,6 +678,10 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.invalid_money` | Nhập số tiền theo đồng, chỉ gồm chữ số. |
 | `admin.invalid_long` | Không được quá {max} ký tự. |
 | `admin.kit_group` | bộ {kit} |
+| `admin.option_search` | Tìm lựa chọn |
+| `admin.field_moved` | Đã chuyển trường {name} tới vị trí {n} |
+| `admin.field_move_error` | Chưa chuyển được trường {name}. Kiểm tra kết nối rồi thử lại. |
+| `admin.custom_too_large` | Các trường tự thêm của bản ghi này đã quá dài. Rút ngắn bớt nội dung rồi lưu. |
 | `admin.demo.twenty_title` | C05: Admin kiểu bảng tính (đề xuất #232) |
 | `admin.demo.retail.kit` | Bán lẻ |
 | `admin.demo.retail.products` | Sản phẩm |
@@ -763,6 +767,16 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.demo.other` | Màn lõi dùng mẫu đã duyệt C01, C03 và C06. Mở Liên hệ hoặc Công việc để thử admin tự sinh. |
 | `admin.demo.no_modules_body` | Chưa có ứng dụng đang bật. Vào Ứng dụng để bắt đầu. |
 | `admin.demo.signs` | Ước lượng tổng đơn hàng, Ỷ, ỹ |
+
+Bổ sung khi soát trước C16-S06 đến S09 (25/12/2026, `flows/C05.md` mục "Soát trước C16-S06 đến S09"): `admin.option_search` là ô tìm trong lớp chọn nhiều của Multi-select (Relation giữ `admin.search`); `admin.field_moved`, `admin.field_move_error` là toast sau Chuyển lên/Chuyển xuống ở trang Trường dữ liệu (admin điền `{name}`, `{n}` từ danh sách đang hiện, không lấy từ lời từ chối); `admin.custom_too_large` cho mã `platform.custom_field.too_large`.
+
+Mã từ chối của lõi cho giá trị trường tự thêm (ADR-021 §4, ADR-025) dùng khoá có sẵn, không thêm khoá trùng chữ:
+
+| Mã từ chối | Dùng khoá |
+|---|---|
+| Mã `platform.custom_field.relation_unavailable` (C16-S07 ca 5) | `admin.choice_gone`, hiện tại ô, mở lại lớp chọn được |
+| Mã `platform.custom_field.invalid_<kiểu>` khi máy chủ từ chối (C16-S06) | Câu admin kiểm trước khi gửi cho cùng kiểu: `admin.invalid_number`, `admin.invalid_whole`, `admin.invalid_decimals`, `admin.invalid_money`, `admin.invalid_link`, `admin.invalid_email`, `admin.invalid_long`; Select, Multi-select, Rating, Relation dùng `admin.choice_gone`; kiểu khác dùng câu chung của ô (ADR-019 §8.1) |
+| Mã `platform.custom_field.too_large` | `admin.custom_too_large` |
 
 ## K01 · Quản lý bán hàng: luồng và màn mới (`sales.*`, `orders.*`, `inventory.*`, `purchasing.*`, `cashbook.*`, `catalog.*`)
 
@@ -1001,7 +1015,7 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.error.no_lines` | Thêm ít nhất một món vào đơn. |
 | `orders.error.qty` | Số lượng phải là số nguyên lớn hơn 0. |
 | `orders.error.price` | Đơn giá không được âm. |
-| `orders.error.stopped` | {name} đã ngừng bán. Bỏ món này hoặc chọn món khác. |
+| `orders.error.stopped` | Món này đã ngừng bán. Bỏ món này hoặc chọn món khác. |
 | `orders.error.discount_over` | Giảm giá không được lớn hơn tiền hàng {amount}. |
 | `orders.error.percent` | Nhập phần trăm từ 0 đến 100. |
 | `orders.error.fee` | Phí giao không được âm. |
@@ -1344,17 +1358,19 @@ Tồn kho, S04 và S05 (`inventory.*`):
 | `inventory.ledger.actor` | Người làm |
 | `inventory.ledger_empty` | Chưa có biến động nào. |
 | `inventory.ledger_note` | Sổ chỉ ghi thêm, không sửa hay xoá được. Ghi sai thì điều chỉnh bằng một dòng mới. |
-| `inventory.error.opening_exists` | {name} đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm. |
-| `inventory.error.untracked` | {name} đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước. |
+| `inventory.error.opening_exists` | Biến thể này đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm. |
+| `inventory.error.untracked` | Biến thể này đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước. |
 | `inventory.untracked_note` | Biến thể này không theo dõi tồn nên không có số tồn. |
 | `inventory.error.opening_qty` | Nhập số nguyên lớn hơn 0. |
 | `inventory.adjust.reason_required` | Chọn lý do điều chỉnh. |
+| `inventory.error.insufficient_stock` | Chưa làm được vì không đủ hàng có thể bán. Bớt số lượng, đổi món hoặc nhập thêm hàng rồi thử lại. |
+| `inventory.error.later_movement_exists` | Chưa hoàn tác được vì hàng này đã có biến động tồn sau lần đó. Ghi sai thì điều chỉnh tồn bằng một dòng mới. |
 
 Đơn hàng, S06 đến S12 (`orders.*`):
 
 | Khoá | Chữ |
 |---|---|
-| `orders.error.line_invalid` | {name} không còn chọn được. Tải lại rồi chọn món khác. |
+| `orders.error.line_invalid` | Món này không còn chọn được. Tải lại rồi chọn món khác. |
 | `orders.error.contact_denied` | Bạn chưa có quyền tạo liên hệ. Bỏ chọn Lưu người nhận thành liên hệ mới, đơn vẫn lưu được. |
 | `orders.done.contact` | Đã tạo liên hệ mới cùng đơn. |
 | `orders.error.status_locked` | Đơn {code} đang ở trạng thái {status} nên không sửa dòng được. |
@@ -1365,6 +1381,7 @@ Tồn kho, S04 và S05 (`inventory.*`):
 | `orders.done.shipping_saved` | Đã lưu thông tin giao đơn {code} |
 | `orders.field.completed_at` | Hoàn thành lúc |
 | `orders.field.pay_date` | Ngày thu |
+| `orders.field.overpaid` | Thu thừa |
 | `orders.error.collect_cancelled` | Đơn đã huỷ nên không ghi thu thêm được. |
 | `orders.error.return_not_completed` | Chỉ trả hàng được khi đơn đã hoàn thành. Đơn chưa giao thì huỷ hoặc sửa dòng. |
 | `orders.error.refund_unpaid` | Đơn chưa thu đồng nào nên không có gì để hoàn. |
@@ -1438,5 +1455,7 @@ Dùng khoá có sẵn, không thêm khoá mới (cùng chữ, một nơi giữ):
 | Thiếu quyền, rỗng, lỗi tải, không có kết quả | `admin.denied`, `admin.empty`, `admin.load_error`, `admin.no_results` |
 | Khai báo P2 (số chứng từ, cột suy ra, hoàn tác lồng) | Không có chữ giao diện mới; lỗi `workspace.forbidden` dùng `workspace.forbidden.*` |
 | Nhãn đã có đủ cho S18 ca 5 (Nhân viên ẩn khối, không hiện số 0) | Không cần khoá mới |
+
+Soát trước K01-S04 đến S10 (25/12/2026, `flows/K01.md` mục "Soát trước S04 đến S10"): thêm `inventory.error.insufficient_stock`, `inventory.error.later_movement_exists` (mã từ chối ADR-026 §2.2, §3.3, trước đây chưa có chữ) và nhãn cột `orders.field.overpaid` (cột thu thừa trên trang đơn; `orders.overpaid` có `{amount}` chỉ dùng khi chữ do module tự dựng). Bỏ `{name}` khỏi `inventory.error.opening_exists`, `inventory.error.untracked`, `orders.error.stopped`, `orders.error.line_invalid`: admin hiện lời từ chối nguyên văn, không điền chỗ trống, và lời từ chối không mang tên (ADR-019 §4, như `catalog.variant.in_use` ở #241); lỗi dòng hiện dưới đúng dòng nên không cần tên.
 
 Khoá đổi hoặc bỏ: không bỏ khoá nào. Đổi chữ một khoá: `orders.search` thành "Tìm theo mã đơn, mã vận đơn, tên hoặc số điện thoại" (S09 ca 7 tìm theo mã vận đơn). Đã sửa cả demo `screens/K01-demo.html`.
