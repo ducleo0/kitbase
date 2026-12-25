@@ -1,7 +1,7 @@
 # ADR-023 · Nâng phiên bản, sao lưu và khôi phục bản tự host (C14)
 
 Trạng thái: **đã duyệt** 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, sau lượt soát độc lập của Tech Lead ở PR #212). P1–P5 đã chốt, xem mục "Quyết định của product owner".
-Ngày: 23/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` và spec C14 (PR #209) · làm rõ 24/12/2026 theo PR #228 (§6 ai nhận mật khẩu `kitbase_backup`, §8 ai dọn `ops_run`; không đổi hướng)
+Ngày: 23/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` và spec C14 (PR #209) · làm rõ 24/12/2026 theo PR #228 (§6 ai nhận mật khẩu `kitbase_backup`, §8 ai dọn `ops_run`; không đổi hướng) · làm rõ 25/12/2026 theo PR #279 (§7 thứ tự bước 4–5: dừng dịch vụ rồi mới sao lưu `pre-restore`; không đổi hướng)
 Issue: #167 · Nguồn: PDR-005, `docs/product/roadmap.md` §2 M2, §3; spec C14 `docs/product/epics/C14-van-hanh-tu-host/` (PR #209: mục "Quyết định" C14-Q1–Q5, N56–N62)
 Dựa trên: ADR-022 (đóng gói và cài đặt, **đã duyệt** 23/12/2026, PR #172). Điểm dùng tới ghi ở mục "Điểm dùng từ ADR-022".
 Bổ sung: ADR-003 §3 (role `kitbase_backup`, ngoại lệ `BYPASSRLS` có giới hạn), ADR-016 §5–§6 (trả lời phần giao cho C14, bỏ `kitbase_registry`), ADR-017 §5 (báo động chỉ đọc trên máy, không gửi ra ngoài ở C14), ADR-022 §1 (dịch vụ thứ sáu `backup`), §4 (biến mới). Thay phần "sao lưu" của ADR-008 (giữ chỗ, chưa viết) cho bản tự host.
@@ -269,13 +269,15 @@ Test T2 đổi thành: `kitbase_app`, `kitbase_sys` không `BYPASSRLS`; `kitbase
 1. Kiểm file: có `.json` đi kèm, SHA-256 khớp, `pg_restore --list` đọc được.
 2. Kiểm phiên bản: phiên bản dữ liệu của bản sao lưu ≤ bản đang cài (`restore.backup_newer`: nâng bản cài lên trước) và ≥ `minUpgradeFrom` của bản đang cài (`restore.backup_too_old`: in phiên bản cần cài để khôi phục, sau đó nâng lần lượt). File không phải bản sao lưu Kitbase (thiếu `.json` hoặc sai dạng) thì `restore.not_kitbase`. Mọi từ chối ở bước 1–2 xảy ra **trước khi đổi gì** (S02 ca 4).
 3. In thời điểm sao lưu (giờ Việt Nam), phiên bản, và cảnh báo: mọi thay đổi sau thời điểm đó **của mọi workspace** bị mất, kể cả thay đổi thành viên và quyền. Bắt gõ tên miền của bản cài để xác nhận.
-4. Sao lưu database đang dùng (loại `pre-restore`). Database hỏng không sao lưu được thì phải chạy lại với `--skip-current-backup` (in cảnh báo lần nữa).
-5. Dừng `caddy`, `api`, `workers`, `backup`.
+4. Dừng `caddy`, `api`, `workers`, `backup`.
+5. Sao lưu database đang dùng (loại `pre-restore`). Sao lưu lỗi thì bật lại dịch vụ, báo `restore.current_backup_failed`, không đổi gì. Database hỏng không sao lưu được thì phải chạy lại với `--skip-current-backup` (in cảnh báo lần nữa).
 6. Tạo database `kitbase_restore`; chạy `migrate bootstrap` của image đang cài trên database đó (tạo role nếu thiếu, với mật khẩu từ `kitbase.env` hiện tại; cấp quyền cấp database); `pg_restore --single-transaction --exit-on-error`.
 7. Chạy `migrate` trên `kitbase_restore`: bản sao lưu cũ hơn thì migration còn thiếu chạy luôn (cùng đường với `upgrade`); đăng ký snapshot; kiểm workspace (§5); kiểm khởi động.
 8. **Thu hồi mọi phiên đăng nhập và mã đăng nhập chưa dùng** trong `kitbase_restore` (xoá `auth.session`, `auth.verification`): phiên bị thu hồi sau thời điểm sao lưu không được sống lại, liên kết hay mã đăng nhập cấp trước lúc khôi phục không dùng được (S02 ca 7). Mọi người đăng nhập lại bằng email.
 9. Đổi tên: `kitbase` → `kitbase_before_restore_<thời điểm>`, `kitbase_restore` → `kitbase`.
 10. Bật dịch vụ, chờ khoẻ, ghi `ops_run`, rồi sao lưu ngay một bản `manual` (điểm mốc mới).
+
+*Làm rõ 25/12/2026 (PR #279, hiện thực C14-S02):* bản đầu ghi sao lưu `pre-restore` trước rồi mới dừng dịch vụ; nay đổi thành dừng trước, sao lưu sau, giống §2 nâng phiên bản (bước 3 dừng, bước 4 sao lưu). Lý do: dừng rồi mới sao lưu thì bản `pre-restore` khớp đúng dữ liệu sắp bị thay, không sót thay đổi ghi vào giữa lúc sao lưu và lúc dừng. Ca lỗi giữ nguyên: sao lưu lỗi thì bật lại dịch vụ trên database cũ, chưa đổi gì.
 
 Lỗi ở bước 6–8: xoá `kitbase_restore`, bật lại dịch vụ trên database cũ chưa bị đụng tới. **Database đang dùng không bị sửa cho tới bước 9**, nên chạy lại `restore` luôn an toàn. `kitbase_before_restore_*` giữ một bản, xoá bằng `./kitbase cleanup` hoặc ở lần khôi phục thành công sau.
 
