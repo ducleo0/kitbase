@@ -3,7 +3,12 @@ import { z } from 'zod';
 import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
-import { detailActions, type DetailAction } from './form-actions.js';
+import {
+  arrangeActions,
+  detailActions,
+  dialogHeading,
+  type DetailAction,
+} from './form-actions.js';
 import { RecordForm } from './record-form.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
@@ -34,6 +39,7 @@ export function RecordDetail({
   onOpen,
   onEdit,
   editView,
+  embedded = false,
   actions = [],
   parents = [],
   onActed,
@@ -47,6 +53,8 @@ export function RecordDetail({
   onOpen: (entity: string, id: string) => void;
   editView?: View | undefined;
   onEdit?: (() => void) | undefined;
+  /** C05-S17: shown inside the quick-view panel, no Back button, no page h1. */
+  embedded?: boolean | undefined;
   /** ADR-026 §6.3: action forms of this entity the actor may run. */
   actions?: readonly View[] | undefined;
   /** ADR-026 §6.3: create forms of child records whose parent is this entity. */
@@ -54,7 +62,12 @@ export function RecordDetail({
   /** A form saved: the toast text and run to undo. */
   onActed?: ((done: { runId: string; text: string }) => void) | undefined;
   /** A parent form with lines opens as a page (components/K01 §1). */
-  onAddPage?: ((form: View, parentTitle: string) => void) | undefined;
+  onAddPage?:
+    | ((
+        form: View,
+        parent: { title: string; row: Record<string, unknown> },
+      ) => void)
+    | undefined;
 }) {
   // The record as the button saw it: a metadata reload re-reads the page
   // but must not reset the open form (K01-P4 ca 5).
@@ -66,6 +79,7 @@ export function RecordDetail({
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [paging, setPaging] = useState<number>();
@@ -73,6 +87,7 @@ export function RecordDetail({
     const controller = new AbortController();
     setBusy(true);
     setError(false);
+    setDenied(false);
     setRecord(undefined);
     setRelated([]);
     void (async () => {
@@ -101,7 +116,13 @@ export function RecordDetail({
       );
       if (controller.signal.aborted) return;
       const first = result.results[0];
-      if (!first?.ok) throw new Error('detail.failed');
+      if (!first?.ok) {
+        if (first?.code === 'workspace.forbidden') {
+          setDenied(true);
+          return;
+        }
+        throw new Error('detail.failed');
+      }
       setRecord(first.data.items[0]);
       setRelated(
         result.results
@@ -172,6 +193,7 @@ export function RecordDetail({
   const columns = view.columns ?? [];
   const title = columns.find((column) => column.field === view.titleField);
   const status = columns.find((column) => column.kind === 'enum');
+  const Heading = embedded ? 'h2' : 'h1';
   const titleOf = (row: Record<string, unknown>) =>
     title
       ? formatAdminValue(title, row)
@@ -179,13 +201,20 @@ export function RecordDetail({
         ? formatAdminValue({ field: view.titleField, kind: 'text' }, row)
         : vi['admin.detail'];
   const offered = record ? detailActions(record, actions, parents) : [];
-  const [primary, ...others] = offered;
+  // K01-P5: a danger form is never primary; it closes the "…" menu.
+  const { primary, more: others, danger } = arrangeActions(offered);
+  const menu = [...others, ...danger];
   const label = (action: DetailAction) =>
     adminLabel(action.view.form?.labelKey);
   function start(action: DetailAction) {
     setMenuOpen(false);
     if (action.view.form?.lines && action.view.formMode === 'create')
-      onAddPage?.(action.view, record ? titleOf(record) : '');
+      onAddPage?.(
+        action.view,
+        record
+          ? { title: titleOf(record), row: record }
+          : { title: '', row: {} },
+      );
     else if (record) setActing({ ...action, record });
   }
   /**
@@ -221,9 +250,11 @@ export function RecordDetail({
   }
   return (
     <section className="collection-page record-detail">
-      <Button onClick={onBack}>{vi['admin.back']}</Button>
+      {!embedded && <Button onClick={onBack}>{vi['admin.back']}</Button>}
       {busy ? (
         <p role="status">{vi['common.loading']}</p>
+      ) : denied ? (
+        <p role="alert">{vi['admin.denied']}</p>
       ) : error ? (
         <div role="alert">
           <p>{vi['admin.load_error']}</p>
@@ -236,22 +267,24 @@ export function RecordDetail({
           </Button>
         </div>
       ) : !record ? (
-        <h1>{vi['admin.missing']}</h1>
+        <Heading>{vi['admin.missing']}</Heading>
       ) : (
         <>
           <header className="record-header">
-            <h1>{titleOf(record)}</h1>
-            {primary && (
+            <Heading>{titleOf(record)}</Heading>
+            {(primary !== undefined || menu.length > 0) && (
               <div className="record-commands">
-                <Button
-                  tone="primary"
-                  onClick={() => {
-                    start(primary);
-                  }}
-                >
-                  {label(primary)}
-                </Button>
-                {others.length > 0 && (
+                {primary && (
+                  <Button
+                    tone="primary"
+                    onClick={() => {
+                      start(primary);
+                    }}
+                  >
+                    {label(primary)}
+                  </Button>
+                )}
+                {menu.length > 0 && (
                   <Button
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
@@ -419,6 +452,21 @@ export function RecordDetail({
               {label(action)}
             </Button>
           ))}
+          {others.length > 0 && danger.length > 0 && (
+            <hr className="menu-separator" />
+          )}
+          {danger.map((action) => (
+            <Button
+              key={`${action.view.entity}:${action.view.form?.key ?? ''}`}
+              role="menuitem"
+              className="menu-danger"
+              onClick={() => {
+                start(action);
+              }}
+            >
+              {label(action)}
+            </Button>
+          ))}
         </Menu>
       )}
       {acting && schema && (
@@ -427,9 +475,13 @@ export function RecordDetail({
           view={acting.view}
           schema={schema}
           fixed={acting.fixed}
+          source={{ row: acting.record, title: titleOf(acting.record) }}
           dialog={{
-            title: label(acting),
-            subtitle: titleOf(acting.record),
+            ...dialogHeading(
+              acting.view.form,
+              adminLabel,
+              titleOf(acting.record),
+            ),
             submit: label(acting),
             conflict: () => conflict(acting, acting.record),
           }}

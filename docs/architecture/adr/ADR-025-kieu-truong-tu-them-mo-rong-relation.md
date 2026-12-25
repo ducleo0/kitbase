@@ -1,6 +1,7 @@
 # ADR-025 · Trường tự thêm: thêm kiểu dữ liệu và Relation (liên kết tới bản ghi khác)
 
 Trạng thái: **đã duyệt** 24/12/2026 (product owner, #232): Q1–Q5 theo đề xuất, thêm Q6 cho sắp xếp theo trường tự thêm (§7). Chưa áp dụng vào sản phẩm; hiện thực theo §5.
+Làm rõ 25/12/2026 (#267, PR #312): index GIN `custom` không được dùng dưới RLS; giữ thiết kế, ngưỡng 200.000 dòng một workspace, chi tiết và số đo ở đầu [ADR-021](ADR-021-truong-workspace-tu-them.md). Sửa §2, §6, §7.3 và "Khi nào xem lại" cho khớp.
 Ngày: 2026-12-24
 Nguồn: [issue #232](https://github.com/ducleo0/kitbase/issues/232), quyết định của product owner 24/12/2026 (thêm Multi-select, Date and Time, Link, số thập phân, Rating, Relation; bổ sung `int`/`money`/`bool` và màu lựa chọn; kéo C16 lên đợt này); câu hỏi UX Q3, Q4, Q5 trên #232; nền `cdcc100`.
 Liên quan: [ADR-021](ADR-021-truong-workspace-tu-them.md) §1–§6, §8, §10 (bổ sung), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md) §2–§4 (dùng lại), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §3, §5, §7, [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md) §1, §4, [ADR-009](ADR-009-truy-van-api-doc.md) §4 (`refs`), [ADR-020](ADR-020-phuc-hoi-doc-collection-khi-phu-thuoc-tat.md), [ADR-002](ADR-002-lop-lenh.md) §8, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §7.
@@ -83,7 +84,7 @@ Chọn **R4**.
 - Giá trị trống vẫn là **không có khoá** (ADR-021 §2); mảng rỗng cũng là xoá khoá.
 - `bool` không phân biệt "chưa đặt" và "Không": khớp ô tích trên giao diện, giữ một dạng lưu duy nhất nên lọc không có trường hợp lạ.
 - `number` gộp số nguyên và số thập phân bằng `scale` (0 = số nguyên), vì Twenty và demo chỉ có một kiểu "Number". Không dùng tên `int` của `ColumnMeta`: trường tự thêm có danh sách kiểu riêng; kiểu trùng tên với `ColumnMeta` giữ đúng nghĩa (`text`, `longtext`, `money`, `bool`, `date`, `datetime`, `enum`, `phone`, `email`). Câu "dùng đúng tên `ColumnMeta.kind`" ở ADR-021 §2 hiểu theo nghĩa này. `relation` cố ý khác tên `ref` vì không có khoá ngoại.
-- `eq`/`in` dịch sang `custom @> jsonb_build_object(key, giá trị)` (mảng thì bọc mảng một phần tử), nhiều giá trị là `OR` của các `@>`; `isNull` là `NOT (custom ? key)`. Cả hai dùng index GIN `jsonb_ops` sẵn có (ADR-021 §3), **không** đổi sang `jsonb_path_ops` (không hỗ trợ `?`). `eq: false` của `bool` là `NOT custom @> {key: true}`. `in` tối đa 20 giá trị.
+- `eq`/`in` dịch sang `custom @> jsonb_build_object(key, giá trị)` (mảng thì bọc mảng một phần tử), nhiều giá trị là `OR` của các `@>`; `isNull` là `NOT (custom ? key)`. Index GIN `jsonb_ops` của ADR-021 §3 giữ nguyên, **không** đổi sang `jsonb_path_ops` (không hỗ trợ `?`); dưới RLS hai phép này không dùng index đó (làm rõ 25/12/2026, ADR-021 đầu văn bản). `eq: false` của `bool` là `NOT custom @> {key: true}`. `in` tối đa 20 giá trị.
 - Số JSON trong Postgres là `numeric` nên `eq` của `number`/`money` so chính xác.
 - Input `custom` (ADR-021 §4) nới kiểu: `Record<string, string | number | boolean | string[] | null>`. Lõi chuẩn hoá về dạng lưu ở bảng trên trước khi ghi; định dạng hiển thị (dấu chấm nghìn, `₫`) là việc của admin, API không nhận chuỗi đã định dạng.
 - Lỗi theo kiểu dùng khoá `platform.custom_field.invalid_<kind>` (ADR-021 §4), thêm `platform.custom_field.relation_unavailable` cho mục 3.
@@ -178,7 +179,7 @@ Bước 1–4 không phụ thuộc Relation; bước 6 làm được các kiểu
 - Trường `archived` và trường của module nguồn đang tắt vẫn chặn xoá đích; liên kết tới chính mình không chặn xoá chính nó.
 - Hoàn tác sửa bị từ chối khi đích trong snapshot đã bị xoá hoặc không còn quyền; hoàn tác khi chỉ bỏ liên kết thì qua.
 - Module đích tắt: trường ẩn, ghi bị từ chối, bật lại thấy nguyên giá trị.
-- `EXPLAIN` của nhánh dò ngược dùng index GIN; `referencing_entities` p95 < 50 ms với 30 trường Relation trỏ tới cùng bảng trên fixture ADR-009.
+- `referencing_entities` p95 < 50 ms với 30 trường Relation trỏ tới cùng bảng trên fixture ADR-009, đo bằng vai `kitbase_app` (làm rõ 25/12/2026: bỏ yêu cầu `EXPLAIN` dùng GIN, dưới RLS không đạt được; nhánh dò ngược gộp mọi trường Relation của một bảng nguồn vào **một** câu `EXISTS … (custom @> … OR …)` để quét dòng của workspace một lần, không một câu mỗi trường). Đo thô trước S04 (Postgres local, máy đang tải): 1 trường ~15 ms, 30 trường gộp ~100 ms ở 50.000 dòng, tức dự kiến **vượt 50 ms**; S04 đo thật rồi theo "Khi nào xem lại": Tech Lead quyết hướng trước khi S04 merge.
 
 ### 7. Sắp xếp theo trường tự thêm (Q6; thay "chưa sắp" của ADR-021 §5)
 
@@ -205,7 +206,7 @@ Bước 1–4 không phụ thuộc Relation; bước 6 làm được các kiểu
 
 #### 7.3 Index và hiệu năng
 
-- **Không có index btree theo từng trường.** Index theo biểu thức `custom ->> 'khoá'` phải tạo lúc người dùng thêm trường, tức DDL lúc chạy, trái ADR-021 A1 (mọi bản cài cùng schema). Câu sắp dùng index `workspace_id` có sẵn (và GIN nếu có lọc trường tự thêm), tính biểu thức cho các dòng khớp bộ lọc rồi lấy `limit + 1` dòng đầu bằng top-N heapsort; không sắp toàn bộ.
+- **Không có index btree theo từng trường.** Index theo biểu thức `custom ->> 'khoá'` phải tạo lúc người dùng thêm trường, tức DDL lúc chạy, trái ADR-021 A1 (mọi bản cài cùng schema). Câu sắp dùng index có `workspace_id` sẵn có (dưới RLS **không** dùng GIN kể cả khi có lọc trường tự thêm, làm rõ 25/12/2026), tính biểu thức cho các dòng khớp bộ lọc rồi lấy `limit + 1` dòng đầu bằng top-N heapsort; không sắp toàn bộ.
 - Ước lượng: 50.000 dòng một workspace (ngưỡng ADR-009) là một lượt quét các dòng của workspace và tính một biểu thức JSONB mỗi dòng. Cột `custom` ≤ 16 KB, thường nhỏ hơn 2 KB nên nằm ngay trong dòng. Mục tiêu giữ nguyên ADR-009 §8: **p95 < 300 ms** cho 25 dòng, có một điều kiện lọc, sắp theo một trường tự thêm, trên fixture 50.000 dòng với 20 trường tự thêm có dữ liệu. Đo riêng `text` (`vi-x-icu` là phép so chậm nhất) và `number`. `statement_timeout` 3 giây của ADR-009 vẫn chặn trường hợp xấu.
 - Không có index nên đổi phiên bản ICU khi nâng image Postgres không cần `REINDEX` cho phần này (khác ADR-024 §3); thứ tự chỉ đổi theo ICU mới, không có dữ liệu nào phải sửa.
 - Vượt mục tiêu thì xem "Khi nào xem lại": chuyển sang bảng giá trị có kiểu theo module (ADR-021 A4), có index btree theo kiểu, hợp đồng §2 và §7.1 giữ nguyên.
@@ -248,7 +249,7 @@ Product owner duyệt Q1–Q5 theo đề xuất (in đậm) và thêm Q6.
 
 ## Khi nào xem lại
 
-- p95 sắp theo trường tự thêm > 300 ms trên fixture §7.3, hoặc một bảng > 50.000 dòng mỗi workspace có người sắp theo trường tự thêm thường xuyên; hoặc cần lọc khoảng theo Number/Currency/Rating/Date/Date and Time: chuyển ADR-021 A4 (index btree theo kiểu), giữ hợp đồng.
+- p95 lọc hoặc sắp theo trường tự thêm > 300 ms trên fixture §7.3, hoặc một bảng > 50.000 dòng mỗi workspace có người sắp theo trường tự thêm thường xuyên, hoặc một bảng có `custom` > 200.000 dòng mỗi workspace (làm rõ 25/12/2026); hoặc cần lọc khoảng theo Number/Currency/Rating/Date/Date and Time: chuyển ADR-021 A4 (index btree theo kiểu), giữ hợp đồng.
 - Cần sắp theo Relation hoặc Multi-select: ADR mới.
 - `platform.referencing_entities` p95 > 50 ms, hoặc một bảng bị > 30 trường Relation trỏ tới: thêm bảng chỉ mục ngược do lõi duy trì, hoặc chuyển A4 có khoá ngoại.
 - Module của bên thứ ba (N26): xem lại việc lõi khoá dòng và gắn trigger trên bảng của module ngoài.

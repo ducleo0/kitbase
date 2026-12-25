@@ -31,7 +31,20 @@ import {
 } from '../fields/commands.js';
 import { isSortableCustomKind } from '../fields/query.js';
 
+import { vi } from '../i18n/vi.js';
+
 type View = NonNullable<ModuleManifest['admin']>['views'][number];
+const copy = vi as Readonly<Partial<Record<string, string>>>;
+/**
+ * Label key of an enum value: `<entity>.<column>.<value>`, or the module-wide
+ * `<module>.<column>.<value>` when only that one is in copy/vi.md (K01:
+ * `catalog.status.selling` names the status of every catalog table).
+ */
+export function enumLabelKey(entity: string, field: string, value: string) {
+  const key = `${entity}.${field}.${value}`;
+  const shared = `${entity.split('.')[0] ?? ''}.${field}.${value}`;
+  return copy[key] === undefined && copy[shared] !== undefined ? shared : key;
+}
 type Table = ModuleManifest['tables'][string];
 /** Form field metadata with enum labels keyed `<entity>.<column>.<value>`. */
 const labelledFields = (entity: string, fields: readonly AdminFormField[]) =>
@@ -42,7 +55,7 @@ const labelledFields = (entity: string, fields: readonly AdminFormField[]) =>
           enumLabels: Object.fromEntries(
             enumValues.map((value) => [
               value,
-              `${entity}.${field.field}.${value}`,
+              enumLabelKey(entity, field.field, value),
             ]),
           ),
         }
@@ -229,7 +242,7 @@ function boardMetadata(
     field,
     columns: (column.enumValues ?? []).map((value) => ({
       value,
-      labelKey: `${view.entity}.${field}.${value}`,
+      labelKey: enumLabelKey(view.entity, field, value),
     })),
     transitions:
       machine.success && machineName
@@ -370,6 +383,15 @@ export function workspaceSchema(
                   ...(view.form.key ? { key: view.form.key } : {}),
                   ...(view.form.labelKey
                     ? { labelKey: view.form.labelKey }
+                    : {}),
+                  // K01-P5 (#310): present only when declared.
+                  ...(view.form.titleKey
+                    ? { titleKey: view.form.titleKey }
+                    : {}),
+                  ...(view.form.bodyKey ? { bodyKey: view.form.bodyKey } : {}),
+                  ...(view.form.tone ? { tone: view.form.tone } : {}),
+                  ...(view.form.prefill
+                    ? { prefill: { ...view.form.prefill } }
                     : {}),
                   ...(view.form.idInput ? { idInput: view.form.idInput } : {}),
                   idOutput: view.form.idOutput,
@@ -515,7 +537,7 @@ export function workspaceSchema(
                           enumLabels: Object.fromEntries(
                             column.enumValues.map((value) => [
                               value,
-                              `${view.entity}.${field}.${value}`,
+                              enumLabelKey(view.entity, field, value),
                             ]),
                           ),
                         }
@@ -552,7 +574,7 @@ export function workspaceSchema(
                         enumLabels: Object.fromEntries(
                           table.columns[field].enumValues.map((value) => [
                             value,
-                            `${view.entity}.${field}.${value}`,
+                            enumLabelKey(view.entity, field, value),
                           ]),
                         ),
                       }

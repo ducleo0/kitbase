@@ -8,6 +8,17 @@
 - `contract-check`: hai mảnh sinh tự động cho trường tự thêm (`additionalProperties` của `filter`, nhánh `anyOf` thứ hai của `sort.field`) được so riêng: thêm là minor, bỏ là major.
 - Không đổi lệnh, sự kiện, manifest `platform`; không migration lõi.
 
+## K01-P5: khoá hộp lệnh (titleKey, tone, bodyKey, prefill)
+
+- `contract-check` (ADR-026 §6.6): thêm, đổi hoặc bỏ `form.titleKey`, `form.bodyKey`, `form.tone`, `form.prefill` là minor, không bao giờ major. Bốn khoá vào phần admin của `contract_hash`.
+- Metadata workspace của form mang bốn khoá khi module khai.
+- `i18n/form-copy.ts`: `formCopyProblems(manifest, copy)` kiểm `titleKey`, `bodyKey` có trong copy, chỗ trống của tiêu đề chỉ `{code}`, `{name}`, câu hậu quả không chỗ trống. Chạy trong test trên mọi module của repo.
+- Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
+
+## K01-S01 · nhãn giá trị enum dùng chung trong module
+
+- `platform.get_workspace_schema`: khoá nhãn giá trị enum vẫn là `<entity>.<cột>.<giá trị>`; chỉ khi khoá đó không có trong `copy/vi.md` mà có `<module>.<cột>.<giá trị>` thì dùng khoá module (ví dụ `catalog.status.selling`). Metadata của module hiện có không đổi. Không đổi lệnh, sự kiện, migration.
+
 ## K01-P4 · form thao tác và form tạo từ bản ghi cha
 
 - `contract-check` (ADR-026 §6.6): minor khi thêm form có `key` mới (gồm form `action`), thêm cạnh mới có `form`, thêm `availableWhen`, đổi `labelKey`. Major khi bỏ form, thêm/bỏ/đổi `form` của cạnh đã có, đổi hoặc bỏ `availableWhen` đã có, thêm/đổi/bỏ `parent`.

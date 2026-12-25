@@ -30,6 +30,7 @@ import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
 import { CollectionList, type ListMemory } from './collection-list.js';
 import { RecordDetail } from './record-detail.js';
+import { QuickViewHost } from './quick-view.js';
 import { RecordForm, SavedToast } from './record-form.js';
 import { RecordBoard } from './record-board.js';
 import {
@@ -40,11 +41,18 @@ import { applicationsSchema } from '../../../packages/sdk/src/applications.js';
 const metadataLabel = (key: string) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key] ?? vi['admin.list'];
 type SchemaModule = WorkspaceSchema['modules'][number];
-/** Views that get a sidebar entry; a board without a list still gets one. */
+/**
+ * Views that get a sidebar entry; a board without a list still gets one. An
+ * entity with several readable lists (ADR-026 §1: with and without cost) gets
+ * one entry, the first list, which is also the one its page opens.
+ */
 function navigationViews(module: SchemaModule) {
   return module.views.filter(
-    (view) =>
-      view.kind === 'list' ||
+    (view, index) =>
+      (view.kind === 'list' &&
+        module.views.findIndex(
+          (other) => other.kind === 'list' && other.entity === view.entity,
+        ) === index) ||
       (view.kind === 'kanban' &&
         !module.views.some(
           (other) => other.kind === 'list' && other.entity === view.entity,
@@ -92,6 +100,10 @@ export function WorkspaceApp({
   >('home');
   const [schema, setSchema] = useState<WorkspaceSchema>();
   const listMemories = useRef(new Map<string, ListMemory>());
+  // C05-S17: list URL (filters, sort, open panel) to restore after the full page.
+  const listReturn = useRef<{ entity: string; search: string } | undefined>(
+    undefined,
+  );
   const [saved, setSaved] = useState<{
     workspaceId: string;
     runId: string;
@@ -102,8 +114,13 @@ export function WorkspaceApp({
     text?: string;
   }>();
   const [detailRevision, setDetailRevision] = useState(0);
-  // ADR-026 §6.3: title of the parent a page form was opened from.
-  const parentTitle = useRef<{ id: string; title: string }>(undefined);
+  // ADR-026 §6.3: the parent a page form was opened from, as its detail page
+  // read it: its title, and the row `prefill` reads (K01-P5).
+  const parentTitle = useRef<{
+    id: string;
+    title: string;
+    row: Record<string, unknown>;
+  }>(undefined);
   const [navigationOpen, setNavigationOpen] = useState(true);
   const metadataRequest = useRef(0);
   async function loadSchema(
@@ -845,6 +862,7 @@ export function WorkspaceApp({
                     target: string,
                     id?: string,
                     suffix = '',
+                    search = '',
                   ) => {
                     const path =
                       `collections/${target}${id ? `/${encodeURIComponent(id)}` : ''}${suffix}` as const;
@@ -852,7 +870,7 @@ export function WorkspaceApp({
                     window.history.pushState(
                       {},
                       '',
-                      `/w/${context.workspace.id}/${path}`,
+                      `/w/${context.workspace.id}/${path}${search}`,
                     );
                     window.scrollTo(0, 0);
                   };
@@ -903,6 +921,14 @@ export function WorkspaceApp({
                         view={addForm}
                         schema={schema}
                         fixed={{ [parentInput]: recordId }}
+                        {...(parentTitle.current?.id === recordId
+                          ? {
+                              source: {
+                                row: parentTitle.current.row,
+                                title: parentTitle.current.title,
+                              },
+                            }
+                          : {})}
                         onCancel={() => {
                           navigate(entity, recordId);
                         }}
@@ -1050,8 +1076,8 @@ export function WorkspaceApp({
                             });
                             setDetailRevision((value) => value + 1);
                           }}
-                          onAddPage={(form, title) => {
-                            parentTitle.current = { id: recordId, title };
+                          onAddPage={(form, parent) => {
+                            parentTitle.current = { id: recordId, ...parent };
                             navigate(
                               entity,
                               recordId,
@@ -1063,7 +1089,16 @@ export function WorkspaceApp({
                             navigate(entity, recordId, '/edit');
                           }}
                           onBack={() => {
-                            navigate(entity);
+                            // C05-S17 AC3: back to the list as it was left,
+                            // with its filters, sort and open panel.
+                            const back = listReturn.current;
+                            listReturn.current = undefined;
+                            navigate(
+                              entity,
+                              undefined,
+                              '',
+                              back?.entity === entity ? back.search : '',
+                            );
                           }}
                           onOpen={navigate}
                         />
@@ -1083,36 +1118,83 @@ export function WorkspaceApp({
                     );
                   return view ? (
                     <>
-                      <CollectionList
-                        icon={module?.icon}
-                        key={`${context.workspace.id}/${entity}`}
+                      <QuickViewHost
+                        key={`${context.workspace.id}/${entity}/quick`}
                         workspaceId={context.workspace.id}
-                        owner={overview?.email ?? ''}
-                        extraColumns={detail?.columns}
-                        view={view}
-                        memories={listMemories.current}
-                        onOpen={
-                          detail
-                            ? (id) => {
-                                navigate(entity, id);
-                              }
-                            : undefined
-                        }
-                        onCreate={
-                          createForm
-                            ? () => {
-                                navigate(entity, 'new');
-                              }
-                            : undefined
-                        }
-                        onBoard={
-                          kanban
-                            ? () => {
-                                navigate(entity, 'board');
-                              }
-                            : undefined
-                        }
-                      />
+                        entity={entity}
+                        schema={schema}
+                        onOpenFull={(target, id) => {
+                          listReturn.current = {
+                            entity,
+                            search: window.location.search,
+                          };
+                          navigate(target, id);
+                        }}
+                        onEdit={(target, id) => {
+                          navigate(target, id, '/edit');
+                        }}
+                        revision={detailRevision}
+                        onActed={(_target, id, { runId, text }) => {
+                          // The list under the panel reads again with its
+                          // filters, sort and scroll (ADR-019 §3).
+                          stale();
+                          setSaved({
+                            workspaceId: context.workspace.id,
+                            runId,
+                            entity,
+                            id,
+                            created: false,
+                            text,
+                          });
+                          setDetailRevision((value) => value + 1);
+                        }}
+                        onAddPage={(target, id, form, parent) => {
+                          listReturn.current = {
+                            entity,
+                            search: window.location.search,
+                          };
+                          parentTitle.current = { id, ...parent };
+                          navigate(
+                            target,
+                            id,
+                            `/add/${form.entity}${form.form?.key ? `/${form.form.key}` : ''}`,
+                          );
+                        }}
+                      >
+                        {(onQuick) => (
+                          <CollectionList
+                            icon={module?.icon}
+                            key={`${context.workspace.id}/${entity}/${String(detailRevision)}`}
+                            workspaceId={context.workspace.id}
+                            owner={overview?.email ?? ''}
+                            extraColumns={detail?.columns}
+                            view={view}
+                            memories={listMemories.current}
+                            onOpen={
+                              detail
+                                ? (id) => {
+                                    navigate(entity, id);
+                                  }
+                                : undefined
+                            }
+                            onCreate={
+                              createForm
+                                ? () => {
+                                    navigate(entity, 'new');
+                                  }
+                                : undefined
+                            }
+                            onQuick={onQuick}
+                            onBoard={
+                              kanban
+                                ? () => {
+                                    navigate(entity, 'board');
+                                  }
+                                : undefined
+                            }
+                          />
+                        )}
+                      </QuickViewHost>
                       {toast}
                     </>
                   ) : (

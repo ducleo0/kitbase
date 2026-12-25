@@ -17,6 +17,7 @@ import {
   adminFormProblems,
   adminLinesLimit,
   adminLinesProblems,
+  adminDialogProblems,
   adminQuoteProblems,
   isAdminFieldKind,
 } from './admin-form.js';
@@ -48,6 +49,7 @@ export const moduleIconNames = [
   'settings',
   'monitor-smartphone',
   'file-pen-line',
+  'shopping-bag',
 ] as const;
 export type ModuleIconName = (typeof moduleIconNames)[number];
 
@@ -181,6 +183,14 @@ const view = z.strictObject({
       key: id.optional(),
       // Button and dialog title of an action or parent form (K01-P4).
       labelKey: text.optional(),
+      // ADR-026 §6.3 (#310), action or parent forms: dialog title with
+      // {code}/{name} of the source record, and the consequence sentence.
+      titleKey: text.optional(),
+      bodyKey: text.optional(),
+      // ADR-026 §6.3 (#310), action only: never the primary action.
+      tone: z.literal('danger').optional(),
+      // ADR-026 §6.3 (#310): input -> column of the source record, first value.
+      prefill: z.record(inputName, id).optional(),
       // ADR-026 §6.3: create form opened from the parent record's detail page.
       parent: z.strictObject({ input: inputName, entity: name }).optional(),
       // ADR-026 §6.3, action only: hides the button outside these states.
@@ -798,6 +808,30 @@ export function validateModuleManifest(
           )
             fail(`${path}.field`, 'requires a detail view reading the field');
         }
+        // ADR-026 §6.3 (#310): the source record is the open one (action) or
+        // the parent; `prefill` reads it only when it is in this module.
+        const sourceEntity = v.form.parent?.entity ?? v.entity;
+        const sourceInModule = sourceEntity.startsWith(`${manifest.id}.`);
+        for (const [path, detail] of adminDialogProblems(v, command, {
+          source: sourceInModule
+            ? manifest.tables[sourceEntity.slice(manifest.id.length + 1)]
+                ?.columns
+            : undefined,
+          filled:
+            v.form.mode === 'action' && v.form.key
+              ? edgeInputs.get(`${v.entity}:${v.form.key}`)
+              : undefined,
+          readByDetail: (column) =>
+            (manifest.admin?.views ?? []).some(
+              (detail) =>
+                detail.kind === 'detail' &&
+                detail.entity === sourceEntity &&
+                queries
+                  .get(detail.query ?? '')
+                  ?.collection?.fields.includes(column),
+            ),
+        }))
+          fail(path, detail);
         const lines = v.form.lines;
         if (lines) {
           tableRef(`${adminFormPath(v)}.lines.entity`, lines.entity);

@@ -3,6 +3,7 @@
 Trạng thái: **đã duyệt** 24/12/2026 (product owner, trong chat; ghi ở #274). Q1–Q4 theo đề xuất
 Sửa cho khớp code (24/12/2026, #281, PR #292): §3.1 (dấu vân tay), §3.2 (lệnh lồng kiểu `command` vẫn tự dựng lệnh ngược; quy ước tránh đảo hai lần), §3.4 (ví dụ tạo liên hệ). Không đổi lõi; quy ước cho module ở ADR-002 §8.
 Làm rõ (25/12/2026, #283, PR #305): §6 thêm `form.labelKey`; `key` bắt buộc với form `action` (§6.3, §6.4, §6.6). Cùng khuôn đã duyệt, không đổi lõi hay hướng quyết định.
+Làm rõ (25/12/2026, #310, người dùng chọn theo đề xuất UX): §6 thêm bốn khoá tuỳ chọn cho hộp lệnh `form.titleKey`, `form.tone`, `form.bodyKey`, `form.prefill` (§6, §6.3, §6.6, §7). Chỉ là metadata hiển thị của admin, thêm/đổi/bỏ đều minor; không đổi lệnh, quyền, dữ liệu hay hướng quyết định. Hiện thực: K01-P5 (#316).
 Ngày: 2026-12-24
 Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
@@ -244,6 +245,10 @@ form?: {
   mode: 'create' | 'edit' | 'action';            // MỚI: 'action'
   key?: string;                                  // MỚI: phân biệt nhiều form cùng entity + mode; bắt buộc với 'action'
   labelKey?: I18nKey;                            // MỚI: nhãn nút và tiêu đề hộp; bắt buộc với 'action' và form có parent
+  titleKey?: I18nKey;                            // MỚI (#310): tiêu đề hộp, chỗ trống chỉ {code}/{name}; chỉ 'action' hoặc có parent
+  bodyKey?: I18nKey;                             // MỚI (#310): câu hậu quả đầu thân hộp, không chỗ trống; chỉ 'action' hoặc có parent
+  tone?: 'danger';                               // MỚI (#310): tông nguy hiểm; chỉ 'action'; bắt buộc có bodyKey
+  prefill?: Record<string, string>;              // MỚI (#310): input → cột của bản ghi đang mở/cha, giá trị đầu; chỉ 'action' hoặc có parent
   bindings; idInput?; idOutput;                  // như ADR-019 §3
   parent?: { input: string; entity: EntityName };          // MỚI: form tạo mở từ trang chi tiết của bản ghi cha
   lines?: {                                                // MỚI: dòng con
@@ -295,6 +300,12 @@ form?: {
 - `parent`: form `create` của bảng con mở từ trang chi tiết của bản ghi cha, admin điền `parent.input` bằng id cha và không hiện ô đó. Dùng cho thu tiền đơn (bảng `order_payment`), lập phiếu trả từ đơn (`sales_return` có `lines`), khai tồn ban đầu từ trang biến thể (`inventory` tạo trên entity `catalog.variant`, hợp lệ vì `inventory` phụ thuộc `catalog`).
 - Cạnh máy trạng thái cần nhập thêm (ví dụ Đã xác nhận → Đang giao) khai `form: '<key>'`: thả thẻ trên kanban hoặc đổi trạng thái trên dòng (ADR-024 §2) mở form thao tác đó với `toInput`, `expectedFromInput` điền sẵn. Cạnh không cần nhập thêm giữ đúng ADR-019 §2 (S08 ca 9).
 - **Nhãn và khoá (làm rõ #283).** Form `action` bắt buộc `key` (cạnh máy trạng thái trỏ tới form bằng khoá này, và một entity thường có nhiều thao tác). Form `action` và form có `parent` bắt buộc `labelKey`: khoá copy làm chữ trên nút và tiêu đề hộp lệnh, module tự trỏ vào khoá có trong `copy/vi.md` như mọi `labelKey` khác của manifest. Lõi **không** suy nhãn từ tên lệnh hay `key` (không có quy ước ngầm kiểu `<module>.cmd.<key>`): copy hiện có không theo một mẫu (`orders.cmd.collect` cho nút, `orders.pay.title` cho hộp, `inventory.opening` cho form cha), và quy ước ngầm thì validator không bắt được khi sai. Form `create`/`edit` không `parent` được khai `labelKey` tuỳ chọn; vắng thì dùng nhãn như ADR-019.
+- **Hộp lệnh: tiêu đề, tông, câu hậu quả, số điền sẵn (làm rõ #310).** Bốn khoá tuỳ chọn để hộp lệnh khớp màn đã duyệt (`docs/design/components/K01.md` §7.1); luật validator đầy đủ ở `module-manifest.md` §3.7. "Bản ghi nguồn" là bản ghi đang mở với form `action` (trang chi tiết, panel xem nhanh, thẻ kanban khi mở từ cạnh) và bản ghi cha với form có `parent`.
+  - `titleKey`: tiêu đề hộp (hoặc tiêu đề trang khi form cha có `lines` mở thành trang). Chỗ trống chỉ được là `{code}` hoặc `{name}`; admin điền cả hai bằng giá trị `titleField` của bản ghi nguồn (cùng giá trị P4 đang hiện ở dòng phụ). Có `titleKey` thì bỏ dòng phụ; vắng thì giữ cách P4 (tiêu đề `labelKey`, dòng phụ là tên bản ghi). `labelKey` vẫn là chữ nút mở hộp, mục "…" và nút chính trong hộp.
+  - `tone: 'danger'`: khai trên form, không trên cạnh máy trạng thái (cùng một form mở từ nhiều nơi) và không dùng `destructive` của lệnh (ADR-002: nghĩa là xoá, giới hạn lô agent). Chỉ form `action`. Admin: không bao giờ là thao tác chính; luôn cuối menu "…" sau vạch ngăn, chữ và icon `--kb-danger`; nút chính trong hộp dạng Nguy hiểm; cùng tông khi mở từ cạnh kanban. Bắt buộc có `bodyKey`.
+  - `bodyKey`: câu hậu quả, đoạn đầu thân hộp sau hộp lỗi (nếu có), trước các ô. Không chỗ trống. Câu có điều kiện (đơn đã thu, `{n}` phiếu) không thuộc khoá này; xét cùng S08/S15 khi cần.
+  - `prefill`: input → cột của bản ghi nguồn. Admin lấy từ dòng đã đọc sẵn (trang chi tiết, panel, thẻ), không gọi thêm yêu cầu. Chỉ là giá trị đầu: người dùng sửa được, không tính là "đã sửa"; lệnh vẫn kiểm giới hạn và trả lỗi theo ô. Dòng không có cột đó (truy vấn không đọc, giá trị rỗng) thì để ô trống, không báo lỗi. Cột đích thường là cột lưu thật `derived` (mục 7); lõi không tính số nào.
+  - Chưa có nguồn manifest, theo quyết định người dùng trên #310: chữ gợi ý có `{max}` không hiện; nút chính dùng `labelKey`, không ghép số tiền vào nút. Admin không tự ghép chữ.
 
 #### 6.4 Nhiều form cùng entity
 
@@ -310,7 +321,7 @@ Mọi khoá mới vào phần admin của `contract_hash`. Bổ sung bảng ADR-
 
 | Phần | Minor | Major |
 |---|---|---|
-| Form | Thêm form có `key` mới; thêm `quote`; thêm ô vào `lines.fields` cùng binding; thêm `availableWhen`; thêm hoặc đổi `labelKey` (chữ, không phải hợp đồng) | Bỏ hoặc đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `parent`, `quote` đã có; giảm `max` |
+| Form | Thêm form có `key` mới; thêm `quote`; thêm ô vào `lines.fields` cùng binding; thêm `availableWhen`; thêm hoặc đổi `labelKey` (chữ, không phải hợp đồng); thêm, đổi hoặc bỏ `titleKey`, `bodyKey`, `tone`, `prefill` (hiển thị và giá trị đầu, lệnh không đổi) | Bỏ hoặc đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `parent`, `quote` đã có; giảm `max` |
 | Cạnh chuyển | Thêm `form` cho cạnh mới | Thêm, bỏ, đổi `form` của cạnh đã có |
 
 Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng mở toàn màn. Cách trình bày do UX #275 quyết trong khuôn hợp đồng này; nhu cầu ngoài khuôn (quét mã vạch, kéo thả dòng) phải quay lại Tech Lead trước khi code.
@@ -321,6 +332,7 @@ Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng m�
 - Lọc và sắp theo toán tử đã có trong `collection-schema.ts` (`eq`, `gt`, `gte`, `lt`, `lte`, `isNull` cho `int`/`money`; `eq` cho `bool`); mỗi cột trong `sorts` cần index như ADR-009 §8.
 - **Cột tính ra** (tổng tiền, có thể bán, còn nợ, trạng thái thanh toán) là **cột lưu thật**, khai `derived` (mục 3.1): cột sinh của Postgres khi chỉ dựa vào cùng dòng, hoặc do lệnh duy trì khi dựa vào dòng khác. Vì là cột thật nên lọc, sắp, bộ lọc có tên dùng như cột thường; không thêm biểu thức tính lúc đọc.
 - Điều kiện so hai cột hoặc so với cấu hình (sắp hết, chưa thu đủ, thu thừa) được lưu sẵn thành cột `enum`/`bool` `derived`, để bộ lọc có tên vẫn chỉ so cột với hằng (ADR-019 §1 giữ nguyên).
+- **Nguồn cho `form.prefill` (làm rõ #310).** Số điền sẵn của hộp lệnh lấy từ cột lưu thật như trên, do module khai và duy trì. Cột "số còn phải thu" của Đơn hàng (= tổng tiền − đã thu, `money`, `derived`, lệnh của `orders` duy trì) thuộc story đơn hàng: S07 (tổng tiền) và S10 (đã thu, trạng thái thanh toán, ca "Chưa thu đủ"); tên cột đặt ở story đó. "Còn nợ" của phiếu nhập thuộc S15. Lõi (K01-P5) không thêm cột hay phép tính nào.
 - `address`, `json` vẫn bị từ chối.
 
 ### 8. Icon module (cổng 6)

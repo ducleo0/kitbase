@@ -1,0 +1,259 @@
+// Public contract of the catalog module: names and schemas only (ADR-005 §6).
+import { z } from 'zod';
+import {
+  characterCount,
+  CODE_MAX,
+  MONEY_MAX,
+  NAME_MAX,
+  normalizeCode,
+  normalizeText,
+  productStatuses,
+} from './fields.js';
+
+export const catalogPermissions = {
+  view: 'catalog.view_products',
+  // ADR-026 §1: cost is read only through queries guarded by this key.
+  viewCost: 'catalog.view_cost',
+  edit: 'catalog.edit_products',
+} as const;
+
+export const catalogCommandNames = {
+  createCategory: 'catalog.create_category',
+  updateCategory: 'catalog.update_category',
+  restoreCategory: 'catalog.restore_category',
+  revertCategoryCreation: 'catalog.revert_category_creation',
+  createProduct: 'catalog.create_product',
+  updateProduct: 'catalog.update_product',
+  restoreProduct: 'catalog.restore_product',
+  revertProductCreation: 'catalog.revert_product_creation',
+} as const;
+
+export const catalogQueryNames = {
+  searchProducts: 'catalog.search_products',
+  searchProductsWithCost: 'catalog.search_products_with_cost',
+  searchCategories: 'catalog.search_categories',
+} as const;
+
+export const catalogEventNames = {
+  categoryCreated: 'catalog.category_created',
+  categoryUpdated: 'catalog.category_updated',
+  categoryRemoved: 'catalog.category_removed',
+  productCreated: 'catalog.product_created',
+  productUpdated: 'catalog.product_updated',
+  productRemoved: 'catalog.product_removed',
+  variantCreated: 'catalog.variant_created',
+  variantUpdated: 'catalog.variant_updated',
+  variantRemoved: 'catalog.variant_removed',
+  variantTrackingChanged: 'catalog.variant_tracking_changed',
+} as const;
+
+export const catalogRejections = {
+  categoryTaken: 'catalog.category_taken',
+  categoryNotFound: 'catalog.category_not_found',
+  categoryInUse: 'catalog.category_in_use',
+  skuTaken: 'catalog.sku_taken',
+  barcodeTaken: 'catalog.barcode_taken',
+  productNotFound: 'catalog.product_not_found',
+  productInUse: 'catalog.product_in_use',
+  snapshotNotFound: 'catalog.snapshot_not_found',
+} as const;
+
+export const categoryAggregateType = 'category';
+export const productAggregateType = 'product';
+
+// Every schema transforms through a pipe so that JSON Schema (io: input) still
+// describes the accepted wire format for the contract hash.
+const productName = z
+  .string()
+  .transform(normalizeText)
+  .refine((value) => value.length > 0, 'catalog.name_required')
+  .refine(
+    (value) => characterCount(value) <= NAME_MAX,
+    'catalog.name_too_long',
+  );
+
+const categoryName = z
+  .string()
+  .transform(normalizeText)
+  .refine((value) => value.length > 0, 'catalog.category_required')
+  .refine(
+    (value) => characterCount(value) <= NAME_MAX,
+    'catalog.category_too_long',
+  );
+
+// A missing or empty price says "enter the price"; a fraction or a value past
+// a safe integer is not whole đồng and gets the form's number sentence.
+const price = z
+  .number({
+    error: (issue) =>
+      issue.input === undefined || issue.input === null
+        ? 'catalog.price_required'
+        : undefined,
+  })
+  .int()
+  .min(0, 'catalog.price_negative')
+  .max(MONEY_MAX);
+
+const cost = z.number().int().min(0, 'catalog.cost_negative').max(MONEY_MAX);
+
+const code = z
+  .string()
+  .max(CODE_MAX)
+  .transform(normalizeCode)
+  .nullable()
+  .transform((value) => value ?? null);
+
+const status = z.enum(productStatuses);
+
+export const createCategoryInput = z.strictObject({ name: categoryName });
+export type CreateCategoryInput = z.output<typeof createCategoryInput>;
+export const createCategoryOutput = z.strictObject({ categoryId: z.uuid() });
+export type CreateCategoryOutput = z.output<typeof createCategoryOutput>;
+
+// Edit forms send only changed inputs (ADR-019 §3); a rename needs the name.
+export const updateCategoryInput = z
+  .strictObject({ categoryId: z.uuid(), name: categoryName.optional() })
+  .refine((input) => input.name !== undefined, {
+    message: 'catalog.nothing_to_update',
+  });
+export type UpdateCategoryInput = z.output<typeof updateCategoryInput>;
+// The previous name is not personal data; undo restores it from the journal.
+export const updateCategoryOutput = z.strictObject({
+  categoryId: z.uuid(),
+  previousName: z.string(),
+  createdAt: z.iso.datetime(),
+});
+export type UpdateCategoryOutput = z.output<typeof updateCategoryOutput>;
+
+export const restoreCategoryInput = z.strictObject({
+  categoryId: z.uuid(),
+  name: categoryName,
+  createdAt: z.iso.datetime(),
+});
+export type RestoreCategoryInput = z.output<typeof restoreCategoryInput>;
+export const restoreCategoryOutput = z.strictObject({
+  categoryId: z.uuid(),
+  previousName: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  recreated: z.boolean(),
+});
+export type RestoreCategoryOutput = z.output<typeof restoreCategoryOutput>;
+
+export const revertCategoryCreationInput = z.strictObject({
+  categoryId: z.uuid(),
+});
+export type RevertCategoryCreationInput = z.output<
+  typeof revertCategoryCreationInput
+>;
+export const revertCategoryCreationOutput = z.strictObject({
+  categoryId: z.uuid(),
+  name: z.string(),
+  createdAt: z.iso.datetime(),
+});
+export type RevertCategoryCreationOutput = z.output<
+  typeof revertCategoryCreationOutput
+>;
+
+export const createProductInput = z.strictObject({
+  name: productName,
+  categoryId: z
+    .uuid()
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
+  price,
+  cost: cost
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
+  sku: code.optional().transform((value) => value ?? null),
+  barcode: code.optional().transform((value) => value ?? null),
+  // Brief K01 §3: stock is tracked by default; selling when out is off (Q3).
+  trackStock: z
+    .boolean()
+    .optional()
+    .transform((value) => value ?? true),
+  allowBackorder: z
+    .boolean()
+    .optional()
+    .transform((value) => value ?? false),
+});
+export type CreateProductInput = z.output<typeof createProductInput>;
+export const createProductOutput = z.strictObject({
+  productId: z.uuid(),
+  variantId: z.uuid(),
+});
+export type CreateProductOutput = z.output<typeof createProductOutput>;
+
+const updatable = [
+  'name',
+  'categoryId',
+  'status',
+  'price',
+  'cost',
+  'sku',
+  'barcode',
+  'trackStock',
+  'allowBackorder',
+] as const;
+export const updateProductInput = z
+  .strictObject({
+    productId: z.uuid(),
+    name: productName.optional(),
+    categoryId: z.uuid().nullable().optional(),
+    status: status.optional(),
+    price: price.optional(),
+    cost: cost.nullable().optional(),
+    sku: code.optional(),
+    barcode: code.optional(),
+    trackStock: z.boolean().optional(),
+    allowBackorder: z.boolean().optional(),
+  })
+  .refine((input) => updatable.some((field) => input[field] !== undefined), {
+    message: 'catalog.nothing_to_update',
+  });
+export type UpdateProductInput = z.output<typeof updateProductInput>;
+export const updateProductOutput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type UpdateProductOutput = z.output<typeof updateProductOutput>;
+
+// Internal undo-only operations. Their inputs carry identifiers, never values.
+export const restoreProductInput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type RestoreProductInput = z.output<typeof restoreProductInput>;
+export const restoreProductOutput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid().nullable(),
+  recreated: z.boolean(),
+});
+export type RestoreProductOutput = z.output<typeof restoreProductOutput>;
+export const revertProductCreationInput = z.strictObject({
+  productId: z.uuid(),
+});
+export type RevertProductCreationInput = z.output<
+  typeof revertProductCreationInput
+>;
+export const revertProductCreationOutput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type RevertProductCreationOutput = z.output<
+  typeof revertProductCreationOutput
+>;
+
+// Event payloads carry identifiers and flags only (ADR-026 §10).
+export const categoryEventPayload = z.strictObject({ categoryId: z.uuid() });
+export const productEventPayload = z.strictObject({ productId: z.uuid() });
+export const variantEventPayload = z.strictObject({
+  productId: z.uuid(),
+  variantId: z.uuid(),
+});
+export const variantTrackingEventPayload = z.strictObject({
+  productId: z.uuid(),
+  variantId: z.uuid(),
+  trackStock: z.boolean(),
+});
