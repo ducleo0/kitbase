@@ -1,9 +1,28 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from 'react';
 import { z } from 'zod';
 import { Button } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
 import { RecordPicker, type Choice } from './record-picker.js';
+import {
+  applyDefaults,
+  editLine,
+  emptyLine,
+  lineElement,
+  lineKey,
+  linesChanged,
+  linesFromRows,
+  parseLinePath,
+  type LineState,
+} from './form-lines.js';
+import { QuoteScheduler } from './quote-scheduler.js';
+import { QuoteValues, RecordLines, type LineQuote } from './record-lines.js';
 import { request, RequestError } from './request.js';
 import { vi } from './i18n/vi.js';
 
@@ -31,13 +50,13 @@ const toLocalDateTime = (value: string) => {
     ? ''
     : new Date(date.getTime() + VN_OFFSET).toISOString().slice(0, 16);
 };
-const toInput = (field: Field, value: unknown): string => {
+export const toInput = (field: Field, value: unknown): string => {
   if (typeof value !== 'string') return '';
   if (field.kind === 'date') return value.slice(0, 10);
   if (field.kind === 'datetime') return toLocalDateTime(value);
   return value;
 };
-const toWire = (field: Field, value: string): string =>
+export const toWire = (field: Field, value: string): string =>
   field.kind === 'datetime'
     ? new Date(`${value}:00+07:00`).toISOString()
     : value;
@@ -81,12 +100,44 @@ const rows = z.object({
         ok: z.literal(true),
         data: z.object({
           items: z.array(z.record(z.string(), z.unknown())),
+          nextCursor: z.string().nullable().optional(),
         }),
       }),
       z.object({ ok: z.literal(false), code: z.string() }),
     ]),
   ),
 });
+
+// ADR-026 §6.2: fixed output shape of a quote query.
+const quoteResult = z.object({
+  results: z.array(
+    z.discriminatedUnion('ok', [
+      z.object({
+        ok: z.literal(true),
+        data: z.object({
+          values: z.record(z.string(), z.unknown()),
+          lines: z.array(
+            z.object({
+              values: z.record(z.string(), z.unknown()),
+              defaults: z.record(z.string(), z.unknown()).optional(),
+            }),
+          ),
+          issues: z.array(z.object({ code: z.string(), field: z.string() })),
+        }),
+      }),
+      z.object({ ok: z.literal(false), code: z.string() }),
+    ]),
+  ),
+});
+type QuoteData = Extract<
+  z.infer<typeof quoteResult>['results'][number],
+  { ok: true }
+>['data'];
+interface QuoteRequest {
+  input: Record<string, unknown>;
+  /** Lines on screen when sent, to map results back by position. */
+  uids: string[];
+}
 
 type Reference =
   | { state: 'loading' | 'unavailable' | 'error'; entity: string; id: string }
@@ -138,6 +189,164 @@ export function RecordForm({
   );
   const inputs = useRef(new Map<string, HTMLElement | null>());
   const bannerRef = useRef<HTMLDivElement>(null);
+  // ADR-026 §6.1, §6.2: document lines and the live quote.
+  const linesMeta = form?.lines;
+  const quoteMeta = form?.quote;
+  const uidCounter = useRef(0);
+  const nextUid = () => {
+    uidCounter.current += 1;
+    return `l${String(uidCounter.current)}`;
+  };
+  const [lines, setLines] = useState<LineState[]>([]);
+  const [initialLines, setInitialLines] = useState<LineState[]>([]);
+  const [quoteValues, setQuoteValues] = useState<Record<string, unknown>>();
+  const [lineQuotes, setLineQuotes] = useState<Record<string, LineQuote>>({});
+  const [issues, setIssues] = useState<Record<string, string>>({});
+  const [quoteFailed, setQuoteFailed] = useState(false);
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const scheduler = useRef<QuoteScheduler<QuoteRequest, QuoteData>>(undefined);
+  const quoteStarted = useRef(false);
+  const focusAfter = useRef<string>(undefined);
+  /** Lines as last rendered, so a quote reply can tell which inputs it fills. */
+  const shownLines = useRef<LineState[]>([]);
+  useEffect(() => {
+    shownLines.current = lines;
+  }, [lines]);
+  const register = (key: string, element: HTMLElement | null) => {
+    inputs.current.set(key, element);
+  };
+
+  function applyQuote(data: QuoteData, sent: QuoteRequest) {
+    setQuoteFailed(false);
+    setQuoteValues(data.values);
+    setLineQuotes(
+      Object.fromEntries(
+        sent.uids.flatMap((uid, index) => {
+          const line = data.lines[index];
+          return line ? [[uid, { values: line.values }]] : [];
+        }),
+      ),
+    );
+    const found: Record<string, string> = {};
+    for (const issue of data.issues) {
+      const text = rejectionCopy(issue.code);
+      if (!text) continue;
+      const line = linesMeta
+        ? parseLinePath(issue.field, linesMeta, sent.uids)
+        : undefined;
+      const key = line
+        ? lineKey(line.uid, line.input)
+        : fields.some((field) => field.input === issue.field)
+          ? issue.field
+          : undefined;
+      if (key !== undefined && found[key] === undefined) found[key] = text;
+    }
+    setIssues(found);
+    if (linesMeta) {
+      // An input a default fills is no longer empty: drop its error.
+      const filled = new Set<string>();
+      for (const line of shownLines.current) {
+        const index = sent.uids.indexOf(line.uid);
+        const next = applyDefaults(
+          line,
+          index < 0 ? undefined : data.lines[index]?.defaults,
+          linesMeta,
+        );
+        for (const field of linesMeta.fields)
+          if (next.values[field.input] !== line.values[field.input])
+            filled.add(lineKey(line.uid, field.input));
+      }
+      if (filled.size)
+        setErrors((current) => {
+          const kept = Object.entries(current).filter(
+            ([key]) => !filled.has(key),
+          );
+          return kept.length === Object.keys(current).length
+            ? current
+            : Object.fromEntries(kept);
+        });
+      setLines((current) => {
+        const next = current.map((line) => {
+          const index = sent.uids.indexOf(line.uid);
+          return applyDefaults(
+            line,
+            index < 0 ? undefined : data.lines[index]?.defaults,
+            linesMeta,
+          );
+        });
+        return next.some((line, index) => line !== current[index])
+          ? next
+          : current;
+      });
+    }
+  }
+
+  useEffect(() => {
+    if (!quoteMeta) return;
+    const instance = new QuoteScheduler<QuoteRequest, QuoteData>({
+      run: async (sent, signal) => {
+        const result = quoteResult.parse(
+          await request(`/api/w/${workspaceId}/queries`, {
+            method: 'POST',
+            signal,
+            body: JSON.stringify({
+              queries: [{ name: quoteMeta.query, input: sent.input }],
+            }),
+          }),
+        ).results[0];
+        if (!result?.ok) throw new Error('quote.failed');
+        return result.data;
+      },
+      onResult: applyQuote,
+      onError: () => {
+        setQuoteFailed(true);
+      },
+      onBusy: setQuoteBusy,
+    });
+    scheduler.current = instance;
+    return () => {
+      instance.dispose();
+    };
+  }, [workspaceId, quoteMeta?.query]);
+
+  /** The quote takes the command's inputs (ADR-026 §6.2), whole, not a patch. */
+  function quoteRequest(): QuoteRequest | undefined {
+    if (!quoteMeta) return undefined;
+    const accepted = new Set(quoteMeta.inputs);
+    const input: Record<string, unknown> = {};
+    for (const field of fields) {
+      if (!accepted.has(field.input)) continue;
+      const value = (values[field.input] ?? '').trim();
+      if (value !== '') input[field.input] = toWire(field, value);
+    }
+    if (editing && form.idInput && id && accepted.has(form.idInput))
+      input[form.idInput] = id;
+    if (linesMeta && accepted.has(linesMeta.input))
+      input[linesMeta.input] = lines.map((line) =>
+        lineElement(line, linesMeta, toWire),
+      );
+    return { input, uids: lines.map((line) => line.uid) };
+  }
+  const quoteSignature = useMemo(
+    () => JSON.stringify(quoteRequest() ?? null),
+    [values, lines],
+  );
+  useEffect(() => {
+    if (!quoteMeta || loading) return;
+    // A new form has nothing to price until the first change.
+    if (!editing && !quoteStarted.current) {
+      quoteStarted.current = true;
+      return;
+    }
+    const sent = quoteRequest();
+    if (sent) scheduler.current?.schedule(sent);
+  }, [quoteSignature, loading]);
+  useEffect(() => {
+    const key = focusAfter.current;
+    if (key === undefined) return;
+    focusAfter.current = undefined;
+    inputs.current.get(key)?.focus();
+  }, [lines]);
 
   useEffect(() => {
     if (!editing || !id || !view.query) return;
@@ -146,8 +355,9 @@ export function RecordForm({
     setLoadError(false);
     setMissing(false);
     void (async () => {
-      // One read for the whole snapshot (ADR-019 §3): the form's query by id.
-      const result = rows.parse(
+      // One read for the whole snapshot (ADR-019 §3): the form's query by id,
+      // and its lines in the same batch (ADR-026 §6.1).
+      const batch = rows.parse(
         await request(`/api/w/${workspaceId}/queries`, {
           method: 'POST',
           signal: controller.signal,
@@ -161,12 +371,35 @@ export function RecordForm({
                   ...(fields.some(picked) ? { include: { refs: true } } : {}),
                 },
               },
+              ...(linesMeta
+                ? [
+                    {
+                      name: linesMeta.query,
+                      input: {
+                        filter: { [linesMeta.parentColumn]: { eq: id } },
+                        // Every line or none: a cut list would drop lines on save.
+                        limit: 100,
+                        select: [
+                          'id',
+                          ...new Set(linesMeta.fields.map((f) => f.field)),
+                        ],
+                        ...(linesMeta.fields.some(picked)
+                          ? { include: { refs: true } }
+                          : {}),
+                      },
+                    },
+                  ]
+                : []),
             ],
           }),
         }),
-      ).results[0];
+      ).results;
+      const result = batch[0];
       if (controller.signal.aborted) return;
       if (!result?.ok) throw new Error('form.load_failed');
+      const lineResult = batch[1];
+      if (linesMeta && (!lineResult?.ok || lineResult.data.nextCursor))
+        throw new Error('form.load_failed');
       const row = result.data.items[0];
       if (!row) {
         setMissing(true);
@@ -198,6 +431,16 @@ export function RecordForm({
       );
       setInitial(snapshot);
       setValues(snapshot);
+      if (linesMeta && lineResult?.ok) {
+        const loaded = linesFromRows(
+          lineResult.data.items,
+          linesMeta,
+          toInput,
+          nextUid,
+        );
+        setInitialLines(loaded);
+        setLines(loaded);
+      }
     })()
       .catch(() => {
         if (!controller.signal.aborted) setLoadError(true);
@@ -210,10 +453,30 @@ export function RecordForm({
     };
   }, [workspaceId, id, view.query, reload]);
 
-  function focusFirst(failed: Record<string, string>) {
-    const first = fields.find((field) => failed[field.input] !== undefined);
-    if (first) inputs.current.get(first.input)?.focus();
+  /** Error keys in screen order: lines block first, then header fields. */
+  function errorOrder(): string[] {
+    return [
+      ...(linesMeta
+        ? [
+            linesMeta.input,
+            ...lines.flatMap((line) => [
+              ...linesMeta.fields.map((field) =>
+                lineKey(line.uid, field.input),
+              ),
+              lineKey(line.uid),
+            ]),
+          ]
+        : []),
+      ...fields.map((field) => field.input),
+    ];
   }
+  function focusFirst(failed: Record<string, string>) {
+    const first = errorOrder().find((key) => failed[key] !== undefined);
+    if (first !== undefined) inputs.current.get(first)?.focus();
+  }
+  /** In an edit form unchanged lines are not sent, so not re-checked. */
+  const sendsLines = () =>
+    !!linesMeta && (!editing || linesChanged(initialLines, lines, linesMeta));
 
   function validate(): Record<string, string> {
     const failed: Record<string, string> = {};
@@ -232,6 +495,27 @@ export function RecordForm({
       else if (field.kind === 'email' && value && !email.test(value))
         failed[field.input] = vi['admin.invalid_email'];
     }
+    if (linesMeta && sendsLines()) {
+      if (lines.length < linesMeta.min)
+        failed[linesMeta.input] = fill(vi['admin.lines_min'], {
+          min: String(linesMeta.min),
+        });
+      else if (lines.length > linesMeta.max)
+        failed[linesMeta.input] = fill(vi['admin.lines_max'], {
+          max: String(linesMeta.max),
+        });
+      for (const line of lines)
+        for (const field of linesMeta.fields) {
+          const value = (line.values[field.input] ?? '').trim();
+          const key = lineKey(line.uid, field.input);
+          if (!value && field.required)
+            failed[key] = fill(vi['admin.required_error'], {
+              field: label(field),
+            });
+          else if (field.kind === 'email' && value && !email.test(value))
+            failed[key] = vi['admin.invalid_email'];
+        }
+    }
     return failed;
   }
 
@@ -247,6 +531,12 @@ export function RecordForm({
           value === '' ? (field.nullable ? null : '') : toWire(field, value);
       } else if (value !== '') input[field.input] = toWire(field, value);
     }
+    // ADR-026 §6.1: create sends every line; edit sends the whole current
+    // array only when a line was added, removed or changed.
+    if (linesMeta && sendsLines())
+      input[linesMeta.input] = lines.map((line) =>
+        lineElement(line, linesMeta, toWire),
+      );
     if (editing) {
       if (!Object.keys(input).length) return undefined;
       if (form?.idInput && id) input[form.idInput] = id;
@@ -329,6 +619,8 @@ export function RecordForm({
       return;
     }
     const body = JSON.stringify({ name: view.command, input });
+    // Line paths in a rejection index the array that was sent (ADR-026 §6.5).
+    const sentUids = lines.map((line) => line.uid);
     // Keep the key while the outcome is unknown; new content gets a new key (C03).
     if (
       !attempt.current ||
@@ -436,6 +728,53 @@ export function RecordForm({
                   : undefined);
         if (text) next[target] = text;
       }
+      if (linesMeta) {
+        const linePaths = [
+          ...(result.details?.field ? [result.details.field] : []),
+          ...(result.details?.paths ?? []),
+          ...Object.keys(result.details?.fieldCodes ?? {}),
+        ];
+        for (const path of linePaths) {
+          const code = rejectionCopy(result.details?.fieldCodes?.[path]);
+          if (path === linesMeta.input) {
+            const text = known ?? code;
+            if (text && next[linesMeta.input] === undefined)
+              next[linesMeta.input] = text;
+            continue;
+          }
+          const target = parseLinePath(path, linesMeta, sentUids);
+          if (!target) continue;
+          const key = lineKey(target.uid, target.input);
+          if (next[key] !== undefined) continue;
+          const line = lines.find((candidate) => candidate.uid === target.uid);
+          const field = linesMeta.fields.find(
+            (candidate) => candidate.input === target.input,
+          );
+          if (!line) continue;
+          if (!field) {
+            // A line-level error has no input: say which line, under it.
+            const message = known ?? code;
+            if (message)
+              next[key] = fill(vi['admin.line_error'], {
+                n: String(sentUids.indexOf(target.uid) + 1),
+                message,
+              });
+            continue;
+          }
+          const value = (line.values[field.input] ?? '').trim();
+          const text =
+            known ??
+            code ??
+            (!value
+              ? fill(vi['admin.required_error'], { field: label(field) })
+              : field.kind === 'email'
+                ? vi['admin.invalid_email']
+                : picked(field)
+                  ? vi['admin.choice_gone']
+                  : undefined);
+          if (text) next[key] = text;
+        }
+      }
       setErrors(next);
       if (!Object.keys(next).length) {
         setBannerText(known ?? vi['admin.save_error']);
@@ -510,6 +849,63 @@ export function RecordForm({
             <p>{vi['admin.save_error']}</p>
           ) : null}
         </div>
+        {linesMeta && (
+          <RecordLines
+            workspaceId={workspaceId}
+            schema={schema}
+            meta={linesMeta}
+            quote={quoteMeta}
+            lines={lines}
+            quotes={lineQuotes}
+            issues={issues}
+            errors={errors}
+            countError={errors[linesMeta.input]}
+            register={register}
+            onAdd={() => {
+              const line = emptyLine(nextUid());
+              const first = linesMeta.fields[0];
+              if (first) focusAfter.current = lineKey(line.uid, first.input);
+              setLines((current) => [...current, line]);
+            }}
+            onRemove={(uid) => {
+              focusAfter.current = linesMeta.input;
+              setLines((current) => current.filter((line) => line.uid !== uid));
+              setErrors((current) =>
+                Object.fromEntries(
+                  Object.entries(current).filter(
+                    ([key]) =>
+                      key !== lineKey(uid) &&
+                      !key.startsWith(`${lineKey(uid)}:`),
+                  ),
+                ),
+              );
+            }}
+            onEdit={(uid, input, value) => {
+              setLines((current) =>
+                current.map((line) =>
+                  line.uid === uid ? editLine(line, input, value) : line,
+                ),
+              );
+            }}
+            onPick={(uid, input, choice) => {
+              setLines((current) =>
+                current.map((line) => {
+                  if (line.uid !== uid) return line;
+                  const edited = editLine(line, input, choice?.id ?? '');
+                  const choices = Object.fromEntries(
+                    Object.entries(line.choices).filter(
+                      ([name]) => name !== input,
+                    ),
+                  );
+                  return {
+                    ...edited,
+                    choices: choice ? { ...choices, [input]: choice } : choices,
+                  };
+                }),
+              );
+            }}
+          />
+        )}
         {fields.map((field) => {
           const htmlId = `record-field-${field.input}`;
           const error = errors[field.input];
@@ -625,6 +1021,9 @@ export function RecordForm({
               )}
               <div className="record-error" id={`${htmlId}-error`}>
                 {error && <p>{error}</p>}
+                {!error && issues[field.input] && (
+                  <p className="record-issue">{issues[field.input]}</p>
+                )}
                 {fieldRef?.state === 'loading' && (
                   <p role="status">{vi['admin.reference_loading']}</p>
                 )}
@@ -667,6 +1066,23 @@ export function RecordForm({
             </div>
           );
         })}
+        {quoteMeta && (
+          <div className="record-quote">
+            <div aria-live="polite">
+              <QuoteValues
+                className="record-quote-values"
+                columns={quoteMeta.values}
+                values={quoteValues}
+              />
+            </div>
+            <p role="status" className="record-quote-status">
+              {quoteBusy ? vi['admin.quote_loading'] : ''}
+            </p>
+            {quoteFailed && (
+              <p className="record-hint">{vi['admin.quote_error']}</p>
+            )}
+          </div>
+        )}
         <div className="record-savebar">
           <Button tone="primary" type="submit" disabled={busy}>
             {vi[busy ? 'admin.saving' : 'admin.save']}

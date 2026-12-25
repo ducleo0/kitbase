@@ -1,0 +1,349 @@
+// K01-P3: document lines block of the generated form (ADR-026 §6.1, §6.5,
+// components/K01.md §1). Phone: one card per line, stacked; from 768px the
+// inputs of a line sit in one row. Quote values stay on screen while a new
+// quote is computed (no skeleton, no flicker).
+import { useId } from 'react';
+import {
+  Button,
+  LineIcon,
+  WorkspaceIcon,
+} from '../../../packages/ui/src/index.js';
+import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
+import { adminLabel } from './collection-list.js';
+import {
+  lineKey,
+  type LineField,
+  type LineState,
+  type LinesMeta,
+  type QuoteMeta,
+} from './form-lines.js';
+import { RecordPicker, type Choice } from './record-picker.js';
+import { vi } from './i18n/vi.js';
+
+type Schema = WorkspaceSchema;
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+const picked = (field: LineField) =>
+  field.kind === 'ref' || field.kind === 'member';
+const label = (field: LineField) => adminLabel(field.labelKey);
+
+/** Read-only quote value; numbers use vi-VN grouping, money in đồng. */
+export function quoteText(
+  column: QuoteMeta['values'][number],
+  value: unknown,
+): string {
+  if (typeof value === 'number' && Number.isFinite(value))
+    return new Intl.NumberFormat(
+      'vi-VN',
+      column.kind === 'money'
+        ? { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }
+        : { maximumFractionDigits: 0 },
+    ).format(value);
+  if (typeof value === 'string' && value !== '') return value;
+  return '—';
+}
+
+export function QuoteValues({
+  columns,
+  values,
+  className,
+}: {
+  columns: QuoteMeta['values'];
+  values: Readonly<Record<string, unknown>> | undefined;
+  className: string;
+}) {
+  if (!columns.length) return null;
+  return (
+    <dl className={className}>
+      {columns.map((column) => (
+        <div key={column.field} data-quote={column.field}>
+          <dt>{adminLabel(column.labelKey)}</dt>
+          <dd>{quoteText(column, values?.[column.field])}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export interface LineQuote {
+  values?: Readonly<Record<string, unknown>>;
+}
+
+export function RecordLines({
+  workspaceId,
+  schema,
+  meta,
+  quote,
+  lines,
+  quotes,
+  issues,
+  errors,
+  countError,
+  register,
+  onAdd,
+  onRemove,
+  onEdit,
+  onPick,
+}: {
+  workspaceId: string;
+  schema: Schema;
+  meta: LinesMeta;
+  quote: QuoteMeta | undefined;
+  lines: readonly LineState[];
+  /** Latest quote per line uid. */
+  quotes: Readonly<Record<string, LineQuote>>;
+  /** Quote issues already turned into text, keyed like `errors`. */
+  issues: Readonly<Record<string, string>>;
+  errors: Readonly<Record<string, string>>;
+  countError: string | undefined;
+  register: (key: string, element: HTMLElement | null) => void;
+  onAdd: () => void;
+  onRemove: (uid: string) => void;
+  onEdit: (uid: string, input: string, value: string) => void;
+  onPick: (uid: string, input: string, choice: Choice | undefined) => void;
+}) {
+  const base = useId();
+  const blockId = `${base}-lines`;
+  const removeLabel = `${base}-remove`;
+  return (
+    <section
+      className="record-lines"
+      aria-labelledby={`${blockId}-title`}
+      ref={(element) => {
+        register(meta.input, element);
+      }}
+      tabIndex={-1}
+    >
+      <h2 id={`${blockId}-title`} className="record-lines-title">
+        {adminLabel(meta.labelKey)}
+      </h2>
+      {/* Accessible name part shared by every remove button. */}
+      <span id={removeLabel} hidden>
+        {vi['admin.remove_choice']}
+      </span>
+      {lines.length ? (
+        <ol className="record-line-list">
+          {lines.map((line, index) => {
+            const titleId = `${blockId}-${line.uid}-title`;
+            const lineError = errors[lineKey(line.uid)];
+            const lineIssue = issues[lineKey(line.uid)];
+            return (
+              <li
+                key={line.uid}
+                className="record-line"
+                data-line={index}
+                aria-labelledby={titleId}
+              >
+                <div className="record-line-head">
+                  <h3 id={titleId}>
+                    {fill(vi['admin.line_title'], { n: String(index + 1) })}
+                  </h3>
+                  <Button
+                    tone="ghost"
+                    className="icon record-line-remove"
+                    aria-labelledby={`${removeLabel} ${titleId}`}
+                    onClick={() => {
+                      onRemove(line.uid);
+                    }}
+                  >
+                    <LineIcon kind="trash-2" />
+                  </Button>
+                </div>
+                <div className="record-line-fields">
+                  {meta.fields.map((field) => (
+                    <LineInput
+                      key={field.input}
+                      workspaceId={workspaceId}
+                      schema={schema}
+                      field={field}
+                      line={line}
+                      htmlId={`${blockId}-${line.uid}-${field.input}`}
+                      error={errors[lineKey(line.uid, field.input)]}
+                      issue={issues[lineKey(line.uid, field.input)]}
+                      register={register}
+                      onEdit={onEdit}
+                      onPick={onPick}
+                    />
+                  ))}
+                </div>
+                {quote && (
+                  <QuoteValues
+                    className="record-line-values"
+                    columns={quote.lineValues}
+                    values={quotes[line.uid]?.values}
+                  />
+                )}
+                <div
+                  className="record-error"
+                  id={`${blockId}-${line.uid}-error`}
+                  ref={(element) => {
+                    register(lineKey(line.uid), element);
+                  }}
+                  tabIndex={-1}
+                >
+                  {lineError && (
+                    <p>
+                      <LineIcon kind="circle-alert" />
+                      {lineError}
+                    </p>
+                  )}
+                  {lineIssue && (
+                    <p className="record-issue">
+                      <LineIcon kind="circle-alert" />
+                      {lineIssue}
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="record-hint">
+          {meta.min > 0
+            ? fill(vi['admin.lines_min'], { min: String(meta.min) })
+            : vi['admin.empty']}
+        </p>
+      )}
+      <div className="record-error" id={`${blockId}-count`} role="alert">
+        {countError && <p>{countError}</p>}
+      </div>
+      <div className="record-lines-add">
+        <Button onClick={onAdd} aria-describedby={`${blockId}-count`}>
+          <WorkspaceIcon kind="plus" />
+          {vi['admin.create']}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function LineInput({
+  workspaceId,
+  schema,
+  field,
+  line,
+  htmlId,
+  error,
+  issue,
+  register,
+  onEdit,
+  onPick,
+}: {
+  workspaceId: string;
+  schema: Schema;
+  field: LineField;
+  line: LineState;
+  htmlId: string;
+  error: string | undefined;
+  issue: string | undefined;
+  register: (key: string, element: HTMLElement | null) => void;
+  onEdit: (uid: string, input: string, value: string) => void;
+  onPick: (uid: string, input: string, choice: Choice | undefined) => void;
+}) {
+  const key = lineKey(line.uid, field.input);
+  const value = line.values[field.input] ?? '';
+  const common = {
+    id: htmlId,
+    name: `${line.uid}.${field.input}`,
+    ref: (element: HTMLElement | null) => {
+      register(key, element);
+    },
+    value,
+    'aria-describedby': `${htmlId}-error`,
+    'aria-invalid': error !== undefined ? true : undefined,
+    'aria-required': field.required ? true : undefined,
+    className: 'input record-input',
+  } as const;
+  const change = (next: string) => {
+    onEdit(line.uid, field.input, next);
+  };
+  return (
+    <div className="field record-field" data-field={field.input}>
+      <label htmlFor={picked(field) ? undefined : htmlId}>
+        {field.required
+          ? fill(vi['admin.required'], { field: label(field) })
+          : label(field)}
+      </label>
+      {picked(field) ? (
+        <RecordPicker
+          workspaceId={workspaceId}
+          schema={schema}
+          field={{
+            kind: field.kind === 'ref' ? 'ref' : 'member',
+            ref: field.ref,
+            label: label(field),
+          }}
+          value={value}
+          choice={line.choices[field.input]}
+          htmlId={htmlId}
+          describedBy={`${htmlId}-error`}
+          invalid={error !== undefined}
+          required={field.required}
+          fullScreen
+          buttonRef={(element) => {
+            register(key, element);
+          }}
+          onPick={(next) => {
+            onPick(line.uid, field.input, next);
+          }}
+        />
+      ) : field.kind === 'longtext' ? (
+        <textarea
+          {...common}
+          maxLength={field.maxLength}
+          onChange={(event) => {
+            change(event.target.value);
+          }}
+        />
+      ) : field.kind === 'enum' ? (
+        <select
+          {...common}
+          onChange={(event) => {
+            change(event.target.value);
+          }}
+        >
+          <option value="">
+            {fill(vi['admin.pick'], { field: label(field) })}
+          </option>
+          {Object.entries(field.enumLabels ?? {}).map(([option, labelKey]) => (
+            <option key={option} value={option}>
+              {adminLabel(labelKey)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          {...common}
+          type={
+            field.kind === 'phone'
+              ? 'tel'
+              : field.kind === 'email'
+                ? 'email'
+                : field.kind === 'date'
+                  ? 'date'
+                  : field.kind === 'datetime'
+                    ? 'datetime-local'
+                    : 'text'
+          }
+          inputMode={
+            field.kind === 'phone'
+              ? 'tel'
+              : field.kind === 'email'
+                ? 'email'
+                : undefined
+          }
+          autoComplete="off"
+          maxLength={field.maxLength}
+          onChange={(event) => {
+            change(event.target.value);
+          }}
+        />
+      )}
+      <div className="record-error" id={`${htmlId}-error`}>
+        {error && <p>{error}</p>}
+        {!error && issue && <p className="record-issue">{issue}</p>}
+      </div>
+    </div>
+  );
+}

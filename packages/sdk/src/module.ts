@@ -12,7 +12,13 @@ import {
   isListCollection,
   sortableKinds,
 } from './collection-schema.js';
-import { adminFormProblems } from './admin-form.js';
+import {
+  adminFormPath,
+  adminFormProblems,
+  adminLinesLimit,
+  adminLinesProblems,
+  adminQuoteProblems,
+} from './admin-form.js';
 import { boardColumnLimit, stateMachineProblems } from './state-machine.js';
 import {
   permissionDeclarationSchema,
@@ -165,9 +171,27 @@ const view = z.strictObject({
   form: z
     .strictObject({
       mode: z.enum(['create', 'edit']),
+      // ADR-026 §6.4: tells several forms of one entity + mode apart.
+      key: id.optional(),
       bindings: z.record(inputName, id),
       idInput: inputName.optional(),
       idOutput: inputName,
+      // ADR-026 §6.1: child lines edited in the same form.
+      lines: z
+        .strictObject({
+          input: inputName,
+          entity: name,
+          parentColumn: id,
+          query: name,
+          lineIdInput: inputName,
+          fields: z.array(inputName).min(1),
+          bindings: z.record(inputName, id),
+          min: z.number().int().min(0),
+          max: z.number().int().min(1).max(adminLinesLimit),
+        })
+        .optional(),
+      // ADR-026 §6.2: read-only quote query recomputed while typing.
+      quote: name.optional(),
     })
     .optional(),
   fields: z.array(inputName).optional(),
@@ -664,9 +688,9 @@ export function validateModuleManifest(
       for (const field of v.fields ?? [])
         reference('admin.views.fields', field, fields);
       if (v.form) {
-        const mode = `${v.entity}:${v.form.mode}`;
-        if (formModes.has(mode))
-          fail(`admin.views.form.${v.entity}.${v.form.mode}`, 'duplicate form');
+        // ADR-026 §6.4: identity is entity + mode, plus `key` when declared.
+        const mode = `${v.entity}:${v.form.mode}:${v.form.key ?? ''}`;
+        if (formModes.has(mode)) fail(adminFormPath(v), 'duplicate form');
         formModes.add(mode);
         const collection = queries.get(v.query ?? '')?.collection;
         for (const [path, detail] of adminFormProblems(
@@ -679,6 +703,37 @@ export function validateModuleManifest(
                 fields: collection?.fields ?? [],
               }
             : undefined,
+        ))
+          fail(path, detail);
+        const lines = v.form.lines;
+        if (lines) {
+          tableRef(`${adminFormPath(v)}.lines.entity`, lines.entity);
+          const lineCollection = queries.get(lines.query)?.collection;
+          for (const [path, detail] of adminLinesProblems(v, command, {
+            columns:
+              manifest.tables[lines.entity.slice(manifest.id.length + 1)]
+                ?.columns,
+            query: lineCollection
+              ? {
+                  entity: lineCollection.entity,
+                  fields: lineCollection.fields,
+                  filters: lineCollection.filters ?? [],
+                  list: isListCollection(lineCollection),
+                }
+              : undefined,
+          }))
+            fail(path, detail);
+        }
+        for (const [path, detail] of adminQuoteProblems(
+          v,
+          v.form.quote ? queries.get(v.form.quote) : undefined,
+          {
+            form: displayedTable?.columns ?? {},
+            lines: lines
+              ? manifest.tables[lines.entity.slice(manifest.id.length + 1)]
+                  ?.columns
+              : undefined,
+          },
         ))
           fail(path, detail);
       }

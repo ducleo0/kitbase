@@ -78,6 +78,7 @@ export function RecordPicker({
   required,
   onPick,
   buttonRef,
+  fullScreen = false,
 }: {
   workspaceId: string;
   schema: Schema;
@@ -90,6 +91,8 @@ export function RecordPicker({
   required: boolean;
   onPick: (next: Choice | undefined) => void;
   buttonRef: (element: HTMLButtonElement | null) => void;
+  /** Whole-screen picker on phones (document lines, ADR-026 §6.6). */
+  fullScreen?: boolean;
 }) {
   const source =
     field.kind === 'ref' ? referenceSource(schema, field.ref) : undefined;
@@ -159,6 +162,7 @@ export function RecordPicker({
           field={field}
           source={source}
           current={value}
+          fullScreen={fullScreen}
           onClose={() => {
             setOpen(false);
           }}
@@ -180,12 +184,14 @@ function PickerDialog({
   current,
   onClose,
   onPick,
+  fullScreen,
 }: {
   workspaceId: string;
   title: string;
   field: PickerField;
   source: { query: string; titleField: string } | undefined;
   current: string;
+  fullScreen: boolean;
   onClose: () => void;
   onPick: (choice: Choice) => void;
 }) {
@@ -307,7 +313,11 @@ function PickerDialog({
   }, [active]);
 
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog
+      title={title}
+      onClose={onClose}
+      className={fullScreen ? 'sheet-full' : ''}
+    >
       <div className="record-pick">
         <input
           ref={input}
