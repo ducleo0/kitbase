@@ -68,7 +68,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.4.0',
+  version: '4.5.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -157,6 +157,8 @@ export const tasksManifest = defineModule({
         ],
         filters: ['status', 'assignee_member_id', 'contact_id'],
         namedFilters: ['mine', 'overdue'],
+        // ADR-024 §2: the status cell moves with the board's machine.
+        moveWith: `stateMachine:${taskStatusMachineName}`,
       },
       {
         ...view,

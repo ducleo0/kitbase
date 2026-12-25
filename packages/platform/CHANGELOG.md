@@ -1,5 +1,12 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S19 · đổi trạng thái ngay trên dòng
+
+- `platform.get_workspace_schema` trả khối `board` cho view `list` khai `moveWith` (ADR-024 §2): `field` là cột của máy, `transitions` chỉ gồm cạnh người xem chạy được theo quyền lệnh, cấu hình hiệu lực và quyền mở form của cạnh (ADR-026 §6.3). Người chỉ xem nhận danh sách rỗng. Máy được list tham chiếu cũng tính là "được tham chiếu": cạnh có `form` của nó hiện ở trang chi tiết như máy của kanban.
+- `contract_hash`: phần admin thêm `lists` (mỗi list `moveWith`, nhận diện theo `entity` + `query` + `moveWith`) và máy được list tham chiếu vào `stateMachines`, chỉ khi có list `moveWith`; module khác giữ nguyên hash.
+- `contract-check` (#198): thêm list `moveWith` là minor; bỏ list đó, đổi `query`/`moveWith`/`entity` của nó là major; bỏ list duy nhất tham chiếu một máy là major (máy rời hợp đồng).
+- Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
+
 ## C05-S18 · sửa ngay trên ô
 
 - `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.

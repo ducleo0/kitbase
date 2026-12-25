@@ -14,6 +14,7 @@ import {
   type AdminFormField,
 } from '../../sdk/src/admin-form.js';
 import {
+  movingMachineName,
   stateMachineSchema,
   transitionEnabled,
 } from '../../sdk/src/state-machine.js';
@@ -161,13 +162,13 @@ const visibleActionForm = (
       view.form.key === key &&
       viewVisible(module, view, allowed),
   );
-/** Machines boards move with, by name: only those are contract (ADR-019 §6). */
+/**
+ * Machines boards and lists move with, by name: only those are contract
+ * (ADR-019 §6, ADR-024 §2).
+ */
 function boardMachines(module: ModuleManifest) {
   return (module.admin?.views ?? []).flatMap((view) => {
-    const name =
-      view.kind === 'kanban' && view.moveWith?.startsWith('stateMachine:')
-        ? view.moveWith.slice('stateMachine:'.length)
-        : undefined;
+    const name = movingMachineName(view);
     const machine = stateMachineSchema.safeParse(
       name ? module.stateMachines?.[name] : undefined,
     );
@@ -215,6 +216,8 @@ function actionTransitions(
  * Board columns in enum order and the transitions this actor may run now:
  * command permitted and optional switch on (ADR-019 §2). A reader keeps the
  * columns and gets no transitions; the command still re-checks every move.
+ * A list with `moveWith` gets the same block for its status cell, keyed by
+ * the machine's field (ADR-024 §2); without `moveWith` it gets none.
  */
 function boardMetadata(
   module: ModuleManifest,
@@ -222,16 +225,19 @@ function boardMetadata(
   allowed: (permission: string) => boolean,
   config: Readonly<Record<string, unknown>> | undefined,
 ) {
-  const field = view.groupBy;
-  const column =
-    module.tables[view.entity.split('.')[1] ?? '']?.columns[field ?? ''];
-  if (!field || column?.kind !== 'enum') return undefined;
-  const machineName = view.moveWith?.startsWith('stateMachine:')
-    ? view.moveWith.slice('stateMachine:'.length)
-    : undefined;
+  const machineName = movingMachineName(view);
   const machine = stateMachineSchema.safeParse(
     machineName ? module.stateMachines?.[machineName] : undefined,
   );
+  const field =
+    view.kind === 'list'
+      ? machine.success && machine.data.entity === view.entity
+        ? machine.data.field
+        : undefined
+      : view.groupBy;
+  const column =
+    module.tables[view.entity.split('.')[1] ?? '']?.columns[field ?? ''];
+  if (!field || column?.kind !== 'enum') return undefined;
   return {
     field,
     columns: (column.enumValues ?? []).map((value) => ({
@@ -357,7 +363,7 @@ export function workspaceSchema(
               };
             })()
           : {}),
-        ...(view.kind === 'kanban'
+        ...(view.kind === 'kanban' || (view.kind === 'list' && view.moveWith)
           ? (() => {
               const board = boardMetadata(
                 module,

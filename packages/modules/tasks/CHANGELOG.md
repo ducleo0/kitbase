@@ -1,5 +1,9 @@
 # Công việc
 
+## 4.5.0 · C05-S19
+
+- View danh sách `tasks.task` khai `moveWith: 'stateMachine:status'`, dùng lại máy trạng thái của bảng theo trạng thái (ADR-024 §2): từ 768px, bấm ô trạng thái trên bảng mở menu các chuyển hợp lệ và chạy đúng lệnh `tasks.change_task_status` với `{ taskId, status, expectedStatus }`, có Hoàn tác. Thêm list `moveWith` là minor (ADR-024 §2, ADR-019 §6.1); bỏ hoặc đổi `query`/`moveWith`/`entity` của list này về sau là major. Không đổi lệnh, sự kiện, truy vấn hay migration.
+
 ## 4.4.0 · C16-S02
 
 - Bảng `tasks.task` khai `custom: true` (ADR-021 §3): Chủ tạo được trường tự thêm cho Công việc.
