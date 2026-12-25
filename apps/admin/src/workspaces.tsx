@@ -30,6 +30,7 @@ import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
 import { CollectionList, type ListMemory } from './collection-list.js';
 import { RecordDetail } from './record-detail.js';
+import { QuickViewHost } from './quick-view.js';
 import { RecordForm, SavedToast } from './record-form.js';
 import { RecordBoard } from './record-board.js';
 import {
@@ -92,6 +93,10 @@ export function WorkspaceApp({
   >('home');
   const [schema, setSchema] = useState<WorkspaceSchema>();
   const listMemories = useRef(new Map<string, ListMemory>());
+  // C05-S17: list URL (filters, sort, open panel) to restore after the full page.
+  const listReturn = useRef<{ entity: string; search: string } | undefined>(
+    undefined,
+  );
   const [saved, setSaved] = useState<{
     workspaceId: string;
     runId: string;
@@ -816,6 +821,7 @@ export function WorkspaceApp({
                     target: string,
                     id?: string,
                     suffix = '',
+                    search = '',
                   ) => {
                     const path =
                       `collections/${target}${id ? `/${encodeURIComponent(id)}` : ''}${suffix}` as const;
@@ -823,7 +829,7 @@ export function WorkspaceApp({
                     window.history.pushState(
                       {},
                       '',
-                      `/w/${context.workspace.id}/${path}`,
+                      `/w/${context.workspace.id}/${path}${search}`,
                     );
                     window.scrollTo(0, 0);
                   };
@@ -956,7 +962,16 @@ export function WorkspaceApp({
                             navigate(entity, recordId, '/edit');
                           }}
                           onBack={() => {
-                            navigate(entity);
+                            // C05-S17 AC3: back to the list as it was left,
+                            // with its filters, sort and open panel.
+                            const back = listReturn.current;
+                            listReturn.current = undefined;
+                            navigate(
+                              entity,
+                              undefined,
+                              '',
+                              back?.entity === entity ? back.search : '',
+                            );
                           }}
                           onOpen={navigate}
                         />
@@ -976,36 +991,56 @@ export function WorkspaceApp({
                     );
                   return view ? (
                     <>
-                      <CollectionList
-                        icon={module?.icon}
-                        key={`${context.workspace.id}/${entity}`}
+                      <QuickViewHost
+                        key={`${context.workspace.id}/${entity}/quick`}
                         workspaceId={context.workspace.id}
-                        owner={overview?.email ?? ''}
-                        extraColumns={detail?.columns}
-                        view={view}
-                        memories={listMemories.current}
-                        onOpen={
-                          detail
-                            ? (id) => {
-                                navigate(entity, id);
-                              }
-                            : undefined
-                        }
-                        onCreate={
-                          createForm
-                            ? () => {
-                                navigate(entity, 'new');
-                              }
-                            : undefined
-                        }
-                        onBoard={
-                          kanban
-                            ? () => {
-                                navigate(entity, 'board');
-                              }
-                            : undefined
-                        }
-                      />
+                        entity={entity}
+                        schema={schema}
+                        onOpenFull={(target, id) => {
+                          listReturn.current = {
+                            entity,
+                            search: window.location.search,
+                          };
+                          navigate(target, id);
+                        }}
+                        onEdit={(target, id) => {
+                          navigate(target, id, '/edit');
+                        }}
+                      >
+                        {(onQuick) => (
+                          <CollectionList
+                            icon={module?.icon}
+                            key={`${context.workspace.id}/${entity}`}
+                            workspaceId={context.workspace.id}
+                            owner={overview?.email ?? ''}
+                            extraColumns={detail?.columns}
+                            view={view}
+                            memories={listMemories.current}
+                            onOpen={
+                              detail
+                                ? (id) => {
+                                    navigate(entity, id);
+                                  }
+                                : undefined
+                            }
+                            onCreate={
+                              createForm
+                                ? () => {
+                                    navigate(entity, 'new');
+                                  }
+                                : undefined
+                            }
+                            onQuick={onQuick}
+                            onBoard={
+                              kanban
+                                ? () => {
+                                    navigate(entity, 'board');
+                                  }
+                                : undefined
+                            }
+                          />
+                        )}
+                      </QuickViewHost>
                       {toast}
                     </>
                   ) : (

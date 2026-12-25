@@ -96,3 +96,27 @@ export function decodeListUrl(
   }
   return found ? state : undefined;
 }
+
+// C05-S17 · ADR-024 §6: the record open in the quick-view panel is the only
+// thing added to the URL, as a UUID. A record of another entity (reached by a
+// chip) is written `entity:uuid`; entity names are module keys, never data.
+export type OpenRecord = { entity: string | undefined; id: string };
+const entityKey = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
+
+export function decodeOpen(search: string): OpenRecord | undefined {
+  const value = new URLSearchParams(search).get('open') ?? '';
+  const [first = '', second] = value.split(':');
+  if (second === undefined) return uuid.test(first) ? { entity: undefined, id: first } : undefined;
+  return entityKey.test(first) && uuid.test(second)
+    ? { entity: first, id: second }
+    : undefined;
+}
+
+/** Returns the query string (no `?`) with `open` set or removed. */
+export function withOpen(search: string, open: OpenRecord | undefined) {
+  const params = new URLSearchParams(search);
+  if (open)
+    params.set('open', open.entity ? `${open.entity}:${open.id}` : open.id);
+  else params.delete('open');
+  return params.toString();
+}

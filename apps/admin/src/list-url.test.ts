@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   decodeListUrl,
+  decodeOpen,
   encodeListUrl,
+  withOpen,
   type UrlDefinition,
 } from './list-url.js';
 
@@ -50,5 +52,25 @@ describe('list URL (T3)', () => {
       filter: {},
       sort: undefined,
     });
+  });
+});
+
+describe('open record in URL (C05-S17)', () => {
+  const id = '3f2b8a54-1c1e-4d8e-9a55-0b6f3f7a1c11';
+  it('reads a uuid or entity:uuid and drops anything else', () => {
+    expect(decodeOpen(`?open=${id}`)).toEqual({ entity: undefined, id });
+    expect(decodeOpen(`?open=contacts.contact:${id}`)).toEqual({
+      entity: 'contacts.contact',
+      id,
+    });
+    expect(decodeOpen('?open=Nguyen Van A')).toBeUndefined();
+    expect(decodeOpen('?open=0901234567')).toBeUndefined();
+    expect(decodeOpen('')).toBeUndefined();
+  });
+  it('sets and removes open without touching filters', () => {
+    const base = 'view=mine&sort=name.asc';
+    const next = withOpen(base, { entity: undefined, id });
+    expect(next).toBe(`${base}&open=${id}`);
+    expect(withOpen(next, undefined)).toBe(base);
   });
 });
