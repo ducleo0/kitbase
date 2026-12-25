@@ -106,7 +106,8 @@ const entityKey = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
 export function decodeOpen(search: string): OpenRecord | undefined {
   const value = new URLSearchParams(search).get('open') ?? '';
   const [first = '', second] = value.split(':');
-  if (second === undefined) return uuid.test(first) ? { entity: undefined, id: first } : undefined;
+  if (second === undefined)
+    return uuid.test(first) ? { entity: undefined, id: first } : undefined;
   return entityKey.test(first) && uuid.test(second)
     ? { entity: first, id: second }
     : undefined;
