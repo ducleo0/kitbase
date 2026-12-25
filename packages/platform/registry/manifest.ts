@@ -6,11 +6,12 @@ import {
   createCustomFieldCommands,
   customFieldEvents,
 } from '../fields/commands.js';
+import { listCustomFieldsQuery } from '../fields/list.js';
 
 // Runtime uses the same factory with its composition-owned registry.
 export const platformManifest = defineModule({
   id: 'platform',
-  version: '1.4.0',
+  version: '1.5.0',
   core: true,
   labelKey: 'nav.settings',
   dependsOn: {},
@@ -27,7 +28,7 @@ export const platformManifest = defineModule({
       throw new Error('Runtime registry must be supplied by composition');
     }),
   ],
-  queries: [],
+  queries: [listCustomFieldsQuery],
   events: [
     ...moduleLifecycleEvents,
     ...kitLifecycleEvents,

@@ -674,6 +674,12 @@ export const vi = {
   'admin.invalid_money': 'Nhập số tiền theo đồng, chỉ gồm chữ số.',
   'admin.invalid_long': 'Không được quá {max} ký tự.',
   'admin.kit_group': 'bộ {kit}',
+  'admin.option_search': 'Tìm lựa chọn',
+  'admin.field_moved': 'Đã chuyển trường {name} tới vị trí {n}',
+  'admin.field_move_error':
+    'Chưa chuyển được trường {name}. Kiểm tra kết nối rồi thử lại.',
+  'admin.custom_too_large':
+    'Các trường tự thêm của bản ghi này đã quá dài. Rút ngắn bớt nội dung rồi lưu.',
   'admin.demo.twenty_title': 'C05: Admin kiểu bảng tính (đề xuất #232)',
   'admin.demo.retail.kit': 'Bán lẻ',
   'admin.demo.retail.products': 'Sản phẩm',
@@ -1007,7 +1013,8 @@ export const vi = {
   'orders.error.no_lines': 'Thêm ít nhất một món vào đơn.',
   'orders.error.qty': 'Số lượng phải là số nguyên lớn hơn 0.',
   'orders.error.price': 'Đơn giá không được âm.',
-  'orders.error.stopped': '{name} đã ngừng bán. Bỏ món này hoặc chọn món khác.',
+  'orders.error.stopped':
+    'Món này đã ngừng bán. Bỏ món này hoặc chọn món khác.',
   'orders.error.discount_over':
     'Giảm giá không được lớn hơn tiền hàng {amount}.',
   'orders.error.percent': 'Nhập phần trăm từ 0 đến 100.',
@@ -1366,15 +1373,19 @@ export const vi = {
   'inventory.ledger_note':
     'Sổ chỉ ghi thêm, không sửa hay xoá được. Ghi sai thì điều chỉnh bằng một dòng mới.',
   'inventory.error.opening_exists':
-    '{name} đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm.',
+    'Biến thể này đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm.',
   'inventory.error.untracked':
-    '{name} đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước.',
+    'Biến thể này đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước.',
   'inventory.untracked_note':
     'Biến thể này không theo dõi tồn nên không có số tồn.',
   'inventory.error.opening_qty': 'Nhập số nguyên lớn hơn 0.',
   'inventory.adjust.reason_required': 'Chọn lý do điều chỉnh.',
+  'inventory.error.insufficient_stock':
+    'Chưa làm được vì không đủ hàng có thể bán. Bớt số lượng, đổi món hoặc nhập thêm hàng rồi thử lại.',
+  'inventory.error.later_movement_exists':
+    'Chưa hoàn tác được vì hàng này đã có biến động tồn sau lần đó. Ghi sai thì điều chỉnh tồn bằng một dòng mới.',
   'orders.error.line_invalid':
-    '{name} không còn chọn được. Tải lại rồi chọn món khác.',
+    'Món này không còn chọn được. Tải lại rồi chọn món khác.',
   'orders.error.contact_denied':
     'Bạn chưa có quyền tạo liên hệ. Bỏ chọn Lưu người nhận thành liên hệ mới, đơn vẫn lưu được.',
   'orders.done.contact': 'Đã tạo liên hệ mới cùng đơn.',
@@ -1389,6 +1400,7 @@ export const vi = {
   'orders.done.shipping_saved': 'Đã lưu thông tin giao đơn {code}',
   'orders.field.completed_at': 'Hoàn thành lúc',
   'orders.field.pay_date': 'Ngày thu',
+  'orders.field.overpaid': 'Thu thừa',
   'orders.error.collect_cancelled': 'Đơn đã huỷ nên không ghi thu thêm được.',
   'orders.error.return_not_completed':
     'Chỉ trả hàng được khi đơn đã hoàn thành. Đơn chưa giao thì huỷ hoặc sửa dòng.',

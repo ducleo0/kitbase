@@ -4,7 +4,8 @@ Trạng thái: **đã duyệt** 24/12/2026 (product owner, trong chat; ghi ở #
 Sửa cho khớp code (24/12/2026, #281, PR #292): §3.1 (dấu vân tay), §3.2 (lệnh lồng kiểu `command` vẫn tự dựng lệnh ngược; quy ước tránh đảo hai lần), §3.4 (ví dụ tạo liên hệ). Không đổi lõi; quy ước cho module ở ADR-002 §8.
 Làm rõ (25/12/2026, #283, PR #305): §6 thêm `form.labelKey`; `key` bắt buộc với form `action` (§6.3, §6.4, §6.6). Cùng khuôn đã duyệt, không đổi lõi hay hướng quyết định.
 Làm rõ (25/12/2026, #310, người dùng chọn theo đề xuất UX): §6 thêm bốn khoá tuỳ chọn cho hộp lệnh `form.titleKey`, `form.tone`, `form.bodyKey`, `form.prefill` (§6, §6.3, §6.6, §7). Chỉ là metadata hiển thị của admin, thêm/đổi/bỏ đều minor; không đổi lệnh, quyền, dữ liệu hay hướng quyết định. Hiện thực: K01-P5 (#316).
-Làm rõ (25/12/2026, #241, **chờ người dùng duyệt**): §6.7 thêm **dòng giá trị** (`form.lines` không có bảng con) với kiểu ô `text_list`, `quote` trả thêm `notices`, `form.placement: 'menu'`; form `action` có `lines` mở thành trang (§6, §6.2, §6.6, §6.7). Cho form Thuộc tính của K01-S02 (demo đã duyệt ở PR #323). Thêm khoá tuỳ chọn vào khối `form` 1.4, không đổi Lớp lệnh, quyền, dữ liệu lõi hay form đã có.
+Làm rõ (25/12/2026, #241, **đã duyệt** 25/12/2026, PR #325): §6.7 thêm **dòng giá trị** (`form.lines` không có bảng con) với kiểu ô `text_list`, `quote` trả thêm `notices`, `form.placement: 'menu'`; form `action` có `lines` mở thành trang (§6, §6.2, §6.6, §6.7). Cho form Thuộc tính của K01-S02 (demo đã duyệt ở PR #323). Thêm khoá tuỳ chọn vào khối `form` 1.4, không đổi Lớp lệnh, quyền, dữ liệu lõi hay form đã có.
+Làm rõ (25/12/2026, soát trước K01-S04..S10): §2.5 thêm hình dạng `catalog.resolve_variants` và danh sách sự kiện bản chép nghe (§2.6); §7 thêm luật tra cứu chứng từ dưới RLS và thứ tự cột "số còn phải thu". Đọc rõ phần ADR đã duyệt, không đổi hướng quyết định. Các chỗ cần quyết định mới ghi ở issue story (#243, #245–#249), không nằm ở đây.
 Ngày: 2026-12-24
 Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
@@ -168,6 +169,27 @@ Màn Tồn kho cần tìm theo tên, SKU, mã vạch và lọc Sắp hết/Hết
 - Bản chép **không bao giờ** dùng để quyết định nghiệp vụ; mọi kiểm đi qua `catalog.resolve_variants` (mục 2.2).
 - Hệ quả: biến thể mới tạo hoặc đổi tên hiện ở màn Tồn kho sau vài giây (độ trễ chuyển phát ADR-017). Khai tồn ban đầu ngay sau khi tạo sản phẩm vẫn được, vì lệnh tự tạo dòng (bước 2 mục 2.2). Xem Q3.
 - `stock_level` đồng thời khai `extends` vào `catalog.variant` (ADR-005 C3, khoá `variant_id`) để màn Sản phẩm và ô chọn hàng khi tạo đơn hiện "Có thể bán" qua `include.ext`.
+
+#### 2.6 Hợp đồng đọc của `catalog` cho Kho (làm rõ 25/12/2026)
+
+Mục 2.2 và 2.5 dùng `catalog.resolve_variants` nhưng chưa ghi hình dạng. `catalog` chưa có truy vấn này (`main` có `search_variants`, `search_variants_with_cost`); story đầu tiên cần nó (S04) thêm vào `catalog`, là minor của `catalog`.
+
+```ts
+// catalog.resolve_variants · truy vấn công khai, không phải danh sách, quy ước ADR-018 §2
+// quyền: khoá xem sản phẩm của catalog (actor system của subscriber đi qua như ADR-017)
+input:  { ids: UUID[] }                       // 1–100, không trùng
+output: { items: Array<{
+  id: UUID; productId: UUID;
+  status: 'active' | 'stopped';               // trạng thái bán của biến thể (và sản phẩm)
+  trackStock: boolean; allowBackorder: boolean;
+  displayName: string;                        // "Tên sản phẩm (Giá trị 1 / Giá trị 2)", S02 ca 6
+  sku: string | null; barcode: string | null;
+}> }                                          // id không có, khác workspace, đã xoá: không có trong items
+```
+
+- Không có giá vốn (§1), không có dữ liệu cá nhân. Thêm trường chữ (`displayName`, `sku`, `barcode`) vào truy vấn `resolve` là ngoại lệ có chủ ý của quy ước ADR-018 §2 ("id và trạng thái"): bản chép §2.5 cần chúng và chúng không phải dữ liệu cá nhân. `move_stock` và `quote` của chứng từ chỉ dùng cờ và trạng thái.
+- Subscriber bản chép của `inventory` nghe bốn sự kiện biến thể: `catalog.variant_created`, `catalog.variant_updated`, `catalog.variant_tracking_changed`, `catalog.variant_removed`. Đổi tên sản phẩm phải phát `catalog.variant_updated` cho từng biến thể đổi tên hiển thị (nhánh K01-S02, PR #320, đã làm vậy); `catalog` giữ quy ước này để Kho không phải nghe sự kiện sản phẩm. Sự kiện chỉ có id (§10); subscriber đọc lại bằng `resolve_variants`. Biến thể không còn trong `items` thì subscriber không tạo dòng mới; xử lý dòng đã có xem quyết định ở #243.
+- Sự kiện tới trễ hoặc không theo thứ tự là bình thường (ADR-017): subscriber luôn ghi theo kết quả `resolve_variants` đọc lúc chạy, không theo payload, nên chạy lại hay chạy muộn đều ra cùng bản chép.
 
 ### 3. Hoàn tác chứng từ (bổ sung ADR-002 §8)
 
@@ -333,7 +355,7 @@ Mọi khoá mới vào phần admin của `contract_hash`. Bổ sung bảng ADR-
 
 Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng mở toàn màn. Cách trình bày do UX #275 quyết trong khuôn hợp đồng này; nhu cầu ngoài khuôn (quét mã vạch, kéo thả dòng) phải quay lại Tech Lead trước khi code.
 
-#### 6.7 Dòng giá trị và ô danh sách chữ (làm rõ #241, chờ người dùng duyệt)
+#### 6.7 Dòng giá trị và ô danh sách chữ (làm rõ #241, đã duyệt 25/12/2026, PR #325)
 
 **Vấn đề.** Form Thuộc tính của sản phẩm (K01-S02, `docs/design/components/K01.md` §8, `flows/K01.md` Luồng 10) gửi `catalog.set_product_options { productId, options: [{ name, values: string[] }] }`, tối đa 2 thuộc tính. Thuộc tính **không có bảng riêng**: tên nằm ở cột `option1_name`, `option2_name` của sản phẩm, giá trị nằm trên từng biến thể. Dòng con §6.1 lại cần bảng dòng có cột `ref` về cha, id dòng và binding vào cột, nên không dùng nguyên được. Admin cũng chưa có ô nhập một danh sách chữ.
 
@@ -401,6 +423,8 @@ type ValueLines = {
 - **Cột tính ra** (tổng tiền, có thể bán, còn nợ, trạng thái thanh toán) là **cột lưu thật**, khai `derived` (mục 3.1): cột sinh của Postgres khi chỉ dựa vào cùng dòng, hoặc do lệnh duy trì khi dựa vào dòng khác. Vì là cột thật nên lọc, sắp, bộ lọc có tên dùng như cột thường; không thêm biểu thức tính lúc đọc.
 - Điều kiện so hai cột hoặc so với cấu hình (sắp hết, chưa thu đủ, thu thừa) được lưu sẵn thành cột `enum`/`bool` `derived`, để bộ lọc có tên vẫn chỉ so cột với hằng (ADR-019 §1 giữ nguyên).
 - **Nguồn cho `form.prefill` (làm rõ #310).** Số điền sẵn của hộp lệnh lấy từ cột lưu thật như trên, do module khai và duy trì. Cột "số còn phải thu" của Đơn hàng (= tổng tiền − đã thu, `money`, `derived`, lệnh của `orders` duy trì) thuộc story đơn hàng: S07 (tổng tiền) và S10 (đã thu, trạng thái thanh toán, ca "Chưa thu đủ"); tên cột đặt ở story đó. "Còn nợ" của phiếu nhập thuộc S15. Lõi (K01-P5) không thêm cột hay phép tính nào.
+- **Thứ tự cột "số còn phải thu" (làm rõ 25/12/2026).** Giao đi (S09) dùng `prefill` tiền thu hộ ← số còn phải thu, nên cột này phải có trước khi S09 code. Đề xuất cho PM: S06 tạo cột `payment_status` (mặc định Chưa thanh toán, vì S06 ca 1 và ca 9 đã cần); S10 thêm `paid_amount` và cột còn phải thu (cột sinh của Postgres `total − paid`, `derived`); S10 làm **trước** S09 (hai story cùng sửa module `orders` nên vốn phải nối tiếp). Nếu PM giữ S09 trước S10 thì S09 tạo hai cột đó với `paid_amount = 0`, S10 duy trì.
+- **Tra cứu chứng từ dưới RLS (làm rõ 25/12/2026, cùng nguyên nhân làm rõ GIN ở ADR-021).** Dưới vai `kitbase_app`, điều kiện `LIKE` của tìm `q` và `@>` không được đưa vào index; phép `=` trên `text`, `uuid` thì có (hàm `LEAKPROOF`). Bảng đơn của shop vài trăm đơn mỗi ngày vượt 50.000 dòng/workspace (fixture ADR-009) trong khoảng nửa năm tới một năm. Vì vậy: tra theo **mã chứng từ** và **mã vận đơn** phải có đường lọc `eq` trên cột có index btree `(workspace_id, <cột>)` (mã chứng từ đã unique); `q` chỉ là đường phụ cho tên, SĐT. Story có `q` trên chứng từ (S06 ca 9, S09 ca 7) đo p95 bằng câu SQL thật của bộ chạy dưới `kitbase_app` ở 200.000 đơn/workspace, ghi số vào PR; vượt mục tiêu ADR-009 §8 thì báo Tech Lead trước khi merge. Không dùng index trigram để biện minh hiệu năng (không dùng được dưới RLS).
 - `address`, `json` vẫn bị từ chối.
 
 ### 8. Icon module (cổng 6)
