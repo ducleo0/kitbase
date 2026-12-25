@@ -1,5 +1,11 @@
 # SDK
 
+## K01-P4 · form thao tác và form tạo từ bản ghi cha
+
+- Khối `form` (manifest 1.4, đều tuỳ chọn): `mode: 'action'` (nút trên trang chi tiết, gắn lệnh của module, bắt buộc `idInput` uuid cấp đầu và `key`; ô bắt buộc theo input lệnh, gửi đủ mọi ô), `parent: { input, entity }` (chỉ form `create`; `input` là uuid bắt buộc ngoài `fields`; `entity` là bảng của module hoặc của module trong `dependsOn`), `availableWhen: { field, in }` (chỉ `action`; cột của entity, giá trị enum hợp lệ, có trong truy vấn của view chi tiết), `labelKey` (nhãn nút và tiêu đề hộp lệnh; bắt buộc với form `action` và form có `parent`). ADR-026 §6.3.
+- `StateMachineDef.transitions[i].form` (khoá của form `action` cùng entity, cùng lệnh, cùng `idInput`): cạnh có `form` không cần lệnh nhận đúng ba input; form không được hiện `toInput`/`expectedFromInput`; một form chỉ một cạnh trên mỗi trạng thái nguồn. Input đích và nguồn của các cạnh trỏ tới form được coi là admin tự điền khi kiểm "required input not bound".
+- `workspaceSchemaOutput`: `formMode: 'action'`; `form.labelKey`, `form.parent`, `form.availableWhen`, `form.transitions` (cạnh đang bật mở form này, để trang chi tiết chọn cạnh theo trạng thái; danh sách rỗng khi mọi cạnh bị tắt); `board.transitions[i].form`.
+
 ## C16-S02 · ghi giá trị trường tự thêm
 
 - `customValuesInput` (ADR-021 §4, ADR-025 §2): input tĩnh `custom?: Record<string, string | number | boolean | string[] | null>` cho lệnh tạo/sửa của bảng khai `custom`. `null`, chuỗi rỗng, mảng rỗng, Boolean `false` là xoá khoá; khoá không gửi giữ nguyên.

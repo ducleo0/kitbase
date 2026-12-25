@@ -14,6 +14,8 @@ import { decodeOpen, withOpen, type OpenRecord } from './list-url.js';
 import { RecordDetail } from './record-detail.js';
 import { vi } from './i18n/vi.js';
 
+type View = WorkspaceSchema['modules'][number]['views'][number];
+
 const wideQuery = '(min-width: 768px)';
 
 function useWide() {
@@ -37,6 +39,9 @@ export function QuickViewHost({
   schema,
   onOpenFull,
   onEdit,
+  onActed,
+  onAddPage,
+  revision = 0,
   children,
 }: {
   workspaceId: string;
@@ -46,6 +51,20 @@ export function QuickViewHost({
   /** "Mở trang đầy đủ": the caller remembers the list URL to come back to. */
   onOpenFull: (entity: string, id: string) => void;
   onEdit: (entity: string, id: string) => void;
+  /** ADR-026 §6 / K01-P4 ca 1: an action form saved inside the panel. */
+  onActed?:
+    | ((
+        entity: string,
+        id: string,
+        done: { runId: string; text: string },
+      ) => void)
+    | undefined;
+  /** A parent form with lines opens as a page (components/K01 §1). */
+  onAddPage?:
+    | ((entity: string, id: string, form: View, parentTitle: string) => void)
+    | undefined;
+  /** Bumped by the caller after a save or undo so the panel reads again. */
+  revision?: number | undefined;
   children: (open: ((id: string) => void) | undefined) => ReactNode;
 }) {
   const views = schema.modules.flatMap((module) => module.views);
@@ -67,6 +86,22 @@ export function QuickViewHost({
   }, []);
   const target = open?.entity ?? entity;
   const view = open ? detailOf(target) : undefined;
+  // ADR-026 §6.3, same rule as the full page: action forms of the entity and
+  // create forms of child records whose parent is the entity.
+  const actions = views.filter(
+    (item) =>
+      item.entity === target &&
+      item.kind === 'form' &&
+      item.formMode === 'action' &&
+      item.form !== undefined &&
+      item.form.parent === undefined,
+  );
+  const parents = views.filter(
+    (item) =>
+      item.kind === 'form' &&
+      item.formMode === 'create' &&
+      item.form?.parent?.entity === target,
+  );
   const editView = views.find(
     (item) =>
       item.entity === target &&
@@ -136,7 +171,7 @@ export function QuickViewHost({
             </button>
           </div>
           <RecordDetail
-            key={`${workspaceId}/${target}/${open.id}`}
+            key={`${workspaceId}/${target}/${open.id}/${String(revision)}`}
             embedded
             workspaceId={workspaceId}
             id={open.id}
@@ -144,6 +179,14 @@ export function QuickViewHost({
             editView={editView}
             onEdit={() => {
               onEdit(target, open.id);
+            }}
+            actions={actions}
+            parents={parents}
+            onActed={(done) => {
+              onActed?.(target, open.id, done);
+            }}
+            onAddPage={(form, title) => {
+              onAddPage?.(target, open.id, form, title);
             }}
             onBack={close}
             onOpen={(next, id) => {

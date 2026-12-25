@@ -350,6 +350,28 @@ movement: { labelKey: 'inventory.movement', columns: {
 } }
 ```
 
+### 3.7 Form thao tác và form có bản ghi cha 1.4: `key`, `labelKey` (ADR-026 §6.3, làm rõ #283)
+
+Hình dạng đầy đủ của khối `form` 1.4 ở ADR-026 §6. Phần này chỉ ghi luật nhãn và khoá mà validator ép (K01-P4, PR #305):
+
+```ts
+form?: {
+  mode: 'create' | 'edit' | 'action';
+  key?: string;          // bắt buộc khi mode 'action'
+  labelKey?: I18nKey;    // bắt buộc khi mode 'action' hoặc có parent; tuỳ chọn với form khác
+  // … bindings, idInput, idOutput, parent, lines, quote, availableWhen như ADR-026 §6
+};
+```
+
+| Luật | Lỗi validator |
+|---|---|
+| Form `action` thiếu `key` | `<view>.key: action form requires key` |
+| Form `action` hoặc có `parent` thiếu `labelKey` | `<view>.labelKey: requires labelKey` |
+
+- `labelKey` là chữ trên nút (trang chi tiết, panel xem nhanh) và tiêu đề hộp lệnh. Module trỏ vào khoá có sẵn trong `copy/vi.md`, ví dụ `orders.cmd.ship`, `orders.pay.title`, `inventory.opening`.
+- Lõi không suy nhãn theo quy ước tên (`<module>.cmd.<key>`); khoá luôn khai tường minh như `labelKey` của bảng, cột, quyền, `namedFilters`.
+- Thêm hoặc đổi `labelKey` không phá caller: không bao giờ là major (ADR-026 §6.6).
+
 ## 4. Ví dụ: module `orders`
 
 > Ví dụ `orders` chỉ minh hoạ cú pháp (ADR-016, `README.md`). Bản 1.1 sửa nó cho khớp ADR-009, ADR-018: khoá ngoại `RESTRICT` và index cho cột `ref`, `titleField`, truy vấn danh sách, `search_text`, `query` trên view, `key`/`permission` trên `extends`.
@@ -883,7 +905,7 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
 | **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Đề xuất §8 (23/12/2026, chờ duyệt): `details.fieldCodes` cho lỗi schema, `CommandContext.config()`, kanban `groupBy ∈ filters`. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
-| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4 |
+| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4; form `action`, `parent`, `form.labelKey`, `key` bắt buộc với `action` (§3.7, làm rõ #283): K01-P4 (PR #305) |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
 

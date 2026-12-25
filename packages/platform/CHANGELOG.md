@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P4 · form thao tác và form tạo từ bản ghi cha
+
+- `contract-check` (ADR-026 §6.6): minor khi thêm form có `key` mới (gồm form `action`), thêm cạnh mới có `form`, thêm `availableWhen`, đổi `labelKey`. Major khi bỏ form, thêm/bỏ/đổi `form` của cạnh đã có, đổi hoặc bỏ `availableWhen` đã có, thêm/đổi/bỏ `parent`.
+- Metadata workspace: form `action` và form có `parent` đi theo quyền như mọi view (quyền view, quyền lệnh). Cạnh kanban có `form` chỉ hiện khi người dùng mở được form đó.
+- Không đổi lệnh, sự kiện, truy vấn hay migration của nền tảng.
+
 ## C16-S02 · ghi giá trị trường tự thêm
 
 - Bộ chạy lệnh cấp `ctx.customFields(entity)` (ADR-021 §4): chỉ bảng của chính module lệnh có khai `custom` (khác thì `command.invalid_custom_entity`), đọc định nghĩa active bằng `readActiveCustomFields`. Kiểm 13 kiểu theo ADR-025 §2 bằng hàm thuần `fields/values.ts`: chuẩn hoá về dạng lưu (Number thành số JSON, tối đa `scale` chữ số thập phân và 15 chữ số có nghĩa; Currency số nguyên |x| ≤ 999.999.999.999.999; Boolean chỉ lưu `true`; Date and Time đổi về UTC `YYYY-MM-DDTHH:mm:ss.sssZ`, bắt buộc múi giờ; Multi-select 1–20 giá trị, không trùng, theo thứ tự lựa chọn; Link chỉ `http:`/`https:`, không `user:pass@`; SĐT về dạng trong nước như Liên hệ; Rating 1–5). Lựa chọn đã ẩn: giữ được nếu bản ghi đang có, không chọn mới được.

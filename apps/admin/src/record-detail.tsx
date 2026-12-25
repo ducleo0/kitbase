@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import { Button } from '../../../packages/ui/src/index.js';
+import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
+import { detailActions, type DetailAction } from './form-actions.js';
+import { RecordForm } from './record-form.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
+
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 const rows = z.object({
@@ -24,22 +29,42 @@ export function RecordDetail({
   workspaceId,
   id,
   view,
+  schema,
   onBack,
   onOpen,
   onEdit,
   editView,
   embedded = false,
+  actions = [],
+  parents = [],
+  onActed,
+  onAddPage,
 }: {
   workspaceId: string;
   id: string;
   view: View;
+  schema?: WorkspaceSchema | undefined;
   onBack: () => void;
   onOpen: (entity: string, id: string) => void;
   editView?: View | undefined;
   onEdit?: (() => void) | undefined;
   /** C05-S17: shown inside the quick-view panel, no Back button, no page h1. */
   embedded?: boolean | undefined;
+  /** ADR-026 §6.3: action forms of this entity the actor may run. */
+  actions?: readonly View[] | undefined;
+  /** ADR-026 §6.3: create forms of child records whose parent is this entity. */
+  parents?: readonly View[] | undefined;
+  /** A form saved: the toast text and run to undo. */
+  onActed?: ((done: { runId: string; text: string }) => void) | undefined;
+  /** A parent form with lines opens as a page (components/K01 §1). */
+  onAddPage?: ((form: View, parentTitle: string) => void) | undefined;
 }) {
+  // The record as the button saw it: a metadata reload re-reads the page
+  // but must not reset the open form (K01-P4 ca 5).
+  const [acting, setActing] = useState<
+    DetailAction & { record: Record<string, unknown> }
+  >();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [record, setRecord] = useState<Record<string, unknown>>();
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
   const [busy, setBusy] = useState(true);
@@ -159,6 +184,53 @@ export function RecordDetail({
   const title = columns.find((column) => column.field === view.titleField);
   const status = columns.find((column) => column.kind === 'enum');
   const Heading = embedded ? 'h2' : 'h1';
+  const titleOf = (row: Record<string, unknown>) =>
+    title
+      ? formatAdminValue(title, row)
+      : view.titleField
+        ? formatAdminValue({ field: view.titleField, kind: 'text' }, row)
+        : vi['admin.detail'];
+  const offered = record ? detailActions(record, actions, parents) : [];
+  const [primary, ...others] = offered;
+  const label = (action: DetailAction) =>
+    adminLabel(action.view.form?.labelKey);
+  function start(action: DetailAction) {
+    setMenuOpen(false);
+    if (action.view.form?.lines && action.view.formMode === 'create')
+      onAddPage?.(action.view, record ? titleOf(record) : '');
+    else if (record) setActing({ ...action, record });
+  }
+  /**
+   * ADR-026 §6.3 (ca 5): after a rejection, read the record again; when the
+   * state the button depended on moved, say where it went.
+   */
+  async function conflict(
+    action: DetailAction,
+    record: Record<string, unknown>,
+  ) {
+    const form = action.view.form;
+    const watched = [
+      ...(form?.availableWhen ? [form.availableWhen.field] : []),
+      ...(form?.transitions ?? []).map((edge) => edge.field),
+    ];
+    if (!watched.length || !view.query) return undefined;
+    const fresh = response.parse(
+      await request(`/api/w/${workspaceId}/queries`, {
+        method: 'POST',
+        body: JSON.stringify({
+          queries: [{ name: view.query, input: { ids: [id] } }],
+        }),
+      }),
+    ).results[0];
+    const row = fresh?.ok ? fresh.data.items[0] : undefined;
+    const field = watched.find((name) => row && row[name] !== record[name]);
+    const column = columns.find((candidate) => candidate.field === field);
+    if (!row || !column) return undefined;
+    return fill(vi['admin.action_conflict'], {
+      name: titleOf(record),
+      status: formatAdminValue(column, row),
+    });
+  }
   return (
     <section className="collection-page record-detail">
       {!embedded && <Button onClick={onBack}>{vi['admin.back']}</Button>}
@@ -182,16 +254,30 @@ export function RecordDetail({
       ) : (
         <>
           <header className="record-header">
-            <Heading>
-              {title
-                ? formatAdminValue(title, record)
-                : view.titleField
-                  ? formatAdminValue(
-                      { field: view.titleField, kind: 'text' },
-                      record,
-                    )
-                  : vi['admin.detail']}
-            </Heading>
+            <Heading>{titleOf(record)}</Heading>
+            {primary && (
+              <div className="record-commands">
+                <Button
+                  tone="primary"
+                  onClick={() => {
+                    start(primary);
+                  }}
+                >
+                  {label(primary)}
+                </Button>
+                {others.length > 0 && (
+                  <Button
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    onClick={() => {
+                      setMenuOpen(true);
+                    }}
+                  >
+                    {vi['admin.page_more']}
+                  </Button>
+                )}
+              </div>
+            )}
             {editView && (
               <a
                 className="record-edit"
@@ -328,6 +414,59 @@ export function RecordDetail({
             </section>
           ))}
         </>
+      )}
+      {menuOpen && (
+        <Menu
+          label={vi['admin.page_more']}
+          onClose={() => {
+            setMenuOpen(false);
+          }}
+        >
+          {others.map((action) => (
+            <Button
+              key={`${action.view.entity}:${action.view.form?.key ?? ''}`}
+              role="menuitem"
+              onClick={() => {
+                start(action);
+              }}
+            >
+              {label(action)}
+            </Button>
+          ))}
+        </Menu>
+      )}
+      {acting && schema && (
+        <RecordForm
+          workspaceId={workspaceId}
+          view={acting.view}
+          schema={schema}
+          fixed={acting.fixed}
+          dialog={{
+            title: label(acting),
+            subtitle: titleOf(acting.record),
+            submit: label(acting),
+            conflict: () => conflict(acting, acting.record),
+          }}
+          onCancel={() => {
+            setActing(undefined);
+          }}
+          onOpen={onOpen}
+          onDenied={() => {
+            setActing(undefined);
+          }}
+          onSaved={({ runId }) => {
+            const parent = acting.view.formMode === 'create';
+            setActing(undefined);
+            onActed?.({
+              runId,
+              text: parent
+                ? fill(vi['admin.parent_done'], {
+                    parent: titleOf(acting.record),
+                  })
+                : vi['admin.saved'],
+            });
+          }}
+        />
       )}
       <p role="status">{notice}</p>
     </section>
