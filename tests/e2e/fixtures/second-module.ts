@@ -109,6 +109,11 @@ const bindings = {
   dueDate: 'due_date',
   note: 'note',
 };
+// ADR-024 §2 (C05-S19): the edit form never binds the column the board moves
+// with; the stage changes only through the machine. Creating sets it.
+const editBindings = Object.fromEntries(
+  Object.entries(bindings).filter(([input]) => input !== 'stage'),
+);
 const base = {
   entity: 'ticket_sample.ticket',
   permission: 'ticket_sample.view',
@@ -187,10 +192,10 @@ export const ticketModule = defineModule({
         ...view,
         kind: 'form',
         command: 'ticket_sample.update_ticket',
-        fields: Object.keys(bindings),
+        fields: Object.keys(editBindings),
         form: {
           mode: 'edit',
-          bindings,
+          bindings: editBindings,
           idInput: 'ticketId',
           idOutput: 'ticketId',
         },

@@ -141,8 +141,9 @@ export const workspaceSchemaOutput = z.object({
             })
             .optional(),
           titleField: z.string().optional(),
-          // ADR-019 §2: kanban only. Columns follow enum order; transitions
-          // are those this actor may run under the effective configuration.
+          // ADR-019 §2: kanban, and list with `moveWith` (ADR-024 §2: the
+          // status cell). Columns follow enum order; transitions are those
+          // this actor may run under the effective configuration.
           board: z
             .object({
               field: z.string(),

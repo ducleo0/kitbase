@@ -7,6 +7,13 @@
 - Phép chiếu metadata của một trường tách thành hàm thuần `customFieldMetadataItem` (`fields/metadata.ts`), dùng chung cho metadata và truy vấn mới.
 - Không migration, không lệnh mới, không sự kiện mới, không đổi input của bốn lệnh quản lý trường.
 
+## C05-S19 · đổi trạng thái ngay trên dòng
+
+- `platform.get_workspace_schema` trả khối `board` cho view `list` khai `moveWith` (ADR-024 §2): `field` là cột của máy, `transitions` chỉ gồm cạnh người xem chạy được theo quyền lệnh, cấu hình hiệu lực và quyền mở form của cạnh (ADR-026 §6.3). Người chỉ xem nhận danh sách rỗng. Máy được list tham chiếu cũng tính là "được tham chiếu": cạnh có `form` của nó hiện ở trang chi tiết như máy của kanban.
+- `contract_hash`: phần admin thêm `lists` (mỗi list `moveWith`, nhận diện theo `entity` + `query` + `moveWith`) và máy được list tham chiếu vào `stateMachines`, chỉ khi có list `moveWith`; module khác giữ nguyên hash.
+- `contract-check` (#198): thêm list `moveWith` là minor; bỏ list đó, đổi `query`/`moveWith`/`entity` của nó là major; bỏ list duy nhất tham chiếu một máy là major (máy rời hợp đồng).
+- Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
+
 ## C16-S03 · đọc, lọc, sắp theo trường tự thêm
 
 - SDK `collectionInputSchema`/`bindCollectionOutput` nhận `{ custom }` của bảng (ADR-021 §5). Chỉ danh sách trên bảng khai `custom` đổi schema: `filter` nhận thêm khoá `custom.<key>` (`customFilterSchema`: `eq`, `in` 1–20, `isNull`, đánh dấu `pii`), `sort.field` nhận thêm `custom.<key>`, `include.custom`, mỗi item có `custom?: { [key]: string | number | boolean | string[] }` (đánh dấu `pii`). Bộ lọc có tên trong manifest vẫn không tham chiếu được trường tự thêm.

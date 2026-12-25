@@ -5,6 +5,13 @@
 - `customFieldMetadata` thêm `id` (uuid, bắt buộc): `fieldId` mà `platform.update_custom_field`, `archive_custom_field`, `restore_custom_field` nhận. Cộng thêm vào `workspaceSchemaOutput`; `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp.
 - `customFieldListItem` (= `customFieldMetadata` + `status: 'active' | 'archived'`), `customFieldListOutput` (`{ fields }`) và kiểu `CustomFieldListItem`: output của truy vấn `platform.list_custom_fields`, admin dùng chung kiểu.
 
+## C05-S19 · đổi trạng thái ngay trên dòng
+
+- View `list` được khai `moveWith: 'stateMachine:<tên>'` (ADR-024 §2, trường optional sẵn có, minor; manifest cũ không đổi). Khi khai, máy được kiểm như máy của kanban (cạnh duy nhất, giá trị enum, lệnh public của module nhận nguồn admin, inverse dạng command, ba input, cạnh có `form`), trừ hai điểm: `field` của máy phải nằm trong `columns` của list (`must be a column of the list`) thay cho `groupBy`, và không có giới hạn 19 cột. Máy khác entity: `must match the list entity`.
+- Validator từ chối form `edit` bind vào cột là `field` của máy mà một kanban hoặc list tham chiếu (`state machine field changes only through its transitions`): trạng thái chỉ đổi qua cạnh của máy.
+- `movingMachineName(view)`: tên máy mà view kanban hoặc list `moveWith` tham chiếu; view khác giữ `moveWith` là metadata trơ. Bản ghi máy chỉ được view `detail`/`form` nhắc tới vẫn không bị kiểm.
+- `workspaceSchemaOutput`: khối `board` (cột, cạnh được phép theo quyền và cấu hình) có cả trên view `list` khai `moveWith`, `field` là cột của máy. List không khai `moveWith` không có khối này.
+
 ## K01-P5: khoá hộp lệnh (titleKey, tone, bodyKey, prefill)
 
 - Khối `form` (manifest 1.4, đều tuỳ chọn, #310, ADR-026 §6.3, `module-manifest.md` §3.7): `titleKey` (tiêu đề hộp, chỗ trống `{code}`/`{name}` là giá trị `titleField` của bản ghi nguồn), `bodyKey` (câu hậu quả đầu thân hộp, không chỗ trống), `tone: 'danger'` (giá trị khác bị từ chối), `prefill: Record<input, cột>` (giá trị đầu lấy từ cột của bản ghi nguồn). Bản ghi nguồn là bản ghi đang mở (form `action`) hoặc bản ghi cha (form có `parent`).

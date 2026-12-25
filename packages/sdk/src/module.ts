@@ -23,6 +23,7 @@ import {
 } from './admin-form.js';
 import {
   boardColumnLimit,
+  movingMachineName,
   stateMachineProblems,
   stateMachineSchema,
 } from './state-machine.js';
@@ -242,8 +243,9 @@ export const moduleManifestSchema = z.strictObject({
   configDefaults: z.record(text, z.json()).optional(),
   permissions: z.array(permissionDeclarationSchema),
   tables: z.record(id, table),
-  // Records stay inert metadata unless a kanban view's moveWith references
-  // them; then they must be a StateMachineDef (ADR-019 §2, §6).
+  // Records stay inert metadata unless a kanban or list view's moveWith
+  // references them; then they must be a StateMachineDef (ADR-019 §2, §6;
+  // ADR-024 §2).
   stateMachines: z.record(id, z.record(text, z.unknown())).optional(),
   commands: z.array(command),
   queries: z.array(query),
@@ -678,16 +680,23 @@ export function validateModuleManifest(
     reference(field, key, new Set(manifest.permissions.map((p) => p.key)));
   };
   const formModes = new Set<string>();
-  // ADR-026 §6.3: a board edge with `form` fills its target and source inputs
-  // of that action form; machines count only when a board moves with them.
+  // ADR-026 §6.3: an edge with `form` fills its target and source inputs of
+  // that action form; machines count only when a board or a list moves with
+  // them (ADR-024 §2).
   const edgeInputs = new Map<string, Set<string>>();
+  // ADR-024 §2: the state column of an active machine, by entity.
+  const machineFields = new Map<string, Set<string>>();
   for (const board of manifest.admin?.views ?? []) {
-    if (board.kind !== 'kanban' || !board.moveWith?.startsWith('stateMachine:'))
-      continue;
+    const name = movingMachineName(board);
+    if (name === undefined) continue;
     const machine = stateMachineSchema.safeParse(
-      manifest.stateMachines?.[board.moveWith.slice('stateMachine:'.length)],
+      manifest.stateMachines?.[name],
     );
     if (!machine.success || machine.data.entity !== board.entity) continue;
+    machineFields.set(
+      board.entity,
+      (machineFields.get(board.entity) ?? new Set()).add(machine.data.field),
+    );
     for (const edge of machine.data.transitions) {
       if (edge.form === undefined) continue;
       const key = `${board.entity}:${edge.form}`;
@@ -743,6 +752,15 @@ export function validateModuleManifest(
         const mode = `${v.entity}:${v.form.mode}:${v.form.key ?? ''}`;
         if (formModes.has(mode)) fail(adminFormPath(v), 'duplicate form');
         formModes.add(mode);
+        // ADR-024 §2: one way to change a state. An edit form never binds the
+        // column a board or list moves with; only its transitions change it.
+        if (v.form.mode === 'edit')
+          for (const [input, column] of Object.entries(v.form.bindings))
+            if (machineFields.get(v.entity)?.has(column))
+              fail(
+                `${adminFormPath(v)}.bindings.${input}`,
+                'state machine field changes only through its transitions',
+              );
         const collection = queries.get(v.query ?? '')?.collection;
         for (const [path, detail] of adminFormProblems(
           v,
@@ -969,6 +987,24 @@ export function validateModuleManifest(
         ))
           fail(at, detail);
       }
+    }
+    if (v.kind === 'list' && v.moveWith) {
+      // ADR-024 §2: a list moving with a machine has the same edge rules as a
+      // board, without groupBy or the column cap; the state is a list column.
+      const machine = v.moveWith.slice('stateMachine:'.length);
+      for (const [at, detail] of stateMachineProblems(
+        machine,
+        manifest.stateMachines?.[machine],
+        {
+          moduleId: manifest.id,
+          view: v,
+          columns: displayedTable?.columns ?? {},
+          commands,
+          configDefaults: manifest.configDefaults,
+          actionForms,
+        },
+      ))
+        fail(at, detail);
     }
   }
   for (const [entity, queryName] of Object.entries(
