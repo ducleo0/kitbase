@@ -384,6 +384,11 @@ export function workspaceSchema(
                   ...(table?.columns[field]?.labelKey
                     ? { labelKey: table.columns[field].labelKey }
                     : {}),
+                  ...(table?.columns[field]?.readOnly ||
+                  table?.columns[field]?.derived ||
+                  table?.columns[field]?.autoNumber
+                    ? { readOnly: true as const }
+                    : {}),
                 })),
               };
             })()

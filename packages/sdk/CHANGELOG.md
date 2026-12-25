@@ -70,6 +70,11 @@
 - `inverse: { kind: 'caller' }` cho lệnh `internal` (lệnh `public` bị `defineCommand` từ chối). `inverse.build` nhận thêm `nested: NestedRun[]` (`name`, `depth`, `input`, `output`, `changes` theo thứ tự chạy; `input`/`output` là trường nhật ký vô hướng theo `audit`).
 - `CommandContext`: `callerModule` (module lệnh cha, `null` ở cấp trên cùng), `execute(call, { checkPermission })`, `nextNumber(series, { prefix })`. `docRefSchema`, `DocRef`, `checkDocRefSource(ctx, source)` (từ chối `command.invalid_source`).
 
+### K01-P1 · tiền, số, đúng/sai trên admin tự sinh
+
+- Minor theo ADR-026 §7 (bổ sung ADR-019 §5): `adminFieldKinds` thêm `int`, `money`, `bool`. Validator nhận ba kiểu này ở cột list, detail, kanban và ô form; `address`, `json` vẫn bị từ chối, nay kiểm cả cột của view detail (đúng ADR-019 §5). Ô form `int`/`money` phải là input số nguyên (`z.number().int()`), `bool` phải là input boolean.
+- Cột `derived` (K01-P2) hiện chỉ đọc trên admin. Workspace schema có `columns[].readOnly: true` cho cột `readOnly`, `derived` hoặc `autoNumber`. Hợp đồng lệnh, truy vấn, sự kiện không đổi; không migration.
+
 ### C05-S16 · sắp xếp chữ tiếng Việt
 
 - `textSortCollation` (`vi-x-icu`) là collation dùng chung cho bộ chạy danh sách và kiểm index của cột chữ trong `sorts` (ADR-024 §3).

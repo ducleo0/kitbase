@@ -77,7 +77,8 @@ it.each(['sample', 'another'])(
   },
 );
 
-it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
+// K01-P1 AC1: int, money and bool joined the allowlist (ADR-026 §7).
+it.each(['address', 'json'] as const)(
   'rejects unsupported displayed kind %s at manifest validation',
   (kind) => {
     const module = fixture('sample');
@@ -122,6 +123,9 @@ it.each([
   'datetime',
   'ref',
   'member',
+  'int',
+  'money',
+  'bool',
 ] as const)('accepts supported displayed list kind %s', (kind) => {
   const module = fixture('sample');
   expect(() =>

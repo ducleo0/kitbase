@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
-import { adminLabel, formatAdminValue } from './collection-list.js';
+import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
 
@@ -242,7 +242,7 @@ export function RecordDetail({
                       text !== '—' ? (
                       chip
                     ) : (
-                      text
+                      <AdminValue column={column} row={record} />
                     )}
                     {(column.kind === 'phone' || column.kind === 'email') &&
                       typeof value === 'string' &&

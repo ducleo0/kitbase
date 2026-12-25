@@ -303,3 +303,24 @@
   height: var(--kb-icon-md);
   flex: none;
 }
+
+/* Số, tiền, Có/Không (flow C05 "Hiện và sửa theo kiểu", ADR-026 §7) */
+.num-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bool-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-space-1-5);
+}
+.bool-value .bool-icon {
+  width: var(--kb-icon-sm);
+  height: var(--kb-icon-sm);
+  flex: none;
+  color: var(--kb-primary);
+}
+.bool-value.off,
+.bool-value.off .bool-icon {
+  color: var(--kb-text-muted);
+}

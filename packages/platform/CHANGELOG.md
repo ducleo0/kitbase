@@ -39,6 +39,10 @@
 - Truy vấn: `include.refs` cho `docref` gom id theo entity, mỗi entity một câu đọc qua `admin.referenceQueries` của module sở hữu với quyền người xem; không quyền, module tắt hoặc không có truy vấn tham chiếu thì `{ hidden: true, title: null }`. Lọc `docref` `eq` theo `{ entity, id }`.
 - `inspectModuleContract` đòi index unique `(workspace_id, <cột autoNumber>)` và index `(workspace_id, <cột entity>, <cột docref>)`.
 
+## K01-P1 · tiền, số, đúng/sai trên admin tự sinh
+
+- `platform.get_workspace_schema` trả `columns[].readOnly: true` cho cột khai `readOnly`, `derived` hoặc `autoNumber` (ADR-026 §3.1, §4, §7), để admin không mở ô sửa. Bộ chạy danh sách không đổi: lọc `eq`/`gt`/`gte`/`lt`/`lte`/`isNull` cho `int`/`money`, `eq` cho `bool`, sắp `int`/`money` đã có; tiền `bigint` ra số JSON qua `to_jsonb`. Không đổi lệnh, sự kiện, migration.
+
 ## C14-S01 · sao lưu một lệnh
 
 - Migration `0022_ops_run`: bảng toàn cục `platform.ops_run` (ADR-023 §8; `global-tables.ts`, `system-tables.ts`). `kitbase_app` không có quyền, `kitbase_sys` `SELECT`, `kitbase_backup` `INSERT`. Chỉ ghi mã và số, không dữ liệu cá nhân. Dọn dòng quá 400 ngày chưa làm (cần `DELETE` cho `kitbase_sys`, để story sau).

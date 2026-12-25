@@ -120,6 +120,7 @@ const fixture = (
           link: { kind: 'ref', ref: 'sample.record' },
           count: { kind: 'int' },
           revision: { kind: 'int', readOnly: true },
+          place: { kind: 'address' },
         },
       },
     },
@@ -246,9 +247,18 @@ describe('form manifest validator (ADR-019 §3, §5)', () => {
     rejects(
       withEdit(
         { fields: [...Object.keys(bindings), 'count'] },
+        { bindings: { ...bindings, count: 'place' } },
+      ),
+      /edit\.bindings\.count: unsupported admin kind address/,
+    );
+    // K01-P1 AC1 (ADR-026 §7): int is an admin kind now; a non-integer
+    // input still cannot carry it.
+    rejects(
+      withEdit(
+        { fields: [...Object.keys(bindings), 'count'] },
         { bindings: { ...bindings, count: 'count' } },
       ),
-      /edit\.bindings\.count: unsupported admin kind int/,
+      /edit\.bindings\.count: input type incompatible with int/,
     );
     rejects(
       withEdit(

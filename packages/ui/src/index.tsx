@@ -6,6 +6,13 @@ import {
   type ReactNode,
 } from 'react';
 import type { ModuleIconName } from '../../sdk/src/module.js';
+import { formatMoney, formatWholeNumber } from './whole-number.js';
+export {
+  formatMoney,
+  formatWholeNumber,
+  parseWholeNumber,
+  type WholeNumberInput,
+} from './whole-number.js';
 
 export function Button({
   className = '',
@@ -417,5 +424,53 @@ export function HistoryIcon({
         <path d="m9 18 6-6-6-6" />
       )}
     </svg>
+  );
+}
+
+/**
+ * Whole number or money in đồng, tabular digits (flow C05 "Hiện và sửa theo
+ * kiểu"; ADR-026 §7). Shared by module columns and C16 custom fields.
+ */
+export function NumberValue({
+  value,
+  money = false,
+}: {
+  value: number;
+  money?: boolean;
+}) {
+  return (
+    <span className="num-value">
+      {money ? formatMoney(value) : formatWholeNumber(value)}
+    </span>
+  );
+}
+
+/** Có/Không: checked or empty square plus the word; "Không" is muted. */
+export function BoolValue({
+  value,
+  yes,
+  no,
+}: {
+  value: boolean;
+  yes: string;
+  no: string;
+}) {
+  return (
+    <span className={`bool-value${value ? '' : ' off'}`}>
+      <svg
+        className="bool-icon"
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect width="18" height="18" x="3" y="3" rx="2" />
+        {value && <path d="m9 12 2 2 4-4" />}
+      </svg>
+      <span>{value ? yes : no}</span>
+    </span>
   );
 }

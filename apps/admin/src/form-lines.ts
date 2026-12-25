@@ -80,7 +80,7 @@ export function linesFromRows(
 export function lineElement(
   line: LineState,
   meta: LinesMeta,
-  toWire: (field: LineField, value: string) => string,
+  toWire: (field: LineField, value: string) => unknown,
 ): Record<string, unknown> {
   const element: Record<string, unknown> = {};
   if (line.id) element[meta.lineIdInput] = line.id;

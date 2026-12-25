@@ -1,10 +1,15 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import {
+  BoolValue,
   Button,
   Input,
   Dialog,
   Menu,
+  NumberValue,
+  formatMoney,
+  formatWholeNumber,
+  parseWholeNumber,
   NavIcon,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
@@ -15,6 +20,13 @@ import { vi } from './i18n/vi.js';
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type Column = NonNullable<View['columns']>[number];
 type Row = Record<string, unknown>;
+type Filter = NonNullable<View['filters']>[number];
+// Operators the admin sends (ADR-009 §6, ADR-026 §7 for int, money, bool).
+type Condition = {
+  eq?: string | number | boolean;
+  me?: true;
+  isNull?: boolean;
+};
 type Sort = { field: string; dir: 'asc' | 'desc' };
 export type ListMemory = {
   search: string;
@@ -23,7 +35,7 @@ export type ListMemory = {
   total?: { value: number; capped: boolean };
   scroll: number;
   loaded: boolean;
-  filter?: Record<string, { eq?: string; me?: true }>;
+  filter?: Record<string, Condition>;
   filterLabels?: Record<string, string>;
   namedFilter?: string;
   // C05-S16: an explicit sort from `view.sorts`; absent means the query default.
@@ -34,9 +46,24 @@ export type ListMemory = {
 export const adminLabel = (key: string | undefined) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key ?? ''] ??
   vi['admin.list'];
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+/** Whole-number kinds shown right-aligned with tabular digits (ADR-026 §7). */
+export const isNumberKind = (kind: string) =>
+  kind === 'int' || kind === 'money';
 export function formatAdminValue(column: Column, row: Row): string {
   const value = row[column.field];
   if (value === null || value === undefined || value === '') return '—';
+  if (isNumberKind(column.kind))
+    return typeof value === 'number' && Number.isSafeInteger(value)
+      ? column.kind === 'money'
+        ? formatMoney(value)
+        : formatWholeNumber(value)
+      : '—';
+  if (column.kind === 'bool')
+    return typeof value === 'boolean'
+      ? vi[value ? 'admin.bool_yes' : 'admin.bool_no']
+      : '—';
   if (column.kind === 'ref' || column.kind === 'member') {
     const refs = z
       .record(
@@ -78,6 +105,100 @@ export function formatAdminValue(column: Column, row: Row): string {
       ] ?? '—'
     );
   return typeof value === 'string' ? value : '—';
+}
+/** One value as every screen shows it: list, panel, detail, phone (C05 KP0). */
+export function AdminValue({
+  column,
+  row,
+}: {
+  column: Column;
+  row: Row;
+}): ReactNode {
+  const value = row[column.field];
+  if (column.kind === 'bool' && typeof value === 'boolean')
+    return (
+      <BoolValue
+        value={value}
+        yes={vi['admin.bool_yes']}
+        no={vi['admin.bool_no']}
+      />
+    );
+  if (
+    isNumberKind(column.kind) &&
+    typeof value === 'number' &&
+    Number.isSafeInteger(value)
+  )
+    return <NumberValue value={value} money={column.kind === 'money'} />;
+  return formatAdminValue(column, row);
+}
+/** Bằng… / Trống / Có giá trị for an int or money filter (flow C05 T29). */
+function NumberFilter({
+  field,
+  onApply,
+  onClose,
+}: {
+  field: Filter;
+  onApply: (condition: Condition, value: string) => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const money = field.kind === 'money';
+  const htmlId = `number-filter-${field.field}`;
+  return (
+    <Dialog title={adminLabel(field.labelKey)} onClose={onClose}>
+      <form
+        className="number-filter"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          const parsed = parseWholeNumber(text, { money });
+          if (!parsed.ok || parsed.value === null) {
+            setInvalid(true);
+            return;
+          }
+          onApply(
+            { eq: parsed.value },
+            money ? formatMoney(parsed.value) : formatWholeNumber(parsed.value),
+          );
+        }}
+      >
+        <label htmlFor={htmlId}>{vi['admin.filter_equals']}</label>
+        <Input
+          id={htmlId}
+          inputMode="numeric"
+          autoComplete="off"
+          value={text}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={`${htmlId}-error`}
+          onChange={(event) => {
+            setText(event.target.value);
+            setInvalid(false);
+          }}
+        />
+        <p className="record-error" id={`${htmlId}-error`}>
+          {invalid && vi[money ? 'admin.invalid_money' : 'admin.invalid_int']}
+        </p>
+        <Button tone="primary" type="submit">
+          {vi['admin.filter_apply']}
+        </Button>
+      </form>
+      <Button
+        onClick={() => {
+          onApply({ isNull: true }, vi['admin.filter_empty']);
+        }}
+      >
+        {vi['admin.filter_empty']}
+      </Button>
+      <Button
+        onClick={() => {
+          onApply({ isNull: false }, vi['admin.filter_not_empty']);
+        }}
+      >
+        {vi['admin.filter_not_empty']}
+      </Button>
+    </Dialog>
+  );
 }
 const output = z.object({
   results: z.array(
@@ -130,10 +251,11 @@ export function CollectionList({
   const [filter, setFilter] = useState(memory.filter ?? {});
   const [filterLabels, setFilterLabels] = useState(memory.filterLabels ?? {});
   const [namedFilter, setNamedFilter] = useState(memory.namedFilter ?? '');
+  const [picker, setPicker] = useState<Filter>();
+  const [numberFilter, setNumberFilter] = useState<Filter>();
   const [sort, setSort] = useState<Sort | undefined>(memory.sort);
   // '' lists every sortable field; a field name comes from its column title.
   const [sortPicker, setSortPicker] = useState<string>();
-  const [picker, setPicker] = useState<NonNullable<View['filters']>[number]>();
   const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
   const [choiceSearch, setChoiceSearch] = useState('');
   const [choiceError, setChoiceError] = useState(false);
@@ -407,7 +529,9 @@ export function CollectionList({
           {columns.map((column) => (
             <div key={column.field}>
               <dt>{adminLabel(column.labelKey)}</dt>
-              <dd>{formatAdminValue(column, selected)}</dd>
+              <dd>
+                <AdminValue column={column} row={selected} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -492,6 +616,35 @@ export function CollectionList({
                   {adminLabel(label)}
                 </Button>
               ))
+            ) : field.kind === 'bool' ? (
+              [true, false].map((value) => {
+                const text = fill(vi['admin.filter_chip'], {
+                  field: adminLabel(field.labelKey),
+                  value: vi[value ? 'admin.bool_yes' : 'admin.bool_no'],
+                });
+                return (
+                  <Button
+                    key={`${field.field}/${String(value)}`}
+                    aria-pressed={filter[field.field]?.eq === value}
+                    onClick={() => {
+                      setFilter({ ...filter, [field.field]: { eq: value } });
+                      setFilterLabels({ ...filterLabels, [field.field]: text });
+                    }}
+                  >
+                    {text}
+                  </Button>
+                );
+              })
+            ) : isNumberKind(field.kind) ? (
+              <Button
+                key={field.field}
+                aria-pressed={filter[field.field] !== undefined}
+                onClick={() => {
+                  setNumberFilter(field);
+                }}
+              >
+                {filterLabels[field.field] ?? adminLabel(field.labelKey)}
+              </Button>
             ) : field.kind === 'member' ||
               (field.kind === 'ref' && field.query) ? (
               <Button
@@ -509,6 +662,25 @@ export function CollectionList({
           )}
           <Button onClick={clear}>{vi['admin.clear']}</Button>
         </div>
+      )}
+      {numberFilter && (
+        <NumberFilter
+          field={numberFilter}
+          onClose={() => {
+            setNumberFilter(undefined);
+          }}
+          onApply={(condition, value) => {
+            setFilter({ ...filter, [numberFilter.field]: condition });
+            setFilterLabels({
+              ...filterLabels,
+              [numberFilter.field]: fill(vi['admin.filter_chip'], {
+                field: adminLabel(numberFilter.labelKey),
+                value,
+              }),
+            });
+            setNumberFilter(undefined);
+          }}
+        />
       )}
       {sort && (
         <div className="collection-sort">
@@ -700,7 +872,12 @@ export function CollectionList({
           <>
             <div className="collection-table-head">
               {columns.map((column) => (
-                <span key={column.field}>
+                <span
+                  key={column.field}
+                  className={
+                    isNumberKind(column.kind) ? 'collection-number' : undefined
+                  }
+                >
                   {sorts.some((item) => item.field === column.field) ? (
                     // T14: only `sorts` columns open the sort menu.
                     <button
@@ -745,10 +922,12 @@ export function CollectionList({
                           ? 'collection-title'
                           : column.kind === 'enum'
                             ? 'collection-choice'
-                            : undefined
+                            : isNumberKind(column.kind)
+                              ? 'collection-number'
+                              : undefined
                       }
                     >
-                      {formatAdminValue(column, row)}
+                      <AdminValue column={column} row={row} />
                     </span>
                   ))}
                   {z

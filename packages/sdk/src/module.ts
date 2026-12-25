@@ -18,6 +18,7 @@ import {
   adminLinesLimit,
   adminLinesProblems,
   adminQuoteProblems,
+  isAdminFieldKind,
 } from './admin-form.js';
 import { boardColumnLimit, stateMachineProblems } from './state-machine.js';
 import {
@@ -653,24 +654,10 @@ export function validateModuleManifest(
     permissionRef('admin.views.permission', v.permission);
     const displayedTable =
       manifest.tables[v.entity.slice(manifest.id.length + 1)];
-    for (const field of v.kind === 'list' || v.kind === 'kanban'
-      ? (v.columns ?? [])
-      : []) {
+    // ADR-019 §5, ADR-026 §7: columns shown on list, detail and board.
+    for (const field of v.kind === 'form' ? [] : (v.columns ?? [])) {
       const kind = displayedTable?.columns[field]?.kind;
-      if (
-        kind &&
-        ![
-          'text',
-          'longtext',
-          'phone',
-          'email',
-          'enum',
-          'date',
-          'datetime',
-          'ref',
-          'member',
-        ].includes(kind)
-      )
+      if (kind && !isAdminFieldKind(kind))
         fail(
           `admin.views.${v.kind}.${field}`,
           `unsupported admin kind ${kind}`,
