@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.6.0 · C16-S02
+
+- Migration `1006_contact_custom.sql` (ADR-021 §8.3): `contacts.contact.custom jsonb NOT NULL DEFAULT '{}'`, ràng buộc object ≤ 16 KB (`NOT VALID` rồi `VALIDATE`), index `GIN (custom)`; `contacts.contact_snapshot.custom` cùng mặc định. Dòng cũ nhận `{}`; không backfill, không đọc hay sửa khoá trong `custom`.
+- `contacts.create_contact` và `contacts.update_contact` nhận thêm input tuỳ chọn `custom` (`customValuesInput` của SDK), kiểm bằng `ctx.customFields('contacts.contact')`. Sửa chỉ đổi khoá gửi lên; giá trị của trường đã lưu trữ giữ nguyên. `update_contact` chỉ có `custom` (ít nhất một khoá) là đủ. Agent dùng cùng công cụ tạo/sửa, vẫn `propose`. Thêm input tuỳ chọn: minor.
+- Snapshot và hoàn tác (`contacts.restore_contact`) mang theo `custom`. Nhật ký, kết quả lệnh và sự kiện không chứa giá trị; payload sự kiện giữ nguyên `{contactId}`.
+
 ## 1.5.0 · C16-S01
 
 - Bảng `contacts.contact` khai `custom: true` (ADR-021 §3): Chủ tạo được trường tự thêm cho Liên hệ bằng `platform.define_custom_field`. Chưa có cột `custom` và chưa nhận giá trị: cột, migration và input `custom` của lệnh tạo/sửa thuộc C16-S02. Không đổi lệnh, truy vấn, sự kiện; không migration.

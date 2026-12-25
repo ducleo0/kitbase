@@ -11,6 +11,8 @@ import { previewFingerprint } from './preview.js';
 import { checkUndo, loadUndo, UndoRejection, type UndoItem } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
 import { readModuleConfigs } from '../registry/configuration.js';
+import { readActiveCustomFields } from '../fields/commands.js';
+import { applyCustomPatch, validateCustomPatch } from '../fields/values.js';
 import { createHash, randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sql, type Transaction } from 'kysely';
@@ -1264,6 +1266,62 @@ export class CommandBus<Database> {
                       manifest?.core ? [manifest] : [],
                     );
                     return configs.get(owner) ?? {};
+                  },
+                  customFields: async (entity) => {
+                    assertHealthy();
+                    // ADR-021 §4: only a table of this command's module that
+                    // declares `custom`; definitions read once under RLS.
+                    const table = entity.startsWith(`${moduleId}.`)
+                      ? this.options.registry
+                          ?.list()
+                          .find((module) => module.id === moduleId)?.tables[
+                          entity.slice(moduleId.length + 1)
+                        ]
+                      : undefined;
+                    if (!table?.custom)
+                      abort(new Rejection('command.invalid_custom_entity'));
+                    let fields: Awaited<
+                      ReturnType<typeof readActiveCustomFields>
+                    >;
+                    try {
+                      fields = await readActiveCustomFields(
+                        tx,
+                        batch.workspaceId,
+                        entity,
+                      );
+                    } catch (error) {
+                      return abort(error);
+                    }
+                    const stored = (value: unknown) =>
+                      value !== null &&
+                      typeof value === 'object' &&
+                      !Array.isArray(value)
+                        ? (value as Record<string, unknown>)
+                        : {};
+                    const validatePatch = (patch: unknown, current?: unknown) =>
+                      validateCustomPatch(fields, patch, stored(current));
+                    return {
+                      keys: fields.map((field) => field.key),
+                      validatePatch,
+                      apply: applyCustomPatch,
+                      write: (current, patch) => {
+                        const result = validatePatch(patch, current);
+                        if (!result.ok)
+                          return abort(
+                            new Rejection(
+                              'command.invalid_input',
+                              result.details.paths,
+                              undefined,
+                              undefined,
+                              undefined,
+                              Object.keys(result.details.fieldCodes).length
+                                ? result.details.fieldCodes
+                                : undefined,
+                            ),
+                          );
+                        return applyCustomPatch(stored(current), result.patch);
+                      },
+                    };
                   },
                   recordAuditInput: (values) => {
                     Object.assign(auditInput, values);

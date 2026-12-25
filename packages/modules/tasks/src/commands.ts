@@ -17,6 +17,7 @@ import {
   tasksEventNames as events,
   tasksRejections as errors,
   taskAggregateType,
+  taskEntity,
   taskStatus,
   createTaskInput,
   updateTaskInput,
@@ -102,6 +103,7 @@ async function snapshot(ctx: Context, row: Row) {
       note: row.note,
       due_date: row.due_date,
       status: row.status,
+      custom: JSON.stringify(row.custom),
       revision: row.revision,
       task_created_at: row.created_at,
       created_at: ctx.now(),
@@ -134,6 +136,10 @@ export const createTask = defineCommand<CreateTaskInput, TaskOutput, DB>({
   async handler(ctx, input) {
     await validateAssignee(ctx, input.assigneeMemberId, null);
     await validateContact(ctx, input.contactId, null);
+    const custom =
+      input.custom === undefined
+        ? {}
+        : (await ctx.customFields(taskEntity)).write({}, input.custom);
     const taskId = ctx.newId();
     await ctx.db
       .insertInto('tasks.task')
@@ -146,6 +152,7 @@ export const createTask = defineCommand<CreateTaskInput, TaskOutput, DB>({
         note: input.note,
         due_date: input.dueDate,
         status: 'todo',
+        custom: JSON.stringify(custom),
         revision: 1,
         created_at: ctx.now(),
         updated_at: ctx.now(),
@@ -179,6 +186,14 @@ export const updateTask = defineCommand<
     const contact =
       input.contactId === undefined ? current.contact_id : input.contactId;
     await validateContact(ctx, contact, current.contact_id);
+    // ADR-021 §4: only sent keys change; archived fields' values stay.
+    const custom =
+      input.custom === undefined
+        ? current.custom
+        : (await ctx.customFields(taskEntity)).write(
+            current.custom,
+            input.custom,
+          );
     const snapshotId = await snapshot(ctx, current);
     await ctx.db
       .updateTable('tasks.task')
@@ -189,6 +204,7 @@ export const updateTask = defineCommand<
         note: input.note === undefined ? current.note : input.note,
         due_date:
           input.dueDate === undefined ? current.due_date : input.dueDate,
+        custom: JSON.stringify(custom),
         revision: current.revision + 1,
         updated_at: ctx.now(),
       })
@@ -357,6 +373,7 @@ export const restoreTask = defineCommand<
       note: saved.note,
       due_date: saved.due_date,
       status: saved.status,
+      custom: JSON.stringify(saved.custom),
     };
     await validateContact(ctx, saved.contact_id, current?.contact_id ?? null);
     if (!current) {

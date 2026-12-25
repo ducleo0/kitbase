@@ -1,6 +1,7 @@
 import { defineCommand } from '@kitbase/sdk';
 import type { DB } from '../database.js';
 import {
+  contactEntity,
   contactsCommandNames,
   contactsEventNames,
   contactsPermissions,
@@ -48,6 +49,14 @@ export const updateContact = defineCommand<
     const phone = input.phone === undefined ? current.phone : input.phone;
     if (phone && phone !== current.phone)
       await assertPhoneAvailable(ctx, phone, current.id);
+    // ADR-021 §4: only sent keys change; archived fields' values stay.
+    const custom =
+      input.custom === undefined
+        ? current.custom
+        : (await ctx.customFields(contactEntity)).write(
+            current.custom,
+            input.custom,
+          );
     const snapshotId = await saveSnapshot(ctx, current);
     await ctx.db
       .updateTable('contacts.contact')
@@ -56,6 +65,7 @@ export const updateContact = defineCommand<
         phone,
         email: input.email === undefined ? current.email : input.email,
         note: input.note === undefined ? current.note : input.note,
+        custom: JSON.stringify(custom),
         revision: current.revision + 1,
         updated_at: ctx.now(),
       })
