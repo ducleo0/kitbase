@@ -33,6 +33,7 @@
 | dữ liệu cá nhân | PII, thông tin nhạy cảm | Theo Nghị định 13/2023: tên, SĐT, địa chỉ, ngày sinh… của một người |
 | đơn, đơn hàng | order, hoá đơn | "Hoá đơn" để dành cho hoá đơn bán hàng, hoá đơn điện tử (N65, N71). "Đơn hàng" là tên ứng dụng; trong câu dùng "đơn" (K01) |
 | biến thể | variant, phân loại, mẫu mã | Một loại cụ thể của sản phẩm theo thuộc tính: "Áo thun basic (Đen / M)" (K01-S02) |
+| thuộc tính, giá trị (của biến thể) | option, phân loại hàng, trường (khi nói về Màu, Size) | Thuộc tính: Màu, Size; giá trị: Đen, M. Chỉ dùng cho biến thể; dữ liệu của bản ghi vẫn là "trường" (K01-S02, #241) |
 | mã hàng (SKU) | SKU đứng một mình, mã sản phẩm | Nhãn trường viết "Mã hàng (SKU)"; trong câu dùng "mã hàng" (K01) |
 | tồn thực | tồn kho thực tế, on hand | Hàng đang nằm trong kho (K01) |
 | đang giữ | tạm giữ, committed, reserved | Hàng đã xác nhận cho đơn nhưng chưa giao đi (K01) |
@@ -1279,7 +1280,7 @@ Sản phẩm và biến thể, S01 và S02 (`catalog.*`):
 | `catalog.option.first_variant` | Loại hiện có thành {name}, giữ nguyên đơn và tồn cũ. |
 | `catalog.done.options` | Đã tạo {n} biến thể cho {name} |
 | `catalog.variant.remove` | Xoá biến thể {name} |
-| `catalog.variant.in_use` | {name} đã có {type}, không xoá được. Chuyển sang Ngừng bán. |
+| `catalog.variant.in_use` | Biến thể đã có đơn, phiếu nhập hoặc biến động tồn nên không xoá được. Giữ lại và chuyển sang Ngừng bán. |
 | `catalog.error.name_required` | Nhập tên sản phẩm. |
 | `catalog.error.name_too_long` | Tên sản phẩm không được quá 200 ký tự. |
 | `catalog.error.price_required` | Nhập giá bán, theo đồng. |
@@ -1292,8 +1293,38 @@ Sản phẩm và biến thể, S01 và S02 (`catalog.*`):
 | `catalog.error.barcode_taken` | Mã vạch này đang là của {name}. Dùng mã khác hoặc để trống. |
 | `catalog.error.option_third` | Chỉ có tối đa hai thuộc tính. |
 | `catalog.error.option_name` | Nhập tên thuộc tính. |
-| `catalog.error.value_dup` | Giá trị “{value}” bị trùng trong {option}. Không phân biệt chữ hoa, chữ thường. |
+| `catalog.error.value_dup` | Có hai giá trị trùng nhau (chữ hoa, chữ thường tính là một). Bỏ bớt một giá trị. |
 | `catalog.error.variants_max` | Một sản phẩm có tối đa 100 biến thể. Bớt giá trị hoặc tách thành sản phẩm khác. |
+
+Bổ sung #241 (form Thuộc tính, chờ duyệt; chi tiết ở `flows/K01.md` mục "Sửa thuộc tính"). Hai khoá trên (`catalog.variant.in_use`, `catalog.error.value_dup`) đã bỏ chỗ trống vì lời từ chối của lệnh không mang tên biến thể, giá trị (ADR-019 §4).
+
+| Khoá | Chữ |
+|---|---|
+| `catalog.option.edit` | Sửa thuộc tính |
+| `catalog.option.legend` | Thuộc tính {n} |
+| `catalog.option.remove` | Bỏ thuộc tính {n} |
+| `catalog.option.value_label` | Giá trị {n} |
+| `catalog.option.values_hint` | Gõ dấu phẩy để sang giá trị mới, ví dụ S, M, L. |
+| `catalog.option.saved_hint` | Giá trị đã lưu chỉ bỏ được. Muốn đổi chữ thì bỏ rồi thêm giá trị mới. |
+| `catalog.option.preview_removed` | Sẽ có {total} biến thể: thêm {added}, giữ nguyên {kept}, xoá {removed}. |
+| `catalog.option.preview_single` | Sản phẩm sẽ còn một loại, xoá {removed} biến thể. |
+| `catalog.option.save` | Lưu thuộc tính |
+| `catalog.done.options_saved` | Đã lưu thuộc tính của {name} |
+| `catalog.error.last_variant` | Sản phẩm cần ít nhất một biến thể. Chuyển sản phẩm sang Ngừng bán nếu không bán nữa. |
+| `catalog.error.option_dup` | Hai thuộc tính đang trùng tên. Đổi tên một thuộc tính. |
+| `catalog.error.option_name_too_long` | Tên thuộc tính không được quá 200 ký tự. |
+| `catalog.error.values_required` | Nhập ít nhất một giá trị. |
+| `catalog.error.value_too_long` | Giá trị không được quá 200 ký tự. |
+| `catalog.error.option_save` | Chưa lưu được thuộc tính. Nội dung bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm Lưu thuộc tính để thử lại. |
+| `k01.demo.options_title` | K01-S02: Sửa thuộc tính (đề xuất #241) |
+| `k01.demo.options_first` | Thêm lần đầu |
+| `k01.demo.options_saved` | Đã có thuộc tính |
+| `k01.demo.options_dup` | Giá trị trùng |
+| `k01.demo.options_in_use` | Bỏ giá trị đã có đơn |
+| `k01.demo.options_max` | Quá 100 biến thể |
+| `k01.demo.options_saving` | Đang lưu |
+| `k01.demo.options_offline` | Mất mạng khi lưu |
+| `k01.demo.product_page` | Trang sản phẩm |
 
 Tồn kho, S04 và S05 (`inventory.*`):
 

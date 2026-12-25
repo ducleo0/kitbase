@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kitbase K01-S02: Sửa thuộc tính (đề xuất #241)</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*@@TOKENS@@*/
+/* Prototype #241: form Thuộc tính của sản phẩm. Nút, ô nhập, badge, toast, banner chép từ K01-demo (đã duyệt). Chỉ dùng token --kb-*. */
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--kb-surface-2);color:var(--kb-text);font:var(--kb-text-sm)/var(--kb-leading) var(--kb-font)}
+button,input{font:inherit;color:inherit}
+h1,h2,p{margin:0}
+:focus-visible{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:var(--kb-focus-offset)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ic{width:var(--kb-icon-sm);height:var(--kb-icon-sm);flex:none}
+.ic-md{width:var(--kb-icon-md);height:var(--kb-icon-md);flex:none}
+.muted{color:var(--kb-text-muted)}
+.mono{font-family:var(--kb-font-mono);font-size:var(--kb-text-xs)}
+
+.demo{flex:none;display:flex;flex-wrap:wrap;gap:var(--kb-space-3);align-items:end;padding:var(--kb-space-3) var(--kb-space-4);background:var(--kb-surface);border-bottom:1px solid var(--kb-line)}
+.demo strong{flex-basis:100%;font-weight:var(--kb-weight-semibold)}
+.demo label{display:grid;gap:var(--kb-space-1);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);color:var(--kb-text-muted)}
+.demo select{min-height:var(--kb-touch);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-2);font-size:var(--kb-text-sm);color:var(--kb-text)}
+.stage{flex:1 1 auto;min-height:0;display:flex;justify-content:center;overflow:auto}
+#app{position:relative;width:100%;height:100%;min-height:0;background:var(--kb-bg);overflow:auto;flex:none}
+#app[data-fixed]{border-left:1px solid var(--kb-line);border-right:1px solid var(--kb-line)}
+
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--kb-space-2);min-height:var(--kb-touch);min-width:var(--kb-touch);padding:var(--kb-space-2) var(--kb-space-3);border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);color:var(--kb-text);font-weight:var(--kb-weight-medium);line-height:var(--kb-leading-tight);cursor:pointer;text-align:center;text-wrap:pretty}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.icon{padding:0}
+.btn.primary{background:var(--kb-primary);border-color:var(--kb-primary);color:var(--kb-on-primary)}
+.btn.primary:hover{background:var(--kb-primary-hover)}
+.btn:not(.primary):not([aria-disabled=true]):hover::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-hover);pointer-events:none}
+.btn:not(.primary):not([aria-disabled=true]):active::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--kb-pressed);pointer-events:none}
+.btn[aria-expanded=true]{background:var(--kb-primary-soft);color:var(--kb-primary);border-color:transparent}
+.btn[aria-disabled=true]{background:var(--kb-surface-2);color:var(--kb-text-muted);border-color:transparent;cursor:not-allowed}
+.btn.add{justify-self:start;color:var(--kb-primary)}
+
+.page{max-width:calc(var(--kb-w-form) + var(--kb-space-8) * 2);padding:var(--kb-space-4)}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--kb-space-2) var(--kb-space-3);margin-bottom:var(--kb-space-5)}
+.head .crumb{flex-basis:100%;display:flex;align-items:center;gap:var(--kb-space-1-5);font-weight:var(--kb-weight-medium)}
+.head h1{flex:1 1 auto;min-width:0;font-size:var(--kb-text-xl);font-weight:var(--kb-weight-semibold);line-height:var(--kb-leading-tight);overflow-wrap:anywhere}
+.head .acts{display:flex;gap:var(--kb-space-2);position:relative}
+.badge{display:inline-flex;align-items:center;gap:var(--kb-space-1);width:fit-content;padding:var(--kb-space-0-5) var(--kb-space-2);border-radius:var(--kb-radius-full);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);background:var(--kb-surface-2);color:var(--kb-text-muted);white-space:nowrap}
+.badge.success{background:var(--kb-success-soft);color:var(--kb-success)}
+.count{display:inline-grid;place-items:center;min-width:var(--kb-space-5);height:var(--kb-space-5);padding:0 var(--kb-space-1-5);border-radius:var(--kb-radius-full);background:var(--kb-surface-2);color:var(--kb-text-muted);font-size:var(--kb-text-xs);font-weight:var(--kb-weight-medium);margin-left:var(--kb-space-1-5)}
+.block{background:var(--kb-surface);border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg)}
+.block h2{display:flex;align-items:center;padding:var(--kb-space-3) var(--kb-space-4);font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold);border-bottom:1px solid var(--kb-line)}
+.vrow{display:flex;gap:var(--kb-space-3);align-items:center;min-height:var(--kb-touch);padding:var(--kb-space-2) var(--kb-space-4);border-bottom:1px solid var(--kb-line)}
+.vrow:last-child{border-bottom:0}
+.vrow .nm{flex:1 1 auto;min-width:0;display:grid;gap:var(--kb-space-0-5)}
+.vrow .nm b{font-weight:var(--kb-weight-medium);overflow-wrap:anywhere}
+.vrow .pr{white-space:nowrap;font-variant-numeric:tabular-nums}
+.menu{position:absolute;right:0;top:calc(100% + var(--kb-space-1));z-index:var(--kb-z-popover);min-width:var(--kb-w-panel);max-width:calc(100vw - var(--kb-space-8));display:grid;padding:var(--kb-space-1);background:var(--kb-surface-overlay);border:1px solid var(--kb-line);border-radius:var(--kb-radius-md);box-shadow:var(--kb-shadow-pop)}
+.menu button{position:relative;display:flex;align-items:center;gap:var(--kb-space-2);min-height:var(--kb-touch);padding:0 var(--kb-space-3);border:0;border-radius:var(--kb-radius-sm);background:transparent;text-align:left;cursor:pointer}
+.menu button:hover,.menu button:focus{background:var(--kb-hover);outline:none}
+.menu button:focus-visible{outline:var(--kb-focus-width) solid var(--kb-focus);outline-offset:calc(var(--kb-focus-width) * -1)}
+
+/* Form Thuộc tính */
+.form{display:grid;gap:var(--kb-space-5)}
+.opt{border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);background:var(--kb-surface);margin:0;padding:var(--kb-space-2) var(--kb-space-4) var(--kb-space-4);min-width:0;display:grid;gap:var(--kb-space-3)}
+.opt legend{float:left;width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--kb-space-2);padding:0;font-size:var(--kb-text-md);font-weight:var(--kb-weight-semibold)}
+.opt legend+*{clear:both}
+.field{display:grid;gap:var(--kb-space-2)}
+.flab{font-weight:var(--kb-weight-medium)}
+.inp{min-height:var(--kb-touch);width:100%;min-width:0;border:1px solid var(--kb-line-strong);border-radius:var(--kb-radius-md);background:var(--kb-surface);padding:0 var(--kb-space-3);font-size:var(--kb-text-md)}
+.inp:focus{border-color:var(--kb-focus)}
+.inp[aria-invalid=true]{border-color:var(--kb-danger)}
+.inp.ro{display:flex;align-items:center;background:var(--kb-surface-2);border-color:transparent;overflow-wrap:anywhere;padding-block:var(--kb-space-2)}
+.inp.ro[aria-invalid=true]{border-color:var(--kb-danger)}
+.vals{display:grid;gap:var(--kb-space-2);margin:0;padding:0;list-style:none}
+.vals li{display:flex;gap:var(--kb-space-1);align-items:flex-start}
+.vals li>.inp{flex:1 1 auto}
+.line{min-height:calc(var(--kb-text-xs) * 1.5);font-size:var(--kb-text-xs);line-height:var(--kb-leading);display:flex;gap:var(--kb-space-1);align-items:flex-start;text-wrap:pretty;color:var(--kb-text-muted)}
+.line.err{color:var(--kb-danger)}
+.line .ic{margin-top:var(--kb-space-0-5)}
+.sum{display:flex;gap:var(--kb-space-2);align-items:flex-start;padding:var(--kb-space-3) var(--kb-space-4);border-radius:var(--kb-radius-md);background:var(--kb-surface-2);text-wrap:pretty}
+.sum.err{background:var(--kb-danger-soft);color:var(--kb-danger);font-weight:var(--kb-weight-medium)}
+.sum .ic{margin-top:var(--kb-space-0-5)}
+.sum p+p{margin-top:var(--kb-space-1)}
+.banner{display:flex;gap:var(--kb-space-2);align-items:flex-start;padding:var(--kb-space-3) var(--kb-space-4);background:var(--kb-danger-soft);color:var(--kb-danger);border-radius:var(--kb-radius-md);font-weight:var(--kb-weight-medium)}
+.banner .ic{margin-top:var(--kb-space-0-5)}
+.savebar{position:sticky;bottom:0;z-index:var(--kb-z-sticky);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--kb-space-2);padding:var(--kb-space-3) 0 calc(var(--kb-space-3) + env(safe-area-inset-bottom));background:var(--kb-bg);border-top:1px solid var(--kb-line)}
+.narrow .savebar{display:grid;grid-template-columns:1fr}
+.narrow .savebar .primary{order:-1}
+.sk{display:block;height:var(--kb-space-3);border-radius:var(--kb-radius-sm);background:var(--kb-skeleton)}
+.skbox{display:grid;gap:var(--kb-space-3);padding:var(--kb-space-4);background:var(--kb-surface);border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg)}
+.skbox .skin{height:var(--kb-touch);border-radius:var(--kb-radius-md);background:var(--kb-skeleton)}
+.state{display:grid;justify-items:start;gap:var(--kb-space-3);padding:var(--kb-space-8) 0}
+.state h2{font-size:var(--kb-text-lg);font-weight:var(--kb-weight-semibold)}
+.toasts{position:sticky;top:var(--kb-space-4);z-index:var(--kb-z-toast);height:0;display:flex;justify-content:center;padding:0 var(--kb-space-4)}
+.toast{width:100%;max-width:var(--kb-w-dialog);display:flex;align-items:center;gap:var(--kb-space-3);padding:var(--kb-space-2) var(--kb-space-2) var(--kb-space-2) var(--kb-space-4);background:var(--kb-surface-overlay);border:1px solid var(--kb-line);border-radius:var(--kb-radius-lg);box-shadow:var(--kb-shadow-pop);height:fit-content}
+.toast p{flex:1 1 auto;min-width:0;text-wrap:pretty}
+.toast .ok{color:var(--kb-success)}
+.signs{flex:none;padding:var(--kb-space-2) var(--kb-space-4);border-top:1px solid var(--kb-line);background:var(--kb-surface);font-size:var(--kb-text-xs)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo" id="demo"></div>
+<div class="stage"><main id="app" aria-live="off"></main></div>
+<div class="signs">Kiểm dấu: Ước lượng tổng đơn hàng, Ỷ, ỹ</div>
+<script>
+const COPY=/*@@COPY@@*/;
+const t=(k,v={})=>{let s=COPY[k];if(s==null)return '⟦'+k+'⟧';for(const[a,b]of Object.entries(v))s=s.split('{'+a+'}').join(b);return s};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P={plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+'trash-2':'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+ellipsis:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+'circle-check':'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+'circle-alert':'<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+pencil:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+'shopping-bag':'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'};
+const I=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+const money=n=>n.toLocaleString('vi-VN').replace(/,/g,'.')+'\u00a0₫';
+const key=s=>s.trim().replace(/\s+/g,' ').toLocaleLowerCase('vi');
+
+/* Dữ liệu giả: Tiệm Lan, Áo thun basic. Trắng/M là biến thể ẩn cũ, đã có đơn DH-0012. */
+const PRODUCT='Áo thun basic';
+const SCENES={
+ first:{opts:[]},
+ saved:{opts:[['Màu',['Trắng','Đen']],['Size',['M','L']]]},
+ dup:{opts:[['Màu',['Trắng','Đen']],['Size',['M','L']]],edit:s=>{s.opts[1].values.push(V('XL'),V('m'))},save:true},
+ in_use:{opts:[['Màu',['Trắng','Đen']],['Size',['M','L']]],edit:s=>{s.opts[0].values.shift();s.opts[0].values.push(V('Xanh rêu đậm pha xám tro'))},save:true},
+ max:{opts:[['Màu',['Trắng','Đen']],['Size',['M','L']]],edit:s=>{['Be','Hồng phấn','Xanh navy','Kem','Nâu','Xám','Đỏ đô','Vàng nghệ','Tím than','Xanh rêu'].forEach(x=>s.opts[0].values.push(V(x)));['XL','XXL','S','3XL','4XL','5XL','6XL'].forEach(x=>s.opts[1].values.push(V(x)))},save:true},
+ saving:{opts:[['Màu',['Trắng','Đen']],['Size',['M','L']]],edit:s=>{s.opts[1].values.push(V('XL'))},busy:true},
+ offline:{opts:[['Màu',['Trắng','Đen']],['Size',['M','L']]],edit:s=>{s.opts[1].values.push(V('XL'))},offline:true},
+ loading:{opts:[],loading:true},
+ load_error:{opts:[],loadError:true}};
+let uid=0;const V=(text,saved=false)=>({id:++uid,text,saved});
+const D={screen:'form',scene:'saved',role:'owner',width:'360',theme:'system'};
+let S;            // trạng thái form
+let saved;        // thuộc tính đã lưu của sản phẩm
+let toastMsg=null,menuOpen=false;
+
+function reset(){
+ const sc=SCENES[D.scene];
+ saved=sc.opts.map(([n,vs])=>({name:n,values:vs}));
+ S={opts:saved.map(o=>({id:++uid,name:o.name,values:o.values.map(v=>V(v,true))})),errors:{},form:null,banner:null,busy:!!sc.busy,loading:!!sc.loading,loadError:!!sc.loadError};
+ if(!S.opts.length)S.opts.push(newOpt());
+ if(sc.edit)sc.edit(S);
+ if(sc.save)validate(true);
+ if(sc.offline)S.banner=t('catalog.error.option_save');
+}
+const newOpt=()=>({id:++uid,name:'',values:[V('')]});
+
+/* Biến thể hiện có: tích các giá trị đã lưu (không thuộc tính: một biến thể ẩn) */
+const combos=opts=>opts.reduce((acc,o)=>acc.flatMap(c=>o.map(v=>[...c,v])),[[]]);
+const existing=()=>combos(saved.map(o=>o.values));
+function plan(){
+ const live=S.opts.map(o=>({name:o.name.trim(),values:o.values.map(v=>v.text.trim()).filter(Boolean)})).filter(o=>o.values.length);
+ const total=live.length?live.reduce((n,o)=>n*o.values.length,1):1;
+ const old=existing(),k=saved.length;
+ // Biến thể cũ ánh xạ sang tổ hợp mới: thuộc tính khớp theo vị trí; thuộc tính mới lấy giá trị đầu; thuộc tính bỏ đi thì gộp.
+ const kept=new Set();let removed=[];
+ old.forEach(c=>{const m=[];let ok=true;
+  live.forEach((o,i)=>{if(i<k){const hit=o.values.find(v=>key(v)===key(c[i]));if(!hit)ok=false;else m.push(hit)}else m.push(o.values[0])});
+  const id=m.map(key).join('|');
+  if(ok&&!kept.has(id))kept.add(id);else removed.push(c)});
+ return{live,total,kept:kept.size,added:total-kept.size,removed,first:combos(live.map(o=>o.values))[0]};
+}
+function validate(onSave){
+ const e={};let form=null;
+ const names=new Map();
+ S.opts.forEach((o,i)=>{
+  const filled=o.values.filter(v=>v.text.trim());
+  if(!o.name.trim()&&(filled.length||onSave))e['n'+i]='catalog.error.option_name';
+  else if([...o.name.trim()].length>200)e['n'+i]='catalog.error.option_name_too_long';
+  else if(o.name.trim()&&names.has(key(o.name)))e['n'+i]='catalog.error.option_dup';
+  names.set(key(o.name),i);
+  const seen=new Map();
+  o.values.forEach(v=>{const kk=key(v.text);if(!kk)return;if(seen.has(kk)){v.bad=true;e['v'+i]='catalog.error.value_dup'}else{seen.set(kk,1);v.bad=false}if([...v.text.trim()].length>200){v.bad=true;e['v'+i]='catalog.error.value_too_long'}});
+  if(!e['v'+i])o.values.forEach(v=>v.bad=false);
+  if(onSave&&o.name.trim()&&!filled.length)e['v'+i]='catalog.error.values_required';
+ });
+ const p=plan();
+ if(!Object.keys(e).length&&onSave){
+  if(p.total>100)form='catalog.error.variants_max';
+  else if(p.removed.some(c=>c.join('/')==='Trắng/M'||(!c.length)))form=p.live.length||saved.length?'catalog.variant.in_use':null;
+ }
+ S.errors=e;S.form=form;
+ return !Object.keys(e).length&&!form;
+}
+
+function render(){
+ const app=document.getElementById('app');
+ document.documentElement.dataset.theme=D.theme==='system'?'':D.theme;
+ if(D.theme==='system')delete document.documentElement.dataset.theme;
+ const w=D.width==='auto'?null:+D.width;
+ app.style.width=w?w+'px':'100%';app.toggleAttribute('data-fixed',!!w);
+ app.classList.toggle('narrow',(w||innerWidth)<768);
+ const toast=toastMsg?`<div class="toasts"><div class="toast" role="status">${I('circle-check','ic ok')}<p>${esc(toastMsg)}</p><button class="btn ghost" data-a="undo">${esc(t('admin.undo'))}</button><button class="btn ghost icon" data-a="close-toast" aria-label="${esc(t('common.close'))}">${I('x','ic-md')}</button></div></div>`:'';
+ app.innerHTML=toast+(D.screen==='product'||D.role==='staff'?productPage():formPage());
+}
+
+function productPage(){
+ const owner=D.role==='owner';
+ const vs=saved.length?existing().map(c=>({name:t('catalog.variant_name',{product:PRODUCT,values:c.join(' / ')}),sku:skuOf(c)})):[{name:PRODUCT,sku:'AT-01'}];
+ return `<div class="page"><div class="head"><div class="crumb muted">${I('shopping-bag')}${esc(t('catalog.module.label'))}</div>
+ <h1>${esc(PRODUCT)}</h1><span class="badge success">${I('circle-check')}${esc(t('catalog.status.selling'))}</span>
+ ${owner?`<div class="acts"><button class="btn primary" data-a="noop">${I('pencil')}${esc(t('admin.edit'))}</button>
+ <button class="btn icon" data-a="menu" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${esc(t('admin.page_more'))}">${I('ellipsis','ic-md')}</button>
+ ${menuOpen?`<div class="menu" role="menu"><button role="menuitem" data-a="open-form">${I(saved.length?'pencil':'plus')}${esc(t(saved.length?'catalog.option.edit':'catalog.option.add'))}</button></div>`:''}</div>`:''}</div>
+ <section class="block" aria-labelledby="vh"><h2 id="vh">${esc(t('catalog.field.variants'))}<span class="count" aria-hidden="true">${vs.length}</span><span class="sr">${esc(t('admin.count',{count:vs.length}))}</span></h2>
+ ${vs.map(v=>`<div class="vrow"><div class="nm"><b>${esc(v.name)}</b><span class="mono muted">${esc(v.sku||'—')}</span></div><span class="pr">${money(150000)}</span></div>`).join('')}</section></div>`;
+}
+const skuOf=c=>c.length?'AT-'+c.map(x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'D').slice(0,2).toUpperCase()).join('-'):'AT-01';
+
+function formPage(){
+ const head=`<div class="head"><div class="crumb muted">${I('shopping-bag')}${esc(PRODUCT)}</div><h1>${esc(t('catalog.option.title'))}</h1></div>`;
+ if(S.loading)return `<div class="page">${head}<div class="form" aria-busy="true"><span class="sr">${esc(t('common.loading'))}</span>${[0,1].map(()=>`<div class="skbox"><span class="sk" style="width:30%"></span><span class="skin"></span><span class="skin"></span><span class="skin"></span></div>`).join('')}</div></div>`;
+ if(S.loadError)return `<div class="page">${head}<div class="state" role="alert"><h2>${esc(t('admin.load_error'))}</h2><button class="btn" data-a="retry">${esc(t('common.retry'))}</button></div></div>`;
+ const p=plan(),E=S.errors;
+ const opts=S.opts.map((o,i)=>{
+  const n=i+1,nErr=E['n'+i],vErr=E['v'+i],hasSaved=o.values.some(v=>v.saved);
+  return `<fieldset class="opt" data-o="${i}"><legend><span>${esc(t('catalog.option.legend',{n}))}</span>
+  <button type="button" class="btn ghost icon" data-a="rm-opt" data-o="${i}" aria-label="${esc(t('catalog.option.remove',{n}))}" ${S.busy?'aria-disabled="true"':''}>${I('trash-2','ic-md')}</button></legend>
+  <div class="field"><label class="flab" for="on${i}">${esc(t('catalog.option.name'))}</label>
+  <input class="inp" id="on${i}" data-k="name" data-o="${i}" value="${esc(o.name)}" autocomplete="off" enterkeyhint="next" aria-describedby="onl${i}" ${nErr?'aria-invalid="true"':''} ${S.busy?'readonly':''}>
+  <div class="line ${nErr?'err':''}" id="onl${i}">${nErr?I('circle-alert')+esc(t(nErr)):(i===0?esc(t('catalog.option.name_hint')):'')}</div></div>
+  <div class="field" role="group" aria-labelledby="ovl${i}"><span class="flab" id="ovl${i}">${esc(t('catalog.option.values'))}</span>
+  <ul class="vals">${o.values.map((v,j)=>{const lab=t('catalog.option.value_label',{n:j+1});const rm=t('catalog.option.remove_value',{value:v.text.trim()||String(j+1)});
+   return `<li>${v.saved?`<span class="inp ro" role="textbox" aria-readonly="true" aria-label="${esc(lab)}" tabindex="0" ${v.bad?'aria-invalid="true"':''} aria-describedby="ove${i}">${esc(v.text)}</span>`
+   :`<input class="inp" data-k="val" data-o="${i}" data-v="${j}" value="${esc(v.text)}" aria-label="${esc(lab)}" autocomplete="off" enterkeyhint="next" aria-describedby="ove${i}" ${v.bad?'aria-invalid="true"':''} ${S.busy?'readonly':''}>`}
+   <button type="button" class="btn ghost icon" data-a="rm-val" data-o="${i}" data-v="${j}" aria-label="${esc(rm)}" ${S.busy?'aria-disabled="true"':''}>${I('trash-2','ic-md')}</button></li>`}).join('')}</ul>
+  <div class="line ${vErr?'err':''}" id="ove${i}">${vErr?I('circle-alert')+esc(t(vErr)):esc(t(hasSaved?'catalog.option.saved_hint':'catalog.option.values_hint'))}</div>
+  <button type="button" class="btn ghost add" data-a="add-val" data-o="${i}" ${S.busy?'aria-disabled="true"':''}>${I('plus')}${esc(t('catalog.option.add_value'))}</button></div></fieldset>`}).join('');
+ const firstName=p.first&&p.first.length?t('catalog.variant_name',{product:PRODUCT,values:p.first.join(' / ')}):'';
+ let sum='';
+ if(S.form)sum=`<div class="sum err" id="sum" tabindex="-1" role="alert">${I('circle-alert')}<div><p>${esc(t(S.form))}</p></div></div>`;
+ else if(p.live.length||saved.length){
+  const line=!p.live.length?t('catalog.option.preview_single',{removed:p.removed.length})
+   :p.removed.length?t('catalog.option.preview_removed',{total:p.total,added:p.added,kept:p.kept,removed:p.removed.length})
+   :t('catalog.option.preview',{total:p.total,added:p.added,kept:p.kept});
+  sum=`<div class="sum" id="sum" tabindex="-1" aria-live="polite">${I('info')}<div><p>${esc(line)}</p>${!saved.length&&firstName?`<p class="muted">${esc(t('catalog.option.first_variant',{name:firstName}))}</p>`:''}</div></div>`;
+ }
+ return `<div class="page">${head}<form class="form" novalidate data-a="form">
+ ${S.banner?`<div class="banner" role="alert">${I('circle-alert')}<span>${esc(S.banner)}</span></div>`:''}
+ ${opts}
+ ${S.opts.length<2?`<button type="button" class="btn add" data-a="add-opt" ${S.busy?'aria-disabled="true"':''}>${I('plus')}${esc(t('catalog.option.add'))}</button>`:''}
+ ${sum}
+ <div class="savebar"><button type="button" class="btn" data-a="cancel">${esc(t('admin.cancel'))}</button>
+ <button type="submit" class="btn primary" ${S.busy?'aria-disabled="true"':''}>${esc(S.busy?t('admin.saving'):t('catalog.option.save'))}</button></div></form></div>`;
+}
+
+/* Sự kiện */
+const app=document.getElementById('app');
+function focusSel(sel){const el=app.querySelector(sel);if(el)el.focus()}
+app.addEventListener('input',e=>{
+ const el=e.target,o=S.opts[+el.dataset.o];if(!o)return;
+ if(el.dataset.k==='name'){o.name=el.value;return refreshSum()}
+ const j=+el.dataset.v;
+ if(el.value.includes(',')){ // gõ hoặc dán dấu phẩy: tách thành nhiều giá trị
+  const parts=el.value.split(',');o.values[j].text=parts[0].trim();
+  const extra=parts.slice(1).map(x=>V(x.trim()));o.values.splice(j+1,0,...extra);
+  validate(false);render();return focusSel(`[data-k="val"][data-o="${el.dataset.o}"][data-v="${j+extra.length}"]`);
+ }
+ if(/^\s/.test(el.value))el.value=el.value.replace(/^\s+/,''); // bỏ khoảng trắng đầu sau dấu phẩy
+ o.values[j].text=el.value;refreshSum();
+});
+function refreshSum(){const had=JSON.stringify(S.errors)+S.form;S.form=null;validate(false);const now=JSON.stringify(S.errors)+S.form;
+ const a=document.activeElement,sel=a&&a.dataset&&a.dataset.k?`[data-k="${a.dataset.k}"][data-o="${a.dataset.o}"]${a.dataset.v!=null?`[data-v="${a.dataset.v}"]`:''}`:null,pos=a&&a.selectionStart;
+ render();if(sel){const el=app.querySelector(sel);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(_){}}}}
+app.addEventListener('keydown',e=>{
+ const el=e.target;if(e.key!=='Enter'||!el.dataset||!el.dataset.k)return;e.preventDefault();
+ const i=+el.dataset.o,o=S.opts[i];
+ if(el.dataset.k==='name')return focusSel(`[data-k="val"][data-o="${i}"], [data-o="${i}"] .ro`);
+ const j=+el.dataset.v;
+ if(j===o.values.length-1){if(!el.value.trim())return;o.values.push(V(''));render()}
+ focusSel(`[data-k="val"][data-o="${i}"][data-v="${j+1}"]`);
+});
+app.addEventListener('click',e=>{
+ const b=e.target.closest('[data-a]');if(!b||b.getAttribute('aria-disabled')==='true')return;
+ const a=b.dataset.a,i=+b.dataset.o;
+ if(a==='menu'){menuOpen=!menuOpen;render();if(menuOpen)focusSel('.menu button');return}
+ if(a==='open-form'){menuOpen=false;D.screen='form';syncDemo();S=null;resetForm();render();return focusSel('#on0')}
+ if(a==='close-toast'){toastMsg=null;return render()}
+ if(a==='undo'){toastMsg=t('admin.undone');return render()}
+ if(a==='retry'){S.loadError=false;S.loading=false;return render()}
+ if(a==='cancel'){D.screen='product';syncDemo();return render()}
+ if(a==='add-val'){S.opts[i].values.push(V(''));render();return focusSel(`[data-k="val"][data-o="${i}"][data-v="${S.opts[i].values.length-1}"]`)}
+ if(a==='rm-val'){const o=S.opts[i];o.values.splice(+b.dataset.v,1);if(!o.values.length)o.values.push(V(''));validate(false);S.form=null;render();return focusSel(`[data-a="add-val"][data-o="${i}"]`)}
+ if(a==='add-opt'){S.opts.push(newOpt());render();return focusSel(`#on${S.opts.length-1}`)}
+ if(a==='rm-opt'){S.opts.splice(i,1);validate(false);S.form=null;render();return focusSel(S.opts.length<2?'[data-a="add-opt"]':'[type=submit]')}
+});
+app.addEventListener('submit',e=>{
+ e.preventDefault();if(S.busy)return;S.banner=null;
+ if(!validate(true)){render();const first=app.querySelector('[aria-invalid=true]');return first?first.focus():focusSel('#sum')}
+ const p=plan(),was=saved.length;
+ saved=p.live.map(o=>({name:o.name,values:o.values}));
+ toastMsg=was?t('catalog.done.options_saved',{name:PRODUCT}):t('catalog.done.options',{n:p.total,name:PRODUCT});
+ D.screen='product';syncDemo();render();
+});
+function resetForm(){const keepSaved=saved;reset();saved=keepSaved;S.opts=saved.map(o=>({id:++uid,name:o.name,values:o.values.map(v=>V(v,true))}));if(!S.opts.length)S.opts.push(newOpt());S.errors={};S.form=null;S.banner=null;S.busy=false;S.loading=false;S.loadError=false}
+
+/* Khung xem thử */
+const OPTS={screen:[['product','k01.demo.product_page'],['form','catalog.option.title']],
+ scene:[['first','k01.demo.options_first'],['saved','k01.demo.options_saved'],['dup','k01.demo.options_dup'],['in_use','k01.demo.options_in_use'],['max','k01.demo.options_max'],['saving','k01.demo.options_saving'],['offline','k01.demo.options_offline'],['loading','admin.demo.loading'],['load_error','admin.demo.error']],
+ role:[['owner','k01.demo.owner'],['staff','k01.demo.staff']],
+ width:[['360','360px'],['768','768px'],['1280','1280px'],['auto','admin.demo.width_auto']],
+ theme:[['system','admin.demo.system'],['light','admin.demo.light'],['dark','admin.demo.dark']]};
+const LAB={screen:'k01.demo.screen',scene:'admin.demo.state',role:'admin.demo.role',width:'admin.demo.width',theme:'admin.demo.theme'};
+function syncDemo(){
+ document.getElementById('demo').innerHTML=`<strong>${esc(t('k01.demo.options_title'))}</strong>`+Object.keys(OPTS).map(k=>`<label>${esc(t(LAB[k]))}<select data-d="${k}">${OPTS[k].map(([v,l])=>`<option value="${v}" ${D[k]===v?'selected':''}>${esc(COPY[l]?t(l):l)}</option>`).join('')}</select></label>`).join('');
+}
+document.getElementById('demo').addEventListener('change',e=>{const k=e.target.dataset.d;D[k]=e.target.value;
+ if(k==='scene'){toastMsg=null;menuOpen=false;D.screen='form';reset();syncDemo()}
+ render()});
+addEventListener('resize',render);
+reset();syncDemo();render();
+</script>
+</body>
+</html>
