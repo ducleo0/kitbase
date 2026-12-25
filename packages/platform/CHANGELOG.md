@@ -4,6 +4,28 @@
 
 - Tìm `q` của truy vấn collection (ADR-009 §5, làm rõ #241): từ 1 ký tự được nhận khi câu tìm có ít nhất một từ từ 2 ký tự, và khớp ở đầu một từ (đầu chuỗi hoặc sau ký tự không phải chữ, số) trên chuỗi đã gập dấu; ký tự đặc biệt của regex khớp như chữ thường. `m`, `a b` vẫn `query.invalid_input`. Câu tìm hợp lệ trước đây giữ kết quả cũ; nhánh SĐT không đổi. Không đổi manifest, `search_text`, index hay migration.
 
+## C16-S05a · id của trường trong metadata và truy vấn danh sách trường
+
+- `platform.get_workspace_schema`: mỗi phần tử `modules[].customFields[entity]` thêm `id` (uuid của `platform.custom_field`, là `fieldId` của bốn lệnh quản lý trường), cùng điều kiện hiện như các khoá khác (ai đọc được danh sách thực thể, kể cả Nhân viên). Chỉ thêm; vì `id` vào phần chiếu metadata nên `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp (admin và agent tải lại metadata một lần). Sau đó `schemaHash` vẫn chỉ đổi khi định nghĩa đổi. Theo "Làm rõ" 25/12/2026 ở đầu ADR-021 (#269).
+- Truy vấn mới `platform.list_custom_fields` (manifest `platform` 1.5.0): input `{ entity }`, quyền `platform.manage_custom_fields` (`owner_only`, Nhân viên bị `workspace.forbidden`). Output `{ fields }`: trường active (theo `position`, `key`) rồi trường `archived` (theo `key`), mỗi phần tử như metadata thêm `status: 'active' | 'archived'`. Một câu SQL, vai `kitbase_app`, RLS bật (`readAllCustomFields`). `entity` không khai `custom`, không tồn tại hoặc thuộc module đang tắt → `query.invalid_input` với `paths: ['entity']` (cùng quy tắc lệnh §6). `kind` bản này chưa biết bị bỏ qua (§8.4). Không vào `schemaHash`; log chỉ có tên truy vấn, không có nhãn. Truy vấn cần danh sách module đang bật của bộ chạy truy vấn workspace; gọi qua `ctx.query` của lệnh (không có danh sách đó) báo `query.unavailable`.
+- Phép chiếu metadata của một trường tách thành hàm thuần `customFieldMetadataItem` (`fields/metadata.ts`), dùng chung cho metadata và truy vấn mới.
+- Không migration, không lệnh mới, không sự kiện mới, không đổi input của bốn lệnh quản lý trường.
+
+## C05-S19 · đổi trạng thái ngay trên dòng
+
+- `platform.get_workspace_schema` trả khối `board` cho view `list` khai `moveWith` (ADR-024 §2): `field` là cột của máy, `transitions` chỉ gồm cạnh người xem chạy được theo quyền lệnh, cấu hình hiệu lực và quyền mở form của cạnh (ADR-026 §6.3). Người chỉ xem nhận danh sách rỗng. Máy được list tham chiếu cũng tính là "được tham chiếu": cạnh có `form` của nó hiện ở trang chi tiết như máy của kanban.
+- `contract_hash`: phần admin thêm `lists` (mỗi list `moveWith`, nhận diện theo `entity` + `query` + `moveWith`) và máy được list tham chiếu vào `stateMachines`, chỉ khi có list `moveWith`; module khác giữ nguyên hash.
+- `contract-check` (#198): thêm list `moveWith` là minor; bỏ list đó, đổi `query`/`moveWith`/`entity` của nó là major; bỏ list duy nhất tham chiếu một máy là major (máy rời hợp đồng).
+- Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
+
+## C16-S03 · đọc, lọc, sắp theo trường tự thêm
+
+- SDK `collectionInputSchema`/`bindCollectionOutput` nhận `{ custom }` của bảng (ADR-021 §5). Chỉ danh sách trên bảng khai `custom` đổi schema: `filter` nhận thêm khoá `custom.<key>` (`customFilterSchema`: `eq`, `in` 1–20, `isNull`, đánh dấu `pii`), `sort.field` nhận thêm `custom.<key>`, `include.custom`, mỗi item có `custom?: { [key]: string | number | boolean | string[] }` (đánh dấu `pii`). Bộ lọc có tên trong manifest vẫn không tham chiếu được trường tự thêm.
+- Bộ chạy truy vấn (`query/list.ts`, `query/collection.ts`): đọc định nghĩa active một lần khi input có trường tự thêm (`readQueryCustomFields`), quy tắc thuần ở `fields/query.ts`. Lọc theo bảng ADR-025 §2: `eq`/`in` thành `custom @> …` (OR), `isNull` thành `custom ? key`, Boolean `eq: false` thành `NOT custom @> {key: true}`; giá trị được chuẩn hoá như khi ghi; toán tử không hợp kiểu, giá trị không thể lưu, trường lưu trữ hoặc không tồn tại → `query.invalid_input` với `paths: ['filter.custom.<key>']`. Sắp theo ADR-025 §7.1 (Text `vi-x-icu`, Number/Currency/Rating `numeric`, Date/Date and Time `collate "C"`, Select theo thứ tự lựa chọn, Boolean), trống cuối cả hai chiều, khoá phụ `id`; kiểu không sắp được hoặc trường lưu trữ → `query.invalid_input` với `paths: ['sort.field']`. Băm con trỏ gồm `revision` của trường đang sắp: đổi định nghĩa giữa hai trang → `query.cursor_expired`. `include.custom` chỉ trả khoá của trường active, đọc cùng câu SQL.
+- `platform.get_workspace_schema`: mỗi module có thêm `customFields: { [entity]: [...] }` cho thực thể khai `custom` mà actor đọc được danh sách (mảng rỗng khi chưa có trường): `key`, `kind`, `label`, `pii`, `position`, `sortable`, `enumValues` (`value`, `label`, `archived`, `color`), `scale`, `target`, `multiple`. Định nghĩa đọc trong cùng transaction và vào `schemaHash`.
+- `contract-check`: hai mảnh sinh tự động cho trường tự thêm (`additionalProperties` của `filter`, nhánh `anyOf` thứ hai của `sort.field`) được so riêng: thêm là minor, bỏ là major.
+- Không đổi lệnh, sự kiện, manifest `platform`; không migration lõi.
+
 ## C05-S18 · sửa ngay trên ô
 
 - `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.

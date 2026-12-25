@@ -4,9 +4,11 @@ import type { CommandActor } from './command.js';
 import {
   collectionInputSchema,
   columnSchema,
+  customValuesOutput,
   isListCollection,
   type CollectionColumn,
   type CollectionDefinition,
+  type CollectionShape,
 } from './collection-schema.js';
 export type { CollectionDefinition } from './collection-schema.js';
 
@@ -22,11 +24,12 @@ export function bindCollectionOutput(
   extensions: Readonly<
     Record<string, Readonly<Record<string, CollectionColumn>>>
   > = {},
+  shape: CollectionShape = {},
 ) {
   if (isListCollection(definition))
     collectionInputs.set(
       definition,
-      collectionInputSchema(definition, columns),
+      collectionInputSchema(definition, columns, shape),
     );
   const fields: Record<string, z.ZodType> = { id: z.uuid() };
   const refs: Record<string, z.ZodType> = {};
@@ -77,6 +80,9 @@ export function bindCollectionOutput(
       ? matches.meta({ pii: true })
       : matches;
   }
+  // ADR-021 §5: values of the workspace's active custom fields, by key.
+  if (isListCollection(definition) && shape.custom === true)
+    fields.custom = customValuesOutput;
   if (isListCollection(definition) && Object.keys(extensions).length)
     fields.ext = z
       .strictObject(

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import type { KitManifest } from '../../sdk/src/kit.js';
+import { movingMachineName } from '../../sdk/src/state-machine.js';
 
 export type Json = z.infer<ReturnType<typeof z.json>>;
 export interface ManifestSnapshot {
@@ -109,16 +110,11 @@ export function adminContract(manifest: Record<string, Json>): JsonObject {
         ]
       : [],
   );
-  // Only machines a board moves with are contract; inert legacy records keep
-  // existing hashes unchanged.
+  // Only machines a board or a list moves with are contract (ADR-024 §2);
+  // inert legacy records keep existing hashes unchanged.
   const machines = Object.fromEntries(
     views.flatMap((view) => {
-      const name =
-        view.kind === 'kanban' &&
-        typeof view.moveWith === 'string' &&
-        view.moveWith.startsWith('stateMachine:')
-          ? view.moveWith.slice('stateMachine:'.length)
-          : undefined;
+      const name = movingMachineName(view);
       const machine =
         name && Object.hasOwn(declared, name) ? declared[name] : undefined;
       return name && machine ? [[name, machine] as const] : [];
@@ -136,10 +132,24 @@ export function adminContract(manifest: Record<string, Json>): JsonObject {
         ]
       : [],
   );
+  // ADR-024 §2: a list with a status cell, identified like a board by entity
+  // + query + moveWith. Absent when no list moves, so hashes stay the same.
+  const lists = views.flatMap((view) =>
+    view.kind === 'list' && view.moveWith
+      ? [
+          present({
+            entity: view.entity,
+            query: view.query,
+            moveWith: view.moveWith,
+          }),
+        ]
+      : [],
+  );
   return {
     ...(Object.keys(machines).length
       ? { stateMachines: machines, boards }
       : {}),
+    ...(lists.length ? { lists } : {}),
     ...(admin.icon === undefined ? {} : { icon: admin.icon }),
     // Bindings and reference queries are part of the contract.
     ...(forms.length ? { forms } : {}),

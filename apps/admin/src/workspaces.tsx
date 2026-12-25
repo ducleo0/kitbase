@@ -28,7 +28,12 @@ import { request, RequestError } from './request.js';
 import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
-import { CollectionList, type ListMemory } from './collection-list.js';
+import {
+  adminLabel,
+  CollectionList,
+  type ListMemory,
+} from './collection-list.js';
+import { dialogHeading } from './form-actions.js';
 import { RecordDetail } from './record-detail.js';
 import { QuickViewHost } from './quick-view.js';
 import { RecordForm, SavedToast } from './record-form.js';
@@ -1191,6 +1196,38 @@ export function WorkspaceApp({
                                 : undefined
                             }
                             onQuick={onQuick}
+                            renderAction={(action) => (
+                              // C05-S19, ADR-026 §6.3: a status edge with a
+                              // form opens it with id, target and source set.
+                              <RecordForm
+                                workspaceId={context.workspace.id}
+                                view={action.form}
+                                schema={schema}
+                                fixed={action.fixed}
+                                source={{
+                                  row: action.row,
+                                  title: action.title,
+                                }}
+                                dialog={{
+                                  ...dialogHeading(
+                                    action.form.form,
+                                    adminLabel,
+                                    action.title,
+                                  ),
+                                  submit: adminLabel(
+                                    action.form.form?.labelKey,
+                                  ),
+                                }}
+                                onCancel={action.onCancel}
+                                onOpen={(target, id) => {
+                                  navigate(target, id);
+                                }}
+                                onDenied={action.onCancel}
+                                onSaved={({ runId }) => {
+                                  action.onSaved(runId);
+                                }}
+                              />
+                            )}
                             onBoard={
                               kanban
                                 ? () => {

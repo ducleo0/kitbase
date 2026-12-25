@@ -3,7 +3,7 @@
 Trạng thái: đi kèm [ADR-005](adr/ADR-005-manifest-module-kit.md) (đã duyệt 23/10/2026); bổ sung bởi [ADR-009](adr/ADR-009-truy-van-api-doc.md) và [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (đã duyệt 03/11/2026)
 Phiên bản chuẩn: **1.1** · 03/11/2026 · lịch sử ở §9.1
 Đề xuất tiếp theo: **1.2 — ADR-019 đã duyệt 21/11/2026**, hợp đồng chi tiết ở §3.4 và §3.5; chuẩn 1.1 vẫn là hiệu lực cho tới khi story hiện thực hoàn tất.
-Bổ sung **1.4 — [ADR-026](adr/ADR-026-chung-tu-ban-hang-ton-kho.md) đã duyệt 24/12/2026**: cột `derived`, `autoNumber`, kiểu `docref` và phần Lớp lệnh đi kèm **đã có trong SDK** từ K01-P2 (PR #292), xem §3.6. Khối `form` có dòng con, `quote` (ADR-026 §6) chờ K01-P3/P4.
+Bổ sung **1.4 — [ADR-026](adr/ADR-026-chung-tu-ban-hang-ton-kho.md) đã duyệt 24/12/2026**: cột `derived`, `autoNumber`, kiểu `docref` và phần Lớp lệnh đi kèm **đã có trong SDK** từ K01-P2 (PR #292), xem §3.6. Khối `form` có dòng con, `quote`, form `action`/`parent` và hộp lệnh (ADR-026 §6) đã có từ K01-P3, P4, P5 (§3.7); dòng giá trị (§3.8) đi cùng K01-S02.
 Liên quan: [ADR-002](adr/ADR-002-lop-lenh.md) (lệnh), [ADR-003](adr/ADR-003-phan-tach-workspace.md) (quyền, RLS), [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) (sự kiện, subscriber), [ADR-009](adr/ADR-009-truy-van-api-doc.md) (truy vấn công khai, admin tự sinh), [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (tham chiếu giữa module, thành viên, kiểu ngày)
 
 Tài liệu này là spec cho Dev khi viết module hoặc kit, và cho QA khi viết contract test. Quyết định và lý do nằm ở ADR-005, ADR-009, ADR-018; ở đây là **hình dạng cụ thể** và **ví dụ**. Chỗ nào file này khác ADR, ADR thắng.
@@ -231,8 +231,12 @@ namedFilters?: Record<string, {
 // Input thêm namedFilter?: string; include.matches?: true.
 // Item thêm matches: string[] khi xin include.matches.
 
-// Máy được moveWith tham chiếu phải có StateMachineDef; record legacy
-// không được tham chiếu vẫn là metadata trơ, không thành khả năng thao tác.
+// Máy được moveWith của view kanban hoặc list tham chiếu (ADR-024 §2, C05-S19)
+// phải có StateMachineDef; record legacy không được tham chiếu vẫn là metadata
+// trơ, không thành khả năng thao tác.
+// Form `edit` không được bind vào `field` của máy được bất kỳ kanban hoặc list
+// nào tham chiếu (một đường đổi trạng thái duy nhất). Form `create` vẫn đặt
+// trạng thái đầu được; form `action` đi qua lệnh của cạnh, không bind `field`.
 interface StateMachineDef {
   entity: EntityName; field: string;      // bảng sở hữu, cột enum
   transitions: Array<{
@@ -243,7 +247,14 @@ interface StateMachineDef {
 }
 // Bổ sung AdminViewDef (không là một interface thay thế):
 namedFilters?: string[];                 // list/kanban: khoá của đúng query
-// moveWith khi thao tác kanban: `stateMachine:${string}`
+// moveWith: `stateMachine:${string}` trên view kanban (thả thẻ) và list (ô
+// trạng thái trên dòng, ADR-024 §2). Cùng luật máy: cùng entity, cạnh, lệnh
+// public nguồn admin, inverse dạng command, ba input, cạnh có `form` (ADR-026
+// §6.3). Kanban: `groupBy` = `field`, tối đa 19 giá trị enum. List: `field`
+// nằm trong `columns` của view, không cần `groupBy`, không giới hạn 19.
+// Metadata workspace trả khối `board` cho cả hai (chỉ cạnh người xem chạy được).
+// `contract_hash` gồm kanban và list có `moveWith` (list nhận diện theo
+// entity + query + moveWith): thêm minor; bỏ, đổi major (ADR-019 §6.1).
 form?: {                                // bắt buộc cho form theo chuẩn mới
   mode: 'create' | 'edit';
   bindings: Record<string, string>;      // input → cột entity
@@ -395,6 +406,60 @@ Admin dùng bốn khoá #310 như sau (màn đã duyệt: `docs/design/component
 - `prefill`: lấy từ dòng admin đã đọc (trang chi tiết, panel, thẻ kanban), không gọi thêm yêu cầu. Giá trị đầu, sửa được, không làm form thành "đã sửa"; lệnh vẫn kiểm giới hạn. Dòng thiếu cột hoặc giá trị rỗng thì ô trống, không báo lỗi. Ví dụ Giao đi `cod` ← số còn phải thu, Thu tiền `amount` ← số còn phải thu, Hoàn tiền `amount` ← đã thu. Cột "số còn phải thu" do story đơn hàng (S07/S10) thêm thành cột `derived` (ADR-026 §7), không thuộc lõi.
 - Chưa có nguồn (quyết định #310): không hiện gợi ý có `{max}`; nút không ghép số tiền.
 - Cả bốn khoá vào phần admin của `contract_hash` và metadata workspace của form. Thêm, đổi hoặc bỏ đều **minor** (ADR-026 §6.6): `contract-check` không coi chúng là phá hợp đồng.
+
+### 3.8 Dòng giá trị, ô `text_list`, `quote.notices`, `placement` 1.4 (ADR-026 §6.7, làm rõ #241, đã duyệt 25/12/2026, PR #325)
+
+Nghĩa và cách admin dựng ở ADR-026 §6.7. Ví dụ đủ cho form Thuộc tính của `catalog`:
+
+```ts
+{
+  entity: 'catalog.product', kind: 'form', command: 'catalog.set_product_options', fields: [],
+  form: {
+    mode: 'action', key: 'options', labelKey: 'catalog.option.edit',
+    placement: 'menu',
+    availableWhen: { field: 'option_mode', in: ['options'] },   // cột enum của catalog, tên do Dev đặt
+    idInput: 'productId', idOutput: 'productId', bindings: {},
+    lines: {
+      input: 'options', fields: ['name', 'values'], min: 0, max: 2,
+      labels: { name: 'catalog.option.name', values: 'catalog.option.values' },
+      hints: { name: 'catalog.option.name_hint', values: 'catalog.option.values_hint' },
+      keys: {
+        line: 'catalog.option.legend', add: 'catalog.option.add', remove: 'catalog.option.remove',
+        value: 'catalog.option.value_label', addValue: 'catalog.option.add_value',
+        removeValue: 'catalog.option.remove_value', savedHint: 'catalog.option.saved_hint',
+      },
+      query: 'catalog.get_product_options',
+    },
+    quote: 'catalog.quote_product_options',
+  },
+}
+// form thứ hai: key 'add_options', labelKey 'catalog.option.add', availableWhen in ['single'], còn lại giống hệt
+```
+
+Luật SDK ép (đường dẫn lỗi `<view>` như §3.7, `<lines>` = `<view>.lines`):
+
+| Luật | Lỗi validator |
+|---|---|
+| `lines` không có `entity` mà có `parentColumn`, `lineIdInput` hoặc `bindings` | `<lines>.<khoá>: not allowed on value lines` |
+| Dòng giá trị trên form không phải `action` | `<lines>: value lines require action form` |
+| `input` không phải input mảng object của lệnh, nằm trong `fields`, hoặc `maxItems`/`minItems` của input lệch `max`/`min` | như dòng bảng §6.1 (`requires array of objects input`, `exceeds input maxItems`, `below input minItems`) |
+| `min`, `max` sai (số nguyên, 0 ≤ min ≤ max, 1 ≤ max ≤ 100) | như dòng bảng |
+| `fields` rỗng, trùng, không có trong phần tử | `<lines>.fields: required`, `<lines>.fields.<ô>: duplicate field`, `unknown element property` |
+| Ô có kiểu khác chuỗi và mảng chuỗi (kể cả chuỗi có `enum`, `format`, số, đúng/sai, object) | `<lines>.fields.<ô>: value lines take text or text_list` |
+| Hơn một ô `text_list` | `<lines>.fields.<ô>: one text_list per line` |
+| Thuộc tính bắt buộc của phần tử không có trong `fields` | `<lines>.fields.<ô>: required input not bound` |
+| `labels` thiếu ô hoặc có khoá ngoài `fields`; `hints` có khoá ngoài `fields` | `<lines>.labels.<ô>: required` / `<lines>.<labels|hints>.<ô>: unknown field` |
+| `keys.line`, `.add`, `.remove` thiếu; có `text_list` mà thiếu `.value`, `.addValue`, `.removeValue`, `.savedHint`; không có `text_list` mà khai bốn khoá đó | `<lines>.keys.<khoá>: required` / `<lines>.keys.<khoá>: requires text_list` |
+| `query` không phải truy vấn công khai của module, là truy vấn danh sách, hoặc khác khoá quyền của view | `<lines>.query: requires a query of the module` / `requires permission <khoá>` |
+| Input của `query` thiếu `idInput`; output thiếu `[input]` bắt buộc là mảng object, hoặc phần tử thiếu ô của `fields`, khác loại (chuỗi / mảng chuỗi) | `<lines>.query: input lacks <idInput>` / `<lines>.query: output lacks <input>` / `<lines>.query.<ô>: type differs from command` |
+| `quote` của form có dòng giá trị: input thiếu `[input]` hoặc `idInput` | `<view>.quote: input lacks <tên>` (luật `idInput` nay áp cho cả `action`, không chỉ `edit`) |
+| `quote` của form có dòng giá trị mà `lines[].values` hoặc `defaults` có khoá (không có cột dòng) | `<view>.quote.lines.values.<khoá>: unknown column` (như cũ) |
+| `quote.notices` (mọi form) có mà không phải mảng `{ key: string; params?: object }` | `<view>.quote: output notices must be { key, params? }[]` |
+| `placement` trên form không phải `action`, hoặc cùng `tone` | `<view>.placement: requires action form` / `<view>.placement: not with tone` |
+
+Kiểm ở test copy (như §3.7): mọi khoá trong `labels`, `hints`, `keys` có trong `copy/vi.md`; chỗ trống chỉ `{n}` với `keys.line`, `keys.remove`, `keys.value`; chỉ `{value}` với `keys.removeValue`; các khoá còn lại không chỗ trống. Khoá trong `notices` do module chọn lúc chạy, giống mã từ chối: test của module kiểm mọi khoá nó trả có trong copy; admin bỏ khoá lạ (ADR-026 §6.7).
+
+Ô `text_list` **không** phải kiểu cột §3.1: không có trong `ColumnMeta`, không lưu, không lọc, không sắp; metadata workspace của form ghi `kind: 'text_list'` cho ô đó. Mọi khoá mới vào phần admin của `contract_hash`; minor/major theo ADR-026 §6.6 (hàng "Dòng giá trị").
 
 ## 4. Ví dụ: module `orders`
 
@@ -929,8 +994,9 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
 | **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Đề xuất §8 (23/12/2026, chờ duyệt): `details.fieldCodes` cho lỗi schema, `CommandContext.config()`, kanban `groupBy ∈ filters`. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
-| **1.3 (C16) đang hiện thực** | 23–25/12/2026 | ADR-021 §3–§5, ADR-025 §2, §3.1, §5, §7; làm rõ 25/12/2026 (GIN dưới RLS, đầu ADR-021) | **S01** (PR #290): `TableMeta.custom?: true`, chỉ bảng chính có truy vấn danh sách; cờ vào `contract_hash`. **S02** (PR #304): bảng khai `custom` phải có cột `custom jsonb NOT NULL DEFAULT '{}'`, ràng buộc object ≤ 16 KB đã validate, index `GIN (custom)` `jsonb_ops`, không khai trong `columns` (kể cả bảng snapshot); input `custom` (`customValuesInput` của SDK), `ctx.customFields(entity)`. **S03** (PR #312): truy vấn danh sách trên bảng có `custom` tự sinh `include.custom`, khoá `filter['custom.<key>']` (`eq`, `in` 1–20, `isNull`), `sort.field: 'custom.<key>'`, output `custom?`; mọi phần `custom` trong JSON Schema mang `pii: true` (cờ đúng từng trường ở `customFields`); `get_workspace_schema` thêm `modules[].customFields[<entity>]`; `contract-check` so riêng hai mảnh sinh tự động: thêm minor, bỏ major. Bộ lọc có tên không tham chiếu `custom.<key>`. Lọc `custom` dưới RLS không dùng GIN, ngưỡng 200.000 dòng/workspace. Không migration dữ liệu | S01, S02 đã merge; S03 chờ QA (PR #312). **S04** (#268): `relationTarget`, `platform.register_relation_target` + trigger, nhánh Relation của `referencing_entities` |
-| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4; form `action`, `parent`, `form.labelKey`, `key` bắt buộc với `action` (§3.7, làm rõ #283): K01-P4 (PR #305); `form.titleKey`, `.tone`, `.bodyKey`, `.prefill` (§3.7, làm rõ #310): K01-P5 (#316) |
+| **1.3 (C16) đang hiện thực** | 23–25/12/2026 | ADR-021 §3–§5, ADR-025 §2, §3.1, §5, §7; làm rõ 25/12/2026 (GIN dưới RLS, đầu ADR-021) | **S01** (PR #290): `TableMeta.custom?: true`, chỉ bảng chính có truy vấn danh sách; cờ vào `contract_hash`. **S02** (PR #304): bảng khai `custom` phải có cột `custom jsonb NOT NULL DEFAULT '{}'`, ràng buộc object ≤ 16 KB đã validate, index `GIN (custom)` `jsonb_ops`, không khai trong `columns` (kể cả bảng snapshot); input `custom` (`customValuesInput` của SDK), `ctx.customFields(entity)`. **S03** (PR #312): truy vấn danh sách trên bảng có `custom` tự sinh `include.custom`, khoá `filter['custom.<key>']` (`eq`, `in` 1–20, `isNull`), `sort.field: 'custom.<key>'`, output `custom?`; mọi phần `custom` trong JSON Schema mang `pii: true` (cờ đúng từng trường ở `customFields`); `get_workspace_schema` thêm `modules[].customFields[<entity>]`; `contract-check` so riêng hai mảnh sinh tự động: thêm minor, bỏ major. Bộ lọc có tên không tham chiếu `custom.<key>`. Lọc `custom` dưới RLS không dùng GIN, ngưỡng 200.000 dòng/workspace. Không migration dữ liệu | S01, S02, S03 đã merge. **S04** (#268, PR #333): `relationTarget`, `platform.register_relation_target` + trigger, nhánh Relation của `referencing_entities`, metadata `modules[].relationTargets` (làm rõ ADR-025 §3.2, 25/12/2026). **S05a** (#328, PR #332): `id` trong `customFields`, truy vấn `platform.list_custom_fields` |
+| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4; form `action`, `parent`, `form.labelKey`, `key` bắt buộc với `action` (§3.7, làm rõ #283): K01-P4 (PR #305); `form.titleKey`, `.tone`, `.bodyKey`, `.prefill` (§3.7, làm rõ #310): K01-P5 (#316); dòng giá trị, ô `text_list`, `quote.notices`, `form.placement` (§3.8, làm rõ #241, đã duyệt PR #325): K01-S02 (#241, PR #320) |
+| 1.2 bổ sung (C05-S19) đã hiện thực | 25/12/2026 | ADR-024 §2 | View `list` khai `moveWith` (máy cùng luật kanban, `field` trong `columns`, không cần `groupBy`); form `edit` bind vào `field` của máy được kanban hoặc list tham chiếu bị từ chối; metadata workspace trả `board` cho list; `contract_hash` thêm `lists` (entity + query + moveWith). Thêm minor, bỏ/đổi major. Không migration | C05-S19 (#263, PR #326); Công việc 4.6.0 |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
 

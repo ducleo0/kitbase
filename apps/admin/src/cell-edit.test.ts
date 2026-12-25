@@ -7,8 +7,11 @@ import {
   cellRejection,
   cellText,
   cellValue,
+  moveDenied,
+  movesFrom,
   nextAttempt,
   outOfOrder,
+  rowMoves,
   rowQueries,
   type CellField,
 } from './cell-edit.js';
@@ -292,5 +295,101 @@ describe('re-reading the saved row (ADR-024 §1, T8, AC4, AC9)', () => {
     // No sort: id order never changes on a save.
     expect(outOfOrder(list, undefined, renamed, 'a')).toBe(false);
     expect(outOfOrder(list, byName, rows, 'missing')).toBe(false);
+  });
+});
+
+// C05-S19: the status cell of a list that moves with a machine (ADR-024 §2).
+const edge = (from: string, to: string) => ({
+  from,
+  to,
+  command: 'tasks.change_task_status',
+  idInput: 'taskId',
+  toInput: 'status',
+  expectedFromInput: 'expectedStatus',
+});
+const tasks: View = {
+  entity: 'tasks.task',
+  kind: 'list',
+  labelKey: 'tasks.module.label',
+  query: 'tasks.list_tasks',
+  columns: [
+    { field: 'title', kind: 'text' },
+    {
+      field: 'status',
+      kind: 'enum',
+      enumLabels: {
+        todo: 'tasks.task.status.todo',
+        doing: 'tasks.task.status.doing',
+        done: 'tasks.task.status.done',
+      },
+    },
+  ],
+  board: {
+    field: 'status',
+    columns: [],
+    transitions: [
+      edge('todo', 'doing'),
+      edge('todo', 'done'),
+      edge('doing', 'done'),
+    ],
+  },
+};
+
+describe('status cell on a list (C05-S19, ADR-024 §2)', () => {
+  it('moves from 768px when the list carries edges (AC1)', () => {
+    expect(rowMoves(tasks, true)).toEqual({
+      field: 'status',
+      transitions: tasks.board?.transitions,
+    });
+    // Below 768px the phone keeps C05: no in-row change.
+    expect(rowMoves(tasks, false)).toBeUndefined();
+  });
+  it('is read-only on a list without moveWith (AC6) or for a reader', () => {
+    expect(rowMoves({ ...tasks, board: undefined }, true)).toBeUndefined();
+    expect(
+      rowMoves(
+        { ...tasks, board: { field: 'status', columns: [], transitions: [] } },
+        true,
+      ),
+    ).toBeUndefined();
+    // A board view is not a list: the board has its own menu.
+    expect(rowMoves({ ...tasks, kind: 'kanban' }, true)).toBeUndefined();
+  });
+  it('offers only the edges leaving the current state (AC1)', () => {
+    const moves = rowMoves(tasks, true);
+    if (!moves) throw new Error('moves');
+    expect(movesFrom(moves, 'todo').map((move) => move.to)).toEqual([
+      'doing',
+      'done',
+    ]);
+    expect(movesFrom(moves, 'doing').map((move) => move.to)).toEqual(['done']);
+    expect(movesFrom(moves, 'done')).toEqual([]);
+    expect(movesFrom(moves, null)).toEqual([]);
+  });
+  it('treats a refusal of the target or source as a denied move (AC3)', () => {
+    const move = edge('todo', 'doing');
+    const code = 'tasks.transition_not_allowed';
+    // Stale source, then an edge the machine does not allow.
+    expect(
+      moveDenied({ code, details: { paths: ['expectedStatus'] } }, move),
+    ).toBe(true);
+    expect(moveDenied({ code, details: { paths: ['status'] } }, move)).toBe(
+      true,
+    );
+    expect(moveDenied({ code, details: { field: 'status' } }, move)).toBe(true);
+    expect(
+      moveDenied(
+        { code, details: { fieldCodes: { expectedStatus: code } } },
+        move,
+      ),
+    ).toBe(true);
+    // A missing record or any other refusal is not about the edge.
+    expect(
+      moveDenied(
+        { code: 'tasks.task_not_found', details: { paths: ['taskId'] } },
+        move,
+      ),
+    ).toBe(false);
+    expect(moveDenied({ code: 'workspace.forbidden' }, move)).toBe(false);
   });
 });

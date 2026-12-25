@@ -466,6 +466,21 @@ export interface CustomFieldDefinition {
 }
 const knownKinds: ReadonlySet<string> = new Set(CUSTOM_FIELD_KINDS);
 
+const toDefinition = (row: FieldRow): CustomFieldDefinition => ({
+  id: row.id,
+  key: row.key,
+  kind: row.kind as CustomFieldDefinition['kind'],
+  label: row.label,
+  pii: row.pii,
+  position: row.position,
+  ...(row.enum_values
+    ? { enumValues: storedOptionsSchema.parse(row.enum_values) }
+    : {}),
+  ...(row.scale === null ? {} : { scale: row.scale }),
+  ...(row.target === null ? {} : { target: row.target }),
+  ...(row.multiple === null ? {} : { multiple: row.multiple }),
+});
+
 /**
  * Active definitions of one entity in display order: the single source for
  * metadata, reads and writes (S02, S03). Archived fields are absent; a kind
@@ -480,20 +495,66 @@ export async function readActiveCustomFields<Database>(
     await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${workspaceId} and entity=${entity} and status='active' order by position, key`.execute(
       db,
     );
+  return rows.rows.filter((row) => knownKinds.has(row.kind)).map(toDefinition);
+}
+
+/**
+ * Active definitions of one entity with their `revision`, for list reads
+ * (C16-S03): a sort cursor is bound to the revision of its field (ADR-025 §7.2).
+ */
+export async function readQueryCustomFields<Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+  entity: string,
+): Promise<(CustomFieldDefinition & { revision: number })[]> {
+  const rows =
+    await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${workspaceId} and entity=${entity} and status='active' order by position, key`.execute(
+      db,
+    );
   return rows.rows
     .filter((row) => knownKinds.has(row.kind))
-    .map((row) => ({
-      id: row.id,
-      key: row.key,
-      kind: row.kind as CustomFieldDefinition['kind'],
-      label: row.label,
-      pii: row.pii,
-      position: row.position,
-      ...(row.enum_values
-        ? { enumValues: storedOptionsSchema.parse(row.enum_values) }
-        : {}),
-      ...(row.scale === null ? {} : { scale: row.scale }),
-      ...(row.target === null ? {} : { target: row.target }),
-      ...(row.multiple === null ? {} : { multiple: row.multiple }),
-    }));
+    .map((row) => ({ ...toDefinition(row), revision: row.revision }));
+}
+
+/**
+ * Active definitions of several entities in one statement, keyed by entity,
+ * for `platform.get_workspace_schema` (ADR-021 §5). RLS applies.
+ */
+export async function readCustomFieldsByEntity<Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+  entities: readonly string[],
+): Promise<Map<string, CustomFieldDefinition[]>> {
+  const result = new Map<string, CustomFieldDefinition[]>(
+    entities.map((entity) => [entity, []]),
+  );
+  if (!entities.length) return result;
+  const rows =
+    await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${workspaceId} and entity in (${sql.join(entities)}) and status='active' order by entity, position, key`.execute(
+      db,
+    );
+  for (const row of rows.rows)
+    if (knownKinds.has(row.kind))
+      result.get(row.entity)?.push(toDefinition(row));
+  return result;
+}
+
+/**
+ * Every definition of one entity, active ones (by `position`, `key`) then
+ * archived ones (by `key`), in one statement, for
+ * `platform.list_custom_fields` (ADR-021 "Làm rõ" 25/12/2026, #269). A kind
+ * this release does not know is skipped (§8.4). RLS applies.
+ */
+export async function readAllCustomFields<Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+  entity: string,
+): Promise<(CustomFieldDefinition & { status: FieldRow['status'] })[]> {
+  const rows =
+    await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${workspaceId} and entity=${entity} order by status='archived', case when status='active' then position end, key`.execute(
+      db,
+    );
+  return rows.rows
+    .filter((row) => knownKinds.has(row.kind))
+    .map((row) => ({ ...toDefinition(row), status: row.status }));
 }

@@ -4,6 +4,8 @@ Trạng thái: **đã duyệt** 24/12/2026 (product owner, trong chat; ghi ở #
 Sửa cho khớp code (24/12/2026, #281, PR #292): §3.1 (dấu vân tay), §3.2 (lệnh lồng kiểu `command` vẫn tự dựng lệnh ngược; quy ước tránh đảo hai lần), §3.4 (ví dụ tạo liên hệ). Không đổi lõi; quy ước cho module ở ADR-002 §8.
 Làm rõ (25/12/2026, #283, PR #305): §6 thêm `form.labelKey`; `key` bắt buộc với form `action` (§6.3, §6.4, §6.6). Cùng khuôn đã duyệt, không đổi lõi hay hướng quyết định.
 Làm rõ (25/12/2026, #310, người dùng chọn theo đề xuất UX): §6 thêm bốn khoá tuỳ chọn cho hộp lệnh `form.titleKey`, `form.tone`, `form.bodyKey`, `form.prefill` (§6, §6.3, §6.6, §7). Chỉ là metadata hiển thị của admin, thêm/đổi/bỏ đều minor; không đổi lệnh, quyền, dữ liệu hay hướng quyết định. Hiện thực: K01-P5 (#316).
+Làm rõ (25/12/2026, #241, **đã duyệt** 25/12/2026, PR #325): §6.7 thêm **dòng giá trị** (`form.lines` không có bảng con) với kiểu ô `text_list`, `quote` trả thêm `notices`, `form.placement: 'menu'`; form `action` có `lines` mở thành trang (§6, §6.2, §6.6, §6.7). Cho form Thuộc tính của K01-S02 (demo đã duyệt ở PR #323). Thêm khoá tuỳ chọn vào khối `form` 1.4, không đổi Lớp lệnh, quyền, dữ liệu lõi hay form đã có.
+Làm rõ (25/12/2026, soát trước K01-S04..S10): §2.5 thêm hình dạng `catalog.resolve_variants` và danh sách sự kiện bản chép nghe (§2.6); §7 thêm luật tra cứu chứng từ dưới RLS và thứ tự cột "số còn phải thu". Đọc rõ phần ADR đã duyệt, không đổi hướng quyết định. Các chỗ cần quyết định mới ghi ở issue story (#243, #245–#249), không nằm ở đây.
 Ngày: 2026-12-24
 Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
@@ -168,6 +170,27 @@ Màn Tồn kho cần tìm theo tên, SKU, mã vạch và lọc Sắp hết/Hết
 - Hệ quả: biến thể mới tạo hoặc đổi tên hiện ở màn Tồn kho sau vài giây (độ trễ chuyển phát ADR-017). Khai tồn ban đầu ngay sau khi tạo sản phẩm vẫn được, vì lệnh tự tạo dòng (bước 2 mục 2.2). Xem Q3.
 - `stock_level` đồng thời khai `extends` vào `catalog.variant` (ADR-005 C3, khoá `variant_id`) để màn Sản phẩm và ô chọn hàng khi tạo đơn hiện "Có thể bán" qua `include.ext`.
 
+#### 2.6 Hợp đồng đọc của `catalog` cho Kho (làm rõ 25/12/2026)
+
+Mục 2.2 và 2.5 dùng `catalog.resolve_variants` nhưng chưa ghi hình dạng. `catalog` chưa có truy vấn này (`main` có `search_variants`, `search_variants_with_cost`); story đầu tiên cần nó (S04) thêm vào `catalog`, là minor của `catalog`.
+
+```ts
+// catalog.resolve_variants · truy vấn công khai, không phải danh sách, quy ước ADR-018 §2
+// quyền: khoá xem sản phẩm của catalog (actor system của subscriber đi qua như ADR-017)
+input:  { ids: UUID[] }                       // 1–100, không trùng
+output: { items: Array<{
+  id: UUID; productId: UUID;
+  status: 'active' | 'stopped';               // trạng thái bán của biến thể (và sản phẩm)
+  trackStock: boolean; allowBackorder: boolean;
+  displayName: string;                        // "Tên sản phẩm (Giá trị 1 / Giá trị 2)", S02 ca 6
+  sku: string | null; barcode: string | null;
+}> }                                          // id không có, khác workspace, đã xoá: không có trong items
+```
+
+- Không có giá vốn (§1), không có dữ liệu cá nhân. Thêm trường chữ (`displayName`, `sku`, `barcode`) vào truy vấn `resolve` là ngoại lệ có chủ ý của quy ước ADR-018 §2 ("id và trạng thái"): bản chép §2.5 cần chúng và chúng không phải dữ liệu cá nhân. `move_stock` và `quote` của chứng từ chỉ dùng cờ và trạng thái.
+- Subscriber bản chép của `inventory` nghe bốn sự kiện biến thể: `catalog.variant_created`, `catalog.variant_updated`, `catalog.variant_tracking_changed`, `catalog.variant_removed`. Đổi tên sản phẩm phải phát `catalog.variant_updated` cho từng biến thể đổi tên hiển thị (nhánh K01-S02, PR #320, đã làm vậy); `catalog` giữ quy ước này để Kho không phải nghe sự kiện sản phẩm. Sự kiện chỉ có id (§10); subscriber đọc lại bằng `resolve_variants`. Biến thể không còn trong `items` thì subscriber không tạo dòng mới; xử lý dòng đã có xem quyết định ở #243.
+- Sự kiện tới trễ hoặc không theo thứ tự là bình thường (ADR-017): subscriber luôn ghi theo kết quả `resolve_variants` đọc lúc chạy, không theo payload, nên chạy lại hay chạy muộn đều ra cùng bản chép.
+
 ### 3. Hoàn tác chứng từ (bổ sung ADR-002 §8)
 
 #### 3.1 Cột suy ra `derived`
@@ -249,6 +272,7 @@ form?: {
   bodyKey?: I18nKey;                             // MỚI (#310): câu hậu quả đầu thân hộp, không chỗ trống; chỉ 'action' hoặc có parent
   tone?: 'danger';                               // MỚI (#310): tông nguy hiểm; chỉ 'action'; bắt buộc có bodyKey
   prefill?: Record<string, string>;              // MỚI (#310): input → cột của bản ghi đang mở/cha, giá trị đầu; chỉ 'action' hoặc có parent
+  placement?: 'menu';                            // MỚI (#241): không bao giờ là nút chính, nằm trong "…"; chỉ 'action', không cùng tone
   bindings; idInput?; idOutput;                  // như ADR-019 §3
   parent?: { input: string; entity: EntityName };          // MỚI: form tạo mở từ trang chi tiết của bản ghi cha
   lines?: {                                                // MỚI: dòng con
@@ -260,7 +284,7 @@ form?: {
     fields: string[];             // input trong phần tử, theo thứ tự
     bindings: Record<string, string>;   // input phần tử → cột dòng
     min: number; max: number;     // max ≤ 100
-  };
+  } | ValueLines;                                          // MỚI (#241): dòng giá trị, không có bảng con, xem §6.7
   quote?: QueryName;                                       // MỚI: truy vấn tính thử
   availableWhen?: { field: string; in: string[] };         // MỚI, chỉ 'action': gợi ý hiện nút
 };
@@ -286,8 +310,11 @@ form?: {
     defaults?: Record<string, unknown>; // giá trị gợi ý cho ô còn trống: đơn giá theo giá bán hiện tại
   }>;
   issues: Array<{ code: string; field: string }>;   // lỗi biết trước: không đủ hàng, biến thể ngừng bán
+  notices?: Array<{ key: I18nKey; params?: Record<string, string | number> }>;  // MỚI (#241), tối đa 3: câu xem trước, xem §6.7
 }
 ```
+
+- Input của `quote` cùng **hình** JSON Schema với input của lệnh, nhưng kiểm tra theo nghĩa (trùng, vượt số lượng, thiếu giá trị) thì trả vào `issues`, không từ chối cả yêu cầu; nếu không, người dùng đang gõ dở sẽ không thấy gì (làm rõ #241).
 
 - Admin gọi lại khi người dùng đổi ô có ảnh hưởng tới tiền hoặc dòng, chờ 300 ms sau lần gõ cuối, tối đa một yêu cầu đang chạy (yêu cầu cũ bị bỏ). Ô người dùng đã tự sửa không bị `defaults` ghi đè; khi chọn hàng, `defaults` điền đơn giá vào input thật để lệnh nhận đúng giá người dùng đã thấy (S06 ca 2).
 - **Lệnh vẫn là nơi quyết định**: tính lại mọi thứ và kiểm lại mọi lỗi lúc lưu. Module viết **một** hàm tính dùng chung cho `quote` và lệnh, để hai nơi không lệch.
@@ -324,7 +351,70 @@ Mọi khoá mới vào phần admin của `contract_hash`. Bổ sung bảng ADR-
 | Form | Thêm form có `key` mới; thêm `quote`; thêm ô vào `lines.fields` cùng binding; thêm `availableWhen`; thêm hoặc đổi `labelKey` (chữ, không phải hợp đồng); thêm, đổi hoặc bỏ `titleKey`, `bodyKey`, `tone`, `prefill` (hiển thị và giá trị đầu, lệnh không đổi) | Bỏ hoặc đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `parent`, `quote` đã có; giảm `max` |
 | Cạnh chuyển | Thêm `form` cho cạnh mới | Thêm, bỏ, đổi `form` của cạnh đã có |
 
+| Dòng giá trị (§6.7) | Thêm form có dòng giá trị (form `key` mới); thêm ô tuỳ chọn vào `fields`; thêm, đổi, bỏ `labels`, `hints`, `keys` (chữ); thêm `notices` vào output `quote`; thêm hoặc bỏ `placement` | Bỏ hoặc đổi `lines.input`, `lines.query`; bỏ ô; đổi kiểu ô (`text` ↔ `text_list`); giảm `max` |
+
 Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng mở toàn màn. Cách trình bày do UX #275 quyết trong khuôn hợp đồng này; nhu cầu ngoài khuôn (quét mã vạch, kéo thả dòng) phải quay lại Tech Lead trước khi code.
+
+#### 6.7 Dòng giá trị và ô danh sách chữ (làm rõ #241, đã duyệt 25/12/2026, PR #325)
+
+**Vấn đề.** Form Thuộc tính của sản phẩm (K01-S02, `docs/design/components/K01.md` §8, `flows/K01.md` Luồng 10) gửi `catalog.set_product_options { productId, options: [{ name, values: string[] }] }`, tối đa 2 thuộc tính. Thuộc tính **không có bảng riêng**: tên nằm ở cột `option1_name`, `option2_name` của sản phẩm, giá trị nằm trên từng biến thể. Dòng con §6.1 lại cần bảng dòng có cột `ref` về cha, id dòng và binding vào cột, nên không dùng nguyên được. Admin cũng chưa có ô nhập một danh sách chữ.
+
+**Các cách đã xét.**
+
+| Cách | Ưu | Nhược |
+|---|---|---|
+| A. Thêm bảng `catalog.product_option` để dùng nguyên §6.1, thêm kiểu cột mảng chữ | Không thêm chế độ dòng mới | Chép dữ liệu đã có ở sản phẩm và biến thể (hai nơi phải khớp), thêm kiểu cột mới cho lưu, lọc, sắp; quá nặng cho một form |
+| B. Lệnh nhận ô phẳng `option1Name`, `option1Values`, `option2Name`, `option2Values` | Chỉ thêm kiểu ô `text_list` | Mất khối "Thuộc tính {n}", nút Thêm/Bỏ thuộc tính của demo đã duyệt; input lệnh và công cụ agent xấu đi |
+| **C. Dòng giá trị: `form.lines` không có bảng con, dữ liệu đầu lấy từ một truy vấn có cùng hình input** | Không đổi dữ liệu; demo đã duyệt dựng đủ; lõi chỉ biết "mảng phần tử gồm ô chữ và ô danh sách chữ" | Thêm một nhánh cho validator và admin |
+
+Chọn **C**. Khối xem trước tính bằng `quote` (§6.2) chứ không tính ở trình duyệt: cách lệnh khớp biến thể (thuộc tính theo tên rồi theo vị trí, giá trị không phân biệt hoa thường, biến thể đã xoá không tự quay lại khi thêm giá trị khác, gộp biến thể khi bỏ thuộc tính) là luật của `catalog` (`planOptions`). Tính ở trình duyệt thì lõi phải chép luật đó, và hai bản sẽ lệch. Không dùng chạy thử lệnh (ADR-002) cho xem trước: mỗi lần gõ mở một transaction có khoá, kết quả là bản nháp chung, không ra câu "thêm 2, giữ nguyên 4".
+
+**Hình dạng.** Nhận diện bằng việc **không có** `entity`:
+
+```ts
+type ValueLines = {
+  input: string;                      // input mảng của lệnh, ví dụ 'options'
+  fields: string[];                   // ô trong phần tử, theo thứ tự. Kiểu ô suy từ JSON Schema của phần tử:
+                                      //   chuỗi → 'text'; mảng chuỗi → 'text_list'. Không kiểu nào khác
+  labels: Record<string, I18nKey>;    // nhãn từng ô, đủ mọi field (không có cột để lấy labelKey)
+  hints?: Record<string, I18nKey>;    // gợi ý dưới ô
+  keys: {
+    line: I18nKey;                    // tiêu đề khối, chỗ trống {n}: catalog.option.legend "Thuộc tính {n}"
+    add: I18nKey;                     // nút thêm dòng: catalog.option.add
+    remove: I18nKey;                  // nút bỏ dòng, {n}: catalog.option.remove
+    value?: I18nKey;                  // bắt buộc khi có text_list. Nhãn một giá trị, {n}: catalog.option.value_label
+    addValue?: I18nKey;               // bắt buộc khi có text_list: catalog.option.add_value
+    removeValue?: I18nKey;            // bắt buộc khi có text_list, {value}: catalog.option.remove_value
+    savedHint?: I18nKey;              // bắt buộc khi có text_list: catalog.option.saved_hint
+  };
+  query: QueryName;                   // dữ liệu đầu, xem dưới
+  min: number; max: number;           // max ≤ 100; form Thuộc tính: 0 và 2
+};
+```
+
+**Luật hợp đồng** (validator đầy đủ ở `module-manifest.md` §3.8):
+
+- Chỉ form `mode: 'action'` (cần `idInput`). Form tạo, form sửa có dòng giá trị chưa cần, thêm sau là minor.
+- Phần tử phẳng: chỉ ô `text` và **tối đa một** ô `text_list`. Không `lineIdInput`: dòng khớp theo **vị trí** và lệnh tự quyết khớp ra sao. `text_list` chỉ có trong dòng giá trị, không phải kiểu cột (không lưu, không lọc, không sắp), không dùng cho ô đầu form hay dòng bảng §6.1.
+- `query`: truy vấn công khai, không phải danh sách, của chính module, cùng khoá quyền với view form (như `quote`). Input có `idInput`; output có `[input]` là mảng phần tử cùng tên ô và cùng loại (chuỗi, mảng chuỗi) với input lệnh. Ví dụ `catalog.get_product_options({ productId }) → { options: [{ name, values }] }`. Agent dùng được như công cụ đọc.
+
+**Admin dựng thế nào** (màn đã duyệt `components/K01.md` §8):
+
+- **Mở:** form `action` có `lines` (dòng bảng hay dòng giá trị) mở thành **trang**, không phải hộp, như form cha có `lines`. Tiêu đề theo §6.3 (vắng `titleKey`: tiêu đề `labelKey`, dòng phụ là tên bản ghi). Nút chính là `labelKey` (quyết định #310).
+- **Dữ liệu đầu:** gọi `query` với `{ [idInput]: id }` cùng lô với lần đọc bản ghi. Giá trị của `text_list` có trong dữ liệu đầu là **đã lưu**: hiện chữ chỉ đọc (`role=textbox aria-readonly`), chỉ có nút bỏ, không sửa chữ. Giá trị thêm trong form là ô nhập. Bỏ một giá trị đã lưu rồi gõ lại đúng chữ đó thì là giá trị mới; lệnh tự khớp. `query` trả mảng rỗng thì form mở sẵn một dòng trống.
+- **Khối dòng:** mỗi dòng là `fieldset`, tiêu đề `keys.line` với {n}, nút `keys.remove`. Nút `keys.add` ẩn khi đủ `max`. Gợi ý `hints` của ô `text` chỉ ở dòng đầu; gợi ý của ô `text_list` ở dòng chung của nhóm mọi dòng, đổi thành `keys.savedHint` khi dòng có giá trị đã lưu, và nhường chỗ cho lỗi.
+- **Ô `text_list`:** mỗi giá trị một dòng nhập + nút `keys.removeValue`; nút `keys.addValue`. Gõ hoặc dán dấu phẩy thì tách thành nhiều dòng, bỏ khoảng trắng đầu cuối, nên admin không nhập được giá trị có dấu phẩy. Enter ở dòng cuối có chữ thì thêm dòng, ở dòng khác thì xuống dòng sau. Bỏ dòng cuối của nhóm thì còn một dòng trống. Thứ tự là thứ tự gửi; v1 không kéo đổi thứ tự. **Admin không tự kiểm trùng**: luật trùng (ví dụ không phân biệt hoa thường) là của module, báo qua `quote.issues`.
+- **Gửi:** như form `action` (§6.3) gửi đủ mọi ô, cộng `[input]`: bỏ giá trị trống trong `text_list`; bỏ dòng mà mọi ô trống; dòng còn lại gửi `text` đã cắt khoảng trắng và `text_list` theo thứ tự. Lệnh vẫn kiểm mọi thứ.
+- **Xem trước (`quote`):** gọi khi mở và sau mỗi thay đổi theo nhịp §6.2. `notices` hiện trong khối xem trước dưới các dòng (nền `--kb-surface-2`, `info`, `aria-live=polite`), mỗi câu một dòng, theo thứ tự trả về. Admin chỉ nhận khoá trong namespace của module sở hữu form, có trong bảng chữ; khoá khác thì bỏ, không hiện chữ thô. `params` số định dạng như cột `int`, chuỗi chèn như chữ thường. Đang tính thì giữ câu cũ. `quote` lỗi mà form không có cột `values` (chỉ `notices`) thì ẩn khối, không dùng câu "Chưa tính được tiền".
+- **Đường dẫn lỗi** (mở rộng §6.5, chỉ cho `quote.issues`): `field` có thể là `''` (cả form), `<input>` (cả mảng), `<input>.<i>`, `<input>.<i>.<ô>`, và với `text_list` thêm `<input>.<i>.<ô>.<k>` để viền đỏ đúng giá trị thứ `k`. Chỉ số theo mảng **đã gửi** (sau khi bỏ dòng, giá trị trống); admin tự giữ ánh xạ về dòng trên màn. Lỗi của ô `text_list` hiện ở dòng chung nhóm. `fieldCodes` của lệnh giữ ba cấp như §6.5 (lõi đã cắt `options.0.values.3` về `options.0.values`).
+- **Lỗi khi lưu:** lỗi cấp `<input>` và lời từ chối không gắn ô thay chỗ khối xem trước (nền `--kb-danger-soft`, `circle-alert`, `role=alert`, nhận focus). `schemaFieldCodes` luôn kèm khoá cấp đầu `<input>` khi có lỗi cấp dòng, nên lỗi cấp `<input>` chỉ hiện khi **không** có lỗi cấp dòng nào; có thì focus ô sai đầu tiên.
+- **Sau khi lưu:** như form `action` hiện có: toast chung kèm Hoàn tác. Chưa có nguồn manifest cho toast riêng (`catalog.done.options`, `catalog.done.options_saved`) và chữ nút "Lưu thuộc tính"; giữ như quyết định #310 (admin không tự ghép chữ). Cần thì thêm khoá sau, là minor.
+
+**`placement: 'menu'`.** Form `action` có cờ này không bao giờ là nút chính của trang chi tiết hay panel: nằm trong "…", sau các thao tác thường, trước nhóm `tone: 'danger'`. Chỉ form `action`; khai cùng `tone` là lỗi (danger đã ở cuối "…"). Dùng cho Thêm/Sửa thuộc tính để nút chính vẫn là Sửa bản ghi (Luồng 10 bước 1).
+
+**Hai nhãn Thêm/Sửa thuộc tính** không cần khoá lõi mới: `catalog` khai hai form `action` cùng lệnh, cùng khối `lines`, khác `key`, `labelKey` và `availableWhen` trên một cột `enum` của sản phẩm cho biết sản phẩm đã có thuộc tính chưa (cột lưu sinh từ `option1_name`, tên do Dev đặt). Đây là việc của module.
+
+**Không thuộc hợp đồng này:** đổi tên giá trị mà giữ biến thể (Q-S02a, để sau), kéo đổi thứ tự giá trị.
 
 ### 7. Tiền, số, đúng/sai và cột suy ra trên admin (cổng 5, bổ sung ADR-019 §5)
 
@@ -333,6 +423,8 @@ Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng m�
 - **Cột tính ra** (tổng tiền, có thể bán, còn nợ, trạng thái thanh toán) là **cột lưu thật**, khai `derived` (mục 3.1): cột sinh của Postgres khi chỉ dựa vào cùng dòng, hoặc do lệnh duy trì khi dựa vào dòng khác. Vì là cột thật nên lọc, sắp, bộ lọc có tên dùng như cột thường; không thêm biểu thức tính lúc đọc.
 - Điều kiện so hai cột hoặc so với cấu hình (sắp hết, chưa thu đủ, thu thừa) được lưu sẵn thành cột `enum`/`bool` `derived`, để bộ lọc có tên vẫn chỉ so cột với hằng (ADR-019 §1 giữ nguyên).
 - **Nguồn cho `form.prefill` (làm rõ #310).** Số điền sẵn của hộp lệnh lấy từ cột lưu thật như trên, do module khai và duy trì. Cột "số còn phải thu" của Đơn hàng (= tổng tiền − đã thu, `money`, `derived`, lệnh của `orders` duy trì) thuộc story đơn hàng: S07 (tổng tiền) và S10 (đã thu, trạng thái thanh toán, ca "Chưa thu đủ"); tên cột đặt ở story đó. "Còn nợ" của phiếu nhập thuộc S15. Lõi (K01-P5) không thêm cột hay phép tính nào.
+- **Thứ tự cột "số còn phải thu" (làm rõ 25/12/2026).** Giao đi (S09) dùng `prefill` tiền thu hộ ← số còn phải thu, nên cột này phải có trước khi S09 code. Đề xuất cho PM: S06 tạo cột `payment_status` (mặc định Chưa thanh toán, vì S06 ca 1 và ca 9 đã cần); S10 thêm `paid_amount` và cột còn phải thu (cột sinh của Postgres `total − paid`, `derived`); S10 làm **trước** S09 (hai story cùng sửa module `orders` nên vốn phải nối tiếp). Nếu PM giữ S09 trước S10 thì S09 tạo hai cột đó với `paid_amount = 0`, S10 duy trì.
+- **Tra cứu chứng từ dưới RLS (làm rõ 25/12/2026, cùng nguyên nhân làm rõ GIN ở ADR-021).** Dưới vai `kitbase_app`, điều kiện `LIKE` của tìm `q` và `@>` không được đưa vào index; phép `=` trên `text`, `uuid` thì có (hàm `LEAKPROOF`). Bảng đơn của shop vài trăm đơn mỗi ngày vượt 50.000 dòng/workspace (fixture ADR-009) trong khoảng nửa năm tới một năm. Vì vậy: tra theo **mã chứng từ** và **mã vận đơn** phải có đường lọc `eq` trên cột có index btree `(workspace_id, <cột>)` (mã chứng từ đã unique); `q` chỉ là đường phụ cho tên, SĐT. Story có `q` trên chứng từ (S06 ca 9, S09 ca 7) đo p95 bằng câu SQL thật của bộ chạy dưới `kitbase_app` ở 200.000 đơn/workspace, ghi số vào PR; vượt mục tiêu ADR-009 §8 thì báo Tech Lead trước khi merge. Không dùng index trigram để biện minh hiệu năng (không dùng được dưới RLS).
 - `address`, `json` vẫn bị từ chối.
 
 ### 8. Icon module (cổng 6)

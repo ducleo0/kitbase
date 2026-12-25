@@ -2,6 +2,7 @@
 
 Trạng thái: **đã duyệt** 24/12/2026 (product owner, #232): Q1–Q5 theo đề xuất, thêm Q6 cho sắp xếp theo trường tự thêm (§7). Chưa áp dụng vào sản phẩm; hiện thực theo §5.
 Làm rõ 25/12/2026 (#267, PR #312): index GIN `custom` không được dùng dưới RLS; giữ thiết kế, ngưỡng 200.000 dòng một workspace, chi tiết và số đo ở đầu [ADR-021](ADR-021-truong-workspace-tu-them.md). Sửa §2, §6, §7.3 và "Khi nào xem lại" cho khớp.
+Làm rõ 25/12/2026 (soát trước C16-S06..S09): §3.2 `target` trong metadata là chuỗi `<module>.<bảng>` như code S03, không phải object; thêm `modules[].relationTargets` để admin biết đích hợp lệ và nhãn của đích; §4 luật giá trị lọc trường tự thêm trên URL (áp ADR-024 §5). Đọc rõ quyết định đã duyệt, không đổi hướng.
 Ngày: 2026-12-24
 Nguồn: [issue #232](https://github.com/ducleo0/kitbase/issues/232), quyết định của product owner 24/12/2026 (thêm Multi-select, Date and Time, Link, số thập phân, Rating, Relation; bổ sung `int`/`money`/`bool` và màu lựa chọn; kéo C16 lên đợt này); câu hỏi UX Q3, Q4, Q5 trên #232; nền `cdcc100`.
 Liên quan: [ADR-021](ADR-021-truong-workspace-tu-them.md) §1–§6, §8, §10 (bổ sung), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md) §2–§4 (dùng lại), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §3, §5, §7, [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md) §1, §4, [ADR-009](ADR-009-truy-van-api-doc.md) §4 (`refs`), [ADR-020](ADR-020-phuc-hoi-doc-collection-khi-phu-thuoc-tat.md), [ADR-002](ADR-002-lop-lenh.md) §8, [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §7.
@@ -111,7 +112,9 @@ interface TableMeta {
 #### 3.2 Tạo trường Relation
 
 - `platform.define_custom_field` nhận thêm `target`, `multiple`. Lệnh kiểm `target` là bảng có `relationTarget` của một module **đang active**.
-- Metadata `customFields` (ADR-021 §5) thêm `scale?`, `multiple?`, `target?: { entity, labelKey }`, `enumValues[].color`. Sự kiện `platform.custom_field_*` thêm `target?`, `multiple?`, `scale?` (optional, giữ version 1).
+- Metadata `customFields` (ADR-021 §5) thêm `scale?`, `multiple?`, `target?: EntityName` (chuỗi `'<module>.<bảng>'`, như input `define_custom_field` và cột `target`), `enumValues[].color` (và `id`, theo "Làm rõ" 25/12/2026 ở đầu ADR-021, #269).
+- **Làm rõ 25/12/2026 (khớp code S03, PR #312).** Bản trước ghi `target?: { entity, labelKey }`; code đã phát hành ở S03 là `z.string()`. Giữ chuỗi: đổi sang object là đổi hợp đồng metadata không tương thích, và nhãn của đích không thuộc định nghĩa trường. Nhãn lấy từ danh sách đích dưới đây.
+- **Danh sách đích hợp lệ (làm rõ 25/12/2026).** `platform.get_workspace_schema` thêm cho mỗi module **đang active** có bảng khai `relationTarget`: `modules[].relationTargets: Array<{ entity: EntityName; labelKey: I18nKey }>` (`labelKey` là `TableMeta.labelKey` của bảng đích). Có cho mọi người đọc được metadata của module (không chứa dữ liệu); vào `schemaHash`. Admin dùng nó cho (1) bước chọn "ứng dụng đích" của form trường (C16-S05 ca 2) thay cho việc tự đoán theo view có `titleField`, và (2) nhãn đích của trường đã có (C16-S05 ca 3, C16-S07). Lệnh `define_custom_field` vẫn là nơi quyết định (từ chối đích không khai `relationTarget` hoặc module tắt). Hiện thực cùng phần `relationTarget` của S04 (#268, PR #333); S05 (#331) đọc từ đây. Thêm khoá metadata là cộng thêm, ghi CHANGELOG SDK và platform. Sự kiện `platform.custom_field_*` thêm `target?`, `multiple?`, `scale?` (optional, giữ version 1).
 - Module đích bị tắt: trường Relation trỏ tới nó **ẩn khi đọc và không ghi được** (như trường `archived`), định nghĩa và giá trị giữ nguyên; bật lại thì thấy lại. Không thêm cổng chặn tắt module (ADR-016 §7, ADR-020).
 
 #### 3.3 Gắn (ghi giá trị)
@@ -154,6 +157,7 @@ Cần kiểm khi dựng: `FOR KEY SHARE` đòi quyền `UPDATE` trên bảng đ�
 - Ô trường tự thêm sửa được trên bảng khi đủ điều kiện 1, 2, 3, 5 của ADR-024 §1, trường active và admin có renderer cho `kind`. Gửi `{ [idInput]: row.id, custom: { [key]: giá trị } }`.
 - Picker Relation dùng lại picker `ref` của C05-S10, đọc bằng truy vấn danh sách chính của đích. Nút "+" thêm cột chỉ hiện với quyền `platform.manage_custom_fields`.
 - Link mở tab mới với `rel="noopener noreferrer nofollow"`; chữ hiển thị là dữ liệu, luôn được escape.
+- **Lọc trường tự thêm trên URL (làm rõ 25/12/2026, áp ADR-024 §5).** URL được giữ khoá `custom.<key>`, toán tử và giá trị khi trường có `pii: false` và giá trị thuộc loại: `value` của lựa chọn (`enum`, `multi_select`), UUID (`relation`), số (`number`, `money`, `rating`), `bool`, `isNull`. Giá trị chữ gõ tay (`text`, `phone`, `email` với `eq`/`in`) và mọi giá trị của trường `pii: true` **không** lên URL: điều kiện đó giữ trong bộ nhớ phiên của màn như từ khoá `q`, mở lại từ URL thì không có điều kiện đó. Nhãn trường không lên URL (chỉ `key`). ADR-024 §5 cho giá trị `enum`, ngày, UUID; số và đúng/sai của trường không `pii` cùng loại (không phải chữ tự do) nên được thêm. Không có ngoại lệ cho `text` không `pii`: chữ gõ tay là nơi người dùng hay dán dữ liệu cá nhân dù trường không đánh dấu. C16-S08 ca 5 hiểu theo luật này (PM sửa câu chữ của ca 5 nếu cần).
 - **UX Q5 (icon):** đồng ý để tới khi chọn kit ngành; thêm khoá icon theo ADR-019 §7 là minor.
 
 ### 5. Trình tự hiện thực (thay ADR-021 §10, C16 kéo lên đợt này)

@@ -14,6 +14,7 @@ import {
   type AdminFormField,
 } from '../../sdk/src/admin-form.js';
 import {
+  movingMachineName,
   stateMachineSchema,
   transitionEnabled,
 } from '../../sdk/src/state-machine.js';
@@ -24,6 +25,12 @@ import {
   workspaceSchemaOutput,
   type WorkspaceSchema,
 } from '../../sdk/src/workspace-schema.js';
+import { isListCollection } from '../../sdk/src/collection-schema.js';
+import {
+  readCustomFieldsByEntity,
+  type CustomFieldDefinition,
+} from '../fields/commands.js';
+import { customFieldMetadataItem } from '../fields/metadata.js';
 
 import { vi } from '../i18n/vi.js';
 
@@ -161,13 +168,13 @@ const visibleActionForm = (
       view.form.key === key &&
       viewVisible(module, view, allowed),
   );
-/** Machines boards move with, by name: only those are contract (ADR-019 §6). */
+/**
+ * Machines boards and lists move with, by name: only those are contract
+ * (ADR-019 §6, ADR-024 §2).
+ */
 function boardMachines(module: ModuleManifest) {
   return (module.admin?.views ?? []).flatMap((view) => {
-    const name =
-      view.kind === 'kanban' && view.moveWith?.startsWith('stateMachine:')
-        ? view.moveWith.slice('stateMachine:'.length)
-        : undefined;
+    const name = movingMachineName(view);
     const machine = stateMachineSchema.safeParse(
       name ? module.stateMachines?.[name] : undefined,
     );
@@ -215,6 +222,8 @@ function actionTransitions(
  * Board columns in enum order and the transitions this actor may run now:
  * command permitted and optional switch on (ADR-019 §2). A reader keeps the
  * columns and gets no transitions; the command still re-checks every move.
+ * A list with `moveWith` gets the same block for its status cell, keyed by
+ * the machine's field (ADR-024 §2); without `moveWith` it gets none.
  */
 function boardMetadata(
   module: ModuleManifest,
@@ -222,16 +231,19 @@ function boardMetadata(
   allowed: (permission: string) => boolean,
   config: Readonly<Record<string, unknown>> | undefined,
 ) {
-  const field = view.groupBy;
-  const column =
-    module.tables[view.entity.split('.')[1] ?? '']?.columns[field ?? ''];
-  if (!field || column?.kind !== 'enum') return undefined;
-  const machineName = view.moveWith?.startsWith('stateMachine:')
-    ? view.moveWith.slice('stateMachine:'.length)
-    : undefined;
+  const machineName = movingMachineName(view);
   const machine = stateMachineSchema.safeParse(
     machineName ? module.stateMachines?.[machineName] : undefined,
   );
+  const field =
+    view.kind === 'list'
+      ? machine.success && machine.data.entity === view.entity
+        ? machine.data.field
+        : undefined
+      : view.groupBy;
+  const column =
+    module.tables[view.entity.split('.')[1] ?? '']?.columns[field ?? ''];
+  if (!field || column?.kind !== 'enum') return undefined;
   return {
     field,
     columns: (column.enumValues ?? []).map((value) => ({
@@ -274,12 +286,50 @@ function boardMetadata(
   };
 }
 
+/** Entities of a module that accept custom fields (ADR-021 §3). */
+export function customEntities(module: ModuleManifest): string[] {
+  return Object.entries(module.tables)
+    .filter(([, table]) => table.custom === true)
+    .map(([name]) => `${module.id}.${name}`);
+}
+
+/**
+ * ADR-021 §5: active fields of each `custom` entity whose list the actor may
+ * read. Kinds this release does not know never reach here (§8.4).
+ */
+function customFieldsMetadata(
+  module: ModuleManifest,
+  allowed: (permission: string) => boolean,
+  definitions: ReadonlyMap<string, readonly CustomFieldDefinition[]>,
+) {
+  const entries = customEntities(module)
+    .filter((entity) =>
+      module.queries.some(
+        (query) =>
+          query.collection?.entity === entity &&
+          isListCollection(query.collection) &&
+          allowed(query.permission),
+      ),
+    )
+    .map(
+      (entity) =>
+        [
+          entity,
+          (definitions.get(entity) ?? []).map(customFieldMetadataItem),
+        ] as const,
+    );
+  return entries.length ? { customFields: Object.fromEntries(entries) } : {};
+}
+
 /** Only active manifests supplied by the workspace gate may reach this projector. */
 export function workspaceSchema(
   modules: readonly ModuleManifest[],
   actor: CommandActor,
   // Effective configuration per module id (ADR-019 §2 optional transitions).
   configs: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map(),
+  // Active custom field definitions by entity (C16-S03); without it the
+  // projection omits `customFields` (pure callers without a database).
+  customFields?: ReadonlyMap<string, readonly CustomFieldDefinition[]>,
 ): WorkspaceSchema {
   const allowed = (permission: string) =>
     actor.kind === 'user' && actor.permissions.has(permission);
@@ -357,7 +407,7 @@ export function workspaceSchema(
               };
             })()
           : {}),
-        ...(view.kind === 'kanban'
+        ...(view.kind === 'kanban' || (view.kind === 'list' && view.moveWith)
           ? (() => {
               const board = boardMetadata(
                 module,
@@ -531,6 +581,9 @@ export function workspaceSchema(
     screens: (module.admin?.screens ?? [])
       .filter((screen) => allowed(screen.permission))
       .map(({ id, labelKey }) => ({ id, labelKey })),
+    ...(customFields
+      ? customFieldsMetadata(module, allowed, customFields)
+      : {}),
     ...(() => {
       const references = Object.entries(
         module.admin?.referenceQueries ?? {},
@@ -579,6 +632,21 @@ export const workspaceSchemaQuery = defineQuery({
             context.modules.filter((module) => module.core),
           )
         : new Map<string, Record<string, unknown>>();
-    return workspaceSchema(context.modules, context.actor, configs);
+    // ADR-021 §5: definitions are data, read in the same transaction; they
+    // enter `schemaHash` so admin and agent reload when a field changes.
+    const customFields =
+      context.db && context.workspaceId
+        ? await readCustomFieldsByEntity(
+            context.db,
+            context.workspaceId,
+            context.modules.flatMap(customEntities),
+          )
+        : undefined;
+    return workspaceSchema(
+      context.modules,
+      context.actor,
+      configs,
+      customFields,
+    );
   },
 });
