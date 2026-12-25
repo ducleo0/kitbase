@@ -187,15 +187,7 @@ function withoutCustomInput(input: Json | undefined): {
 
 // ADR-025 §3.5: a list on a table declaring `custom` names Relation targets
 // in `refs['custom.<key>']` (as `additionalProperties` of `refs`).
-const customRefsJson = canonical(
-  (() => {
-    const json: Record<string, unknown> = {
-      ...z.toJSONSchema(customRelationRefs, { io: 'input' }),
-    };
-    delete json.$schema;
-    return json as Json;
-  })(),
-);
+const customRefsJson = fragment(customRelationRefs);
 /**
  * The output schema without the generated Relation `refs` fragment, and
  * whether it had it. Gaining it is an addition; losing it breaks readers.
