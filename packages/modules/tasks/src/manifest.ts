@@ -68,7 +68,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.4.0',
+  version: '4.5.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [

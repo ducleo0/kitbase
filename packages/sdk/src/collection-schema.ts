@@ -91,9 +91,49 @@ export function columnSchema(column: CollectionColumn): z.ZodType {
   }
 }
 
+/**
+ * ADR-021 §5, ADR-025 §7.1: `custom.<key>` names a workspace custom field in
+ * `filter` and `sort.field` of a list on a table that declares `custom`.
+ */
+export const customFieldPath = /^custom\.[a-z][a-z0-9_]{0,39}$/;
+/** ADR-025 §2: `in` on a custom field takes at most 20 values. */
+export const CUSTOM_IN_MAX = 20;
+const customScalar = z.union([z.string(), z.number(), z.boolean()]);
+/**
+ * Operators of one custom field condition. The runner checks them against the
+ * field's kind (ADR-025 §2); the field may hold personal data, so the whole
+ * condition is marked `pii` (the definition carries the exact flag).
+ */
+export const customFilterSchema = z
+  .strictObject({
+    eq: customScalar.optional(),
+    in: z
+      .array(z.union([z.string(), z.number()]))
+      .min(1)
+      .max(CUSTOM_IN_MAX)
+      .optional(),
+    isNull: z.boolean().optional(),
+  })
+  .meta({ pii: true });
+export const customSortFieldSchema = z.string().regex(customFieldPath);
+/** Values of the active custom fields of a row, in their stored form (ADR-025 §2). */
+export const customValuesOutput = z
+  .record(
+    z.string(),
+    z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
+  )
+  .optional()
+  .meta({ pii: true });
+
+export interface CollectionShape {
+  /** The table declares `custom` (ADR-021 §3). */
+  custom?: boolean | undefined;
+}
+
 export function collectionInputSchema(
   definition: CollectionDefinition,
   columns: Readonly<Record<string, CollectionColumn>>,
+  shape: CollectionShape = {},
 ) {
   const filters: Record<string, z.ZodType> = {};
   for (const field of definition.filters ?? []) {
@@ -120,14 +160,40 @@ export function collectionInputSchema(
     if (column.pii) schema = schema.meta({ pii: true });
     filters[field] = schema.optional();
   }
+  const declared = z.strictObject(filters);
+  const sortField = z.enum(definition.sorts ?? []);
+  const include = z.strictObject({
+    total: z.literal(true).optional(),
+    countsBy: z.enum(definition.countsBy ?? []).optional(),
+    ext: z.literal(true).optional(),
+    refs: z.literal(true).optional(),
+    matches: definition.namedFilters
+      ? z.literal(true).optional()
+      : z.never().optional(),
+  });
+  const withCustom = include.extend({ custom: z.literal(true).optional() });
+  // Only a table declaring `custom` changes its generated schema, so every
+  // other collection keeps its contract hash (ADR-021 §3, §5).
+  const custom = shape.custom === true;
   return z.strictObject({
     ids: z.array(z.uuid()).min(1).max(100).optional(),
-    filter: z.strictObject(filters).optional(),
+    filter: (custom
+      ? declared.catchall(customFilterSchema).superRefine((value, ctx) => {
+          for (const key of Object.keys(value))
+            if (!Object.hasOwn(filters, key) && !customFieldPath.test(key))
+              ctx.addIssue({
+                code: 'custom',
+                path: [key],
+                message: 'Unknown filter field',
+              });
+        })
+      : declared
+    ).optional(),
     namedFilter: z.enum(Object.keys(definition.namedFilters ?? {})).optional(),
     ...(definition.search ? { q: z.string().min(2).max(100).optional() } : {}),
     sort: z
       .strictObject({
-        field: z.enum(definition.sorts ?? []),
+        field: custom ? z.union([sortField, customSortFieldSchema]) : sortField,
         dir: z.enum(['asc', 'desc']),
       })
       .optional(),
@@ -137,16 +203,11 @@ export function collectionInputSchema(
       .optional(),
     limit: z.number().int().min(1).max(100).default(25),
     cursor: z.string().optional(),
-    include: z
-      .strictObject({
-        total: z.literal(true).optional(),
-        countsBy: z.enum(definition.countsBy ?? []).optional(),
-        ext: z.literal(true).optional(),
-        refs: z.literal(true).optional(),
-        matches: definition.namedFilters
-          ? z.literal(true).optional()
-          : z.never().optional(),
-      })
-      .optional(),
+    // The runtime schema refuses `include.custom` without `custom`; the type
+    // is the wider one so the runner reads a single shape.
+    include: (custom
+      ? withCustom
+      : (include as unknown as typeof withCustom)
+    ).optional(),
   });
 }

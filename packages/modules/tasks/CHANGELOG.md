@@ -1,5 +1,9 @@
 # Công việc
 
+## 4.5.0 · C16-S03
+
+- `tasks.list_tasks` và `tasks.list_contact_tasks` (bảng `tasks.task` khai `custom`) sinh thêm hợp đồng đọc trường tự thêm (ADR-021 §5, ADR-025 §2, §7): `include.custom`, `filter['custom.<key>']` (`eq`, `in` tối đa 20, `isNull` theo kiểu), `sort.field: 'custom.<key>'` với kiểu sắp được. Không đổi lệnh, sự kiện; không migration (dùng index GIN của 4.4.0). Thêm input/output tuỳ chọn: minor.
+
 ## 4.4.0 · C16-S02
 
 - Bảng `tasks.task` khai `custom: true` (ADR-021 §3): Chủ tạo được trường tự thêm cho Công việc.

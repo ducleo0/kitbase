@@ -7,6 +7,11 @@ import {
   type ManifestSnapshot,
 } from './snapshot.js';
 import { compareVersions } from './semver.js';
+import { z } from 'zod';
+import {
+  customFilterSchema,
+  customSortFieldSchema,
+} from '../../sdk/src/collection-schema.js';
 
 type Change = 'none' | 'minor' | 'major';
 const collections = [
@@ -122,6 +127,62 @@ function schemaChange(
   return change;
 }
 
+// ADR-021 §5, ADR-025 §7.1: a list on a table declaring `custom` accepts
+// `custom.<key>` in `filter` (as `additionalProperties`) and `sort.field` (as
+// a second `anyOf` branch). Both are generated, exact fragments.
+/** A generated fragment as it appears nested in a snapshot (no `$schema`). */
+const fragment = (schema: z.ZodType) => {
+  const json: Record<string, unknown> = {
+    ...z.toJSONSchema(schema, { io: 'input' }),
+  };
+  delete json.$schema;
+  return canonical(json);
+};
+const customFilterJson = fragment(customFilterSchema);
+const customSortJson = fragment(customSortFieldSchema);
+/**
+ * The input schema without its generated custom-field fragments, and whether
+ * it had them. Gaining them is an addition; losing them breaks callers.
+ */
+function withoutCustomInput(input: Json | undefined): {
+  input: Json | undefined;
+  custom: boolean;
+} {
+  const properties =
+    isObject(input) && isObject(input.properties) ? input.properties : {};
+  const { filter, sort } = properties;
+  const sortProperties =
+    isObject(sort) && isObject(sort.properties) ? sort.properties : {};
+  const field = sortProperties.field;
+  const branches =
+    isObject(field) && Array.isArray(field.anyOf) ? field.anyOf : [];
+  const [declared, custom] = branches;
+  if (
+    !isObject(input) ||
+    !isObject(filter) ||
+    !isObject(sort) ||
+    branches.length !== 2 ||
+    declared === undefined ||
+    canonical(filter.additionalProperties) !== customFilterJson ||
+    canonical(custom) !== customSortJson
+  )
+    return { input, custom: false };
+  return {
+    custom: true,
+    input: {
+      ...input,
+      properties: {
+        ...properties,
+        filter: { ...filter, additionalProperties: false },
+        sort: {
+          ...sort,
+          properties: { ...sortProperties, field: declared },
+        },
+      },
+    },
+  };
+}
+
 /** Command/query declaration: exact policy, additive collection and schemas. */
 function operationChange(before: JsonObject, after: JsonObject): Change {
   const policy = ['input', 'output', 'collection', 'labelKey'];
@@ -182,11 +243,16 @@ function operationChange(before: JsonObject, after: JsonObject): Change {
       ),
     };
   }
+  const previousInput = withoutCustomInput(before.input),
+    currentInput = withoutCustomInput(after.input);
+  if (previousInput.custom && !currentInput.custom) return 'major';
+  if (currentInput.custom && !previousInput.custom)
+    change = highest(change, 'minor');
   change = highest(
     change,
     schemaChange(
-      before.input,
-      after.input,
+      previousInput.input,
+      currentInput.input,
       new Map([
         [namedFilterInput, filters.input],
         [selectInput, additions.get('fields') ?? new Set<string>()],

@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.7.0 · C16-S03
+
+- `contacts.search_contacts` (bảng `contacts.contact` khai `custom`) sinh thêm hợp đồng đọc trường tự thêm (ADR-021 §5, ADR-025 §2, §7): `include.custom` trả `custom: { [key]: giá trị }` của trường active; `filter['custom.<key>']` nhận `eq`, `in` (tối đa 20), `isNull` theo kiểu; `sort.field` nhận `custom.<key>` với kiểu sắp được. Không đổi lệnh, sự kiện; không migration (dùng index GIN của 1.6.0). Thêm input/output tuỳ chọn: minor.
+
 ## 1.6.0 · C16-S02
 
 - Migration `1006_contact_custom.sql` (ADR-021 §8.3): `contacts.contact.custom jsonb NOT NULL DEFAULT '{}'`, ràng buộc object ≤ 16 KB (`NOT VALID` rồi `VALIDATE`), index `GIN (custom)`; `contacts.contact_snapshot.custom` cùng mặc định. Dòng cũ nhận `{}`; không backfill, không đọc hay sửa khoá trong `custom`.

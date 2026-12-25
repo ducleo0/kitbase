@@ -19,6 +19,31 @@ const quoteColumn = z.object({
   kind: z.string(),
   labelKey: z.string().optional(),
 });
+/**
+ * ADR-021 §5, ADR-025 §1, §7.1: an active workspace custom field. `label` and
+ * option labels are business data shown as typed, not copy keys.
+ */
+export const customFieldMetadata = z.object({
+  key: z.string(),
+  kind: z.string(),
+  label: z.string(),
+  pii: z.boolean(),
+  position: z.number().int(),
+  sortable: z.boolean(),
+  enumValues: z
+    .array(
+      z.object({
+        value: z.string(),
+        label: z.string(),
+        archived: z.boolean(),
+        color: z.number().int(),
+      }),
+    )
+    .optional(),
+  scale: z.number().int().optional(),
+  target: z.string().optional(),
+  multiple: z.boolean().optional(),
+});
 export const workspaceSchemaOutput = z.object({
   schemaHash: z.string(),
   modules: z.array(
@@ -156,6 +181,11 @@ export const workspaceSchemaOutput = z.object({
         }),
       ),
       screens: z.array(z.object({ id: z.string(), labelKey: z.string() })),
+      // ADR-021 §5: per entity declaring `custom` whose list the actor may
+      // read, its active fields in display order (empty array when none).
+      customFields: z
+        .record(z.string(), z.array(customFieldMetadata))
+        .optional(),
       // ADR-019 §4: only entities whose title query the actor may read.
       references: z
         .record(

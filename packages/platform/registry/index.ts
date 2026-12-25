@@ -175,7 +175,9 @@ export function createModuleRegistry(
             ]),
         ),
       );
-      bindCollectionOutput(query.collection, table.columns, extensions);
+      bindCollectionOutput(query.collection, table.columns, extensions, {
+        custom: table.custom === true,
+      });
     }
   const snapshots = [
     ...ordered.map(snapshotModule),
