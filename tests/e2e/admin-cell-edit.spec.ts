@@ -96,6 +96,10 @@ function watch(page: Page) {
 }
 const editor = (page: Page) => page.locator('.cell-editor .input');
 const toast = (page: Page) => page.locator('.record-toast');
+const panel = (page: Page) =>
+  page.getByRole('complementary', {
+    name: vi['admin.quick_view'].replace('{name}', '').trim(),
+  });
 
 test('C05-S18 AC1-3, AC9: Liên hệ cell saves one input, re-reads one row, undoes', async ({
   page,
@@ -196,11 +200,89 @@ test('C05-S18 AC1-3, AC9: Liên hệ cell saves one input, re-reads one row, und
   await expect(editor(page)).toHaveValue('x');
   await editor(page).press('Escape');
   await expect(editor(page)).toHaveCount(0);
-  // Enter on the name cell opens the record, not an editor (T5).
+  // Enter on the name cell opens the record in the quick view, not an
+  // editor (T5, C05-S17).
   await name.focus();
   await name.press('Enter');
   await expect(editor(page)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(lan));
+  await expect(panel(page)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`\\?open=${lan}$`));
+});
+
+test('C05-S18 AC8 + C05-S17: the name cell opens the panel; a panel value edits, saves and undoes', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Xem nhanh và sửa trên ô chỉ từ 768px');
+  const { workspaceId, lan } = await setup(page);
+  const seen = watch(page);
+  await page.goto(`/w/${workspaceId}/collections/contacts.contact`);
+  const row = page.locator('.collection-row').filter({ hasText: longName });
+  const listPhone = row.locator('[data-cell="phone"]');
+  await expect(listPhone).toHaveText('0901234567');
+
+  // The name cell opens the quick view; the other cells stay editors.
+  await row.locator('.collection-title').click();
+  await expect(panel(page)).toBeVisible();
+  await expect(
+    panel(page).getByRole('heading', { level: 2, name: longName }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`\\?open=${lan}$`));
+  await expect(editor(page)).toHaveCount(0);
+
+  // Each panel value is an editable cell like the grid.
+  const value = panel(page).locator('dd [data-cell="phone"]');
+  await expect(value).toHaveClass(/cell-edit-panel/);
+  // Esc in the editor drops the change and keeps the panel open.
+  await value.click();
+  await editor(page).fill('0909999999');
+  await editor(page).press('Escape');
+  await expect(editor(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(value).toHaveText('0901234567');
+  expect(seen.commands).toHaveLength(0);
+
+  // Save: one command with the id and that input; toast with Hoàn tác.
+  await value.click();
+  await editor(page).fill('0901234569');
+  await editor(page).press('Enter');
+  await expect(toast(page)).toContainText(
+    fill(vi['admin.cell_saved'], {
+      field: vi['contacts.field.phone'],
+      name: longName,
+    }),
+  );
+  expect(seen.commands).toEqual([
+    {
+      commands: [
+        {
+          name: 'contacts.update_contact',
+          input: { contactId: lan, phone: '0901234569' },
+        },
+      ],
+      idempotencyKey: expect.any(String) as unknown as string,
+    },
+  ]);
+  await expect(value).toHaveText('0901234569');
+  // The row under the panel reads the saved value again.
+  await expect(listPhone).toHaveText('0901234569');
+  await expectNoOverflow(page);
+
+  // Undo restores the earlier value in the panel and on the row.
+  await toast(page)
+    .getByRole('button', { name: vi['admin.undo'], exact: true })
+    .click();
+  await expect(toast(page)).toContainText(vi['admin.undone']);
+  await expect(value).toHaveText('0901234567');
+  await expect(listPhone).toHaveText('0901234567');
+  await expect(panel(page)).toBeVisible();
+
+  // Esc outside an editor closes the panel; focus returns to the name cell.
+  await panel(page)
+    .getByRole('button', { name: vi['admin.close_quick_view'] })
+    .focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(row.locator('[data-cell="name"]')).toBeFocused();
 });
 
 test('C05-S18 AC5, AC6: errors stay at the cell; undo after a later edit is refused', async ({
