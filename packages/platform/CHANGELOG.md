@@ -8,6 +8,10 @@
 - `contract-check`: hai mảnh sinh tự động cho trường tự thêm (`additionalProperties` của `filter`, nhánh `anyOf` thứ hai của `sort.field`) được so riêng: thêm là minor, bỏ là major.
 - Không đổi lệnh, sự kiện, manifest `platform`; không migration lõi.
 
+## C05-S18 · sửa ngay trên ô
+
+- `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.
+
 ## K01-P5: khoá hộp lệnh (titleKey, tone, bodyKey, prefill)
 
 - `contract-check` (ADR-026 §6.6): thêm, đổi hoặc bỏ `form.titleKey`, `form.bodyKey`, `form.tone`, `form.prefill` là minor, không bao giờ major. Bốn khoá vào phần admin của `contract_hash`.

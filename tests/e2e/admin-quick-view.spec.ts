@@ -95,8 +95,11 @@ test('C05-S17 AC1-4: name cell opens the panel, switch, close, full page and bac
   await page.keyboard.press('Escape');
   await expect(panel(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(/open=/);
-  await expect(rows.filter({ hasText: 'Trần Thị Thứ Hai' })).toBeFocused();
-  // Enter on the focused row opens it again.
+  // Focus returns to the name cell (the cell of an editable grid, C05-S18).
+  await expect(
+    page.locator('[data-row-id]').filter({ hasText: 'Trần Thị Thứ Hai' }),
+  ).toBeFocused();
+  // Enter on the focused name cell opens it again.
   await page.keyboard.press('Enter');
   await expect(panel(page)).toBeVisible();
   await panel(page)

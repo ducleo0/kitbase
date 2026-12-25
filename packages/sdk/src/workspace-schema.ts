@@ -76,6 +76,9 @@ export const workspaceSchemaOutput = z.object({
               prefill: z.record(z.string(), z.string()).optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
+              // ADR-024 §1.5: edit form whose command has a command inverse,
+              // so a save from a cell can be undone. Absent: cells read-only.
+              undoable: z.literal(true).optional(),
               fields: z.array(formField),
               // ADR-026 §6.3: create form opened from the parent's detail page.
               parent: z

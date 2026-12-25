@@ -44,8 +44,11 @@ async function noOverflow(page: Page) {
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
   }
 }
+// K01-S03: the catalog offers more than one kit; each card has its own action.
+const starterCard = (page: Page) =>
+  page.getByRole('region', { name: vi['kits.starter.name'], exact: true });
 const preview = (page: Page) =>
-  page
+  starterCard(page)
     .getByRole('button', { name: vi['apps.kit.preview'], exact: true })
     .click();
 const approve = (page: Page) =>
@@ -78,7 +81,7 @@ test('C06-S08 staff can read the catalog without installation actions', async ({
     page.getByRole('button', { name: vi['apps.kit.preview'], exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByText(
+    starterCard(page).getByText(
       vi['apps.kit.owner_only'].replace(
         '{name}',
         'Doanh nghiệp tên dài để kiểm tra bố cục trên điện thoại',
@@ -97,9 +100,11 @@ test('C06-S08 catalog, discard, dry-run, reload, approve, live disabled state an
   page,
 }, info) => {
   const base = await createWorkspace(page);
-  await expect(page.locator('.apps-card h2')).toHaveCount(1);
+  await expect(page.locator('.apps-card h2')).toHaveCount(2);
   await expect(
-    page.getByText(vi['contacts.module.summary'], { exact: true }),
+    starterCard(page).getByText(vi['contacts.module.summary'], {
+      exact: true,
+    }),
   ).toBeVisible();
   await noOverflow(page);
   await page.screenshot({
@@ -112,7 +117,7 @@ test('C06-S08 catalog, discard, dry-run, reload, approve, live disabled state an
   ).toBeVisible();
   const uninstalled = await page.request.get(`${base}/applications`);
   expect(await uninstalled.json()).toMatchObject({
-    kits: [{ installed: false }],
+    kits: [{ installed: false }, { installed: false }],
   });
   await page
     .getByRole('button', { name: vi['commands.draft.discard'], exact: true })

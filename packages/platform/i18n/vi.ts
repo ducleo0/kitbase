@@ -1295,7 +1295,7 @@ export const vi = {
   'catalog.done.options': 'Đã tạo {n} biến thể cho {name}',
   'catalog.variant.remove': 'Xoá biến thể {name}',
   'catalog.variant.in_use':
-    '{name} đã có {type}, không xoá được. Chuyển sang Ngừng bán.',
+    'Biến thể đã có đơn, phiếu nhập hoặc biến động tồn nên không xoá được. Giữ lại và chuyển sang Ngừng bán.',
   'catalog.error.name_required': 'Nhập tên sản phẩm.',
   'catalog.error.name_too_long': 'Tên sản phẩm không được quá 200 ký tự.',
   'catalog.error.price_required': 'Nhập giá bán, theo đồng.',
@@ -1312,9 +1312,42 @@ export const vi = {
   'catalog.error.option_third': 'Chỉ có tối đa hai thuộc tính.',
   'catalog.error.option_name': 'Nhập tên thuộc tính.',
   'catalog.error.value_dup':
-    'Giá trị “{value}” bị trùng trong {option}. Không phân biệt chữ hoa, chữ thường.',
+    'Có hai giá trị trùng nhau (chữ hoa, chữ thường tính là một). Bỏ bớt một giá trị.',
   'catalog.error.variants_max':
     'Một sản phẩm có tối đa 100 biến thể. Bớt giá trị hoặc tách thành sản phẩm khác.',
+  'catalog.option.edit': 'Sửa thuộc tính',
+  'catalog.option.legend': 'Thuộc tính {n}',
+  'catalog.option.remove': 'Bỏ thuộc tính {n}',
+  'catalog.option.value_label': 'Giá trị {n}',
+  'catalog.option.values_hint':
+    'Gõ dấu phẩy để sang giá trị mới, ví dụ S, M, L.',
+  'catalog.option.saved_hint':
+    'Giá trị đã lưu chỉ bỏ được. Muốn đổi chữ thì bỏ rồi thêm giá trị mới.',
+  'catalog.option.preview_removed':
+    'Sẽ có {total} biến thể: thêm {added}, giữ nguyên {kept}, xoá {removed}.',
+  'catalog.option.preview_single':
+    'Sản phẩm sẽ còn một loại, xoá {removed} biến thể.',
+  'catalog.option.save': 'Lưu thuộc tính',
+  'catalog.done.options_saved': 'Đã lưu thuộc tính của {name}',
+  'catalog.error.last_variant':
+    'Sản phẩm cần ít nhất một biến thể. Chuyển sản phẩm sang Ngừng bán nếu không bán nữa.',
+  'catalog.error.option_dup':
+    'Hai thuộc tính đang trùng tên. Đổi tên một thuộc tính.',
+  'catalog.error.option_name_too_long':
+    'Tên thuộc tính không được quá 200 ký tự.',
+  'catalog.error.values_required': 'Nhập ít nhất một giá trị.',
+  'catalog.error.value_too_long': 'Giá trị không được quá 200 ký tự.',
+  'catalog.error.option_save':
+    'Chưa lưu được thuộc tính. Nội dung bạn nhập vẫn còn. Kiểm tra kết nối rồi bấm Lưu thuộc tính để thử lại.',
+  'k01.demo.options_title': 'K01-S02: Sửa thuộc tính (đề xuất #241)',
+  'k01.demo.options_first': 'Thêm lần đầu',
+  'k01.demo.options_saved': 'Đã có thuộc tính',
+  'k01.demo.options_dup': 'Giá trị trùng',
+  'k01.demo.options_in_use': 'Bỏ giá trị đã có đơn',
+  'k01.demo.options_max': 'Quá 100 biến thể',
+  'k01.demo.options_saving': 'Đang lưu',
+  'k01.demo.options_offline': 'Mất mạng khi lưu',
+  'k01.demo.product_page': 'Trang sản phẩm',
   'inventory.opening': 'Nhập tồn đầu',
   'inventory.opening.title': 'Nhập tồn đầu {name}',
   'inventory.opening.hint':

@@ -395,6 +395,10 @@ export function workspaceSchema(
                     : {}),
                   ...(view.form.idInput ? { idInput: view.form.idInput } : {}),
                   idOutput: view.form.idOutput,
+                  ...(view.form.mode === 'edit' &&
+                  command.inverse.kind === 'command'
+                    ? { undoable: true as const }
+                    : {}),
                   fields: labelledFields(
                     view.entity,
                     adminFormFields(view, table.columns, command),

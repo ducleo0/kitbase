@@ -12,26 +12,13 @@ import { Button } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { decodeOpen, withOpen, type OpenRecord } from './list-url.js';
 import { RecordDetail } from './record-detail.js';
+import { useWide } from './cell-editor.js';
 import { vi } from './i18n/vi.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 
-const wideQuery = '(min-width: 768px)';
-
-function useWide() {
-  const [wide, setWide] = useState(() => window.matchMedia(wideQuery).matches);
-  useEffect(() => {
-    const media = window.matchMedia(wideQuery);
-    const update = () => {
-      setWide(media.matches);
-    };
-    media.addEventListener('change', update);
-    return () => {
-      media.removeEventListener('change', update);
-    };
-  }, []);
-  return wide;
-}
+/** C05-S18: a cell saved or undone in the panel; the list re-reads that row. */
+export type RowChange = { id: string; n: number };
 
 export function QuickViewHost({
   workspaceId,
@@ -70,7 +57,10 @@ export function QuickViewHost({
     | undefined;
   /** Bumped by the caller after a save or undo so the panel reads again. */
   revision?: number | undefined;
-  children: (open: ((id: string) => void) | undefined) => ReactNode;
+  children: (
+    open: ((id: string) => void) | undefined,
+    changed: RowChange | undefined,
+  ) => ReactNode;
 }) {
   const views = schema.modules.flatMap((module) => module.views);
   const detailOf = (target: string) =>
@@ -79,6 +69,7 @@ export function QuickViewHost({
     decodeOpen(window.location.search),
   );
   const wide = useWide();
+  const [changed, setChanged] = useState<RowChange>();
   const opener = useRef<string | undefined>(undefined);
   const write = useCallback((next: OpenRecord | undefined) => {
     const search = withOpen(window.location.search, next);
@@ -128,7 +119,15 @@ export function QuickViewHost({
   useEffect(() => {
     if (!visible) return;
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // C05-S18: Esc in a cell editor, menu or dialog closes only that.
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('dialog, .cell-editor, .cell-editing')
+      )
+        return;
+      close();
     };
     document.addEventListener('keydown', key);
     return () => {
@@ -150,6 +149,7 @@ export function QuickViewHost({
                 write({ entity: undefined, id });
               }
             : undefined,
+          changed,
         )}
       </div>
       {visible && (
@@ -190,6 +190,10 @@ export function QuickViewHost({
             parents={parents}
             onActed={(done) => {
               onActed?.(target, open.id, done);
+            }}
+            onChanged={() => {
+              if (target !== entity) return;
+              setChanged((last) => ({ id: open.id, n: (last?.n ?? 0) + 1 }));
             }}
             onAddPage={(form, parent) => {
               onAddPage?.(target, open.id, form, parent);

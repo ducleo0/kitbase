@@ -1,0 +1,216 @@
+// K01-S03: install kit "Quản lý bán hàng" from the Ứng dụng screen (C06
+// pattern) against the real API and database, then check the navigation at
+// 1280px and 360px. Also the one-kit rule when another kit was installed
+// after the screen loaded.
+import { expect, test, type Page } from '@playwright/test';
+import { vi } from '../../apps/admin/src/i18n/vi.js';
+import {
+  expectNoOverflow,
+  jsonHeaders,
+  loginByUI,
+  newEmail,
+} from './auth-helpers.js';
+
+const longName =
+  'Tiệm quần áo Lan Anh chi nhánh đường Nguyễn Thị Minh Khai quận Ba';
+const copy = vi as Readonly<Record<string, string>>;
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+const salesName = vi['kits.sales.name'];
+const salesCard = (page: Page) =>
+  page.getByRole('region', { name: salesName, exact: true });
+
+async function openApplications(page: Page) {
+  await loginByUI(page, newEmail());
+  await page
+    .getByRole('textbox', {
+      name: vi['workspace.create.name_label'],
+      exact: true,
+    })
+    .fill(longName);
+  await page
+    .getByRole('button', { name: vi['workspace.create.submit'], exact: true })
+    .click();
+  await page
+    .getByRole('button', { name: vi['workspace.home.open_apps'], exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: salesName, exact: true }),
+  ).toBeVisible();
+  const workspaceId = /\/w\/([^/]+)/.exec(page.url())?.[1];
+  if (!workspaceId) throw new Error('Missing workspace');
+  return `/api/w/${workspaceId}`;
+}
+/** On a phone the navigation sits behind a toggle. */
+async function showNav(page: Page) {
+  const toggle = page.getByRole('button', {
+    name: vi['admin.navigation'],
+    exact: true,
+  });
+  if (
+    (await toggle.isVisible()) &&
+    (await toggle.getAttribute('aria-expanded')) !== 'true'
+  )
+    await toggle.click();
+}
+
+test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its modules with icons', async ({
+  page,
+}, info) => {
+  await openApplications(page);
+  const card = salesCard(page);
+  await expect(
+    card.getByText(vi['kits.sales.summary'], { exact: true }),
+  ).toBeVisible();
+  for (const key of [
+    'catalog.module.summary',
+    'contacts.module.summary',
+    'tasks.module.summary',
+  ])
+    await expect(
+      card.getByText(copy[key] ?? key, { exact: true }),
+    ).toBeVisible();
+  await expect(
+    card.getByText(
+      fill(vi['apps.module.staff_can'], {
+        permissions: vi['permissions.catalog.view'],
+      }),
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`sales-kit-available-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  await card
+    .getByRole('button', { name: vi['apps.kit.preview'], exact: true })
+    .click();
+  const approve = page.getByRole('button', {
+    name: fill(vi['apps.draft.approve'], { kit: salesName }),
+    exact: true,
+  });
+  await expect(approve).toBeVisible();
+  // Draft rows: the kit, each module (Chưa cài → Đang bật), staff grants.
+  const row = (label: string) =>
+    page.locator('.apps-diff').filter({
+      has: page.getByRole('heading', { name: label, exact: true }),
+    });
+  await expect(
+    row(vi['apps.draft.field_kit']).getByText(salesName, { exact: true }),
+  ).toBeVisible();
+  for (const key of [
+    'catalog.module.label',
+    'contacts.module.label',
+    'tasks.module.label',
+  ]) {
+    await expect(
+      row(copy[key] ?? key).getByText(vi['apps.module.not_installed'], {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      row(copy[key] ?? key).getByText(vi['apps.module.enabled'], {
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+  await expect(
+    row(vi['apps.draft.field_staff']).getByText(
+      [
+        'permissions.catalog.view',
+        'permissions.contacts.view',
+        'permissions.contacts.edit',
+        'permissions.tasks.view',
+        'permissions.tasks.edit',
+      ]
+        .map((key) => copy[key] ?? key)
+        .join(', '),
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    row(vi['apps.draft.field_staff']).getByText(vi['permissions.catalog.edit']),
+  ).toHaveCount(0);
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`sales-kit-draft-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  await approve.click();
+  await expect(
+    page.getByRole('heading', {
+      name: fill(vi['apps.installed_toast'], { kit: salesName }),
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`✓ ${vi['apps.module.enabled']}`, { exact: true }),
+  ).toHaveCount(3);
+  // Only the installed kit remains on the screen.
+  await expect(
+    page.getByRole('heading', { name: vi['kits.starter.name'], exact: true }),
+  ).toHaveCount(0);
+
+  await page.reload();
+  await showNav(page);
+  const nav = page.getByRole('navigation', { name: vi['commands.nav.label'] });
+  for (const [key, icon] of [
+    ['catalog.product', 'shopping-bag'],
+    ['catalog.category', 'shopping-bag'],
+    ['contacts.module.label', 'contact-round'],
+    ['tasks.module.label', 'list-checks'],
+  ] as const) {
+    const button = nav.getByRole('button', { name: vi[key], exact: true });
+    await expect(button).toBeVisible();
+    await expect(button.locator(`svg[data-icon="${icon}"]`)).toHaveCount(1);
+  }
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`sales-kit-nav-${info.project.name}.png`),
+    fullPage: true,
+  });
+});
+
+test('K01-S03 AC2: a kit installed in another session blocks the sales kit preview', async ({
+  page,
+}) => {
+  const base = await openApplications(page);
+  const installed = await page.request.post(`${base}/commands`, {
+    headers: jsonHeaders,
+    data: {
+      commands: [
+        {
+          name: 'platform.install_kit',
+          input: { kitId: 'starter', version: '1.0.0' },
+        },
+      ],
+      idempotencyKey: crypto.randomUUID(),
+    },
+  });
+  expect(installed.ok()).toBe(true);
+  await salesCard(page)
+    .getByRole('button', { name: vi['apps.kit.preview'], exact: true })
+    .click();
+  await expect(
+    page.getByText(vi['kits.sales.error.has_kit'], { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', {
+      name: fill(vi['apps.draft.approve'], { kit: salesName }),
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expectNoOverflow(page);
+  await page
+    .getByRole('button', { name: vi['apps.view_installed'], exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: vi['kits.starter.name'], exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: salesName, exact: true }),
+  ).toHaveCount(0);
+});

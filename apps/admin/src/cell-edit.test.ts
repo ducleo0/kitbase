@@ -1,0 +1,296 @@
+import { describe, expect, it } from 'vitest';
+import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
+import {
+  cellCheck,
+  cellEditing,
+  cellInput,
+  cellRejection,
+  cellText,
+  cellValue,
+  nextAttempt,
+  outOfOrder,
+  rowQueries,
+  type CellField,
+} from './cell-edit.js';
+import { vi } from './i18n/vi.js';
+
+type View = WorkspaceSchema['modules'][number]['views'][number];
+const field = (patch: Partial<CellField> & { input: string }): CellField => ({
+  field: patch.input,
+  kind: 'text',
+  required: false,
+  nullable: true,
+  ...patch,
+});
+const name = field({ input: 'name', nullable: false, maxLength: 200 });
+const phone = field({ input: 'phone', kind: 'phone' });
+const email = field({ input: 'email', kind: 'email' });
+const due = field({ input: 'dueDate', field: 'due_date', kind: 'date' });
+const at = field({ input: 'remindAt', field: 'remind_at', kind: 'datetime' });
+const price = field({ input: 'price', kind: 'money' });
+const count = field({ input: 'count', kind: 'int' });
+const done = field({ input: 'done', kind: 'bool', nullable: false });
+const assignee = field({
+  input: 'assigneeMemberId',
+  field: 'assignee_member_id',
+  kind: 'member',
+});
+const list: View = {
+  entity: 'contacts.contact',
+  kind: 'list',
+  labelKey: 'contacts.module.label',
+  query: 'contacts.search_contacts',
+  columns: [
+    { field: 'name', kind: 'text' },
+    { field: 'phone', kind: 'phone' },
+    { field: 'email', kind: 'email' },
+    { field: 'revision', kind: 'int', readOnly: true },
+    { field: 'status', kind: 'enum' },
+  ],
+};
+const form: View = {
+  entity: 'contacts.contact',
+  kind: 'form',
+  labelKey: 'contacts.module.label',
+  query: 'contacts.search_contacts',
+  command: 'contacts.update_contact',
+  formMode: 'edit',
+  form: {
+    idInput: 'contactId',
+    idOutput: 'contactId',
+    undoable: true,
+    fields: [
+      name,
+      phone,
+      email,
+      field({ input: 'revision', kind: 'int' }),
+      field({ input: 'note', kind: 'longtext' }),
+    ],
+  },
+};
+const editable = (editForm: View | undefined, wide = true) =>
+  cellEditing(list, list.columns ?? [], editForm, wide);
+
+describe('which cells edit (ADR-024 §1, five conditions, AC1)', () => {
+  it('opens bound, writable columns of the same query from 768px', () => {
+    const result = editable(form);
+    expect(result?.command).toBe('contacts.update_contact');
+    expect(result?.idInput).toBe('contactId');
+    // revision is readOnly; status has no binding.
+    expect([...(result?.fields.keys() ?? [])]).toEqual([
+      'name',
+      'phone',
+      'email',
+    ]);
+  });
+
+  it('is read-only when any condition is missing', () => {
+    // 1. Below 768px.
+    expect(editable(form, false)).toBeUndefined();
+    // 2. No edit form: the metadata dropped it for lack of the command key.
+    expect(editable(undefined)).toBeUndefined();
+    expect(editable({ ...form, formMode: 'create' })).toBeUndefined();
+    // 3. Another query.
+    expect(
+      editable({ ...form, query: 'contacts.other_query' }),
+    ).toBeUndefined();
+    // 5. Command without a command inverse.
+    const withoutUndo = { ...form.form, idOutput: 'contactId', fields: [] };
+    delete withoutUndo.undoable;
+    expect(editable({ ...form, form: withoutUndo })).toBeUndefined();
+    // Another entity.
+    expect(editable({ ...form, entity: 'tasks.task' })).toBeUndefined();
+  });
+});
+
+describe('what a cell sends (T7, AC2, AC3)', () => {
+  it('sends nothing when the value did not change', () => {
+    expect(cellValue(name, 'Lan', 'Lan')).toBeUndefined();
+    expect(cellValue(phone, '', null)).toBeUndefined();
+    expect(cellValue(phone, '   ', null)).toBeUndefined();
+    expect(cellValue(price, '1.250.000', 1250000)).toBeUndefined();
+    expect(cellValue(price, '1250000', 1250000)).toBeUndefined();
+    expect(cellValue(due, '2026-12-25', '2026-12-25')).toBeUndefined();
+    // Only spaces at the start or end: the trimmed value is the same (T7).
+    expect(cellValue(name, ' Lan ', 'Lan')).toBeUndefined();
+    expect(cellValue(name, 'Lan\n', 'Lan')).toBeUndefined();
+    expect(cellValue(phone, ' 0901234567', '0901234567')).toBeUndefined();
+  });
+
+  it('sends the new value, null when a nullable value is cleared', () => {
+    expect(cellValue(name, 'Lan Anh', 'Lan')).toEqual({ value: 'Lan Anh' });
+    expect(cellValue(name, ' Lan Anh ', 'Lan')).toEqual({ value: 'Lan Anh' });
+    expect(cellValue(phone, '', '0901234567')).toEqual({ value: null });
+    expect(cellValue(name, '', 'Lan')).toEqual({ value: '' });
+    expect(cellValue(price, '1.500.000', 1250000)).toEqual({
+      value: 1500000,
+    });
+    expect(cellValue(done, 'true', false)).toEqual({ value: true });
+    expect(cellValue(assignee, 'b', 'a')).toEqual({ value: 'b' });
+    expect(cellValue(assignee, '', 'a')).toEqual({ value: null });
+  });
+
+  it('keeps dates as typed and date-times in UTC (rule 7)', () => {
+    expect(cellText(at, '2026-12-25T03:30:00.000Z')).toBe('2026-12-25T10:30');
+    expect(
+      cellValue(at, '2026-12-25T11:00', '2026-12-25T03:30:00.000Z'),
+    ).toEqual({ value: '2026-12-25T04:00:00.000Z' });
+    expect(cellText(due, '2026-12-25')).toBe('2026-12-25');
+    expect(cellText(count, 1096)).toBe('1.096');
+  });
+
+  it('builds exactly the id and the one input', () => {
+    const editing = editable(form);
+    if (!editing) throw new Error('editable');
+    expect(cellInput(editing, email, 'id-1', 'lan@example.test')).toEqual({
+      contactId: 'id-1',
+      email: 'lan@example.test',
+    });
+  });
+});
+
+describe('local checks before sending (flow C05 "Sai định dạng")', () => {
+  it('marks a missing name, a too-long text, a bad email and a bad number', () => {
+    expect(cellCheck(name, ' ', 'Tên')).toBe(
+      vi['admin.required_error'].replace('{field}', 'Tên'),
+    );
+    expect(cellCheck(name, 'a'.repeat(201), 'Tên')).toBe(
+      vi['admin.invalid_long'].replace('{max}', '200'),
+    );
+    expect(cellCheck(email, 'lan@', 'Email')).toBe(vi['admin.invalid_email']);
+    expect(cellCheck(price, '12,5', 'Giá')).toBe(vi['admin.invalid_money']);
+    expect(cellCheck(count, 'abc', 'Số')).toBe(vi['admin.invalid_int']);
+    expect(cellCheck(phone, '', 'SĐT')).toBeUndefined();
+    expect(cellCheck(name, 'Lan', 'Tên')).toBeUndefined();
+    expect(cellCheck(done, '', 'Xong')).toBeUndefined();
+  });
+});
+
+describe('retry key (C03, AC3)', () => {
+  let n = 0;
+  const key = () => `k${String((n += 1))}`;
+  it('keeps the key only while the same payload has an unknown outcome', () => {
+    const first = nextAttempt(undefined, 'a', key);
+    const lost = { ...first, unknown: true };
+    expect(nextAttempt(lost, 'a', key).key).toBe(first.key);
+    expect(nextAttempt(lost, 'b', key).key).not.toBe(first.key);
+    // A known outcome (applied or rejected) never reuses the key.
+    expect(nextAttempt(first, 'a', key).key).not.toBe(first.key);
+  });
+});
+
+describe('rejection at the cell (ADR-019 §8.1, AC5)', () => {
+  it('puts a business code with a reference on the cell', () => {
+    const result = cellRejection(
+      {
+        code: 'contacts.phone_taken',
+        details: {
+          paths: ['phone', 'contacts.contact/x'],
+          field: 'phone',
+          reference: { entity: 'contacts.contact', id: 'x' },
+        },
+      },
+      phone,
+      'SĐT',
+      '0901234567',
+    );
+    expect(result).toEqual({
+      at: 'cell',
+      text: vi['contacts.error.phone_taken'],
+      reference: { entity: 'contacts.contact', id: 'x' },
+    });
+  });
+
+  it('uses fieldCodes, then the generic sentence', () => {
+    expect(
+      cellRejection(
+        {
+          code: 'command.invalid_input',
+          details: {
+            paths: ['phone'],
+            fieldCodes: { phone: 'contacts.invalid_phone' },
+          },
+        },
+        phone,
+        'SĐT',
+        '123',
+      ),
+    ).toEqual({ at: 'cell', text: vi['contacts.error.invalid_phone'] });
+    expect(
+      cellRejection(
+        { code: 'command.invalid_input', details: { paths: ['email'] } },
+        email,
+        'Email',
+        'x',
+      ),
+    ).toEqual({ at: 'cell', text: vi['admin.invalid_email'] });
+  });
+
+  it('sends what the cell cannot hold to the banner', () => {
+    expect(
+      cellRejection(
+        { code: 'command.invalid_input', details: { paths: ['other'] } },
+        phone,
+        'SĐT',
+        '1',
+      ),
+    ).toEqual({ at: 'banner', text: vi['admin.save_error'] });
+  });
+});
+
+describe('re-reading the saved row (ADR-024 §1, T8, AC4, AC9)', () => {
+  it('reads one row by id, plus the same row under the list conditions', () => {
+    expect(rowQueries(list, 'id-1', { filter: {} })).toEqual([
+      {
+        name: 'contacts.search_contacts',
+        input: { ids: ['id-1'], include: { refs: true } },
+      },
+    ]);
+    const queries = rowQueries(
+      { ...list, namedFilters: { mine: { labelKey: 'x', filter: {} } } },
+      'id-1',
+      { q: 'lan', filter: { status: { eq: 'open' } }, namedFilter: 'mine' },
+    );
+    expect(queries).toHaveLength(2);
+    for (const query of queries) expect(query.input.ids).toEqual(['id-1']);
+    expect(queries[1]?.input).toEqual({
+      ids: ['id-1'],
+      select: ['id'],
+      q: 'lan',
+      filter: { status: { eq: 'open' } },
+      namedFilter: 'mine',
+    });
+    // A one-letter search is not sent by the list either.
+    expect(rowQueries(list, 'id-1', { q: 'l' })).toHaveLength(1);
+  });
+
+  it('tells when the saved row left the list order (T8)', () => {
+    const rows = [
+      { id: 'a', name: 'Anh', updated_at: '2026-12-25T03:00:00.000000Z' },
+      { id: 'b', name: 'Ánh', updated_at: '2026-12-24T03:00:00.000000Z' },
+      { id: 'c', name: 'Đặng', updated_at: null },
+    ];
+    const byName = { field: 'name', dir: 'asc' } as const;
+    // Vietnamese order: Anh < Ánh < Đặng; nulls last in both directions.
+    expect(outOfOrder(list, byName, rows, 'b')).toBe(false);
+    const renamed = rows.map((row) =>
+      row.id === 'a' ? { ...row, name: 'Duy' } : row,
+    );
+    expect(outOfOrder(list, byName, renamed, 'a')).toBe(true);
+    // Default sort of the query: a contact edited now moves to the top.
+    const view = {
+      ...list,
+      defaultSort: { field: 'updated_at', dir: 'desc' as const },
+    };
+    expect(outOfOrder(view, undefined, rows, 'b')).toBe(false);
+    const touched = rows.map((row) =>
+      row.id === 'b'
+        ? { ...row, updated_at: '2026-12-25T04:00:00.000000Z' }
+        : row,
+    );
+    expect(outOfOrder(view, undefined, touched, 'b')).toBe(true);
+    // No sort: id order never changes on a save.
+    expect(outOfOrder(list, undefined, renamed, 'a')).toBe(false);
+    expect(outOfOrder(list, byName, rows, 'missing')).toBe(false);
+  });
+});
