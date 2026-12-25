@@ -2,6 +2,7 @@
 
 Trạng thái: **đã duyệt** 24/12/2026 (product owner duyệt trong chat, ghi ở #232). Thanh view chỉ làm mức A; mức B (tự lưu view) không làm ở đợt này
 Ngày: 24/12/2026
+Sửa câu (25/12/2026, theo C05-S18 AC7 đã sửa ở PR #322): §1 "Sửa chồng" nói cả hai lần sửa hoàn tác được, sai với ADR-002 §8 bước 3. Sửa cho khớp: chỉ lần sửa sau cùng hoàn tác được. Không đổi hành vi hay hợp đồng.
 Nguồn: [issue #232](https://github.com/ducleo0/kitbase/issues/232) (product owner chọn bảng lưới, sửa trên ô, side panel, khung kiểu Twenty từ 768px); nền `758203cef79fd38db75a6dd031b67e763f70defc`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §8/§10/§11, [ADR-009](ADR-009-truy-van-api-doc.md) §3/§6/G5/G6/G7, [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §1–§6.1/§8, [ADR-021](ADR-021-truong-workspace-tu-them.md) §4, [ADR-023](ADR-023-nang-cap-sao-luu-khoi-phuc-tu-host.md) · C05 brief Q4, N48.
 
@@ -49,7 +50,7 @@ Khi người dùng xác nhận ô (Enter, rời ô, chọn trong picker):
 - Thành công: đọc lại **đúng dòng đó** bằng cùng truy vấn với `ids: [id]` (một lượt đọc), giữ dòng tại chỗ. Thứ tự sắp, bộ lọc và tổng số cập nhật ở lần làm mới tiếp theo theo G7, để dòng không nhảy khỏi tầm mắt. Toast Hoàn tác dùng `runId` của lần chạy.
 - Lỗi: ô giữ giá trị người dùng vừa gõ và hiện lỗi tại ô, chọn câu theo ADR-019 §8.1 (mã nghiệp vụ → `fieldCodes` → câu chung). Lỗi có `reference` (SĐT trùng) đọc tên theo §4. Lỗi không gắn được vào ô hiện ở banner.
 - Hoàn tác: `undo(runId)` theo ADR-002 §8. Nếu bản ghi đã bị sửa tiếp (kể cả ô khác), hoàn tác bị từ chối với lý do, không ghi đè.
-- **Sửa chồng (N48 giữ nguyên):** không so `revision`. Hai người sửa cùng một ô thì người lưu sau thắng; vì chỉ gửi ô đã đổi, các ô khác không bị ghi đè. Cả hai lần đều có nhật ký và hoàn tác.
+- **Sửa chồng (N48 giữ nguyên):** không so `revision`. Hai người sửa cùng một ô thì người lưu sau thắng; vì chỉ gửi ô đã đổi, các ô khác không bị ghi đè. Cả hai lần đều có nhật ký. Chỉ **lần sửa sau cùng** hoàn tác được; hoàn tác lần trước bị từ chối kèm lý do (giá trị hiện tại của ô khác giá trị "sau" của lần đó, ADR-002 §8 bước 3), không ghi đè lần sửa sau.
 - Trường workspace tự thêm (ADR-021) sửa trên ô qua input `custom` của cùng lệnh, khi ADR-021 được hiện thực; ADR này không thêm gì cho phần đó.
 - Agent không đổi: agent vẫn chạy thử và ra bản nháp (ADR-002).
 
