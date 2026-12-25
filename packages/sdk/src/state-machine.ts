@@ -30,6 +30,23 @@ export type StateMachineDef = z.infer<typeof stateMachineSchema>;
 /** Most columns a board may show: one count and one page query per column fit a 20-query batch. */
 export const boardColumnLimit = 19;
 
+/**
+ * Name of the machine a view moves with, or undefined. A kanban board
+ * (ADR-019 §2) and a list with a status cell (ADR-024 §2) make the machine
+ * active; on any other view `moveWith` stays inert metadata.
+ */
+export function movingMachineName(view: {
+  readonly kind?: unknown;
+  readonly moveWith?: unknown;
+}): string | undefined {
+  const prefix = 'stateMachine:';
+  return (view.kind === 'kanban' || view.kind === 'list') &&
+    typeof view.moveWith === 'string' &&
+    view.moveWith.startsWith(prefix)
+    ? view.moveWith.slice(prefix.length)
+    : undefined;
+}
+
 type Config = Readonly<Record<string, unknown>>;
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -91,13 +108,18 @@ interface CommandShape {
   readonly inverse: { readonly kind: string };
 }
 
-/** Problems of a machine referenced by a board's `moveWith`, as `[path, detail]`. */
+/** Problems of a machine referenced by a board's or list's `moveWith`, as `[path, detail]`. */
 export function stateMachineProblems(
   machine: string,
   value: unknown,
   context: {
     moduleId: string;
-    view: { entity: string; groupBy?: string | undefined };
+    view: {
+      entity: string;
+      kind?: string | undefined;
+      groupBy?: string | undefined;
+      columns?: readonly string[] | undefined;
+    };
     columns: Readonly<
       Record<
         string,
@@ -123,10 +145,18 @@ export function stateMachineProblems(
   if (!parsed.success) return [[path, 'invalid state machine definition']];
   const definition = parsed.data;
   const problems: [string, string][] = [];
-  if (definition.entity !== context.view.entity)
-    problems.push([`${path}.entity`, 'must match the board entity']);
-  if (definition.field !== context.view.groupBy)
-    problems.push([`${path}.field`, 'must match the board groupBy']);
+  if (context.view.kind === 'list') {
+    // ADR-024 §2: the list shows the state in a column; no groupBy, no cap.
+    if (definition.entity !== context.view.entity)
+      problems.push([`${path}.entity`, 'must match the list entity']);
+    if (!context.view.columns?.includes(definition.field))
+      problems.push([`${path}.field`, 'must be a column of the list']);
+  } else {
+    if (definition.entity !== context.view.entity)
+      problems.push([`${path}.entity`, 'must match the board entity']);
+    if (definition.field !== context.view.groupBy)
+      problems.push([`${path}.field`, 'must match the board groupBy']);
+  }
   const column = context.columns[definition.field];
   const values = column?.kind === 'enum' ? (column.enumValues ?? []) : [];
   if (!values.length) problems.push([`${path}.field`, 'requires enum column']);
