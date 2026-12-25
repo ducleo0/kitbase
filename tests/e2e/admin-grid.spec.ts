@@ -148,8 +148,8 @@ test('C05-S15 AC1-4: grid, resize and Cột menu persist in this browser', async
     .poll(async () => (await heads(page)).map((text) => text.trim()))
     .toEqual([
       vi['contacts.field.name'],
-      vi['contacts.field.note'],
       vi['contacts.field.email'],
+      vi['contacts.field.note'],
     ]);
   await expect(page.locator('.collection-row').first()).toContainText(
     'Ghi chú ẩn',
