@@ -68,7 +68,7 @@ export const tasksCommands = [
 ] as const;
 export const tasksManifest = defineModule({
   id: 'tasks',
-  version: '4.3.0',
+  version: '4.4.0',
   labelKey: 'tasks.module.label',
   dependsOn: { contacts: '^1.0.0' },
   permissions: [
@@ -80,6 +80,8 @@ export const tasksManifest = defineModule({
       labelKey: 'tasks.module.label',
       titleField: 'title',
       aggregateRoot: true,
+      // ADR-021 §3: workspaces may add their own fields (C16).
+      custom: true,
       columns: {
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },

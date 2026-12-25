@@ -1,6 +1,7 @@
 import { defineCommand } from '@kitbase/sdk';
 import type { DB } from '../database.js';
 import {
+  contactEntity,
   contactsCommandNames,
   contactsEventNames,
   contactsPermissions,
@@ -39,6 +40,10 @@ export const createContact = defineCommand<
   async handler(ctx, input) {
     const contactId = ctx.newId();
     if (input.phone) await assertPhoneAvailable(ctx, input.phone, contactId);
+    const custom =
+      input.custom === undefined
+        ? {}
+        : (await ctx.customFields(contactEntity)).write({}, input.custom);
     const now = ctx.now();
     await ctx.db
       .insertInto('contacts.contact')
@@ -49,6 +54,7 @@ export const createContact = defineCommand<
         phone: input.phone,
         email: input.email,
         note: input.note,
+        custom: JSON.stringify(custom),
         revision: 1,
         created_at: now,
         updated_at: now,

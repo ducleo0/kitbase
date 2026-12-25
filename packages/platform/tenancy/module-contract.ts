@@ -30,6 +30,9 @@ export async function inspectModuleContract(
       actual.set(column.table_name, new Set());
     actual.get(column.table_name)?.add(column.column_name);
   }
+  const customModule = Object.values(manifest.tables).some(
+    (table) => table.custom,
+  );
   for (const table of new Set([
     ...actual.keys(),
     ...Object.keys(manifest.tables),
@@ -44,7 +47,12 @@ export async function inspectModuleContract(
       ...(deployed ?? []),
       ...Object.keys(declared?.columns ?? {}),
     ])) {
-      if (!declared?.columns[column] && column !== 'search_text')
+      // ADR-021 §3: `custom` is never a declared column; its snapshot keeps it too.
+      if (
+        !declared?.columns[column] &&
+        column !== 'search_text' &&
+        !(column === 'custom' && customModule)
+      )
         errors.push(
           `${manifest.id}.${table}.${column}: missing column metadata`,
         );
@@ -78,6 +86,44 @@ export async function inspectModuleContract(
     join pg_class ix on ix.oid=i.indexrelid join pg_am am on am.oid=ix.relam
     where n.nspname=${manifest.id} and i.indisvalid and i.indisready and i.indpred is null
   `.execute(db);
+  // ADR-021 §3: a table declaring `custom` has the jsonb object column, its
+  // validated size check and a GIN index with the default jsonb_ops.
+  for (const [table, declared] of Object.entries(manifest.tables)) {
+    if (!declared.custom) continue;
+    const column = await sql<{ type: string; not_null: boolean }>`
+      select format_type(a.atttypid, a.atttypmod) as type, a.attnotnull as not_null
+      from pg_attribute a join pg_class c on c.oid=a.attrelid
+      join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname=${manifest.id} and c.relname=${table} and a.attname='custom' and not a.attisdropped
+    `.execute(db);
+    const checks = await sql<{ definition: string }>`
+      select pg_get_constraintdef(k.oid) as definition from pg_constraint k
+      join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname=${manifest.id} and c.relname=${table} and k.contype='c' and k.convalidated
+    `.execute(db);
+    const entity = `${manifest.id}.${table}`;
+    if (column.rows[0]?.type !== 'jsonb' || !column.rows[0].not_null)
+      errors.push(`${entity}.custom: requires jsonb NOT NULL column`);
+    if (
+      !checks.rows.some(
+        ({ definition }) =>
+          definition.includes("jsonb_typeof(custom) = 'object'::text") &&
+          definition.includes('octet_length((custom)::text) <= 16384'),
+      )
+    )
+      errors.push(`${entity}.custom: requires validated object size check`);
+    if (
+      !indexes.rows.some(
+        (index) =>
+          index.table_name === table &&
+          index.method === 'gin' &&
+          index.columns.length === 1 &&
+          index.columns[0] === 'custom' &&
+          index.opclasses[0] === 'jsonb_ops',
+      )
+    )
+      errors.push(`${entity}.custom: requires GIN index (custom jsonb_ops)`);
+  }
   for (const query of manifest.queries) {
     const collection = query.collection;
     if (!collection) continue;
