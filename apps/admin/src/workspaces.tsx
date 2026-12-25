@@ -40,11 +40,18 @@ import { applicationsSchema } from '../../../packages/sdk/src/applications.js';
 const metadataLabel = (key: string) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key] ?? vi['admin.list'];
 type SchemaModule = WorkspaceSchema['modules'][number];
-/** Views that get a sidebar entry; a board without a list still gets one. */
+/**
+ * Views that get a sidebar entry; a board without a list still gets one. An
+ * entity with several readable lists (ADR-026 §1: with and without cost) gets
+ * one entry, the first list, which is also the one its page opens.
+ */
 function navigationViews(module: SchemaModule) {
   return module.views.filter(
-    (view) =>
-      view.kind === 'list' ||
+    (view, index) =>
+      (view.kind === 'list' &&
+        module.views.findIndex(
+          (other) => other.kind === 'list' && other.entity === view.entity,
+        ) === index) ||
       (view.kind === 'kanban' &&
         !module.views.some(
           (other) => other.kind === 'list' && other.entity === view.entity,

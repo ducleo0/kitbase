@@ -48,6 +48,7 @@ export const moduleIconNames = [
   'settings',
   'monitor-smartphone',
   'file-pen-line',
+  'shopping-bag',
 ] as const;
 export type ModuleIconName = (typeof moduleIconNames)[number];
 

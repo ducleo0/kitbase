@@ -112,6 +112,18 @@ importers:
         specifier: ^12.2.1
         version: 12.2.1(supports-color@7.2.0)
 
+  packages/modules/catalog:
+    dependencies:
+      '@kitbase/sdk':
+        specifier: workspace:*
+        version: link:../../sdk
+      kysely:
+        specifier: ~0.29.7
+        version: 0.29.7
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/modules/contacts:
     dependencies:
       '@kitbase/sdk':
