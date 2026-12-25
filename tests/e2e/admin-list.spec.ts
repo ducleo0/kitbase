@@ -159,7 +159,8 @@ test('C05-S06 list pages, private debounced search, memory, states and refresh',
   const beforeDetail = calls;
   await rows.last().scrollIntoViewIfNeeded();
   const scroll = await page.evaluate(() => window.scrollY);
-  await rows.last().click();
+  // C05-S17: the name cell opens the quick view from 768px; the row edge opens the page.
+  await rows.last().click({ position: { x: 2, y: 2 } });
   await page
     .getByRole('button', { name: vi['admin.back'], exact: true })
     .click();

@@ -286,6 +286,7 @@ export function CollectionList({
   icon,
   onCreate,
   onOpen,
+  onQuick,
   onBoard,
 }: {
   workspaceId: string;
@@ -298,6 +299,8 @@ export function CollectionList({
   memories: Map<string, ListMemory>;
   onCreate?: (() => void) | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  // C05-S17: from 768px the name cell opens the quick-view panel instead.
+  onQuick?: ((id: string) => void) | undefined;
   // C05-S11: the same entity has a board view.
   onBoard?: (() => void) | undefined;
 }) {
@@ -515,10 +518,15 @@ export function CollectionList({
       { namedFilter, filter, sort },
       urlDefinition(view),
     );
+    // C05-S17: the quick-view panel owns the `open` parameter; keep it.
+    const open = new URLSearchParams(window.location.search).get('open');
+    const params = new URLSearchParams(text);
+    if (open) params.set('open', open);
+    const next = params.toString();
     window.history.replaceState(
       window.history.state,
       '',
-      `${window.location.pathname}${text ? `?${text}` : ''}`,
+      `${window.location.pathname}${next ? `?${next}` : ''}`,
     );
   }, [filter, namedFilter, sort]);
   useEffect(() => {
@@ -1255,7 +1263,23 @@ export function CollectionList({
                   <button
                     className="collection-row"
                     key={typeof row.id === 'string' ? row.id : index}
-                    onClick={() => {
+                    data-row-id={
+                      typeof row.id === 'string' ? row.id : undefined
+                    }
+                    onClick={(event) => {
+                      if (
+                        onQuick &&
+                        typeof row.id === 'string' &&
+                        window.matchMedia('(min-width: 768px)').matches &&
+                        // Name cell, or Enter on the focused row (detail 0).
+                        (event.detail === 0 ||
+                          (event.target as HTMLElement).closest(
+                            '.collection-title',
+                          ))
+                      ) {
+                        onQuick(row.id);
+                        return;
+                      }
                       inDetail.current = true;
                       state.current.scroll = window.scrollY;
                       if (onOpen && typeof row.id === 'string') {

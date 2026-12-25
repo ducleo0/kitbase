@@ -288,7 +288,8 @@ test('C05-S11 AC8 second module: S06 list and S08 detail from its manifest', asy
   await expect(rows).toHaveCount(30);
   await expectNoOverflow(page);
   // S08.1: title, field pairs, call/copy and mail/copy.
-  await rows.first().click();
+  // C05-S17: the name cell opens the quick view from 768px; the row edge opens the page.
+  await rows.first().click({ position: { x: 2, y: 2 } });
   await expect(page).toHaveURL(new RegExp(`/collections/${entity}/${id(1)}$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Phiếu 01');
   await expect(page.locator('a[href="tel:0901234567"]')).toBeVisible();
