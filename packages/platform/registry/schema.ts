@@ -6,7 +6,13 @@ import {
   type CollectionContext,
 } from '../../sdk/src/query.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
-import { adminFormFields } from '../../sdk/src/admin-form.js';
+import {
+  adminFormFields,
+  adminFormLineFields,
+  adminQuoteColumns,
+  adminQuoteInputs,
+  type AdminFormField,
+} from '../../sdk/src/admin-form.js';
 import {
   stateMachineSchema,
   transitionEnabled,
@@ -20,6 +26,87 @@ import {
 } from '../../sdk/src/workspace-schema.js';
 
 type View = NonNullable<ModuleManifest['admin']>['views'][number];
+type Table = ModuleManifest['tables'][string];
+/** Form field metadata with enum labels keyed `<entity>.<column>.<value>`. */
+const labelledFields = (entity: string, fields: readonly AdminFormField[]) =>
+  fields.map(({ enumValues, ...field }) => ({
+    ...field,
+    ...(enumValues
+      ? {
+          enumLabels: Object.fromEntries(
+            enumValues.map((value) => [
+              value,
+              `${entity}.${field.field}.${value}`,
+            ]),
+          ),
+        }
+      : {}),
+  }));
+const quoteColumns = (table: Table | undefined, fields: readonly string[]) =>
+  fields.map((field) => {
+    const column = table?.columns[field];
+    return {
+      field,
+      kind: column?.kind ?? 'text',
+      ...(column?.labelKey ? { labelKey: column.labelKey } : {}),
+    };
+  });
+/**
+ * ADR-026 §6.1, §6.2: line and quote metadata of a form. Lines need the line
+ * query on edit; quote metadata is omitted when the actor may not run it.
+ */
+function documentFormMetadata(
+  module: ModuleManifest,
+  view: View,
+  command: ModuleManifest['commands'][number],
+  allowed: (permission: string) => boolean,
+) {
+  const form = view.form;
+  const lines = form?.lines;
+  const lineTable = lines
+    ? module.tables[lines.entity.split('.')[1] ?? '']
+    : undefined;
+  const quote = form?.quote
+    ? module.queries.find(
+        (candidate) =>
+          candidate.name === form.quote && allowed(candidate.permission),
+      )
+    : undefined;
+  const columns = quote ? adminQuoteColumns(quote) : undefined;
+  return {
+    ...(lines && lineTable
+      ? {
+          lines: {
+            input: lines.input,
+            entity: lines.entity,
+            labelKey: lineTable.labelKey,
+            query: lines.query,
+            parentColumn: lines.parentColumn,
+            lineIdInput: lines.lineIdInput,
+            min: lines.min,
+            max: lines.max,
+            fields: labelledFields(
+              lines.entity,
+              adminFormLineFields(view, lineTable.columns, command),
+            ),
+          },
+        }
+      : {}),
+    ...(quote && columns
+      ? {
+          quote: {
+            query: quote.name,
+            inputs: adminQuoteInputs(quote),
+            values: quoteColumns(
+              module.tables[view.entity.split('.')[1] ?? ''],
+              columns.values,
+            ),
+            lineValues: quoteColumns(lineTable, columns.lineValues),
+          },
+        }
+      : {}),
+  };
+}
 /**
  * Board columns in enum order and the transitions this actor may run now:
  * command permitted and optional switch on (ADR-019 §2). A reader keeps the
@@ -96,6 +183,14 @@ export function workspaceSchema(
             module.commands.some(
               (command) =>
                 command.name === view.command && allowed(command.permission),
+            )) &&
+          // An edit form with lines loads them with the line query.
+          (view.form?.mode !== 'edit' ||
+            !view.form.lines ||
+            module.queries.some(
+              (query) =>
+                query.name === view.form?.lines?.query &&
+                allowed(query.permission),
             )),
       )
       .map((view) => ({
@@ -116,23 +211,14 @@ export function workspaceSchema(
               if (!command || !table) return {};
               return {
                 form: {
+                  ...(view.form.key ? { key: view.form.key } : {}),
                   ...(view.form.idInput ? { idInput: view.form.idInput } : {}),
                   idOutput: view.form.idOutput,
-                  fields: adminFormFields(view, table.columns, command).map(
-                    ({ enumValues, ...field }) => ({
-                      ...field,
-                      ...(enumValues
-                        ? {
-                            enumLabels: Object.fromEntries(
-                              enumValues.map((value) => [
-                                value,
-                                `${view.entity}.${field.field}.${value}`,
-                              ]),
-                            ),
-                          }
-                        : {}),
-                    }),
+                  fields: labelledFields(
+                    view.entity,
+                    adminFormFields(view, table.columns, command),
                   ),
+                  ...documentFormMetadata(module, view, command, allowed),
                 },
               };
             })()

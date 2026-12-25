@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P3 · form có dòng con và tính thử
+
+- `contract-check` (ADR-026 §6.6): form nhận diện bằng `entity + mode + key` khi có `key`, form không `key` giữ nhận diện cũ. Minor: form có `key` mới, thêm `quote`, thêm ô `lines.fields` cùng binding, tăng `max`. Major: bỏ/đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, `lines.query`, `min`, binding dòng, `quote` đã có; giảm `max`; thêm `lines` vào form đã có.
+- Chi tiết từ chối (ADR-026 §6.5): `details.field` nhận đường dẫn dòng `<lines>.<i>` và `<lines>.<i>.<input>`; `fieldCodes` thêm khoá cấp dòng từ lỗi schema, không sâu hơn. Khoá cấp đầu giữ như cũ.
+- `platform.get_workspace_schema`: form sửa có dòng chỉ hiện khi actor đọc được `lines.query`; `quote` chỉ có khi actor chạy được truy vấn tính thử. Không migration, không đổi lệnh, sự kiện.
+
 ## C16-S01 · platform 1.4.0 · trường tự thêm: định nghĩa
 
 - Migration `0024_custom_field`: bảng `platform.custom_field` (ADR-021 §1 + cột `scale`, `target`, `multiple` của ADR-025 §1, ràng buộc theo `kind`, unique `(workspace_id, entity, key)`, index theo thực thể và theo `target` của Relation) và `platform.custom_field_snapshot`. Cả hai có `workspace_id`, RLS, guard lệnh, nhật ký; danh sách ngoại lệ schema `platform` của `register_business_table` thêm hai bảng (theo cách `0010_registry.sql`). Cột nhật ký: `entity`, `key`, `kind`, `status`, `revision`, `target`, `multiple`, `scale`; nhãn và lựa chọn không vào nhật ký, hoàn tác lấy từ snapshot.
