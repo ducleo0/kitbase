@@ -170,16 +170,34 @@ describe('module public manifests', () => {
     expect(() =>
       createModuleRegistry([{ ...manifest, stateMachines: {} }]),
     ).not.toThrow();
+    // A detail view does not move: its machine stays inert metadata. Since
+    // ADR-024 §2 a list moving with it makes it active (C05-S19).
     const withMachine = {
       ...manifest,
       stateMachines: { status: { description: 'declaration only' } },
       admin: {
         views: [
-          { ...manifest.admin.views[0], moveWith: 'stateMachine:status' },
+          {
+            ...manifest.admin.views[0],
+            kind: 'detail' as const,
+            moveWith: 'stateMachine:status',
+          },
         ],
       },
     };
     expect(() => createModuleRegistry([withMachine])).not.toThrow();
+    expect(() =>
+      createModuleRegistry([
+        {
+          ...withMachine,
+          admin: {
+            views: [
+              { ...manifest.admin.views[0], moveWith: 'stateMachine:status' },
+            ],
+          },
+        },
+      ]),
+    ).toThrow(/sample.*stateMachines\.status.*invalid state machine/s);
     expect(() =>
       createModuleRegistry([{ ...withMachine, stateMachines: {} }]),
     ).toThrow(/sample.*moveWith.*status/s);

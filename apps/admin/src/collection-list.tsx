@@ -41,8 +41,16 @@ import {
   encodeListUrl,
   type UrlDefinition,
 } from './list-url.js';
-import { cellEditing, outOfOrder, rowQueries } from './cell-edit.js';
+import {
+  cellEditing,
+  outOfOrder,
+  rowMoves,
+  rowQueries,
+  type RowMove,
+} from './cell-edit.js';
 import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
+import { StatusCell } from './status-cell.js';
+import { edgeInput } from './form-actions.js';
 import { SavedToast } from './saved-toast.js';
 import {
   customColumn,
@@ -290,6 +298,18 @@ const urlDefinition = (view: View): UrlDefinition => ({
   sorts: (view.sorts ?? []).map((item) => item.field),
 });
 
+/** ADR-026 §6.3: an edge whose action form the list asks its host to open. */
+export interface RowAction {
+  form: View;
+  /** Id, target and source: filled by the admin, never shown. */
+  fixed: Record<string, string>;
+  row: Row;
+  /** `titleField` value of the row, for the dialog's `{code}`/`{name}`. */
+  title: string;
+  onCancel: () => void;
+  onSaved: (runId: string) => void;
+}
+
 export function CollectionList({
   workspaceId,
   owner,
@@ -306,6 +326,7 @@ export function CollectionList({
   onOpenRecord,
   changed,
   canManageFields,
+  renderAction,
 }: {
   workspaceId: string;
   /** Person key for the browser-only column settings (ADR-024 §4). */
@@ -329,6 +350,8 @@ export function CollectionList({
   changed?: { id: string; n: number } | undefined;
   /** C16-S05: holds `platform.manage_custom_fields` (the Chủ). */
   canManageFields?: boolean | undefined;
+  /** C05-S19: renders the action form of a status edge (ADR-026 §6.3). */
+  renderAction?: ((action: RowAction) => ReactNode) | undefined;
 }) {
   const key = `${workspaceId}/${view.entity}`;
   const [memory, setMemory] = useState<ListMemory>(
@@ -440,6 +463,15 @@ export function CollectionList({
   const editing = schema
     ? cellEditing(view, resolved.all, editForm, wide)
     : undefined;
+  // C05-S19: the status cell of a list that moves with a machine.
+  const moves = schema ? rowMoves(view, wide) : undefined;
+  const [action, setAction] = useState<{
+    form: View;
+    move: RowMove;
+    row: Row;
+    from: string;
+    to: string;
+  }>();
   const [outside, setOutside] = useState<ReadonlySet<string>>(new Set());
   const [moved, setMoved] = useState(false);
   const [problem, setProblem] = useState<CellProblem>();
@@ -1487,12 +1519,13 @@ export function CollectionList({
               </div>
               <div className="collection-rows">
                 {memory.rows.map((row, index) =>
-                  editing && schema ? (
+                  (editing || moves) && schema ? (
                     <CellRow
                       key={typeof row.id === 'string' ? row.id : index}
                       workspaceId={workspaceId}
                       schema={schema}
                       editing={editing}
+                      moves={moves}
                       view={view}
                       columns={columns}
                       title={title}
@@ -1527,6 +1560,26 @@ export function CollectionList({
                         });
                       }}
                       onProblem={setProblem}
+                      onForm={(move, from, to) => {
+                        const form = schema.modules
+                          .flatMap((module) => module.views)
+                          .find(
+                            (candidate) =>
+                              candidate.kind === 'form' &&
+                              candidate.entity === view.entity &&
+                              candidate.formMode === 'action' &&
+                              candidate.form?.key === move.form,
+                          );
+                        setProblem(undefined);
+                        if (!form || !renderAction) {
+                          setProblem({
+                            kind: 'banner',
+                            text: vi['admin.transition_denied'],
+                          });
+                          return;
+                        }
+                        setAction({ form, move, row, from, to });
+                      }}
                       onOpen={(entity, id) => {
                         inDetail.current = true;
                         state.current.scroll = window.scrollY;
@@ -1597,6 +1650,53 @@ export function CollectionList({
           </Button>
         )}
       </div>
+      {action &&
+        renderAction?.({
+          form: action.form,
+          fixed: edgeInput(
+            action.move,
+            typeof action.row.id === 'string' ? action.row.id : '',
+            action.from,
+            action.to,
+          ),
+          row: action.row,
+          title: title ? formatAdminValue(title, action.row) : '',
+          onCancel: () => {
+            // Closing the form sends nothing; the row keeps its state and
+            // focus goes back to its status cell once the dialog is gone.
+            const id = action.row.id;
+            setAction(undefined);
+            if (typeof id === 'string')
+              window.setTimeout(() => {
+                document
+                  .querySelector<HTMLElement>(
+                    `[data-cell-id="${id}"][data-cell="${moves?.field ?? ''}"]`,
+                  )
+                  ?.focus();
+              }, 0);
+          },
+          onSaved: (runId) => {
+            const { row, to } = action;
+            const id = typeof row.id === 'string' ? row.id : '';
+            setAction(undefined);
+            const shown = { ...row, [moves?.field ?? '']: to };
+            void rereadRow(id, shown).then(() => {
+              const status = view.columns?.find(
+                (column) => column.field === moves?.field,
+              );
+              const name = title ? formatAdminValue(title, shown) : '—';
+              setCellToast({
+                runId,
+                id,
+                text: fill(vi['admin.cell_saved'], {
+                  field: adminLabel(status?.labelKey),
+                  name,
+                }),
+                name,
+              });
+            });
+          },
+        })}
       {cellToast && schema && (
         <SavedToast
           key={cellToast.runId}
@@ -1660,11 +1760,12 @@ function CustomHead({
   );
 }
 
-/** One grid row whose cells edit in place (C05-S18, T5–T8). */
+/** One grid row whose cells edit in place (C05-S18, T5–T8; C05-S19). */
 function CellRow({
   workspaceId,
   schema,
   editing,
+  moves,
   view,
   columns,
   title,
@@ -1674,11 +1775,14 @@ function CellRow({
   onOpenPage,
   onSaved,
   onProblem,
+  onForm,
   onOpen,
 }: {
   workspaceId: string;
   schema: WorkspaceSchema;
-  editing: NonNullable<ReturnType<typeof cellEditing>>;
+  editing: ReturnType<typeof cellEditing>;
+  /** C05-S19: the status cell's moves (ADR-024 §2). */
+  moves: ReturnType<typeof rowMoves>;
   view: View;
   columns: Column[];
   title: Column | undefined;
@@ -1690,6 +1794,7 @@ function CellRow({
   onOpenPage: () => void;
   onSaved: (runId: string, column: Column, shown: Row) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
+  onForm: (move: RowMove, from: string, to: string) => void;
   onOpen: (entity: string, id: string) => void;
 }) {
   const mark = outside ? (
@@ -1709,7 +1814,7 @@ function CellRow({
       }}
     >
       {columns.map((column) => {
-        const field = editing.fields.get(column.field);
+        const field = editing?.fields.get(column.field);
         const isTitle = column === title;
         const cls = isTitle
           ? 'collection-title'
@@ -1718,7 +1823,25 @@ function CellRow({
             : isNumberKind(column.kind)
               ? 'collection-number'
               : '';
-        if (field)
+        // ADR-024 §2: the machine's column changes only through its edges.
+        if (moves && column.field === moves.field && !isTitle)
+          return (
+            <StatusCell
+              key={column.field}
+              workspaceId={workspaceId}
+              moves={moves}
+              row={row}
+              label={adminLabel(column.labelKey)}
+              text={formatAdminValue(column, row)}
+              enumLabels={column.enumLabels ?? {}}
+              className={cls}
+              render={(shown) => <AdminValue column={column} row={shown} />}
+              onSaved={(runId, shown) => onSaved(runId, column, shown)}
+              onProblem={onProblem}
+              onForm={onForm}
+            />
+          );
+        if (field && editing)
           return (
             <EditableCell
               key={column.field}

@@ -85,7 +85,9 @@ test('C16-S05 AC1, AC2: kind list, form, new column at the end, undo', async ({
     vi['admin.kind.datetime'],
   ]);
   await list.getByRole('textbox').fill('');
-  await list.getByRole('button', { name: vi['admin.kind.text'] }).click();
+  await list
+    .getByRole('button', { name: vi['admin.kind.text'], exact: true })
+    .click();
 
   // AC2: Text field "Ngày sinh nhật" lands at the end, focus on its title.
   const form = page.getByRole('dialog', { name: vi['admin.add_field'] });
@@ -118,7 +120,9 @@ test('C16-S05 AC1, AC2: kind list, form, new column at the end, undo', async ({
 
   // Select with a colour, Number with decimals, Relation target and one/many.
   await page.getByRole('button', { name: vi['admin.add_field'] }).click();
-  await page.getByRole('button', { name: vi['admin.kind.enum'] }).click();
+  await page
+    .getByRole('button', { name: vi['admin.kind.enum'], exact: true })
+    .click();
   const select = page.getByRole('dialog', { name: vi['admin.add_field'] });
   await select.getByLabel(vi['admin.field_name']).fill('Hạng');
   await select
@@ -138,7 +142,9 @@ test('C16-S05 AC1, AC2: kind list, form, new column at the end, undo', async ({
   await expect(head(page, 'Hạng')).toBeVisible();
 
   await page.getByRole('button', { name: vi['admin.add_field'] }).click();
-  await page.getByRole('button', { name: vi['admin.kind.number'] }).click();
+  await page
+    .getByRole('button', { name: vi['admin.kind.number'], exact: true })
+    .click();
   const number = page.getByRole('dialog', { name: vi['admin.add_field'] });
   await expect(number.getByText('1.234,5679')).toBeVisible();
   await number.getByLabel(vi['admin.field_name']).fill('Điểm');
@@ -147,7 +153,9 @@ test('C16-S05 AC1, AC2: kind list, form, new column at the end, undo', async ({
   await expect(head(page, 'Điểm')).toBeVisible();
 
   await page.getByRole('button', { name: vi['admin.add_field'] }).click();
-  await page.getByRole('button', { name: vi['admin.kind.relation'] }).click();
+  await page
+    .getByRole('button', { name: vi['admin.kind.relation'], exact: true })
+    .click();
   const relation = page.getByRole('dialog', { name: vi['admin.add_field'] });
   await expect(relation.getByText(vi['admin.relation_target'])).toBeVisible();
   await expect(relation.getByText(vi['admin.relation_one'])).toBeVisible();
@@ -165,7 +173,9 @@ test('C16-S05 AC4: field errors, offline, no close on outside click', async ({
   await page.goto(listUrl(workspaceId));
   await expect(page.locator('.collection-row').first()).toBeVisible();
   await page.getByRole('button', { name: vi['admin.add_field'] }).click();
-  await page.getByRole('button', { name: vi['admin.kind.text'] }).click();
+  await page
+    .getByRole('button', { name: vi['admin.kind.text'], exact: true })
+    .click();
   const form = page.getByRole('dialog', { name: vi['admin.add_field'] });
   const name = form.getByLabel(vi['admin.field_name']);
 
@@ -211,7 +221,9 @@ test('C16-S05 AC4: select without an option is refused under the list', async ({
   await page.goto(listUrl(workspaceId));
   await expect(page.locator('.collection-row').first()).toBeVisible();
   await page.getByRole('button', { name: vi['admin.add_field'] }).click();
-  await page.getByRole('button', { name: vi['admin.kind.enum'] }).click();
+  await page
+    .getByRole('button', { name: vi['admin.kind.enum'], exact: true })
+    .click();
   const form = page.getByRole('dialog', { name: vi['admin.add_field'] });
   await form.getByLabel(vi['admin.field_name']).fill('Hạng');
   await form.getByRole('button', { name: vi['admin.add_field'] }).click();
@@ -250,7 +262,7 @@ test('C16-S05 AC4: 30 fields open the limit message, not the kind list', async (
     page.getByText(vi['admin.field_limit'].replace('{max}', '30')),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: vi['admin.kind.text'] }),
+    page.getByRole('button', { name: vi['admin.kind.text'], exact: true }),
   ).toBeHidden();
   await page.getByRole('button', { name: vi['common.close'] }).click();
   await expectNoOverflow(page);

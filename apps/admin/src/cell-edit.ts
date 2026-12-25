@@ -249,6 +249,51 @@ export function cellRejection(
   return { at: 'banner', text: known ?? vi['admin.save_error'] };
 }
 
+type Board = NonNullable<View['board']>;
+/** One edge of the machine a list moves with (ADR-024 §2). */
+export type RowMove = Board['transitions'][number];
+export interface RowMoves {
+  /** The state column; its cell opens the menu of moves. */
+  field: string;
+  transitions: readonly RowMove[];
+}
+
+/**
+ * C05-S19 (ADR-024 §2): the status cell of a list that declares `moveWith`.
+ * The metadata already keeps only edges this actor may run under the
+ * effective configuration; none at all (a reader) leaves the cell read-only,
+ * as does a list without `moveWith` (AC6). From 768px only, like §1.
+ */
+export function rowMoves(view: View, wide: boolean): RowMoves | undefined {
+  const board = view.board;
+  if (!wide || view.kind !== 'list' || !board?.transitions.length)
+    return undefined;
+  return { field: board.field, transitions: board.transitions };
+}
+
+/** Edges leaving the row's current state, in manifest order. */
+export const movesFrom = (moves: RowMoves, from: unknown): RowMove[] =>
+  typeof from === 'string'
+    ? moves.transitions.filter((move) => move.from === from)
+    : [];
+
+/**
+ * AC3: the command refused the edge itself (a target it does not allow, or
+ * a source that is no longer the record's state). Those rejections point at
+ * the target or source input; anything else is not about the move.
+ */
+export function moveDenied(result: Rejected, move: RowMove): boolean {
+  const inputs = new Set([move.toInput, move.expectedFromInput]);
+  const details = result.details;
+  return (
+    (details?.field !== undefined && inputs.has(details.field)) ||
+    (details?.paths ?? []).some((path) =>
+      inputs.has(path.split('.')[0] ?? ''),
+    ) ||
+    Object.keys(details?.fieldCodes ?? {}).some((input) => inputs.has(input))
+  );
+}
+
 interface Criteria {
   q?: string | undefined;
   filter?: Record<string, unknown> | undefined;

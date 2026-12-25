@@ -410,9 +410,14 @@ test('C05-S18 AC1, AC4, AC9: Công việc cells; a saved row stays, marked outsi
   await page.goto(`/w/${workspaceId}/collections/tasks.task?view=overdue`);
   const row = page.locator('.collection-row').filter({ hasText: 'Gọi khách' });
   await expect(row).toBeVisible();
-  // Status is not in the edit form: read-only on the grid.
-  await expect(row.locator('[data-cell]')).toHaveCount(4);
-  await expect(row.locator('[data-cell="status"]')).toHaveCount(0);
+  // Status is not in the edit form. Since C05-S19 (ADR-024 §2) the list
+  // moves with the status machine: the cell opens the moves menu instead
+  // (tests/e2e/admin-row-status.spec.ts), never a form editor.
+  await expect(row.locator('[data-cell]')).toHaveCount(5);
+  await expect(row.locator('[data-cell="status"]')).toHaveAttribute(
+    'aria-haspopup',
+    'menu',
+  );
 
   // Title: one input; Tab saves.
   const title = row.locator('[data-cell="title"]');
