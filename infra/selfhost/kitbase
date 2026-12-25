@@ -356,8 +356,9 @@ cmd_restore() {
   wait_healthy postgres
 
   # Steps 1-2: every refusal happens here, before anything changes.
-  local started_iso info
+  local started_iso started_epoch info
   started_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  started_epoch="$(date -u +%s)"
   local started=$SECONDS
   info="$(restore_step check "/restore/$name")" || fail "nothing was changed"
   local created_vn created_at data_version installed
@@ -441,6 +442,10 @@ cmd_restore() {
   swapped="$(restore_step swap kitbase_restore "$old")" || restore_abort restore.failed "cannot switch to the restored data"
   trap - INT TERM
   kept="$(info_field kept "$swapped")"
+  # The restored ops_run ends at the backup's time: the backup service counts
+  # missed scheduled times from the restore start, not from then (C14-S03).
+  (umask 077 && printf '%s\n' "$started_epoch" >"$(backup_dir)/.restored-at") 2>/dev/null ||
+    say "kitbase: warning: cannot write $(backup_dir)/.restored-at; the backup service may report scheduled backups missed before the restore" >&2
 
   # Step 10: start, record, then a fresh manual backup as the new reference.
   say "Starting Kitbase on the restored data ..."
