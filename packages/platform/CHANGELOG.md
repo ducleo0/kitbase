@@ -4,6 +4,11 @@
 
 - `platform.get_workspace_schema`: khoá nhãn giá trị enum vẫn là `<entity>.<cột>.<giá trị>`; chỉ khi khoá đó không có trong `copy/vi.md` mà có `<module>.<cột>.<giá trị>` thì dùng khoá module (ví dụ `catalog.status.selling`). Metadata của module hiện có không đổi. Không đổi lệnh, sự kiện, migration.
 
+## C14-S03 · sao lưu theo lịch
+
+- `checkInstallerConfig` nhận thêm `KITBASE_BACKUP_HOURS` (giờ Việt Nam 0–23, cách nhau dấu phẩy, không lặp; mặc định `3`) và `KITBASE_BACKUP_KEEP` (1–999, mặc định `14`), đều không bắt buộc (ADR-023 §6). Sai dạng báo `invalid_format`, giờ lặp báo `invalid_value`; dịch vụ `backup` kiểm cùng luật khi khởi động (`backup.config`).
+- `platform.ops_run` không đổi schema. Dòng `backup` thêm khoá `slot` trong `details` cho lần sao lưu theo lịch, mã mới `backup.missed` (`details.missed` = số lần lỡ), `ops.busy`, `backup.dir_unwritable` cho lần theo lịch. Dòng không ghi được lúc database dừng được giữ ở `<thư mục sao lưu>/.ops_run-pending` và ghi lại khi database chạy lại (kèm `finished_at` gốc). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C14-S02 · khôi phục từ bản sao lưu
 
 - CLI migrate (`apps/api/src/migrate.ts`, lệnh `migrate` của image): thêm thao tác `bootstrap` (tạo role còn thiếu bằng mật khẩu hiện tại và cấp quyền cấp database, không tạo schema, để `pg_restore` nạp bản sao lưu vào database rỗng; `bootstrapDatabase` trong `runner.ts`) và tuỳ chọn `--database <tên>` cho `migrate`, `bootstrap` (cùng máy chủ, cùng đăng nhập, chỉ đổi tên database; tên `[a-z][a-z0-9_]{0,62}`). `reset` không nhận `--database`; tuỳ chọn lạ bị từ chối.
