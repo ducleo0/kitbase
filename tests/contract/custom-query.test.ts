@@ -483,7 +483,9 @@ describe('reading values and metadata (AC1)', () => {
       sortable: boolean;
     }[];
     expect(fields.map((field) => field.key)).toEqual(Object.keys(fieldIds));
+    // C16-S05a AC1: each field carries the id its management commands take.
     expect(fields.find((field) => field.key === 'hang')).toEqual({
+      id: fieldIds.hang,
       key: 'hang',
       kind: 'enum',
       label: 'Hạng',

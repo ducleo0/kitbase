@@ -1,5 +1,10 @@
 # SDK
 
+## C16-S05a · id của trường tự thêm và danh sách trường
+
+- `customFieldMetadata` thêm `id` (uuid, bắt buộc): `fieldId` mà `platform.update_custom_field`, `archive_custom_field`, `restore_custom_field` nhận. Cộng thêm vào `workspaceSchemaOutput`; `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp.
+- `customFieldListItem` (= `customFieldMetadata` + `status: 'active' | 'archived'`), `customFieldListOutput` (`{ fields }`) và kiểu `CustomFieldListItem`: output của truy vấn `platform.list_custom_fields`, admin dùng chung kiểu.
+
 ## K01-P5: khoá hộp lệnh (titleKey, tone, bodyKey, prefill)
 
 - Khối `form` (manifest 1.4, đều tuỳ chọn, #310, ADR-026 §6.3, `module-manifest.md` §3.7): `titleKey` (tiêu đề hộp, chỗ trống `{code}`/`{name}` là giá trị `titleField` của bản ghi nguồn), `bodyKey` (câu hậu quả đầu thân hộp, không chỗ trống), `tone: 'danger'` (giá trị khác bị từ chối), `prefill: Record<input, cột>` (giá trị đầu lấy từ cột của bản ghi nguồn). Bản ghi nguồn là bản ghi đang mở (form `action`) hoặc bản ghi cha (form có `parent`).

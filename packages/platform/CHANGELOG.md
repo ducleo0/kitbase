@@ -1,5 +1,12 @@
 # Thay đổi hợp đồng nền tảng
 
+## C16-S05a · id của trường trong metadata và truy vấn danh sách trường
+
+- `platform.get_workspace_schema`: mỗi phần tử `modules[].customFields[entity]` thêm `id` (uuid của `platform.custom_field`, là `fieldId` của bốn lệnh quản lý trường), cùng điều kiện hiện như các khoá khác (ai đọc được danh sách thực thể, kể cả Nhân viên). Chỉ thêm; vì `id` vào phần chiếu metadata nên `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp (admin và agent tải lại metadata một lần). Sau đó `schemaHash` vẫn chỉ đổi khi định nghĩa đổi. Theo "Làm rõ" 25/12/2026 ở đầu ADR-021 (#269).
+- Truy vấn mới `platform.list_custom_fields` (manifest `platform` 1.5.0): input `{ entity }`, quyền `platform.manage_custom_fields` (`owner_only`, Nhân viên bị `workspace.forbidden`). Output `{ fields }`: trường active (theo `position`, `key`) rồi trường `archived` (theo `key`), mỗi phần tử như metadata thêm `status: 'active' | 'archived'`. Một câu SQL, vai `kitbase_app`, RLS bật (`readAllCustomFields`). `entity` không khai `custom`, không tồn tại hoặc thuộc module đang tắt → `query.invalid_input` với `paths: ['entity']` (cùng quy tắc lệnh §6). `kind` bản này chưa biết bị bỏ qua (§8.4). Không vào `schemaHash`; log chỉ có tên truy vấn, không có nhãn. Truy vấn cần danh sách module đang bật của bộ chạy truy vấn workspace; gọi qua `ctx.query` của lệnh (không có danh sách đó) báo `query.unavailable`.
+- Phép chiếu metadata của một trường tách thành hàm thuần `customFieldMetadataItem` (`fields/metadata.ts`), dùng chung cho metadata và truy vấn mới.
+- Không migration, không lệnh mới, không sự kiện mới, không đổi input của bốn lệnh quản lý trường.
+
 ## C16-S03 · đọc, lọc, sắp theo trường tự thêm
 
 - SDK `collectionInputSchema`/`bindCollectionOutput` nhận `{ custom }` của bảng (ADR-021 §5). Chỉ danh sách trên bảng khai `custom` đổi schema: `filter` nhận thêm khoá `custom.<key>` (`customFilterSchema`: `eq`, `in` 1–20, `isNull`, đánh dấu `pii`), `sort.field` nhận thêm `custom.<key>`, `include.custom`, mỗi item có `custom?: { [key]: string | number | boolean | string[] }` (đánh dấu `pii`). Bộ lọc có tên trong manifest vẫn không tham chiếu được trường tự thêm.
