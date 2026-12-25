@@ -8,6 +8,7 @@ import {
   readHistoryDetail,
 } from './history.js';
 import { previewFingerprint } from './preview.js';
+import { Rejection } from './rejection.js';
 import { checkUndo, loadUndo, UndoRejection, type UndoItem } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
 import { readModuleConfigs } from '../registry/configuration.js';
@@ -134,18 +135,6 @@ export interface CommandBusOptions<Database> {
     workspaceId: string,
     query: ModuleQuery,
   ) => Promise<boolean>;
-}
-class Rejection extends Error {
-  constructor(
-    readonly code: string,
-    readonly paths?: string[],
-    readonly referencedBy?: string[],
-    readonly field?: string,
-    readonly reference?: { entity: string; id: string },
-    readonly fieldCodes?: Record<string, string>,
-  ) {
-    super(code);
-  }
 }
 const inputField = /^[A-Za-z][A-Za-z0-9_]*$/;
 // ADR-026 §6.5: `<lines>.<index>` or `<lines>.<index>.<input>`, never deeper.

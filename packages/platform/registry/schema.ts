@@ -30,7 +30,7 @@ import {
   readCustomFieldsByEntity,
   type CustomFieldDefinition,
 } from '../fields/commands.js';
-import { isSortableCustomKind } from '../fields/query.js';
+import { customFieldMetadataItem } from '../fields/metadata.js';
 
 import { vi } from '../i18n/vi.js';
 
@@ -315,31 +315,7 @@ function customFieldsMetadata(
       (entity) =>
         [
           entity,
-          (definitions.get(entity) ?? []).map((field) => ({
-            key: field.key,
-            kind: field.kind,
-            label: field.label,
-            pii: field.pii,
-            position: field.position,
-            sortable: isSortableCustomKind(field.kind),
-            ...(field.enumValues
-              ? {
-                  enumValues: field.enumValues.map(
-                    ({ value, label, archived, color }) => ({
-                      value,
-                      label,
-                      archived,
-                      color,
-                    }),
-                  ),
-                }
-              : {}),
-            ...(field.scale === undefined ? {} : { scale: field.scale }),
-            ...(field.target === undefined ? {} : { target: field.target }),
-            ...(field.multiple === undefined
-              ? {}
-              : { multiple: field.multiple }),
-          })),
+          (definitions.get(entity) ?? []).map(customFieldMetadataItem),
         ] as const,
     );
   return entries.length ? { customFields: Object.fromEntries(entries) } : {};

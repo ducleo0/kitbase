@@ -538,3 +538,23 @@ export async function readCustomFieldsByEntity<Database>(
       result.get(row.entity)?.push(toDefinition(row));
   return result;
 }
+
+/**
+ * Every definition of one entity, active ones (by `position`, `key`) then
+ * archived ones (by `key`), in one statement, for
+ * `platform.list_custom_fields` (ADR-021 "Làm rõ" 25/12/2026, #269). A kind
+ * this release does not know is skipped (§8.4). RLS applies.
+ */
+export async function readAllCustomFields<Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+  entity: string,
+): Promise<(CustomFieldDefinition & { status: FieldRow['status'] })[]> {
+  const rows =
+    await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${workspaceId} and entity=${entity} order by status='archived', case when status='active' then position end, key`.execute(
+      db,
+    );
+  return rows.rows
+    .filter((row) => knownKinds.has(row.kind))
+    .map((row) => ({ ...toDefinition(row), status: row.status }));
+}
