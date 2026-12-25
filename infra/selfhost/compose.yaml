@@ -117,8 +117,9 @@ services:
     logging: *logging
 
   # Backups (ADR-023 §6): same Postgres image and digest as `postgres`, role
-  # kitbase_backup (read-only, BYPASSRLS for pg_dump only). `./kitbase backup`
-  # runs it once; the long-running service gets its schedule in C14-S03.
+  # kitbase_backup (read-only, BYPASSRLS for pg_dump only). The long-running
+  # service backs up on schedule (default 03:00 Vietnam time, 14 kept);
+  # `./kitbase backup` runs it once.
   # Files are written as the owner of the backups folder (./kitbase sets the
   # ids), folder 700, files 600.
   backup:
@@ -141,6 +142,9 @@ services:
       KITBASE_VERSION: ${KITBASE_VERSION:?}
       KITBASE_BUILD: ${KITBASE_BUILD:-}
       KITBASE_BACKUP_FLOOR_MB: ${KITBASE_BACKUP_FLOOR_MB:-1024}
+      KITBASE_BACKUP_HOURS: ${KITBASE_BACKUP_HOURS:-3}
+      KITBASE_BACKUP_KEEP: ${KITBASE_BACKUP_KEEP:-14}
+      KITBASE_BACKUP_HOST_DIR: ${KITBASE_BACKUP_DIR:-./backups}
     volumes:
       - ./kitbase-backup.sh:/opt/kitbase/kitbase-backup.sh:ro
       - ${KITBASE_BACKUP_DIR:-./backups}:/backups

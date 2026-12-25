@@ -8,6 +8,11 @@
 - Kiểm hợp đồng module (`module-contract.ts`, ADR-021 §3): bảng khai `custom` phải có cột `custom jsonb NOT NULL`, ràng buộc trên đã validate và index GIN `jsonb_ops` trên `(custom)`; cột `custom` không khai trong `columns` (kể cả bảng snapshot của module đó).
 - Không đổi manifest `platform`, lệnh, sự kiện, truy vấn; không migration lõi.
 
+## C14-S03 · sao lưu theo lịch
+
+- `checkInstallerConfig` nhận thêm `KITBASE_BACKUP_HOURS` (giờ Việt Nam 0–23, cách nhau dấu phẩy, không lặp; mặc định `3`) và `KITBASE_BACKUP_KEEP` (1–999, mặc định `14`), đều không bắt buộc (ADR-023 §6). Sai dạng báo `invalid_format`, giờ lặp báo `invalid_value`; dịch vụ `backup` kiểm cùng luật khi khởi động (`backup.config`).
+- `platform.ops_run` không đổi schema. Dòng `backup` thêm khoá `slot` trong `details` cho lần sao lưu theo lịch, mã mới `backup.missed` (`details.missed` = số lần lỡ), `ops.busy`, `backup.dir_unwritable` cho lần theo lịch. Dòng không ghi được lúc database dừng được giữ ở `<thư mục sao lưu>/.ops_run-pending` và ghi lại khi database chạy lại (kèm `finished_at` gốc). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## C14-S02 · khôi phục từ bản sao lưu
 
 - CLI migrate (`apps/api/src/migrate.ts`, lệnh `migrate` của image): thêm thao tác `bootstrap` (tạo role còn thiếu bằng mật khẩu hiện tại và cấp quyền cấp database, không tạo schema, để `pg_restore` nạp bản sao lưu vào database rỗng; `bootstrapDatabase` trong `runner.ts`) và tuỳ chọn `--database <tên>` cho `migrate`, `bootstrap` (cùng máy chủ, cùng đăng nhập, chỉ đổi tên database; tên `[a-z][a-z0-9_]{0,62}`). `reset` không nhận `--database`; tuỳ chọn lạ bị từ chối.
