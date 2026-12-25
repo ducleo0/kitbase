@@ -1,5 +1,10 @@
 # SDK
 
+## C16-S05a · id của trường tự thêm và danh sách trường
+
+- `customFieldMetadata` thêm `id` (uuid, bắt buộc): `fieldId` mà `platform.update_custom_field`, `archive_custom_field`, `restore_custom_field` nhận. Cộng thêm vào `workspaceSchemaOutput`; `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp.
+- `customFieldListItem` (= `customFieldMetadata` + `status: 'active' | 'archived'`), `customFieldListOutput` (`{ fields }`) và kiểu `CustomFieldListItem`: output của truy vấn `platform.list_custom_fields`, admin dùng chung kiểu.
+
 ## C05-S19 · đổi trạng thái ngay trên dòng
 
 - View `list` được khai `moveWith: 'stateMachine:<tên>'` (ADR-024 §2, trường optional sẵn có, minor; manifest cũ không đổi). Khi khai, máy được kiểm như máy của kanban (cạnh duy nhất, giá trị enum, lệnh public của module nhận nguồn admin, inverse dạng command, ba input, cạnh có `form`), trừ hai điểm: `field` của máy phải nằm trong `columns` của list (`must be a column of the list`) thay cho `groupBy`, và không có giới hạn 19 cột. Máy khác entity: `must match the list entity`.
