@@ -1,5 +1,11 @@
 # Công việc
 
+## 4.4.0 · C16-S02
+
+- Bảng `tasks.task` khai `custom: true` (ADR-021 §3): Chủ tạo được trường tự thêm cho Công việc.
+- Migration `1007_task_custom.sql` (ADR-021 §8.3): `tasks.task.custom jsonb NOT NULL DEFAULT '{}'`, ràng buộc object ≤ 16 KB (`NOT VALID` rồi `VALIDATE`), index `GIN (custom)`; `tasks.task_snapshot.custom` cùng mặc định. Dòng cũ nhận `{}`; không backfill, không đọc hay sửa khoá trong `custom`.
+- `tasks.create_task` và `tasks.update_task` nhận thêm input tuỳ chọn `custom`, kiểm bằng `ctx.customFields('tasks.task')`; chỉ khoá gửi lên đổi. `update_task` chỉ có `custom` là đủ. Đổi trạng thái, giao việc và hoàn tác giữ/khôi phục `custom` qua snapshot. Sự kiện không đổi, không chứa giá trị. Thêm input tuỳ chọn và cờ `custom`: minor.
+
 ## 4.3.0 · C05-S16
 
 - `tasks.list_tasks` thêm `sorts` `title` và `updated_at` (giữ `queue_rank`, `due_date`; mặc định vẫn `queue_rank asc`) và thêm `updated_at` vào `fields`. Sắp theo tiêu đề dùng collation ICU `vi-x-icu` (ADR-024 §3). Thêm trường/sắp là minor (ADR-009 §9); công cụ đọc của agent nhận thêm hai giá trị `sort.field`.

@@ -68,6 +68,7 @@ export async function saveSnapshot(
       phone: row.phone,
       email: row.email,
       note: row.note,
+      custom: JSON.stringify(row.custom),
       contact_created_at: row.created_at,
       created_at: ctx.now(),
     })

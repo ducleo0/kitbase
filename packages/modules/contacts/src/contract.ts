@@ -1,5 +1,6 @@
 // Public contract of the contacts module: names and schemas only (ADR-005 §6).
 import { z } from 'zod';
+import { customValuesInput } from '@kitbase/sdk';
 import {
   characterCount,
   EMAIL_MAX,
@@ -45,6 +46,8 @@ export const resolveContactsOutput = z.strictObject({
 });
 
 export const contactAggregateType = 'contact';
+/** Table accepting workspace custom fields (ADR-021 §3). */
+export const contactEntity = 'contacts.contact';
 
 // Every schema transforms through a pipe so that JSON Schema (io: input) still
 // describes the accepted wire format for the contract hash.
@@ -102,7 +105,11 @@ const contactValues = {
   note: contactNote.optional().transform((value) => value ?? null),
 };
 
-export const createContactInput = z.strictObject(contactValues);
+export const createContactInput = z.strictObject({
+  ...contactValues,
+  // ADR-021 §4: values of the workspace's own fields, checked by the core.
+  custom: customValuesInput.optional(),
+});
 export type CreateContactInput = z.output<typeof createContactInput>;
 export const createContactOutput = z.strictObject({ contactId: z.uuid() });
 export type CreateContactOutput = z.output<typeof createContactOutput>;
@@ -114,12 +121,13 @@ export const updateContactInput = z
     phone: contactPhone.optional(),
     email: contactEmail.optional(),
     note: contactNote.optional(),
+    custom: customValuesInput.optional(),
   })
   .refine(
     (input) =>
       ['name', 'phone', 'email', 'note'].some(
         (field) => input[field as keyof typeof input] !== undefined,
-      ),
+      ) || Object.keys(input.custom ?? {}).length > 0,
     { message: 'contacts.nothing_to_update' },
   );
 export type UpdateContactInput = z.output<typeof updateContactInput>;

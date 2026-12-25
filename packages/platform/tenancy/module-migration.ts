@@ -263,6 +263,21 @@ export function validateModuleMigration(
         fail('search index outside owned schema');
       continue;
     }
+    // ADR-021 §3, §8.3: the fixed constraint and GIN index (jsonb_ops) of the
+    // `custom` column on a table declaring `custom`. Closed grammar only.
+    const customColumn = statement
+      .join(' ')
+      .match(
+        /^(?:alter table ([a-z_][a-z_0-9]*) \. ([a-z_][a-z_0-9]*) add constraint [a-z_][a-z_0-9]* check \( jsonb_typeof \( custom \) = 'object' and octet_length \( custom : : text \) < = 16384 \) not valid|create index [a-z_][a-z_0-9]* on ([a-z_][a-z_0-9]*) \. ([a-z_][a-z_0-9]*) using gin \( custom \))$/,
+      );
+    if (customColumn) {
+      const owner = customColumn[1] ?? customColumn[3];
+      const table = customColumn[2] ?? customColumn[4] ?? '';
+      if (owner !== manifest.id) fail('custom column outside owned schema');
+      if (manifest.tables && !manifest.tables[table]?.custom)
+        fail(`custom column requires tables.${table}.custom`);
+      continue;
+    }
     // The sole executable call is the existing C03-S02 registration API.
     if (verb === 'select') {
       const call = statement.join(' ');

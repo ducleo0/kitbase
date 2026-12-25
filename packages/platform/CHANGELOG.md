@@ -1,5 +1,13 @@
 # Thay đổi hợp đồng nền tảng
 
+## C16-S02 · ghi giá trị trường tự thêm
+
+- Bộ chạy lệnh cấp `ctx.customFields(entity)` (ADR-021 §4): chỉ bảng của chính module lệnh có khai `custom` (khác thì `command.invalid_custom_entity`), đọc định nghĩa active bằng `readActiveCustomFields`. Kiểm 13 kiểu theo ADR-025 §2 bằng hàm thuần `fields/values.ts`: chuẩn hoá về dạng lưu (Number thành số JSON, tối đa `scale` chữ số thập phân và 15 chữ số có nghĩa; Currency số nguyên |x| ≤ 999.999.999.999.999; Boolean chỉ lưu `true`; Date and Time đổi về UTC `YYYY-MM-DDTHH:mm:ss.sssZ`, bắt buộc múi giờ; Multi-select 1–20 giá trị, không trùng, theo thứ tự lựa chọn; Link chỉ `http:`/`https:`, không `user:pass@`; SĐT về dạng trong nước như Liên hệ; Rating 1–5). Lựa chọn đã ẩn: giữ được nếu bản ghi đang có, không chọn mới được.
+- Từ chối không ghi gì, không lặp lại giá trị: khoá lạ, trường lưu trữ hoặc kiểu bản này chưa biết → `command.invalid_input` với `paths: ['custom.<key>']`; sai kiểu → thêm `fieldCodes['custom.<key>'] = 'platform.custom_field.invalid_<kind>'`; Relation chưa ghi được (C16-S04) → `platform.custom_field.relation_unavailable`; cả object vượt 16 KB → `paths: ['custom']`, `fieldCodes.custom = 'platform.custom_field.too_large'`.
+- Kiểm migration module (`module-migration.ts`): thêm ngữ pháp đóng cho ràng buộc `CHECK (jsonb_typeof(custom) = 'object' AND octet_length(custom::text) <= 16384) NOT VALID` và `CREATE INDEX … USING gin (custom)`, chỉ trên bảng khai `custom` của chính module.
+- Kiểm hợp đồng module (`module-contract.ts`, ADR-021 §3): bảng khai `custom` phải có cột `custom jsonb NOT NULL`, ràng buộc trên đã validate và index GIN `jsonb_ops` trên `(custom)`; cột `custom` không khai trong `columns` (kể cả bảng snapshot của module đó).
+- Không đổi manifest `platform`, lệnh, sự kiện, truy vấn; không migration lõi.
+
 ## C14-S03 · sao lưu theo lịch
 
 - `checkInstallerConfig` nhận thêm `KITBASE_BACKUP_HOURS` (giờ Việt Nam 0–23, cách nhau dấu phẩy, không lặp; mặc định `3`) và `KITBASE_BACKUP_KEEP` (1–999, mặc định `14`), đều không bắt buộc (ADR-023 §6). Sai dạng báo `invalid_format`, giờ lặp báo `invalid_value`; dịch vụ `backup` kiểm cùng luật khi khởi động (`backup.config`).

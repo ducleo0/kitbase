@@ -10,10 +10,23 @@ export type Generated<T> =
     ? ColumnType<S, I | undefined, U>
     : ColumnType<T, T | undefined, T>;
 
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface ContactsContact {
   created_at: Timestamp;
+  custom: Generated<Json>;
   email: string | null;
   id: string;
   name: string;
@@ -29,6 +42,7 @@ export interface ContactsContactSnapshot {
   contact_created_at: Timestamp;
   contact_id: string;
   created_at: Timestamp;
+  custom: Generated<Json>;
   email: string | null;
   id: string;
   name: string;
