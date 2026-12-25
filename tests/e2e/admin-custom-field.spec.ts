@@ -126,17 +126,25 @@ test('C16-S05 AC1, AC2: kind list, form, new column at the end, undo', async ({
   const select = page.getByRole('dialog', { name: vi['admin.add_field'] });
   await select.getByLabel(vi['admin.field_name']).fill('Hạng');
   await select
-    .getByLabel(vi['admin.option_label'].replace('{n}', '1'))
+    .getByRole('textbox', {
+      name: vi['admin.option_label'].replace('{n}', '1'),
+      exact: true,
+    })
     .fill('Vàng');
   await select
     .getByRole('button', {
-      name: new RegExp(vi['admin.option_color'].replace('{n}', '1')),
+      name: new RegExp(`^${vi['admin.option_color'].replace('{n}', '1')}:`),
     })
     .click();
   await select.getByRole('button', { name: vi['admin.color.1'] }).click();
-  await select.getByRole('button', { name: vi['admin.option_add'] }).click();
   await select
-    .getByLabel(vi['admin.option_label'].replace('{n}', '2'))
+    .getByRole('button', { name: vi['admin.option_add'], exact: true })
+    .click();
+  await select
+    .getByRole('textbox', {
+      name: vi['admin.option_label'].replace('{n}', '2'),
+      exact: true,
+    })
     .fill('Bạc');
   await select.getByRole('button', { name: vi['admin.add_field'] }).click();
   await expect(head(page, 'Hạng')).toBeVisible();
