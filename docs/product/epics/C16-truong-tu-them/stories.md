@@ -71,7 +71,7 @@ Mọi story kiểm chung: workspace A không thấy trường hay giá trị c�
 1. Given truy vấn danh sách và chi tiết, When đọc, Then có giá trị trường tự thêm và metadata `customFields` (nhãn, kiểu, `scale`, `multiple`, `target`, lựa chọn có màu, dữ liệu cá nhân); `schemaHash` đổi khi định nghĩa đổi.
 2. Given lọc theo bảng ADR-025 §2 (`eq`, `in`, `isNull` tuỳ kiểu; Boolean `eq: false` = không có khoá; Multi-select `in` khớp khi có ít nhất một), When gọi, Then đúng; toán tử không hợp kiểu bị từ chối.
 3. Given sắp theo ADR-025 §7 (Text theo thứ tự tiếng Việt, Number, Currency, Rating theo số, Date, Date and Time theo thời gian, Select theo thứ tự lựa chọn, Boolean), When gọi kèm Xem thêm qua nhiều trang, Then không trùng không sót; ô trống luôn cuối; Long text, Multi-select, Relation, Phone, Email, Link không sắp được.
-4. Given fixture ADR-009, When đo, Then p95 lọc và sắp theo trường tự thêm đạt mục tiêu ADR-009 §8 nhắc lại ở ADR-025 §7 (50.000 dòng một workspace), số đo ghi vào PR; lọc dùng index GIN.
+4. Given fixture ADR-009 (50.000 dòng một workspace), When đo bằng câu SQL thật của bộ chạy dưới vai `kitbase_app` (RLS bật), Then p95 lọc và sắp theo trường tự thêm < 300 ms, gồm ca lọc khớp rất ít dòng và ca `isNull` không khớp dòng nào; số đo ghi vào PR. Lọc không dùng GIN dưới RLS; thiết kế an toàn tới 200.000 dòng một workspace trên một bảng có trường tự thêm, quá ngưỡng thì xem lại (làm rõ ADR-021, ADR-025 ngày 25/12/2026, #267, PR #319).
 5. Given trường lưu trữ, When lọc hoặc sắp theo nó, Then bị từ chối với lỗi rõ để admin bỏ điều kiện.
 
 **Agent:** công cụ đọc sinh từ metadata (ADR-021 §9), thấy trường tự thêm.
