@@ -229,3 +229,109 @@ export function planOptions(
   }
   return plan;
 }
+
+/** A problem the preview reports instead of rejecting (ADR-026 §6.2, §6.7). */
+export interface OptionIssue {
+  code: string;
+  /** Path in the options as sent: `options`, `options.0.name`, `options.0.values.2`. */
+  field: string;
+}
+/** A preview sentence: a copy key of this module and its placeholders. */
+export interface OptionNotice {
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+/**
+ * The preview of a change of options (K01-S02, flows/K01.md Luồng 10 step 6):
+ * what the command would refuse, as issues on the sent paths, and the
+ * sentences "Sẽ có {total} biến thể…" computed with `planOptions`, the same
+ * rule the command applies. Options with a problem on their name or without
+ * values stay out of the sentence. `values_required` and `variant.in_use`
+ * are left to the command on save, so a block being typed is not marked.
+ */
+export function quoteOptions(
+  product: string,
+  current: readonly ProductOption[],
+  variants: readonly ExistingVariant[],
+  next: readonly ProductOption[],
+  limits: {
+    clean: (raw: string) => string;
+    tooLong: (value: string) => boolean;
+  },
+): { issues: OptionIssue[]; notices: OptionNotice[] } {
+  const issues: OptionIssue[] = [];
+  if (next.length > OPTIONS_MAX)
+    issues.push({ code: 'catalog.option_third', field: 'options' });
+  const names = new Set<string>();
+  const live: ProductOption[] = [];
+  for (const [i, option] of next.entries()) {
+    const name = limits.clean(option.name);
+    const path = `options.${String(i)}`;
+    let usable = true;
+    if (!name) {
+      issues.push({ code: 'catalog.option_name', field: `${path}.name` });
+      usable = false;
+    } else if (limits.tooLong(name)) {
+      issues.push({
+        code: 'catalog.option_name_too_long',
+        field: `${path}.name`,
+      });
+      usable = false;
+    } else if (names.has(optionKey(name))) {
+      issues.push({ code: 'catalog.option_dup', field: `${path}.name` });
+      usable = false;
+    }
+    if (name) names.add(optionKey(name));
+    const values: string[] = [];
+    const seen = new Set<string>();
+    for (const [k, raw] of option.values.entries()) {
+      const value = limits.clean(raw);
+      const field = `${path}.values.${String(k)}`;
+      if (!value) issues.push({ code: 'catalog.values_required', field });
+      else if (limits.tooLong(value))
+        issues.push({ code: 'catalog.value_too_long', field });
+      else if (seen.has(optionKey(value)))
+        issues.push({ code: 'catalog.value_dup', field });
+      else {
+        seen.add(optionKey(value));
+        values.push(value);
+      }
+    }
+    if (usable && values.length) live.push({ name, values });
+  }
+  if (variantTotal(live) > VARIANTS_MAX)
+    issues.push({ code: 'catalog.variants_max', field: 'options' });
+  // A problem with the whole list replaces the preview (components/K01 §8).
+  if (issues.some((issue) => issue.field === 'options'))
+    return { issues, notices: [] };
+  if (!live.length && !current.length) return { issues, notices: [] };
+  const plan = planOptions(current, variants, live.slice(0, OPTIONS_MAX));
+  const removed = plan.remove.length;
+  if (!live.length)
+    return {
+      issues,
+      notices: [{ key: 'catalog.option.preview_single', params: { removed } }],
+    };
+  const counts = {
+    total: plan.keep.length + plan.create.length,
+    added: plan.create.length,
+    kept: plan.keep.length,
+  };
+  const notices: OptionNotice[] = [
+    removed
+      ? {
+          key: 'catalog.option.preview_removed',
+          params: { ...counts, removed },
+        }
+      : { key: 'catalog.option.preview', params: counts },
+  ];
+  // AC1: the single hidden variant becomes the first combination.
+  const first = current.length ? undefined : plan.keep[0];
+  if (first)
+    notices.push({
+      key: 'catalog.option.first_variant',
+      params: { name: variantName(product, first.values) },
+    });
+  return { issues, notices };
+}

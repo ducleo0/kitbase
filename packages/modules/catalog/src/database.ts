@@ -37,6 +37,7 @@ export interface CatalogProduct {
   created_at: Timestamp;
   id: string;
   name: string;
+  option_mode: Generated<string>;
   option1_name: string | null;
   option2_name: string | null;
   price: Int8;

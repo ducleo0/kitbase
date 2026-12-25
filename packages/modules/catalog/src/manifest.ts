@@ -1,6 +1,8 @@
 import { defineModule } from '@kitbase/sdk';
 import type { z } from 'zod';
 import {
+  getProductOptions,
+  quoteProductOptions,
   searchCategories,
   searchProducts,
   searchProductsWithCost,
@@ -143,6 +145,47 @@ const variantBindings = {
   trackStock: 'track_stock',
   allowBackorder: 'allow_backorder',
 };
+// K01-S02 (ADR-026 §6.7, module-manifest.md §3.8): the Thuộc tính form, as
+// "Thêm thuộc tính" on a single product and "Sửa thuộc tính" once it has
+// options; both in the "…" menu so Sửa stays the main action (Luồng 10).
+const optionsForm = (key: string, labelKey: string, mode: string) => ({
+  ...editableProduct,
+  kind: 'form' as const,
+  command: catalogCommandNames.setProductOptions,
+  fields: [],
+  form: {
+    mode: 'action' as const,
+    key,
+    labelKey,
+    placement: 'menu' as const,
+    availableWhen: { field: 'option_mode', in: [mode] },
+    bindings: {},
+    idInput: 'productId',
+    idOutput: 'productId',
+    lines: {
+      input: 'options',
+      fields: ['name', 'values'],
+      min: 0,
+      max: 2,
+      labels: { name: 'catalog.option.name', values: 'catalog.option.values' },
+      hints: {
+        name: 'catalog.option.name_hint',
+        values: 'catalog.option.values_hint',
+      },
+      keys: {
+        line: 'catalog.option.legend',
+        add: 'catalog.option.add',
+        remove: 'catalog.option.remove',
+        value: 'catalog.option.value_label',
+        addValue: 'catalog.option.add_value',
+        removeValue: 'catalog.option.remove_value',
+        savedHint: 'catalog.option.saved_hint',
+      },
+      query: getProductOptions.name,
+    },
+    quote: quoteProductOptions.name,
+  },
+});
 const categoryView = {
   entity: 'catalog.category',
   permission: catalogPermissions.view,
@@ -237,6 +280,13 @@ export const catalogManifest = defineModule({
         // K01-S02: option names; values live on the variants.
         option1_name: { kind: 'text', readOnly: true },
         option2_name: { kind: 'text', readOnly: true },
+        // Kept with option1_name by the commands (ADR-026 §6.7).
+        option_mode: {
+          kind: 'enum',
+          enumValues: ['single', 'options'],
+          readOnly: true,
+          derived: true,
+        },
         variant_count: {
           kind: 'int',
           labelKey: 'catalog.field.variant_count',
@@ -344,6 +394,8 @@ export const catalogManifest = defineModule({
     searchCategories,
     searchVariantsWithCost,
     searchVariants,
+    getProductOptions,
+    quoteProductOptions,
   ],
   events: [
     ...aggregateEvents(categoryAggregateType, [
@@ -417,6 +469,8 @@ export const catalogManifest = defineModule({
           idOutput: 'productId',
         },
       },
+      optionsForm('add_options', 'catalog.option.add', 'single'),
+      optionsForm('options', 'catalog.option.edit', 'options'),
       {
         ...variantWithCost,
         kind: 'list',
@@ -506,6 +560,8 @@ export const catalogManifest = defineModule({
       { use: searchCategories.name },
       { use: searchVariants.name },
       { use: searchVariantsWithCost.name },
+      { use: getProductOptions.name },
+      { use: quoteProductOptions.name },
     ],
   },
 });

@@ -375,6 +375,9 @@ describe('manifest', () => {
       { use: 'catalog.search_categories', risk: 'read' },
       { use: 'catalog.search_variants', risk: 'read' },
       { use: 'catalog.search_variants_with_cost', risk: 'read' },
+      // ADR-026 §6.7: the Thuộc tính form data and preview are agent reads.
+      { use: 'catalog.get_product_options', risk: 'read' },
+      { use: 'catalog.quote_product_options', risk: 'read' },
     ]);
     // Every label the manifest names is approved copy.
     const copy = vi as Readonly<Partial<Record<string, string>>>;
@@ -1596,5 +1599,238 @@ describe('K01-S02 variants', () => {
         snapshotId: crypto.randomUUID(),
       }),
     ).toMatchObject({ status: 'rejected', code: 'command.not_available' });
+  });
+});
+
+async function quote(id: string, productId: string, options: unknown) {
+  const result = await read(id, 'catalog.quote_product_options', {
+    productId,
+    options,
+  });
+  if (!result?.ok) throw new Error(`quote failed: ${JSON.stringify(result)}`);
+  return result.data as {
+    values: object;
+    lines: unknown[];
+    issues: { code: string; field: string }[];
+    notices: { key: string; params?: Record<string, string | number> }[];
+  };
+}
+async function optionsOf(id: string, productId: string, who?: UserActor) {
+  return read(id, 'catalog.get_product_options', { productId }, who);
+}
+
+describe('K01-S02 Thuộc tính form (ADR-026 §6.7)', () => {
+  it('reads the options the command takes and keeps option_mode with them', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    expect(await optionsOf(id, productId)).toEqual({
+      ok: true,
+      data: { options: [] },
+    });
+    const mode = async () =>
+      (await items(id, { ids: [productId] }))[0]?.option_mode;
+    expect(await mode()).toBe('single');
+    const added = await setOptions(id, productId);
+    expect(await optionsOf(id, productId)).toEqual({
+      ok: true,
+      data: { options: COLOR_SIZE },
+    });
+    expect(await mode()).toBe('options');
+    const undone = await undo(id, added.runId);
+    expect(undone.status).toBe('applied');
+    expect(await mode()).toBe('single');
+    // Same key as the form: staff neither read nor preview options.
+    const hoa = await staff(id);
+    expect(await optionsOf(id, productId, hoa)).toMatchObject({
+      ok: false,
+      code: 'workspace.forbidden',
+    });
+    expect(
+      await read(
+        id,
+        'catalog.quote_product_options',
+        { productId, options: [] },
+        hoa,
+      ),
+    ).toMatchObject({ ok: false, code: 'workspace.forbidden' });
+  });
+
+  it('previews what the command then does, with the same plan', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    const footprintBefore = await footprint(id);
+    const sizes = [{ name: 'Size', values: ['S', 'M', 'L'] }];
+    // First options: the hidden variant becomes the first combination (AC1).
+    expect(await quote(id, productId, sizes)).toEqual({
+      values: {},
+      lines: [],
+      issues: [],
+      notices: [
+        {
+          key: 'catalog.option.preview',
+          params: { total: 3, added: 2, kept: 1 },
+        },
+        {
+          key: 'catalog.option.first_variant',
+          params: { name: 'Áo thun basic (S)' },
+        },
+      ],
+    });
+    // A quote writes nothing.
+    expect(await footprint(id)).toEqual(footprintBefore);
+    expect(
+      (await setOptions(id, productId, sizes)).output.variantIds,
+    ).toHaveLength(3);
+    // A new value adds only its combinations (AC3).
+    const more = [
+      { name: 'Size', values: ['S', 'M', 'L'] },
+      { name: 'Màu', values: ['Đen', 'Trắng'] },
+    ];
+    expect((await quote(id, productId, more)).notices).toEqual([
+      {
+        key: 'catalog.option.preview',
+        params: { total: 6, added: 3, kept: 3 },
+      },
+    ]);
+    await setOptions(id, productId, more);
+    expect(await variantsOf(id, productId)).toHaveLength(6);
+    // Taking a value out removes its variants.
+    const fewer = [
+      { name: 'Size', values: ['S', 'M'] },
+      { name: 'Màu', values: ['Đen', 'Trắng'] },
+    ];
+    expect((await quote(id, productId, fewer)).notices).toEqual([
+      {
+        key: 'catalog.option.preview_removed',
+        params: { total: 4, added: 0, kept: 4, removed: 2 },
+      },
+    ]);
+    await setOptions(id, productId, fewer);
+    expect(await variantsOf(id, productId)).toHaveLength(4);
+    // Dropping every option merges back to one variant.
+    expect((await quote(id, productId, [])).notices).toEqual([
+      { key: 'catalog.option.preview_single', params: { removed: 3 } },
+    ]);
+    await setOptions(id, productId, []);
+    expect(await variantsOf(id, productId)).toHaveLength(1);
+    // Nothing to say for a single product with nothing typed.
+    expect((await quote(id, productId, [])).notices).toEqual([]);
+  });
+
+  it('reports what the command would refuse on the sent paths (AC5)', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    const long = 'x'.repeat(201);
+    const result = await quote(id, productId, [
+      { name: 'Size', values: ['M', 'L', 'm', long] },
+      { name: 'size', values: ['Đen'] },
+    ]);
+    expect(result.issues).toEqual([
+      { code: 'catalog.value_dup', field: 'options.0.values.2' },
+      { code: 'catalog.value_too_long', field: 'options.0.values.3' },
+      { code: 'catalog.option_dup', field: 'options.1.name' },
+    ]);
+    // The valid part still gets its sentence.
+    expect(result.notices[0]).toEqual({
+      key: 'catalog.option.preview',
+      params: { total: 2, added: 1, kept: 1 },
+    });
+    expect(
+      (await quote(id, productId, [{ name: ' ', values: ['A'] }])).issues,
+    ).toEqual([{ code: 'catalog.option_name', field: 'options.0.name' }]);
+    const many = Array.from({ length: 11 }, (_, n) => String(n));
+    const tooMany = await quote(id, productId, [
+      { name: 'A', values: many },
+      { name: 'B', values: many },
+    ]);
+    expect(tooMany).toMatchObject({
+      issues: [{ code: 'catalog.variants_max', field: 'options' }],
+      notices: [],
+    });
+    expect(
+      (
+        await quote(id, productId, [
+          { name: 'A', values: ['1'] },
+          { name: 'B', values: ['1'] },
+          { name: 'C', values: ['1'] },
+        ])
+      ).issues,
+    ).toEqual([{ code: 'catalog.option_third', field: 'options' }]);
+    // Every code and sentence the quote returns is approved copy.
+    const copy = vi as Readonly<Partial<Record<string, string>>>;
+    for (const key of [
+      'catalog.option.preview',
+      'catalog.option.preview_removed',
+      'catalog.option.preview_single',
+      'catalog.option.first_variant',
+    ])
+      expect(copy[key]).toBeDefined();
+    for (const code of [
+      'value_dup',
+      'value_too_long',
+      'option_dup',
+      'option_name',
+      'option_name_too_long',
+      'variants_max',
+      'option_third',
+      'values_required',
+    ])
+      expect(copy[`catalog.error.${code}`]).toBeDefined();
+  });
+
+  it('offers Thêm or Sửa thuộc tính in the menu to the owner only', async () => {
+    const id = await workspace();
+    const forms = async (who: UserActor) =>
+      (await schema(id, who)).modules
+        .find((m) => m.id === 'catalog')
+        ?.views.filter(
+          (view) =>
+            view.formMode === 'action' && view.entity === 'catalog.product',
+        )
+        .map((view) => ({
+          key: view.form?.key,
+          labelKey: view.form?.labelKey,
+          placement: view.form?.placement,
+          availableWhen: view.form?.availableWhen,
+          fields: view.form?.valueLines?.fields.map((f) => [f.input, f.kind]),
+          quote: view.form?.quote?.query,
+        }));
+    const shape = {
+      placement: 'menu',
+      fields: [
+        ['name', 'text'],
+        ['values', 'text_list'],
+      ],
+      quote: 'catalog.quote_product_options',
+    };
+    expect(await forms(await actor(id))).toEqual([
+      {
+        ...shape,
+        key: 'add_options',
+        labelKey: 'catalog.option.add',
+        availableWhen: { field: 'option_mode', in: ['single'] },
+      },
+      {
+        ...shape,
+        key: 'options',
+        labelKey: 'catalog.option.edit',
+        availableWhen: { field: 'option_mode', in: ['options'] },
+      },
+    ]);
+    expect(await forms(await staff(id))).toEqual([]);
+  });
+
+  it('isolates options between workspaces (RLS)', async () => {
+    const a = await workspace();
+    const b = await workspace();
+    const { productId } = (await createProduct(a)).output;
+    await setOptions(a, productId);
+    expect(await optionsOf(b, productId)).toEqual({
+      ok: true,
+      data: { options: [] },
+    });
+    expect((await quote(b, productId, COLOR_SIZE)).issues).toEqual([
+      { code: 'catalog.product_not_found', field: 'productId' },
+    ]);
   });
 });

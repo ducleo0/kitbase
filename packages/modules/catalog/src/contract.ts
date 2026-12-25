@@ -46,6 +46,8 @@ export const catalogQueryNames = {
   searchCategories: 'catalog.search_categories',
   searchVariants: 'catalog.search_variants',
   searchVariantsWithCost: 'catalog.search_variants_with_cost',
+  getProductOptions: 'catalog.get_product_options',
+  quoteProductOptions: 'catalog.quote_product_options',
 } as const;
 
 export const catalogEventNames = {
@@ -328,6 +330,59 @@ export const setProductOptionsOutput = z.strictObject({
   variantIds: z.array(z.uuid()),
 });
 export type SetProductOptionsOutput = z.output<typeof setProductOptionsOutput>;
+
+/**
+ * ADR-026 §6.7: the options of a product as `set_product_options` takes them,
+ * the first data of the Thuộc tính form and an agent read.
+ */
+export const getProductOptionsInput = z.strictObject({ productId: z.uuid() });
+export type GetProductOptionsInput = z.output<typeof getProductOptionsInput>;
+export const getProductOptionsOutput = z.strictObject({
+  options: z.array(
+    z.strictObject({ name: z.string(), values: z.array(z.string()) }),
+  ),
+});
+export type GetProductOptionsOutput = z.output<typeof getProductOptionsOutput>;
+
+/**
+ * ADR-026 §6.2, §6.7: the preview of `set_product_options`. Same shape as the
+ * command input, without its checks: what the command would refuse comes
+ * back in `issues` so a form being typed still gets its sentence.
+ */
+const QUOTE_TEXT_MAX = 1000;
+export const quoteProductOptionsInput = z.strictObject({
+  productId: z.uuid(),
+  options: z
+    .array(
+      z.strictObject({
+        name: z.string().max(QUOTE_TEXT_MAX),
+        values: z.array(z.string().max(QUOTE_TEXT_MAX)).max(QUOTE_TEXT_MAX),
+      }),
+    )
+    .max(10),
+});
+export type QuoteProductOptionsInput = z.output<
+  typeof quoteProductOptionsInput
+>;
+export const quoteProductOptionsOutput = z.strictObject({
+  // No header or line column: the form only shows sentences.
+  values: z.strictObject({}),
+  lines: z.array(z.strictObject({ values: z.strictObject({}) })),
+  issues: z.array(z.strictObject({ code: z.string(), field: z.string() })),
+  notices: z
+    .array(
+      z.strictObject({
+        key: z.string(),
+        params: z
+          .record(z.string(), z.union([z.string(), z.number()]))
+          .optional(),
+      }),
+    )
+    .max(3),
+});
+export type QuoteProductOptionsOutput = z.output<
+  typeof quoteProductOptionsOutput
+>;
 
 export const restoreProductOptionsInput = z.strictObject({
   productId: z.uuid(),

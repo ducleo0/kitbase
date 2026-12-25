@@ -1,5 +1,13 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-S02 · dòng giá trị trên admin tự sinh
+
+- `platform.get_workspace_schema`: form có dòng giá trị (ADR-026 §6.7) trả `form.valueLines` thay cho `form.lines`; form `action` khai `placement` trả `form.placement`. View form có dòng giá trị chỉ hiện khi actor chạy được truy vấn dữ liệu đầu (như form sửa có dòng bảng).
+- `contract-check` (ADR-026 §6.6 hàng "Dòng giá trị"): thêm form có dòng giá trị với `key` mới, thêm ô, đổi `labels`/`hints`/`keys`, thêm hoặc bỏ `placement`, tăng `max` là minor; bỏ hoặc đổi `lines.input`, `lines.query`, bỏ ô, giảm `max` là major. Đổi kiểu ô (`text` ↔ `text_list`) nằm ở schema input của lệnh, so như lệnh.
+- `formCopyProblems`: khoá `labels`, `hints`, `keys` của dòng giá trị phải có trong `copy/vi.md`; chỗ trống chỉ `{n}` ở `keys.line`, `keys.remove`, `keys.value`, chỉ `{value}` ở `keys.removeValue`, các khoá khác không chỗ trống.
+- Admin: form `action` có dòng (bảng hoặc giá trị) mở thành trang `<id>/act/<key>`, tiêu đề `labelKey` kèm dòng phụ tên bản ghi, nút chính là `labelKey`, lưu xong về trang chi tiết với toast chung kèm Hoàn tác. Khối dòng giá trị theo `components/K01.md` §8 (gõ hoặc dán dấu phẩy tách dòng, Enter, giá trị đã lưu chỉ đọc và chỉ bỏ được, focus sau khi bỏ). `quote` gọi khi mở và sau mỗi thay đổi; `notices` hiện trong khối xem trước (chỉ khoá của module sở hữu form có trong bảng chữ); `issues` tới từng giá trị (`<input>.<i>.<ô>.<k>`) theo mảng đã gửi. Lời từ chối không gắn dòng thay chỗ khối xem trước, nhận focus. `placement: 'menu'` không bao giờ là nút chính, nằm trong "…" trước nhóm `tone: 'danger'`.
+- `packages/ui`: `Button` nhận `ref`; `LineIcon` thêm `info`.
+
 ## K01-S02 · tìm với từ 1 ký tự
 
 - Tìm `q` của truy vấn collection (ADR-009 §5, làm rõ #241): từ 1 ký tự được nhận khi câu tìm có ít nhất một từ từ 2 ký tự, và khớp ở đầu một từ (đầu chuỗi hoặc sau ký tự không phải chữ, số) trên chuỗi đã gập dấu; ký tự đặc biệt của regex khớp như chữ thường. `m`, `a b` vẫn `query.invalid_input`. Câu tìm hợp lệ trước đây giữ kết quả cũ; nhánh SĐT không đổi. Không đổi manifest, `search_text`, index hay migration.

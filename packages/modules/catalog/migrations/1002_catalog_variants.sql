@@ -4,11 +4,16 @@
 
 -- Option names of a product; none = a single hidden variant. The values live
 -- on the variants, in variant order. `variant_count` is kept by the commands.
+-- `option_mode` says whether the product has options ('options') or is a
+-- single hidden variant ('single'); the commands keep it with `option1_name`
+-- so the admin offers "Thêm thuộc tính" or "Sửa thuộc tính" (ADR-026 §6.7).
 ALTER TABLE catalog.product
   ADD COLUMN option1_name text CHECK (option1_name <> ''),
   ADD COLUMN option2_name text CHECK (option2_name <> ''),
+  ADD COLUMN option_mode text NOT NULL DEFAULT 'single' CHECK (option_mode = 'single' OR option_mode = 'options'),
   ADD COLUMN variant_count integer NOT NULL DEFAULT 1 CHECK (variant_count > 0),
-  ADD CONSTRAINT product_option_order CHECK (option2_name IS NULL OR option1_name IS NOT NULL);
+  ADD CONSTRAINT product_option_order CHECK (option2_name IS NULL OR option1_name IS NOT NULL),
+  ADD CONSTRAINT product_option_mode CHECK ((option_mode = 'options') = (option1_name IS NOT NULL));
 
 -- `name` is the display name "Product (Value 1 / Value 2)" written by the
 -- commands (copy catalog.variant_name), so pickers, search and references read

@@ -113,8 +113,14 @@ export function arrangeActions<A extends { view: FormView }>(
     (action) => action.view.form?.tone === 'danger',
   );
   const calm = offered.filter((action) => action.view.form?.tone !== 'danger');
-  const [primary, ...more] = calm;
-  return { primary, more, danger };
+  // ADR-026 §6.7: `placement: 'menu'` is never primary; it follows the other
+  // commands in "…", before the danger group.
+  const placed = calm.filter(
+    (action) => action.view.form?.placement !== 'menu',
+  );
+  const menu = calm.filter((action) => action.view.form?.placement === 'menu');
+  const [primary, ...more] = placed;
+  return { primary, more: [...more, ...menu], danger };
 }
 
 /**

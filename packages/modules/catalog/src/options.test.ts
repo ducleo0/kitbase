@@ -5,6 +5,7 @@ import {
   currentOptions,
   duplicateIndex,
   planOptions,
+  quoteOptions,
   variantName,
   variantTotal,
   type ExistingVariant,
@@ -186,5 +187,90 @@ describe('planning variants for new options', () => {
     expect(plan.create).toEqual([
       { values: ['Trắng', 'L'], position: 3, template: 'wm' },
     ]);
+  });
+});
+
+describe('quoteOptions (ADR-026 §6.7)', () => {
+  const limits = {
+    clean: (raw: string) => raw.trim(),
+    tooLong: (value: string) => value.length > 5,
+  };
+  const quote = (next: ProductOption[], current = grid) =>
+    quoteOptions(
+      'Áo',
+      currentOptions(['Màu', 'Size'], current),
+      current,
+      next,
+      limits,
+    );
+
+  it('says what planOptions does, so the preview and the command agree', () => {
+    const next = [color('Trắng', 'Đen', 'Xanh'), size('M')];
+    const plan = planOptions(
+      [color('Trắng', 'Đen'), size('M', 'L')],
+      grid,
+      next,
+    );
+    expect(quote(next).notices).toEqual([
+      {
+        key: 'catalog.option.preview_removed',
+        params: {
+          total: plan.keep.length + plan.create.length,
+          added: plan.create.length,
+          kept: plan.keep.length,
+          removed: plan.remove.length,
+        },
+      },
+    ]);
+    expect(quote([]).notices).toEqual([
+      { key: 'catalog.option.preview_single', params: { removed: 3 } },
+    ]);
+  });
+
+  it('names the first variant when a single product gets options (AC1)', () => {
+    const single = [variant('one', 1)];
+    expect(
+      quoteOptions('Áo', [], single, [size('S', 'M')], limits).notices,
+    ).toEqual([
+      {
+        key: 'catalog.option.preview',
+        params: { total: 2, added: 1, kept: 1 },
+      },
+      { key: 'catalog.option.first_variant', params: { name: 'Áo (S)' } },
+    ]);
+    expect(quoteOptions('Áo', [], single, [], limits).notices).toEqual([]);
+  });
+
+  it('reports problems on the sent paths and leaves values_required to the command', () => {
+    expect(
+      quote([
+        { name: 'Màu', values: ['Đen', 'đen', 'xxxxxx', ' '] },
+        { name: 'màu', values: [] },
+        { name: '', values: ['A'] },
+      ]).issues,
+    ).toEqual([
+      { code: 'catalog.option_third', field: 'options' },
+      { code: 'catalog.value_dup', field: 'options.0.values.1' },
+      { code: 'catalog.value_too_long', field: 'options.0.values.2' },
+      { code: 'catalog.values_required', field: 'options.0.values.3' },
+      { code: 'catalog.option_dup', field: 'options.1.name' },
+      { code: 'catalog.option_name', field: 'options.2.name' },
+    ]);
+    const many = Array.from({ length: 11 }, (_, n) => String(n));
+    expect(quote([color(...many), size(...many)])).toEqual({
+      issues: [{ code: 'catalog.variants_max', field: 'options' }],
+      notices: [],
+    });
+  });
+
+  it('returns only copy keys that exist', () => {
+    const copy = vi as Readonly<Partial<Record<string, string>>>;
+    const single = [variant('one', 1)];
+    const keys = [
+      ...quote([]).notices,
+      ...quote([color('Trắng')]).notices,
+      ...quoteOptions('Áo', [], single, [size('S')], limits).notices,
+    ].map((notice) => notice.key);
+    for (const key of keys) expect(copy[key]).toBeDefined();
   });
 });

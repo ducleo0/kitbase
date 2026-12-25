@@ -196,6 +196,7 @@ export const setProductOptions = defineCommand<
       .set({
         option1_name: input.options[0]?.name ?? null,
         option2_name: input.options[1]?.name ?? null,
+        option_mode: input.options.length ? 'options' : 'single',
         revision: product.revision + 1,
         updated_at: now,
       })
@@ -328,6 +329,7 @@ export const restoreProductOptions = defineCommand<
       .set({
         option1_name: snapshot.option1_name,
         option2_name: snapshot.option2_name,
+        option_mode: snapshot.option1_name === null ? 'single' : 'options',
         revision: product.revision + 1,
         updated_at: now,
       })
