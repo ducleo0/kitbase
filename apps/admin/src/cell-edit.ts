@@ -135,9 +135,10 @@ export function cellValue(
     const left = parseWholeNumber(text, { money: field.kind === 'money' });
     const right = parseWholeNumber(before, { money: field.kind === 'money' });
     if (left.ok && right.ok && left.value === right.value) return undefined;
-  } else if (text === before) return undefined;
+  }
   const value = text.trim();
-  if (value === '' && before === '') return undefined;
+  // The value is sent trimmed: only spaces around it is no change (T7).
+  if (value === before.trim()) return undefined;
   return {
     value: value === '' ? (field.nullable ? null : '') : wire(field, value),
   };

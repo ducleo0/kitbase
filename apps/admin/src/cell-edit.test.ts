@@ -111,6 +111,10 @@ describe('what a cell sends (T7, AC2, AC3)', () => {
     expect(cellValue(price, '1.250.000', 1250000)).toBeUndefined();
     expect(cellValue(price, '1250000', 1250000)).toBeUndefined();
     expect(cellValue(due, '2026-12-25', '2026-12-25')).toBeUndefined();
+    // Only spaces at the start or end: the trimmed value is the same (T7).
+    expect(cellValue(name, ' Lan ', 'Lan')).toBeUndefined();
+    expect(cellValue(name, 'Lan\n', 'Lan')).toBeUndefined();
+    expect(cellValue(phone, ' 0901234567', '0901234567')).toBeUndefined();
   });
 
   it('sends the new value, null when a nullable value is cleared', () => {
