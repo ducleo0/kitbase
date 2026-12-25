@@ -1784,6 +1784,156 @@ span.board-title {
     scroll-behavior: auto;
   }
 }
+/* C05-S18 · sửa trên ô (flow C05 T6–T8, mẫu C05-twenty-demo.html) */
+.collection-row-cells {
+  cursor: default;
+}
+.collection-open {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.collection-open:focus-visible,
+.cell-edit:focus-visible {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: calc(var(--kb-focus-width) * -1);
+}
+.cell-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-1) var(--kb-space-2);
+  min-width: 0;
+  min-height: var(--kb-touch);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.collection-row > .cell-edit {
+  display: flex;
+}
+.collection-row-cells > .cell-edit:hover {
+  background: var(--kb-pressed);
+}
+.collection-number.cell-edit {
+  justify-content: flex-end;
+}
+.cell-editing {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: calc(var(--kb-focus-width) * -1);
+}
+.cell-edit[aria-invalid='true'] {
+  outline: 1px solid var(--kb-danger);
+  outline-offset: calc(var(--kb-focus-width) * -1);
+}
+.cell-edit[aria-busy='true'] {
+  cursor: progress;
+}
+.cell-saving,
+.collection-outside {
+  flex: none;
+  font-size: var(--kb-text-xs);
+  font-weight: var(--kb-weight-regular);
+  color: var(--kb-text-muted);
+}
+.cell-unsaved {
+  flex: none;
+  font-size: var(--kb-text-xs);
+  font-weight: var(--kb-weight-medium);
+  color: var(--kb-danger);
+}
+.cell-edit-panel {
+  padding: var(--kb-space-2);
+  border-radius: var(--kb-radius-sm);
+  font-weight: var(--kb-weight-medium);
+}
+.cell-edit-panel:hover {
+  background: var(--kb-hover);
+}
+.cell-editor {
+  z-index: var(--kb-z-popover);
+  display: grid;
+  gap: var(--kb-space-2);
+  max-width: min(var(--kb-col-max), calc(100vw - var(--kb-space-4)));
+  background: var(--kb-surface);
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  box-shadow: var(--kb-shadow-pop);
+  overflow-wrap: anywhere;
+}
+.cell-editor > .input {
+  width: 100%;
+  min-height: var(--kb-touch);
+  border: 0;
+  border-radius: 0;
+}
+.cell-editor textarea.input {
+  min-height: calc(var(--kb-touch) * 3);
+  resize: vertical;
+}
+.cell-editor-actions {
+  padding: var(--kb-space-2);
+  border-radius: var(--kb-radius-md);
+}
+.cell-editor-actions > .input {
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-sm);
+}
+.cell-editor-error {
+  display: grid;
+  gap: var(--kb-space-2);
+  padding: 0 var(--kb-space-2) var(--kb-space-2);
+  color: var(--kb-danger);
+  font-size: var(--kb-text-sm);
+}
+.cell-editor-error:empty {
+  display: none;
+}
+.cell-editor-error .btn {
+  justify-self: start;
+}
+.cell-editor-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--kb-space-2);
+}
+.collection-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-2);
+  margin-bottom: var(--kb-space-2);
+  padding: var(--kb-space-2) var(--kb-space-2) var(--kb-space-2)
+    var(--kb-space-4);
+  border-radius: var(--kb-radius-md);
+  background: var(--kb-surface-2);
+}
+.collection-stale p {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-wrap: pretty;
+}
+.record-open-ref {
+  display: inline-block;
+  margin-top: var(--kb-space-1);
+  overflow-wrap: anywhere;
+}
+.collection-row-cells > span.collection-title:not(.cell-edit) {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+}
+.collection-row-cells .collection-open {
+  flex: 1 1 auto;
+  width: auto;
+}
 /* C05-S17: quick-view panel (flow C05 T5). 768-1279 floats, 1280+ sits beside. */
 .quick-main {
   min-width: 0;

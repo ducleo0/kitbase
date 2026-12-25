@@ -1161,7 +1161,7 @@ export function WorkspaceApp({
                           );
                         }}
                       >
-                        {(onQuick) => (
+                        {(onQuick, changed) => (
                           <CollectionList
                             icon={module?.icon}
                             key={`${context.workspace.id}/${entity}/${String(detailRevision)}`}
@@ -1170,6 +1170,12 @@ export function WorkspaceApp({
                             extraColumns={detail?.columns}
                             view={view}
                             memories={listMemories.current}
+                            schema={schema}
+                            editForm={editForm}
+                            onOpenRecord={(target, id) => {
+                              navigate(target, id);
+                            }}
+                            changed={changed}
                             onOpen={
                               detail
                                 ? (id) => {
