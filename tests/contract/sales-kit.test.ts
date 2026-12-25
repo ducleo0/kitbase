@@ -500,6 +500,9 @@ it('gives staff product view without edit or cost, and contacts and tasks as the
   expect(catalogViews.map((v) => `${v.entity}:${v.kind}`)).toEqual([
     'catalog.product:list',
     'catalog.product:detail',
+    // K01-S02: variants open from the product page, without cost for staff.
+    'catalog.variant:list',
+    'catalog.variant:detail',
     'catalog.category:list',
     'catalog.category:detail',
   ]);
