@@ -385,14 +385,14 @@ async function items(
   if (!result.ok) throw new Error(JSON.stringify(result));
   return result.data.items;
 }
-/** Waits until a backend of the database is blocked on a lock. */
-async function blockedOnLock() {
+/** Waits until `count` backends of the database are blocked on a lock. */
+async function blockedOnLock(count = 1) {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const rows =
       await sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`.execute(
         admin,
       );
-    if (rows.rows.length) return;
+    if (rows.rows.length >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error('no backend waited on a lock');
@@ -829,6 +829,100 @@ describe('concurrent attach and delete, and the trigger (AC4, ADR-025 §6)', () 
     expect(await attaching).toEqual(unavailable(field.key));
     expect(await exists(id, 'contacts.contact', target.id)).toBe(false);
     expect(await stored(id, 'contacts.contact', source.id)).toEqual({});
+  });
+  // ADR-002 §8, ADR-025 §3.4: the undo batch runs at READ COMMITTED, so a
+  // link committed while it waits is seen by `ctx.references`.
+  it('(c) attach commits first: undoing the creation of the target is refused', async () => {
+    const id = await workspace();
+    const field = await relation(
+      id,
+      'contacts.contact',
+      'contacts.contact',
+      false,
+    );
+    const target = await contact(id, 'Đích');
+    const source = await contact(id, 'Nguồn');
+    const owner = await actorFor(id);
+    const draft = await bus.undo(id, owner, target.runId);
+    if (draft.status !== 'draft') throw new Error(JSON.stringify(draft));
+    const attach = gate('attach-c');
+    const attaching = run(
+      id,
+      testAttach.name,
+      {
+        contactId: source.id,
+        custom: { [field.key]: target.id },
+        gate: 'attach-c',
+      },
+      undefined,
+      raw,
+    );
+    await attach.reached;
+    const undoing = bus.applyChangeSet(id, owner, draft.id);
+    await blockedOnLock();
+    attach.release();
+    expect(await attaching).toMatchObject({ status: 'applied' });
+    const result = await undoing;
+    expect(result.status).toBe('rejected');
+    expect(['contacts.contact_in_use', 'command.reference_conflict']).toContain(
+      'code' in result ? result.code : undefined,
+    );
+    expect(await exists(id, 'contacts.contact', target.id)).toBe(true);
+    expect(await stored(id, 'contacts.contact', source.id)).toEqual({
+      [field.key]: target.id,
+    });
+  });
+
+  it('(d) undo holds the lock: the attach waits, then is refused', async () => {
+    const id = await workspace();
+    const field = await relation(
+      id,
+      'contacts.contact',
+      'contacts.contact',
+      false,
+    );
+    const target = await contact(id, 'Đích');
+    const source = await contact(id, 'Nguồn');
+    const owner = await actorFor(id);
+    const draft = await bus.undo(id, owner, target.runId);
+    if (draft.status !== 'draft') throw new Error(JSON.stringify(draft));
+    // Pause the undo after it deleted the target: its event sequence row
+    // (written after every command of the batch) is held by another session.
+    let locked!: () => void;
+    let unlock!: () => void;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      unlock = resolve;
+    });
+    const holder = admin.transaction().execute(async (tx) => {
+      await sql`select 1 from platform.aggregate_seq where workspace_id=${id} and aggregate_id=${target.id} for update`.execute(
+        tx,
+      );
+      locked();
+      await released;
+    });
+    await isLocked;
+    const undoing = bus.applyChangeSet(id, owner, draft.id);
+    await blockedOnLock();
+    const attaching = run(id, 'contacts.update_contact', {
+      contactId: source.id,
+      custom: { [field.key]: target.id },
+    });
+    await blockedOnLock(2);
+    unlock();
+    await holder;
+    expect(await undoing).toMatchObject({ status: 'applied' });
+    expect(await attaching).toEqual(unavailable(field.key));
+    expect(await exists(id, 'contacts.contact', target.id)).toBe(false);
+    expect(await stored(id, 'contacts.contact', source.id)).toEqual({});
+    const dangling = await sql<{
+      count: number;
+    }>`select count(*)::int as count from contacts.contact where workspace_id=${id} and strpos(custom::text, ${target.id}) > 0`.execute(
+      admin,
+    );
+    expect(dangling.rows[0]?.count).toBe(0);
   });
 });
 

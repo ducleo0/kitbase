@@ -1767,9 +1767,11 @@ export class CommandBus<Database> {
               );
               return response;
             },
-            batch.source.kind === 'undo'
-              ? { isolationLevel: 'serializable' }
-              : undefined,
+            // ADR-002 §3, §8: every batch, undo included, runs at READ
+            // COMMITTED. `checkUndo` and `loadUndo` lock rows FOR UPDATE and
+            // read the latest committed state, so a Relation link committed
+            // meanwhile is seen by `ctx.references` and the delete guard
+            // (ADR-025 §3.4).
           );
         } catch (error) {
           if (
