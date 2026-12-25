@@ -157,8 +157,11 @@ export interface AdminFormDefinition {
   fields?: readonly string[] | undefined;
   form?:
     | {
-        mode: 'create' | 'edit';
+        mode: 'create' | 'edit' | 'action';
         key?: string | undefined;
+        labelKey?: string | undefined;
+        parent?: { input: string; entity: string } | undefined;
+        availableWhen?: { field: string; in: readonly string[] } | undefined;
         bindings: Readonly<Record<string, string>>;
         idInput?: string | undefined;
         idOutput: string;
@@ -182,6 +185,8 @@ export function adminFormProblems(
   columns: Readonly<Record<string, AdminFormColumn>>,
   command: { input: z.ZodType; output: z.ZodType },
   query: { entity: string; fields: readonly string[] } | undefined,
+  /** Inputs the admin fills itself: target and source of the edges opening an action form. */
+  filled: ReadonlySet<string> = new Set(),
 ): [string, string][] {
   const problems: [string, string][] = [];
   const form = view.form;
@@ -190,6 +195,10 @@ export function adminFormProblems(
   const fields = view.fields ?? [];
   // ADR-026 §6.1: the line array is bound by `form.lines`, not by `fields`.
   const linesInput = form.lines?.input;
+  // ADR-026 §6.3: the parent id is filled by the admin, never shown.
+  const parentInput = form.parent?.input;
+  const unbound = (name: string) =>
+    name === linesInput || name === parentInput || filled.has(name);
   if (!fields.length) problems.push([`${base}.fields`, 'form requires fields']);
   const input = jsonObjectShape(command.input, 'input');
   const output = jsonObjectShape(command.output, 'output');
@@ -200,7 +209,7 @@ export function adminFormProblems(
     if (seenFields.has(field)) problems.push([path, 'duplicate field']);
     seenFields.add(field);
     // Reported once as an idInput problem below.
-    if (form.mode === 'edit' && field === form.idInput) continue;
+    if (form.mode !== 'create' && field === form.idInput) continue;
     const columnName = form.bindings[field];
     if (!columnName) {
       problems.push([path, 'missing binding']);
@@ -244,9 +253,29 @@ export function adminFormProblems(
   for (const extra of Object.keys(form.bindings))
     if (!fields.includes(extra))
       problems.push([`${base}.bindings.${extra}`, 'binding without field']);
+  /** A required, non-null top-level uuid input outside fields and bindings. */
+  const hiddenId = (name: string) => {
+    if (
+      fields.includes(name) ||
+      Object.hasOwn(form.bindings, name) ||
+      !Object.hasOwn(input.properties, name) ||
+      !input.required.has(name)
+    )
+      return false;
+    const property = describeJsonProperty(input.properties[name]);
+    return uuid(property) && !property.nullable;
+  };
+  if (form.parent !== undefined) {
+    if (form.mode !== 'create')
+      problems.push([`${base}.parent`, 'parent requires a create form']);
+    else if (!hiddenId(form.parent.input))
+      problems.push([`${base}.parent.input`, 'requires top-level uuid input']);
+  }
+  if (form.availableWhen !== undefined && form.mode !== 'action')
+    problems.push([`${base}.availableWhen`, 'requires an action form']);
   if (form.mode === 'create') {
     for (const required of input.required)
-      if (!fields.includes(required) && required !== linesInput)
+      if (!fields.includes(required) && !unbound(required))
         problems.push([
           `${base}.fields.${required}`,
           'required input not bound',
@@ -254,26 +283,21 @@ export function adminFormProblems(
     if (form.idInput !== undefined)
       problems.push([`${base}.idInput`, 'create forms take no id input']);
   } else {
-    if (!query)
-      problems.push([`${base}.query`, 'edit requires query on entity']);
-    else if (query.entity !== view.entity)
-      problems.push([`${base}.query`, 'edit requires query on entity']);
+    // ADR-026 §6.3: an action form sends every field and loads nothing.
+    if (form.mode === 'edit')
+      if (!query || query.entity !== view.entity)
+        problems.push([`${base}.query`, 'edit requires query on entity']);
     const idInput = form.idInput;
-    if (!idInput) problems.push([`${base}.idInput`, 'edit requires idInput']);
-    else if (
-      fields.includes(idInput) ||
-      Object.hasOwn(form.bindings, idInput) ||
-      !Object.hasOwn(input.properties, idInput) ||
-      !input.required.has(idInput)
-    )
+    if (!idInput)
+      problems.push([`${base}.idInput`, `${form.mode} requires idInput`]);
+    else if (!hiddenId(idInput))
       problems.push([`${base}.idInput`, 'requires top-level uuid input']);
-    else {
-      const property = describeJsonProperty(input.properties[idInput]);
-      if (!uuid(property) || property.nullable)
-        problems.push([`${base}.idInput`, 'requires top-level uuid input']);
-    }
     for (const required of input.required)
-      if (required !== idInput && required !== linesInput)
+      if (
+        required !== idInput &&
+        (form.mode === 'edit' || !fields.includes(required)) &&
+        !unbound(required)
+      )
         problems.push([
           `${base}.fields.${required}`,
           'required input not bound',

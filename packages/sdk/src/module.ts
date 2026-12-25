@@ -20,7 +20,11 @@ import {
   adminQuoteProblems,
   isAdminFieldKind,
 } from './admin-form.js';
-import { boardColumnLimit, stateMachineProblems } from './state-machine.js';
+import {
+  boardColumnLimit,
+  stateMachineProblems,
+  stateMachineSchema,
+} from './state-machine.js';
 import {
   permissionDeclarationSchema,
   permissionKeySchema,
@@ -171,9 +175,18 @@ const view = z.strictObject({
   command: name.optional(),
   form: z
     .strictObject({
-      mode: z.enum(['create', 'edit']),
+      // ADR-026 §6.3: 'action' is a button on the detail page.
+      mode: z.enum(['create', 'edit', 'action']),
       // ADR-026 §6.4: tells several forms of one entity + mode apart.
       key: id.optional(),
+      // Button and dialog title of an action or parent form (K01-P4).
+      labelKey: text.optional(),
+      // ADR-026 §6.3: create form opened from the parent record's detail page.
+      parent: z.strictObject({ input: inputName, entity: name }).optional(),
+      // ADR-026 §6.3, action only: hides the button outside these states.
+      availableWhen: z
+        .strictObject({ field: id, in: z.array(text).min(1) })
+        .optional(),
       bindings: z.record(inputName, id),
       idInput: inputName.optional(),
       idOutput: inputName,
@@ -649,6 +662,41 @@ export function validateModuleManifest(
     reference(field, key, new Set(manifest.permissions.map((p) => p.key)));
   };
   const formModes = new Set<string>();
+  // ADR-026 §6.3: a board edge with `form` fills its target and source inputs
+  // of that action form; machines count only when a board moves with them.
+  const edgeInputs = new Map<string, Set<string>>();
+  for (const board of manifest.admin?.views ?? []) {
+    if (board.kind !== 'kanban' || !board.moveWith?.startsWith('stateMachine:'))
+      continue;
+    const machine = stateMachineSchema.safeParse(
+      manifest.stateMachines?.[board.moveWith.slice('stateMachine:'.length)],
+    );
+    if (!machine.success || machine.data.entity !== board.entity) continue;
+    for (const edge of machine.data.transitions) {
+      if (edge.form === undefined) continue;
+      const key = `${board.entity}:${edge.form}`;
+      const inputs = edgeInputs.get(key) ?? new Set<string>();
+      inputs.add(edge.toInput).add(edge.expectedFromInput);
+      edgeInputs.set(key, inputs);
+    }
+  }
+  const actionForms = new Map(
+    (manifest.admin?.views ?? []).flatMap((view) =>
+      view.kind === 'form' && view.form?.mode === 'action' && view.form.key
+        ? [
+            [
+              view.form.key,
+              {
+                entity: view.entity,
+                command: view.command ?? '',
+                idInput: view.form.idInput ?? '',
+                fields: view.fields ?? [],
+              },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
   for (const v of manifest.admin?.views ?? []) {
     tableRef('admin.views.entity', v.entity);
     permissionRef('admin.views.permission', v.permission);
@@ -690,8 +738,60 @@ export function validateModuleManifest(
                 fields: collection?.fields ?? [],
               }
             : undefined,
+          v.form.mode === 'action' && v.form.key
+            ? edgeInputs.get(`${v.entity}:${v.form.key}`)
+            : undefined,
         ))
           fail(path, detail);
+        if (v.form.mode === 'action' && !v.form.key)
+          fail(`${adminFormPath(v)}.key`, 'action form requires key');
+        if (
+          (v.form.mode === 'action' || v.form.parent) &&
+          v.form.labelKey === undefined
+        )
+          fail(`${adminFormPath(v)}.labelKey`, 'requires labelKey');
+        const parent = v.form.parent;
+        if (parent) {
+          // ADR-026 §6.3: the parent is a table of this module or of a direct
+          // dependency (inventory on catalog.variant).
+          const namespace = parent.entity.split('.')[0] ?? '';
+          if (
+            namespace !== manifest.id &&
+            !Object.hasOwn(manifest.dependsOn, namespace)
+          )
+            fail(
+              `${adminFormPath(v)}.parent.entity`,
+              'requires this module or a direct dependency',
+            );
+          reference(
+            `${adminFormPath(v)}.parent.entity`,
+            parent.entity,
+            declaredTables,
+          );
+        }
+        const when = v.form.availableWhen;
+        if (when) {
+          const path = `${adminFormPath(v)}.availableWhen`;
+          const column =
+            displayedTable?.columns[when.field] ??
+            fail(`${path}.field`, `unknown column ${when.field}`);
+          if (column.kind === 'enum')
+            for (const value of when.in)
+              if (!column.enumValues?.includes(value))
+                fail(`${path}.in`, `unknown enum value ${value}`);
+          // The detail page decides with the record it already read.
+          if (
+            !(manifest.admin?.views ?? []).some(
+              (detail) =>
+                detail.kind === 'detail' &&
+                detail.entity === v.entity &&
+                queries
+                  .get(detail.query ?? '')
+                  ?.collection?.fields.includes(when.field),
+            )
+          )
+            fail(`${path}.field`, 'requires a detail view reading the field');
+        }
         const lines = v.form.lines;
         if (lines) {
           tableRef(`${adminFormPath(v)}.lines.entity`, lines.entity);
@@ -824,6 +924,7 @@ export function validateModuleManifest(
             columns: displayedTable?.columns ?? {},
             commands,
             configDefaults: manifest.configDefaults,
+            actionForms,
           },
         ))
           fail(at, detail);
