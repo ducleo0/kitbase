@@ -17,6 +17,8 @@ import type { ModuleManifest } from '../../../sdk/src/module.js';
 import { inspectModuleContract } from '../module-contract.js';
 import { validateModuleMigration } from '../module-migration.js';
 import {
+  assertDeploymentReady,
+  assertInstalledModulesSupported,
   registerDeployment,
   type Deployment,
 } from '../../registry/deployment.js';
@@ -32,6 +34,12 @@ export interface MigrationOptions {
   backupUrl?: string;
   /** Release version recorded on the `migrate` row of `platform.ops_run`. */
   kitbaseVersion?: string;
+  /**
+   * After registering the deployment, run the startup check and the
+   * installed-module check (ADR-023 §5, §7 step 7) so a database that the
+   * api would refuse fails here, before it is opened (or swapped in).
+   */
+  startupCheck?: boolean;
   deployment?: Deployment;
   moduleMigrations?: readonly {
     manifest: ModuleManifest;
@@ -127,7 +135,7 @@ async function bootstrapBackupRole(
     await sql`grant pg_read_all_data to kitbase_backup`.execute(db);
 }
 
-async function bootstrap(
+async function bootstrapRoles(
   db: Kysely<unknown>,
   options: MigrationOptions,
 ): Promise<void> {
@@ -169,9 +177,34 @@ async function bootstrap(
   await sql`grant create on database ${sql.id(databaseName)} to kitbase_owner`.execute(
     db,
   );
+}
+
+async function bootstrap(
+  db: Kysely<unknown>,
+  options: MigrationOptions,
+): Promise<void> {
+  await bootstrapRoles(db, options);
   await sql`create schema if not exists platform authorization kitbase_owner`.execute(
     db,
   );
+}
+
+/**
+ * `migrate bootstrap` (ADR-023 §7 step 6): roles (created only when missing,
+ * passwords from the current kitbase.env) and database-level grants on an
+ * empty database, before `pg_restore` loads a backup into it. Creates no
+ * schema: the backup brings every schema, `platform` included. A database
+ * made by `CREATE DATABASE` does not inherit the grants of `kitbase`.
+ */
+export async function bootstrapDatabase(
+  options: MigrationOptions,
+): Promise<void> {
+  const admin = database(options.adminUrl);
+  try {
+    await bootstrapRoles(admin, options);
+  } finally {
+    await admin.destroy();
+  }
 }
 
 export async function migrateDatabase(
@@ -206,6 +239,18 @@ export async function migrateDatabase(
     if (options.deployment) {
       const evidence = await registerDeployment(owner, options.deployment);
       console.info(JSON.stringify({ event: 'registry.deployed', ...evidence }));
+      if (options.startupCheck) {
+        // module_install forces RLS even on its owner: count it with the
+        // migration login itself (ADR-023 §5), never through kitbase_owner.
+        const checker = database(options.adminUrl);
+        try {
+          const snapshots = options.deployment.registry.snapshots();
+          await assertDeploymentReady(checker, snapshots);
+          await assertInstalledModulesSupported(checker, snapshots);
+        } finally {
+          await checker.destroy();
+        }
+      }
     }
     // ADR-023 §6, §8: the data version a backup records is the release of the
     // last successful migrate.

@@ -75,6 +75,29 @@ describe('backup schedule (kitbase-backup.sh)', () => {
     ).toBe(2);
   });
 
+  // C14-S02 + S03: after ./kitbase restore, ops_run is the backup's history;
+  // the times between the backup and the restore ran on the replaced data.
+  it('counts missed times from the restore start after a restore (AC6, ADR-023 §7)', () => {
+    const ref = (last: string, first: string, restored: string) => {
+      const result = run(['missed-ref', last, first, restored]);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      return result.stdout;
+    };
+    const lastRun = epoch('2026-12-10T20:00:00Z');
+    const firstMigrate = epoch('2026-12-01T00:00:00Z');
+    const restoreStart = epoch('2026-12-24T10:00:00Z');
+    expect(ref(lastRun, firstMigrate, '')).toBe(lastRun);
+    expect(ref('', firstMigrate, '')).toBe(firstMigrate);
+    // A 14-day-old backup restored: not 14 missed, none before the restore.
+    expect(ref(lastRun, firstMigrate, restoreStart)).toBe(restoreStart);
+    expect(missed('2026-12-24T10:00:00Z', '2026-12-24T10:20:00Z')).toBe(0);
+    // A scheduled run after an older restore stays the reference.
+    const later = epoch('2026-12-25T20:00:00Z');
+    expect(ref(later, firstMigrate, restoreStart)).toBe(later);
+    expect(ref(lastRun, firstMigrate, 'garbage')).toBe(lastRun);
+  });
+
   it.each([
     [{ KITBASE_BACKUP_HOURS: '24' }, 'KITBASE_BACKUP_HOURS: invalid_format'],
     [{ KITBASE_BACKUP_HOURS: '3,03' }, 'KITBASE_BACKUP_HOURS: invalid_value'],

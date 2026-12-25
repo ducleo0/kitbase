@@ -44,6 +44,7 @@ mkdir "$bundle"
 cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/HUONG-DAN-CAI.md" "$bundle/"
 install -m 755 "$here/kitbase" "$bundle/kitbase"
 install -m 755 "$here/kitbase-backup.sh" "$bundle/kitbase-backup.sh"
+install -m 755 "$here/kitbase-restore.sh" "$bundle/kitbase-restore.sh"
 # release.json (ADR-023 §1): generated here, never written by hand. The first
 # self-host release is the oldest one an upgrade starts from.
 cat >"$bundle/release.json" <<JSON

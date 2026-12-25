@@ -47,6 +47,17 @@ Ghi `.workflow-results/pack-<mã>.md` để Dev/QA đọc một lần thay cho t
 
 Không tìm thấy story thì `ok: false`, không ghi file. Thiếu nguồn khác thì ghi vào `warnings`. Gói chỉ là trích dẫn; tài liệu gốc vẫn là nguồn sự thật. Đổi cấu trúc tài liệu (tên mục, bảng ADR, sổ màn) thì cập nhật script và test trong `workflow-tools.test.mjs`.
 
+## Phạm vi job CI (`.github/workflows/ci.yml`)
+
+Job `changes` so file đổi (base...head) rồi quyết định job nào chạy; job bị bỏ qua được GitHub tính là thành công với required checks. Lỗi khi so sánh thì chạy đủ.
+
+- `repo-checks`: luôn chạy.
+- `quality` (`pnpm verify:story`): bỏ qua khi PR/push chỉ đổi `docs/**` hoặc `*.md` ngoài `infra/`, `.claude/`, `scripts/`, `tests/` và ngoài các docs mà script/test đọc (`docs/design/**` gồm `copy/vi.md`, `docs/architecture/**`, `docs/product/epics/**`; các file này vẫn chạy `quality`). Mọi thay đổi code vẫn chạy đủ.
+- `selfhost-smoke`: chạy với mọi thay đổi (vì code, migration, manifest, lockfile, `package.json`, `apps/**`, `packages/**` đều vào image); chỉ bỏ qua khi toàn bộ file đổi thuộc `docs/**`, `.claude/**`, `.codex/**`, `scripts/**`, `tests/e2e/**`, `.github/**` (trừ `ci.yml`) hoặc `*.md` ngoài `infra/selfhost/`. Lỗi so sánh thì chạy đủ.
+- `concurrency`: PR có push mới thì huỷ run cũ; push lên `main` không bị huỷ.
+
+QA: PR chỉ đổi tài liệu sẽ không có bằng chứng `quality`; điều này là chủ ý, không phải CI thiếu.
+
 ## resource-gate.mjs
 
 Cổng chung cả máy cho test nặng, để nhiều phiên/agent không chạy e2e cùng lúc làm máy tràn swap. `pnpm e2e` (1 slot) và `pnpm test` (2 slot) đã đi qua cổng.

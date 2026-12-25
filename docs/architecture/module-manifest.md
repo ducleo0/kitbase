@@ -3,6 +3,7 @@
 Trạng thái: đi kèm [ADR-005](adr/ADR-005-manifest-module-kit.md) (đã duyệt 23/10/2026); bổ sung bởi [ADR-009](adr/ADR-009-truy-van-api-doc.md) và [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (đã duyệt 03/11/2026)
 Phiên bản chuẩn: **1.1** · 03/11/2026 · lịch sử ở §9.1
 Đề xuất tiếp theo: **1.2 — ADR-019 đã duyệt 21/11/2026**, hợp đồng chi tiết ở §3.4 và §3.5; chuẩn 1.1 vẫn là hiệu lực cho tới khi story hiện thực hoàn tất.
+Bổ sung **1.4 — [ADR-026](adr/ADR-026-chung-tu-ban-hang-ton-kho.md) đã duyệt 24/12/2026**: cột `derived`, `autoNumber`, kiểu `docref` và phần Lớp lệnh đi kèm **đã có trong SDK** từ K01-P2 (PR #292), xem §3.6. Khối `form` có dòng con, `quote` (ADR-026 §6) chờ K01-P3/P4.
 Liên quan: [ADR-002](adr/ADR-002-lop-lenh.md) (lệnh), [ADR-003](adr/ADR-003-phan-tach-workspace.md) (quyền, RLS), [ADR-004](adr/ADR-004-outbox-su-kien-hang-doi.md) (sự kiện, subscriber), [ADR-009](adr/ADR-009-truy-van-api-doc.md) (truy vấn công khai, admin tự sinh), [ADR-018](adr/ADR-018-tham-chieu-module-kieu-ngay.md) (tham chiếu giữa module, thành viên, kiểu ngày)
 
 Tài liệu này là spec cho Dev khi viết module hoặc kit, và cho QA khi viết contract test. Quyết định và lý do nằm ở ADR-005, ADR-009, ADR-018; ở đây là **hình dạng cụ thể** và **ví dụ**. Chỗ nào file này khác ADR, ADR thắng.
@@ -81,13 +82,17 @@ interface TableMeta {
 
 interface ColumnMeta {
   kind: 'id' | 'ref' | 'member' | 'date' | 'text' | 'longtext' | 'int' | 'money' | 'bool' | 'enum'
-      | 'datetime' | 'phone' | 'email' | 'address' | 'json';   // 1.1 (ADR-018 §1): thêm 'member', 'date'
+      | 'datetime' | 'phone' | 'email' | 'address' | 'json'    // 1.1 (ADR-018 §1): thêm 'member', 'date'
+      | 'docref';                                                 // 1.4 (ADR-026 §5)
   labelKey?: I18nKey;                    // bỏ trống cho cột kỹ thuật (workspace_id, created_at)
   pii?: boolean;                         // dữ liệu cá nhân: che trước LLM, làm sạch khi xoá (E16)
   enumValues?: readonly string[];        // nhãn từng giá trị: khoá i18n `<table>.<column>.<value>`
   ref?: `${ModuleId}.${TableName}`;      // chỉ với kind 'ref' (ADR-018 §1)
   searchable?: boolean;                  // 1.1 (ADR-009 §9): cột được ghép vào cột sinh `search_text` (§3.2)
   readOnly?: boolean;                    // admin không cho sửa trực tiếp (chỉ qua lệnh riêng)
+  derived?: true;                        // 1.4 (ADR-026 §3.1): số dồn do lệnh của module duy trì; kéo theo chỉ đọc (§3.6)
+  autoNumber?: true;                     // 1.4 (ADR-026 §4): số chứng từ cấp bằng ctx.nextNumber; chỉ 'text', kéo theo chỉ đọc
+  docref?: { entityColumn: string };     // 1.4 (ADR-026 §5): bắt buộc khi kind 'docref'; cột text cùng bảng giữ '<module>.<bảng>'
 }
 
 interface ExtensionDef {                 // ADR-005 C3: bảng phụ gắn vào thực thể của module khác
@@ -141,6 +146,7 @@ Bảng gộp ADR-009 §3 và ADR-018 §1, §6. Validator từ chối khai `filte
 | `datetime` | `timestamptz` | ISO 8601 UTC | `eq`, `gt`, `gte`, `lt`, `lte`, `isNull` | được |
 | `enum` | `text` + `CHECK` | Có `enumValues` | `eq`, `in` (giá trị thuộc `enumValues`) | được (theo thứ tự khai) |
 | `bool` | `boolean` | | `eq` | không |
+| `docref` (1.4) | `uuid` + cột `text` cùng bảng ở `docref.entityColumn` | Có `docref.entityColumn` trỏ cột `text` khác của cùng bảng, không `derived`/`autoNumber`. Truy vấn danh sách có cột `docref` trong `fields` thì phải có cả cột entity. Index btree `(workspace_id, <cột entity>, <cột docref>)` (ADR-026 §5) | `eq` với giá trị `{ entity, id }` (`entity` dạng `<module>.<bảng>`, `id` UUID); không `in`, `isNull` | không |
 | `longtext`, `address`, `json` | `text`/`jsonb` | | không lọc | không |
 
 - `in` tối đa 50 giá trị. Cột sắp cho phép `NULL` thì `NULL` xếp cuối cả hai chiều (ADR-009 §4).
@@ -280,6 +286,69 @@ interface ModuleManifest {
 | Nhãn G9 | **Hoãn tới kit ngành**; chỉ dùng labelKey mặc định, không thực thi override nhãn trong C05. |
 
 Lỗi legacy `paths: ['phone', '<entity>/<uuid>']` chuẩn hoá ở adapter thành `field`/`reference` sau kiểm entity/UUID; giữ paths cho caller cũ, không coi chuỗi bất kỳ là link. Input `expectedStatus` của lệnh chuyển tasks là optional mới cho tương thích; admin kanban luôn gửi (ADR-019 §2). Các dạng chi tiết, giới hạn và bảng cổng → story → test ở ADR-019 là phần bắt buộc của hợp đồng này khi được duyệt.
+
+### 3.6 Chứng từ 1.4: `derived`, `autoNumber`, `docref` (ADR-026 §3–§5, đã có trong SDK từ K01-P2)
+
+Quyết định và lý do ở ADR-026 §3–§5 và ADR-002 §4, §8. Phần này là hình dạng cụ thể và luật validator đúng như code đã merge (`packages/sdk/src/module.ts`, `command.ts`, `collection-schema.ts`; `packages/platform/command/index.ts`). Mọi khoá mới là optional, bổ sung tương thích (minor theo ADR-005 §4); module cũ không khai vẫn hợp lệ.
+
+**Cờ cột:**
+
+| Cờ | Validator | Lõi làm gì | Người viết lệnh phải làm |
+|---|---|---|---|
+| `derived: true` | Chỉ trên `int`, `money`, `bool`, `enum`, `date`, `datetime` (`derivedColumnKinds`); không đi cùng `autoNumber`; `readOnly: false` bị từ chối; không được làm đích `bindings` của form | Kiểm xung đột khi hoàn tác bỏ qua cột này (ADR-002 §8 bước 3); dấu vân tay bản nháp bỏ qua cột này (ADR-002 §4) | Lệnh ngược cộng trừ đúng số chênh hoặc tính lại từ nguồn, không đặt lại giá trị trước. Lệnh chỉ đổi cột `derived` của chứng từ thì không tăng `revision` của chứng từ đó (quy ước, lõi không ép). Test hoàn tác khi có lệnh khác chen vào cùng dòng |
+| `autoNumber: true` | Chỉ trên `text`; `readOnly: false` bị từ chối; không được làm đích `bindings`. Test manifest Postgres thật đòi index **unique** btree đúng hai cột `(workspace_id, <cột>)` | Dấu vân tay bỏ qua cột này | Lấy mã bằng `ctx.nextNumber`; làm lại (hoàn tác của hoàn tác) dựng lại với mã cũ từ nhật ký, không cấp số mới |
+| `kind: 'docref'` + `docref: { entityColumn }` | Hai thứ đi cùng nhau; `entityColumn` là cột `text` khác của cùng bảng, không `derived`/`autoNumber`; truy vấn danh sách có cột `docref` thì `fields` có cả `entityColumn`. Test manifest đòi index btree `(workspace_id, <entityColumn>, <cột docref>)` | Lọc `eq` theo `{ entity, id }` (`docRefFilterSchema`); `include.refs` gom id theo `entity`, mỗi entity một câu đọc qua `admin.referenceQueries` của module sở hữu với quyền người xem; trả `{ entity, id, title, hidden }`, `title` đánh dấu `pii`. Không quyền, module tắt hoặc không có truy vấn tham chiếu thì `{ title: null, hidden: true }` | Chỉ lệnh `internal` chạy lồng nhận `source: DocRef` (`docRefSchema`) và gọi `checkDocRefSource(ctx, input.source)` trước khi ghi. Không chép mã chứng từ vào bảng tầng dưới |
+
+**Lớp lệnh (SDK `command.ts`):**
+
+```ts
+// Bổ sung CommandDef.inverse
+| { kind: 'caller' }                     // chỉ visibility 'internal'; defineCommand từ chối 'public'
+// build của kind 'command' nhận thêm
+nested: NestedRun[];                      // mọi con cháu, thứ tự chạy; ADR-002 §8 "Lệnh lồng khi hoàn tác"
+interface NestedRun {
+  name: string;
+  depth: number;                          // tính từ lệnh đang dựng; con trực tiếp = 1
+  input: unknown; output: unknown;        // bản nhật ký: chỉ trường vô hướng khai trong audit.input/audit.output
+  changes: RowChange[];                   // dòng chính lệnh đó ghi, không gồm con cháu của nó
+}
+// CommandContext bổ sung
+readonly callerModule: string | null;     // module của lệnh cha; null ở cấp trên cùng
+execute(call: CommandCall, options?: { checkPermission?: boolean }): Promise<unknown>;
+nextNumber(series: string, options: { prefix: string }): Promise<string>;
+// Hàm tiện ích
+checkDocRefSource(ctx, source: DocRef | null | undefined): void;  // ném command.invalid_source
+```
+
+- `ctx.nextNumber(series, { prefix })`: `series` khớp `<module>.<tên>` (chữ thường, số, `_`) và phải bắt đầu bằng module của lệnh đang chạy; `prefix` chỉ A–Z, 1–5 ký tự, lấy từ `ctx.config()` của module. Trả `prefix` + số đệm 0 tới tối thiểu 6 chữ số (`PV000001`; qua `999999` thì dài thêm). Đếm trong `platform.document_sequence` (migration `0023`, RLS, không trigger nhật ký); chạy thử và lô bị rollback trả số lại.
+- **Lệnh lồng `caller`:** lệnh gọi nó dựng lệnh đảo qua `nested`. Quy tắc bắt buộc (chỉ dựng cho con `depth: 1` khai `caller`, không tự đảo lệnh lồng kiểu `command`, lệnh `caller` không gọi lồng `caller`, khai đủ trường `audit`) ở ADR-002 §8. Vi phạm thì đảo hai lần hoặc sai thứ tự khoá ngoại; validator không bắt được, chỉ test hoàn tác trên Postgres thật bắt được.
+- **`audit` quyết định `nested[].input/output`.** Trường không khai trong `audit.input`/`audit.output`, giá trị không vô hướng (mảng, object) và trường có tên giống dữ liệu nhạy cảm không có ở đây. Lệnh `caller` phải khai đủ trường cha cần để dựng lệnh đảo; phần còn lại dựng từ `changes`.
+
+**Mã từ chối mới** (`command.invalid_source` do hàm SDK `checkDocRefSource` ném, các mã còn lại do lõi ném; lỗi do module viết sai; người dùng chỉ gặp khi module có lỗi, nên chưa có khoá chữ riêng trong `copy/vi.md`):
+
+| Mã | Khi nào |
+|---|---|
+| `command.caller_at_top_level` | Lệnh `inverse: caller` được gọi ở cấp trên cùng của lô, hoặc một lần chạy có lệnh `caller` ở cấp trên cùng được hoàn tác |
+| `command.invalid_series` | `ctx.nextNumber` với `series` sai dạng hoặc không thuộc module của lệnh đang chạy |
+| `command.invalid_prefix` | `ctx.nextNumber` với `prefix` không phải 1–5 chữ in hoa A–Z |
+| `command.invalid_source` | `checkDocRefSource`: có `source` mà lệnh chạy ở cấp trên cùng, hoặc `source.entity` không thuộc `callerModule` |
+
+Các mã cũ dùng lại: `workspace.forbidden` (lệnh lồng gọi kèm `checkPermission: true` khi actor thiếu khoá), `command.reference_conflict` (xoá chứng từ còn bị trỏ tới).
+
+```ts
+// Ví dụ minh hoạ; Dev đặt tên
+sales_order: { labelKey: 'orders.sales_order', titleField: 'code', columns: {
+  code:           { kind: 'text', autoNumber: true, labelKey: 'orders.sales_order.code' },
+  total_amount:   { kind: 'money', derived: true, labelKey: 'orders.sales_order.total_amount' },
+  paid_amount:    { kind: 'money', derived: true, labelKey: 'orders.sales_order.paid_amount' },
+  …
+} }
+movement: { labelKey: 'inventory.movement', columns: {
+  source_entity:  { kind: 'text' },                                           // '<module>.<bảng>'
+  source_id:      { kind: 'docref', docref: { entityColumn: 'source_entity' }, labelKey: 'inventory.movement.source' },
+  …
+} }
+```
 
 ## 4. Ví dụ: module `orders`
 
@@ -787,13 +856,15 @@ export default defineKit({
   - `ref` trỏ bảng của chính module hoặc module trong `dependsOn`; bảng đích ở module khác có `titleField`; `member`, `date` không có `ref` (ADR-018 §1);
   - truy vấn danh sách: `entity` là bảng của chính module; `filters`, `sorts`, `countsBy` là tập con của `fields` và đúng bảng §3.1 (ADR-009 §1, §3);
   - `admin.views`: có `query` (list, detail, kanban) hoặc `command` (form) và khớp truy vấn/lệnh đó (§3.2);
-  - `extends` có `key`, `permission` (ADR-009 §6).
+  - `extends` có `key`, `permission` (ADR-009 §6);
+  - 1.4 (ADR-026, §3.6): `derived` đúng kiểu, `autoNumber` chỉ `text`, hai cờ không đi cùng, không `readOnly: false`, không làm đích binding form; `docref` có `entityColumn` hợp lệ và truy vấn đọc cột `docref` có cả `entityColumn`; `inverse: caller` chỉ cho lệnh `internal`.
 - [ ] Test manifest có Postgres thật (ADR-009 §8, ADR-018 §3):
   - mỗi trường trong `sorts` có index btree bắt đầu bằng `(workspace_id, <trường>)`;
   - mỗi cột `ref`, `member` có index `(workspace_id, <cột>)` và đúng một khoá ngoại hai cột `(workspace_id, cột) → (workspace_id, id)`;
   - mỗi `extends.key` có index `(workspace_id, key)`;
   - bảng có truy vấn `search: true` có cột `search_text` ghép đúng tập `searchable` và index GIN trigram;
-  - output truy vấn tự viết có trường trùng tên cột `pii` của chính module thì phải có `.meta({ pii: true })`.
+  - output truy vấn tự viết có trường trùng tên cột `pii` của chính module thì phải có `.meta({ pii: true })`;
+  - 1.4: cột `autoNumber` có index unique btree đúng `(workspace_id, <cột>)`; cột `docref` có index btree `(workspace_id, <entityColumn>, <cột>)` (`inspectModuleContract`).
 - [ ] Kit:
   - tham chiếu hợp lệ;
   - tự động hoá qua kiểm vòng lặp tĩnh (cạnh "lệnh → sự kiện trong `emits` → luật nghe sự kiện đó");
@@ -812,6 +883,7 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
 | **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Đề xuất §8 (23/12/2026, chờ duyệt): `details.fieldCodes` cho lỗi schema, `CommandContext.config()`, kanban `groupBy ∈ filters`. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
+| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4 |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
 

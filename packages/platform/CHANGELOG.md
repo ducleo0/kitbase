@@ -5,6 +5,18 @@
 - `checkInstallerConfig` nhận thêm `KITBASE_BACKUP_HOURS` (giờ Việt Nam 0–23, cách nhau dấu phẩy, không lặp; mặc định `3`) và `KITBASE_BACKUP_KEEP` (1–999, mặc định `14`), đều không bắt buộc (ADR-023 §6). Sai dạng báo `invalid_format`, giờ lặp báo `invalid_value`; dịch vụ `backup` kiểm cùng luật khi khởi động (`backup.config`).
 - `platform.ops_run` không đổi schema. Dòng `backup` thêm khoá `slot` trong `details` cho lần sao lưu theo lịch, mã mới `backup.missed` (`details.missed` = số lần lỡ), `ops.busy`, `backup.dir_unwritable` cho lần theo lịch. Dòng không ghi được lúc database dừng được giữ ở `<thư mục sao lưu>/.ops_run-pending` và ghi lại khi database chạy lại (kèm `finished_at` gốc). Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
 
+## C14-S02 · khôi phục từ bản sao lưu
+
+- CLI migrate (`apps/api/src/migrate.ts`, lệnh `migrate` của image): thêm thao tác `bootstrap` (tạo role còn thiếu bằng mật khẩu hiện tại và cấp quyền cấp database, không tạo schema, để `pg_restore` nạp bản sao lưu vào database rỗng; `bootstrapDatabase` trong `runner.ts`) và tuỳ chọn `--database <tên>` cho `migrate`, `bootstrap` (cùng máy chủ, cùng đăng nhập, chỉ đổi tên database; tên `[a-z][a-z0-9_]{0,62}`). `reset` không nhận `--database`; tuỳ chọn lạ bị từ chối.
+- `migrate` qua CLI chạy thêm kiểm khởi động sau khi đăng ký snapshot (`startupCheck`): `assertDeploymentReady` và mới `assertInstalledModulesSupported` (ADR-023 §5: mỗi phiên bản module workspace đã cài phải có code cùng major, không cũ hơn; chỉ đếm theo module/phiên bản). Sai thì migrate dừng trước khi ghi dòng `migrate/ok`. Gọi `migrateDatabase` trực tiếp (test, `db:reset`) không đổi.
+- Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
+## K01-P3 · form có dòng con và tính thử
+
+- `contract-check` (ADR-026 §6.6): form nhận diện bằng `entity + mode + key` khi có `key`, form không `key` giữ nhận diện cũ. Minor: form có `key` mới, thêm `quote`, thêm ô `lines.fields` cùng binding, tăng `max`. Major: bỏ/đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, `lines.query`, `min`, binding dòng, `quote` đã có; giảm `max`; thêm `lines` vào form đã có.
+- Chi tiết từ chối (ADR-026 §6.5): `details.field` nhận đường dẫn dòng `<lines>.<i>` và `<lines>.<i>.<input>`; `fieldCodes` thêm khoá cấp dòng từ lỗi schema, không sâu hơn. Khoá cấp đầu giữ như cũ.
+- `platform.get_workspace_schema`: form sửa có dòng chỉ hiện khi actor đọc được `lines.query`; `quote` chỉ có khi actor chạy được truy vấn tính thử. Không migration, không đổi lệnh, sự kiện.
+
 ## C16-S01 · platform 1.4.0 · trường tự thêm: định nghĩa
 
 - Migration `0024_custom_field`: bảng `platform.custom_field` (ADR-021 §1 + cột `scale`, `target`, `multiple` của ADR-025 §1, ràng buộc theo `kind`, unique `(workspace_id, entity, key)`, index theo thực thể và theo `target` của Relation) và `platform.custom_field_snapshot`. Cả hai có `workspace_id`, RLS, guard lệnh, nhật ký; danh sách ngoại lệ schema `platform` của `register_business_table` thêm hai bảng (theo cách `0010_registry.sql`). Cột nhật ký: `entity`, `key`, `kind`, `status`, `revision`, `target`, `multiple`, `scale`; nhãn và lựa chọn không vào nhật ký, hoàn tác lấy từ snapshot.

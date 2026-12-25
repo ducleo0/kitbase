@@ -7,6 +7,7 @@
 #   verify <file.dump>     check a backup against its .json (SHA-256, size, pg_restore --list)
 #   next-slot <epoch>      print the next scheduled time after <epoch> (used by tests)
 #   missed-count <a> <b>   print how many scheduled times fall in (a, b] (used by tests)
+#   missed-ref <last> <first> <restored>   print the time missed times count from (used by tests)
 #
 # Schedule (ADR-023 §6): KITBASE_BACKUP_HOURS, hours in Vietnam time (default
 # 3, i.e. 20:00 UTC), and KITBASE_BACKUP_KEEP, scheduled backups kept (default
@@ -26,6 +27,9 @@ SAFE_MARGIN_KB=$((1024 * 1024))
 # ops_run rows that could not be written (database down): kept here and
 # written once the database answers again, so a failure is never lost.
 PENDING="$DIR/.ops_run-pending"
+# Written by ./kitbase restore once the restored data is in place: when that
+# restore started (epoch seconds, ADR-023 §7).
+RESTORED="$DIR/.restored-at"
 VN_OFFSET=$((7 * 3600))
 DAY=86400
 # A scheduled time reached this late (paused machine, a previous backup still
@@ -448,8 +452,22 @@ record_missed() {
   SLOT_ISO=""
 }
 
+# Where missed scheduled times are counted from: the last scheduled time that
+# ran or was recorded, else (new install) the first migrate. After a restore,
+# platform.ops_run holds the history of the backup's time, and the scheduled
+# times between then and the restore ran on the data that was replaced: only
+# the times since the restore started can have been missed.
+missed_ref() {
+  local last="$1" first="$2" restored="$3" ref
+  ref="${last:-$first}"
+  if [[ "$restored" =~ ^[0-9]+$ ]] && { [[ ! "$ref" =~ ^[0-9]+$ ]] || ((restored > ref)); }; then
+    ref="$restored"
+  fi
+  printf '%s' "$ref"
+}
+
 # At start: was a scheduled time missed since the last scheduled run (or,
-# on a new install, since the first migrate)?
+# on a new install, since the first migrate; or since a restore)?
 check_missed() {
   locked flush_pending
   local now info last first ref count
@@ -463,7 +481,7 @@ check_missed() {
     return 0
   fi
   IFS='|' read -r last first <<<"$info"
-  ref="${last:-$first}"
+  ref="$(missed_ref "$last" "$first" "$(head -c 32 "$RESTORED" 2>/dev/null || true)")"
   [[ "$ref" =~ ^[0-9]+$ ]] || return 0
   count="$(slots_between "$ref" "$now")"
   ((count == 0)) || record_missed "$(prev_slot "$now")" "$count"
@@ -517,6 +535,10 @@ case "$command" in
     [[ "${1:-}" =~ ^[0-9]+$ && "${2:-}" =~ ^[0-9]+$ ]] || stop backup.usage "usage: missed-count <from> <to>"
     load_schedule
     slots_between "$1" "$2"
+    ;;
+  missed-ref)
+    [[ $# -eq 3 ]] || stop backup.usage "usage: missed-ref <last> <first> <restored>"
+    missed_ref "$1" "$2" "$3"
     ;;
   *) stop backup.usage "usage: serve | backup <kind> | verify <file.dump>" ;;
 esac
