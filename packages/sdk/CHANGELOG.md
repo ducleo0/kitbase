@@ -1,5 +1,9 @@
 # SDK
 
+## K01-S01 · icon Sản phẩm
+
+- `moduleIconNames` thêm `shopping-bag` (ADR-026 §8, KI8): minor, manifest cũ không đổi.
+
 ## K01-P3 · form có dòng con và tính thử
 
 - Khối `form` của view (manifest 1.4, đều tuỳ chọn): `key` (nhiều form cùng entity + mode, ADR-026 §6.4), `lines` (`input`, `entity`, `parentColumn`, `query`, `lineIdInput`, `fields`, `bindings`, `min`, `max` ≤ 100; ADR-026 §6.1), `quote` (truy vấn tính thử, ADR-026 §6.2). Validator kiểm binding dòng như ADR-019 §3 (cột có, không `readOnly`/`derived`/`autoNumber`, kiểu hợp), `parentColumn` là `ref` về entity của form và nằm trong `filters` của `lines.query`, phần tử phẳng, `lineIdInput` uuid không bắt buộc, mảng dòng không bắt buộc ở form sửa; `quote` là truy vấn của module, cùng khoá quyền với view, output `{ values, lines[{ values, defaults? }], issues[{ code, field }] }`.

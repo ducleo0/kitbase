@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-S01 · nhãn giá trị enum dùng chung trong module
+
+- `platform.get_workspace_schema`: khoá nhãn giá trị enum vẫn là `<entity>.<cột>.<giá trị>`; chỉ khi khoá đó không có trong `copy/vi.md` mà có `<module>.<cột>.<giá trị>` thì dùng khoá module (ví dụ `catalog.status.selling`). Metadata của module hiện có không đổi. Không đổi lệnh, sự kiện, migration.
+
 ## C14-S02 · khôi phục từ bản sao lưu
 
 - CLI migrate (`apps/api/src/migrate.ts`, lệnh `migrate` của image): thêm thao tác `bootstrap` (tạo role còn thiếu bằng mật khẩu hiện tại và cấp quyền cấp database, không tạo schema, để `pg_restore` nạp bản sao lưu vào database rỗng; `bootstrapDatabase` trong `runner.ts`) và tuỳ chọn `--database <tên>` cho `migrate`, `bootstrap` (cùng máy chủ, cùng đăng nhập, chỉ đổi tên database; tên `[a-z][a-z0-9_]{0,62}`). `reset` không nhận `--database`; tuỳ chọn lạ bị từ chối.
