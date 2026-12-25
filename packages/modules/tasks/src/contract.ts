@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customValuesInput } from '@kitbase/sdk';
 import { taskStatuses } from './fields.js';
 
 export const tasksPermissions = {
@@ -28,6 +29,8 @@ export const tasksRejections = {
   contactUnavailable: 'tasks.contact_unavailable',
 } as const;
 export const taskAggregateType = 'task';
+/** Table accepting workspace custom fields (ADR-021 §3). */
+export const taskEntity = 'tasks.task';
 const title = z
   .string()
   .transform((s) => s.trim().normalize('NFC'))
@@ -54,6 +57,8 @@ export const createTaskInput = z.strictObject({
     .transform((id) => id ?? null),
   note: note.optional().transform((s) => s ?? null),
   dueDate: dueDate.optional().transform((s) => s ?? null),
+  // ADR-021 §4: values of the workspace's own fields, checked by the core.
+  custom: customValuesInput.optional(),
 });
 export const updateTaskInput = z
   .strictObject({
@@ -63,9 +68,11 @@ export const updateTaskInput = z
     assigneeMemberId: z.uuid().nullable().optional(),
     note: note.optional(),
     dueDate: dueDate.optional(),
+    custom: customValuesInput.optional(),
   })
   .refine(
     (i) =>
+      Object.keys(i.custom ?? {}).length > 0 ||
       i.title !== undefined ||
       i.note !== undefined ||
       i.dueDate !== undefined ||

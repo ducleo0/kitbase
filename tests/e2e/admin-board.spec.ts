@@ -401,7 +401,8 @@ test('C05-S11 board: columns in order, counts, one read, more per column, empty 
   await page
     .getByRole('button', { name: vi['admin.list'], exact: true })
     .click();
-  await expect(page).toHaveURL(/\/collections\/sample\.record$/);
+  // T3: the restored view is back on the URL (the search term is not).
+  await expect(page).toHaveURL(/\/collections\/sample\.record\?view=overdue$/);
   await expect(
     page.getByRole('textbox', { name: vi['admin.search'] }),
   ).toHaveValue('việc 0');

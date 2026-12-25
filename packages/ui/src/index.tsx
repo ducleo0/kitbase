@@ -481,3 +481,110 @@ export function BoolValue({
     </span>
   );
 }
+
+const fieldKindShapes: Record<string, ReactNode> = {
+  text: (
+    <>
+      <polyline points="4 7 4 4 20 4 20 7" />
+      <line x1="9" x2="15" y1="20" y2="20" />
+      <line x1="12" x2="12" y1="4" y2="20" />
+    </>
+  ),
+  longtext: (
+    <>
+      <path d="M21 6H3" />
+      <path d="M15 12H3" />
+      <path d="M17 18H3" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+      <path d="M12 18h.01" />
+    </>
+  ),
+  email: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+    </>
+  ),
+  enum: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="m16 10-4 4-4-4" />
+    </>
+  ),
+  date: (
+    <>
+      <path d="M8 2v4" />
+      <path d="M16 2v4" />
+      <rect width="18" height="18" x="3" y="4" rx="2" />
+      <path d="M3 10h18" />
+    </>
+  ),
+  datetime: (
+    <>
+      <path d="M16 14v2.2l1.6 1" />
+      <path d="M16 2v4" />
+      <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" />
+      <path d="M3 10h5" />
+      <path d="M8 2v4" />
+      <circle cx="16" cy="16" r="6" />
+    </>
+  ),
+  ref: (
+    <>
+      <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+      <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+      <line x1="8" x2="16" y1="12" y2="12" />
+    </>
+  ),
+  member: (
+    <>
+      <path d="M18 20a6 6 0 0 0-12 0" />
+      <circle cx="12" cy="10" r="4" />
+      <circle cx="12" cy="12" r="10" />
+    </>
+  ),
+  int: (
+    <>
+      <line x1="4" x2="20" y1="9" y2="9" />
+      <line x1="4" x2="20" y1="15" y2="15" />
+      <line x1="10" x2="8" y1="3" y2="21" />
+      <line x1="16" x2="14" y1="3" y2="21" />
+    </>
+  ),
+  money: (
+    <>
+      <rect width="20" height="12" x="2" y="6" rx="2" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M6 12h.01M18 12h.01" />
+    </>
+  ),
+  bool: (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+};
+
+/** Field-kind icon at a table column head (docs/design/components/icons.md, "Kiểu trường"). */
+export function FieldKindIcon({ kind }: { kind: string }) {
+  return (
+    <svg
+      className="nav-icon field-kind-icon"
+      data-kind={kind}
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {fieldKindShapes[kind] ?? fieldKindShapes.text}
+    </svg>
+  );
+}

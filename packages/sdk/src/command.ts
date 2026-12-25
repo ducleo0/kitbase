@@ -148,6 +148,54 @@ export type DryRunResult =
   ChangeSet | Exclude<ApplyResult, { status: 'applied' }>;
 export type ChangeSetApplyResult =
   ApplyResult | { status: 'needs_reapproval'; changeSet: ChangeSet };
+/**
+ * ADR-021 §4, ADR-025 §2: the static `custom` input of a create/update command
+ * on a table declaring `custom`. Keys are field keys; `null`, `''`, `[]` and
+ * Boolean `false` remove the value; keys not sent stay as they are.
+ */
+export const customValuesInput = z
+  .record(
+    z.string().max(64),
+    z.union([
+      z.string().max(20_000),
+      z.number(),
+      z.boolean(),
+      z.array(z.string().max(64)).max(100),
+      z.null(),
+    ]),
+  )
+  .refine((values) => Object.keys(values).length <= 100);
+export type CustomValuesInput = z.output<typeof customValuesInput>;
+/** A value as stored in the `custom` column (ADR-025 §2). */
+export type CustomStoredValue = string | number | boolean | string[];
+/** Checked and normalized patch: `null` removes the key. */
+export type CustomPatch = Readonly<Record<string, CustomStoredValue | null>>;
+export interface CustomFieldsHelper {
+  /** Keys of the active fields of the entity, in display order. */
+  readonly keys: readonly string[];
+  /**
+   * Checks `patch` against the active fields. `current` is the record's stored
+   * `custom` value (an option hidden since it was chosen may stay; anything but
+   * an object counts as empty). Never repeats a value.
+   */
+  validatePatch(
+    patch: unknown,
+    current?: unknown,
+  ):
+    | { ok: true; patch: CustomPatch }
+    | { ok: false; details: Pick<RejectionDetails, 'paths' | 'fieldCodes'> };
+  /** Keys not in the patch, including values of archived fields, stay. */
+  apply(
+    current: Readonly<Record<string, unknown>>,
+    patch: CustomPatch,
+  ): Record<string, unknown>;
+  /**
+   * `validatePatch` then `apply`; a refused patch rejects the command with
+   * `command.invalid_input`, paths `custom.<key>` and `fieldCodes`
+   * `platform.custom_field.invalid_<kind>` (ADR-021 §4).
+   */
+  write(current: unknown, patch: unknown): Record<string, unknown>;
+}
 export interface CommandContext<Database> {
   readonly workspaceId: string;
   readonly actor: CommandActor;
@@ -172,6 +220,12 @@ export interface CommandContext<Database> {
   // Effective configuration (defaults, kit, workspace overlay) of the module
   // owning this command, read in the same transaction (ADR-005/016, ADR-019 §2).
   config(): Promise<Readonly<Record<string, unknown>>>;
+  /**
+   * ADR-021 §4: active custom field definitions of `<module>.<table>` (a table
+   * of this command's module declaring `custom`), read once in this
+   * transaction under RLS. Call it once per command, only when `custom` is sent.
+   */
+  customFields(entity: string): Promise<CustomFieldsHelper>;
   newId(): string;
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;

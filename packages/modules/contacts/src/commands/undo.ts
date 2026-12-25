@@ -79,6 +79,7 @@ export const restoreContact = defineCommand<
       phone: snapshot.phone,
       email: snapshot.email,
       note: snapshot.note,
+      custom: JSON.stringify(snapshot.custom),
     };
     if (!current) {
       // Undoing an undone creation: bring the contact back under the same ID.

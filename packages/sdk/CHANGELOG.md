@@ -4,6 +4,11 @@
 
 - `moduleIconNames` thêm `shopping-bag` (ADR-026 §8, KI8): minor, manifest cũ không đổi.
 
+## C16-S02 · ghi giá trị trường tự thêm
+
+- `customValuesInput` (ADR-021 §4, ADR-025 §2): input tĩnh `custom?: Record<string, string | number | boolean | string[] | null>` cho lệnh tạo/sửa của bảng khai `custom`. `null`, chuỗi rỗng, mảng rỗng, Boolean `false` là xoá khoá; khoá không gửi giữ nguyên.
+- `CommandContext.customFields(entity)` (bắt buộc với bộ chạy lệnh): đọc định nghĩa active của `<module>.<bảng>` thuộc chính module của lệnh, một câu SQL trong transaction của lệnh, RLS bật. Trả `CustomFieldsHelper` gồm `keys`, `validatePatch(patch, current?)`, `apply(current, patch)` và `write(current, patch)` (kiểm rồi áp; sai thì lệnh bị từ chối `command.invalid_input`, `paths: ['custom.<key>']`, `fieldCodes` `platform.custom_field.invalid_<kind>`).
+
 ## K01-P3 · form có dòng con và tính thử
 
 - Khối `form` của view (manifest 1.4, đều tuỳ chọn): `key` (nhiều form cùng entity + mode, ADR-026 §6.4), `lines` (`input`, `entity`, `parentColumn`, `query`, `lineIdInput`, `fields`, `bindings`, `min`, `max` ≤ 100; ADR-026 §6.1), `quote` (truy vấn tính thử, ADR-026 §6.2). Validator kiểm binding dòng như ADR-019 §3 (cột có, không `readOnly`/`derived`/`autoNumber`, kiểu hợp), `parentColumn` là `ref` về entity của form và nằm trong `filters` của `lines.query`, phần tử phẳng, `lineIdInput` uuid không bắt buộc, mảng dòng không bắt buộc ở form sửa; `quote` là truy vấn của module, cùng khoá quyền với view, output `{ values, lines[{ values, defaults? }], issues[{ code, field }] }`.
