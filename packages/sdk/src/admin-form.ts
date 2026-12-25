@@ -160,6 +160,10 @@ export interface AdminFormDefinition {
         mode: 'create' | 'edit' | 'action';
         key?: string | undefined;
         labelKey?: string | undefined;
+        titleKey?: string | undefined;
+        bodyKey?: string | undefined;
+        tone?: 'danger' | undefined;
+        prefill?: Readonly<Record<string, string>> | undefined;
         parent?: { input: string; entity: string } | undefined;
         availableWhen?: { field: string; in: readonly string[] } | undefined;
         bindings: Readonly<Record<string, string>>;
@@ -312,6 +316,80 @@ export function adminFormProblems(
     described.nullable
   )
     problems.push([`${base}.idOutput`, 'requires top-level uuid output']);
+  return problems;
+}
+
+/**
+ * ADR-026 §6.3 (#310), `module-manifest.md` §3.7: `titleKey`, `bodyKey`,
+ * `tone` and `prefill` of a command dialog. The source record is the one open
+ * (action form) or the parent (form with `parent`). Copy keys are checked
+ * against `copy/vi.md` outside the SDK.
+ */
+export function adminDialogProblems(
+  view: AdminFormDefinition,
+  command: { input: z.ZodType },
+  context: {
+    /** Columns of the source record's table; undefined when not in this module. */
+    source: Readonly<Record<string, AdminFormColumn>> | undefined;
+    /** Inputs the admin fills from the edges that open this action form. */
+    filled?: ReadonlySet<string> | undefined;
+    /** Whether a detail view of the source entity reads the column. */
+    readByDetail: (column: string) => boolean;
+  },
+): [string, string][] {
+  const problems: [string, string][] = [];
+  const form = view.form;
+  if (!form) return problems;
+  const base = adminFormPath(view);
+  const dialog = form.mode === 'action' || form.parent !== undefined;
+  for (const key of ['titleKey', 'bodyKey', 'prefill'] as const)
+    if (form[key] !== undefined && !dialog)
+      problems.push([`${base}.${key}`, 'requires action or parent form']);
+  if (form.tone !== undefined && form.mode !== 'action')
+    problems.push([`${base}.tone`, 'requires action form']);
+  if (form.tone === 'danger' && form.bodyKey === undefined)
+    problems.push([`${base}.bodyKey`, 'danger tone requires bodyKey']);
+  const prefill = form.prefill;
+  if (!prefill || !dialog) return problems;
+  if (!context.source) {
+    problems.push([`${base}.prefill`, 'requires parent in this module']);
+    return problems;
+  }
+  const fields = view.fields ?? [];
+  // Inputs the admin fills itself are never shown, so never prefilled.
+  const hidden = new Set([
+    ...(form.idInput === undefined ? [] : [form.idInput]),
+    ...(form.parent ? [form.parent.input] : []),
+    ...(form.lines ? [form.lines.input] : []),
+    ...(context.filled ?? []),
+  ]);
+  const input = jsonObjectShape(command.input, 'input');
+  for (const [name, columnName] of Object.entries(prefill)) {
+    const path = `${base}.prefill.${name}`;
+    if (!fields.includes(name) || hidden.has(name)) {
+      problems.push([path, 'requires a shown form field']);
+      continue;
+    }
+    const column = context.source[columnName];
+    if (!column) {
+      problems.push([path, `unknown column ${columnName}`]);
+      continue;
+    }
+    if (
+      !isAdminFieldKind(column.kind) ||
+      !compatibleWithKind(
+        describeJsonProperty(input.properties[name]),
+        column.kind,
+        column.enumValues,
+      )
+    ) {
+      problems.push([path, `input type incompatible with ${column.kind}`]);
+      continue;
+    }
+    // The admin fills it from the record it already read, never a new request.
+    if (!context.readByDetail(columnName))
+      problems.push([path, 'requires a detail view reading the field']);
+  }
   return problems;
 }
 

@@ -1895,3 +1895,15 @@ span.board-title {
     flex: 1 1 auto;
   }
 }
+/* K01-P5 (#310, components/K01.md §7.1): a danger command closes the "…"
+   menu after a separator, in --kb-danger; the dialog's consequence sentence
+   sits between the error box and the fields (KO5). */
+.account-menu .btn.menu-danger {
+  color: var(--kb-danger);
+}
+.record-dialog-body {
+  margin: 0 0 var(--kb-space-4);
+  line-height: var(--kb-leading-relaxed);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}

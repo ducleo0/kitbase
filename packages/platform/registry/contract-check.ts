@@ -299,6 +299,8 @@ function formBreaks(
 ): boolean {
   if (!after) return true;
   // A label is copy, not contract; `parent` stays in the target (§6.6).
+  // Dialog title, sentence, tone and first values (#310) are display only:
+  // adding, changing or removing them never breaks a caller.
   const target = (form: JsonObject) =>
     without(
       form,
@@ -308,6 +310,10 @@ function formBreaks(
       'quote',
       'availableWhen',
       'labelKey',
+      'titleKey',
+      'bodyKey',
+      'tone',
+      'prefill',
     );
   if (!same(target(before), target(after))) return true;
   // ADR-026 §6.6: adding `quote` or `availableWhen` is minor; changing or

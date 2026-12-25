@@ -3,7 +3,12 @@ import { z } from 'zod';
 import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
-import { detailActions, type DetailAction } from './form-actions.js';
+import {
+  arrangeActions,
+  detailActions,
+  dialogHeading,
+  type DetailAction,
+} from './form-actions.js';
 import { RecordForm } from './record-form.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
@@ -57,7 +62,12 @@ export function RecordDetail({
   /** A form saved: the toast text and run to undo. */
   onActed?: ((done: { runId: string; text: string }) => void) | undefined;
   /** A parent form with lines opens as a page (components/K01 §1). */
-  onAddPage?: ((form: View, parentTitle: string) => void) | undefined;
+  onAddPage?:
+    | ((
+        form: View,
+        parent: { title: string; row: Record<string, unknown> },
+      ) => void)
+    | undefined;
 }) {
   // The record as the button saw it: a metadata reload re-reads the page
   // but must not reset the open form (K01-P4 ca 5).
@@ -191,13 +201,20 @@ export function RecordDetail({
         ? formatAdminValue({ field: view.titleField, kind: 'text' }, row)
         : vi['admin.detail'];
   const offered = record ? detailActions(record, actions, parents) : [];
-  const [primary, ...others] = offered;
+  // K01-P5: a danger form is never primary; it closes the "…" menu.
+  const { primary, more: others, danger } = arrangeActions(offered);
+  const menu = [...others, ...danger];
   const label = (action: DetailAction) =>
     adminLabel(action.view.form?.labelKey);
   function start(action: DetailAction) {
     setMenuOpen(false);
     if (action.view.form?.lines && action.view.formMode === 'create')
-      onAddPage?.(action.view, record ? titleOf(record) : '');
+      onAddPage?.(
+        action.view,
+        record
+          ? { title: titleOf(record), row: record }
+          : { title: '', row: {} },
+      );
     else if (record) setActing({ ...action, record });
   }
   /**
@@ -255,17 +272,19 @@ export function RecordDetail({
         <>
           <header className="record-header">
             <Heading>{titleOf(record)}</Heading>
-            {primary && (
+            {(primary !== undefined || menu.length > 0) && (
               <div className="record-commands">
-                <Button
-                  tone="primary"
-                  onClick={() => {
-                    start(primary);
-                  }}
-                >
-                  {label(primary)}
-                </Button>
-                {others.length > 0 && (
+                {primary && (
+                  <Button
+                    tone="primary"
+                    onClick={() => {
+                      start(primary);
+                    }}
+                  >
+                    {label(primary)}
+                  </Button>
+                )}
+                {menu.length > 0 && (
                   <Button
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
@@ -433,6 +452,21 @@ export function RecordDetail({
               {label(action)}
             </Button>
           ))}
+          {others.length > 0 && danger.length > 0 && (
+            <hr className="menu-separator" />
+          )}
+          {danger.map((action) => (
+            <Button
+              key={`${action.view.entity}:${action.view.form?.key ?? ''}`}
+              role="menuitem"
+              className="menu-danger"
+              onClick={() => {
+                start(action);
+              }}
+            >
+              {label(action)}
+            </Button>
+          ))}
         </Menu>
       )}
       {acting && schema && (
@@ -441,9 +475,13 @@ export function RecordDetail({
           view={acting.view}
           schema={schema}
           fixed={acting.fixed}
+          source={{ row: acting.record, title: titleOf(acting.record) }}
           dialog={{
-            title: label(acting),
-            subtitle: titleOf(acting.record),
+            ...dialogHeading(
+              acting.view.form,
+              adminLabel,
+              titleOf(acting.record),
+            ),
             submit: label(acting),
             conflict: () => conflict(acting, acting.record),
           }}

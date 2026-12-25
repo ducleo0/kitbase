@@ -42,6 +42,13 @@ export const workspaceSchemaOutput = z.object({
               key: z.string().optional(),
               // K01-P4: button and dialog title of action and parent forms.
               labelKey: z.string().optional(),
+              // K01-P5 (#310): dialog title with {code}/{name} of the source
+              // record, consequence sentence, danger tone, and the inputs
+              // filled from columns of the source record already read.
+              titleKey: z.string().optional(),
+              bodyKey: z.string().optional(),
+              tone: z.literal('danger').optional(),
+              prefill: z.record(z.string(), z.string()).optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
               fields: z.array(formField),
