@@ -176,6 +176,7 @@ export function QuickViewHost({
             workspaceId={workspaceId}
             id={open.id}
             view={view}
+            schema={schema}
             editView={editView}
             onEdit={() => {
               onEdit(target, open.id);
