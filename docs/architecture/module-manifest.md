@@ -350,15 +350,20 @@ movement: { labelKey: 'inventory.movement', columns: {
 } }
 ```
 
-### 3.7 Form thao tác và form có bản ghi cha 1.4: `key`, `labelKey` (ADR-026 §6.3, làm rõ #283)
+### 3.7 Form thao tác và form có bản ghi cha 1.4: `key`, `labelKey`, hộp lệnh (ADR-026 §6.3, làm rõ #283, #310)
 
-Hình dạng đầy đủ của khối `form` 1.4 ở ADR-026 §6. Phần này chỉ ghi luật nhãn và khoá mà validator ép (K01-P4, PR #305):
+Hình dạng đầy đủ của khối `form` 1.4 ở ADR-026 §6. Phần này chỉ ghi luật nhãn, khoá và hộp lệnh mà validator ép (`key`, `labelKey`: K01-P4, PR #305; `titleKey`, `tone`, `bodyKey`, `prefill`: K01-P5, #316):
 
 ```ts
 form?: {
   mode: 'create' | 'edit' | 'action';
   key?: string;          // bắt buộc khi mode 'action'
   labelKey?: I18nKey;    // bắt buộc khi mode 'action' hoặc có parent; tuỳ chọn với form khác
+  // #310, đều tuỳ chọn. "Bản ghi nguồn" = bản ghi đang mở (action) hoặc bản ghi cha (parent)
+  titleKey?: I18nKey;    // tiêu đề hộp; chỗ trống chỉ {code}, {name} = titleField của bản ghi nguồn
+  bodyKey?: I18nKey;     // câu hậu quả đầu thân hộp; không chỗ trống
+  tone?: 'danger';       // tông nguy hiểm; chỉ 'action'; bắt buộc bodyKey
+  prefill?: Record<string, string>;   // input hiện trong form → cột của bản ghi nguồn
   // … bindings, idInput, idOutput, parent, lines, quote, availableWhen như ADR-026 §6
 };
 ```
@@ -367,10 +372,29 @@ form?: {
 |---|---|
 | Form `action` thiếu `key` | `<view>.key: action form requires key` |
 | Form `action` hoặc có `parent` thiếu `labelKey` | `<view>.labelKey: requires labelKey` |
+| `titleKey`, `bodyKey` hoặc `prefill` trên form không phải `action` và không có `parent` | `<view>.<khoá>: requires action or parent form` |
+| `tone` trên form không phải `action` | `<view>.tone: requires action form` |
+| `tone: 'danger'` thiếu `bodyKey` | `<view>.bodyKey: danger tone requires bodyKey` |
+| `prefill` trên form có `parent` thuộc module khác (phụ thuộc) | `<view>.prefill: requires parent in this module` |
+| Khoá của `prefill` không phải ô hiện trong form: không có trong `fields`, hoặc là `idInput`, `parent.input`, `lines.input`, `toInput`/`expectedFromInput` của cạnh mở form | `<view>.prefill.<input>: requires a shown form field` |
+| Cột của `prefill` không có trên entity của bản ghi nguồn (`entity` với `action`, `parent.entity` với form cha) | `<view>.prefill.<input>: unknown column <cột>` |
+| Kiểu input không hợp kiểu cột (cùng luật binding ADR-019 §3, `compatibleWithKind`) | `<view>.prefill.<input>: input type incompatible with <kind>` |
+| Không có view `detail` của entity bản ghi nguồn có truy vấn đọc cột đó (cùng luật `availableWhen`) | `<view>.prefill.<input>: requires a detail view reading the field` |
+
+Kiểm ở test copy, không ở SDK (SDK không có `copy/vi.md`), áp cho mọi module trong repo cùng chỗ kiểm `labelKey` có trong copy: `titleKey`, `bodyKey` có trong copy; chỗ trống của `titleKey` chỉ thuộc `{code}`, `{name}`; `bodyKey` không có chỗ trống. Hàm kiểm nhận manifest và bảng copy để test được bằng fixture.
 
 - `labelKey` là chữ trên nút (trang chi tiết, panel xem nhanh) và tiêu đề hộp lệnh. Module trỏ vào khoá có sẵn trong `copy/vi.md`, ví dụ `orders.cmd.ship`, `orders.pay.title`, `inventory.opening`.
 - Lõi không suy nhãn theo quy ước tên (`<module>.cmd.<key>`); khoá luôn khai tường minh như `labelKey` của bảng, cột, quyền, `namedFilters`.
 - Thêm hoặc đổi `labelKey` không phá caller: không bao giờ là major (ADR-026 §6.6).
+
+Admin dùng bốn khoá #310 như sau (màn đã duyệt: `docs/design/components/K01.md` §7.1):
+
+- `titleKey`: admin điền `{code}` và `{name}` bằng cùng giá trị `titleField` của bản ghi nguồn, không điền chỗ trống nào khác. Có `titleKey` thì bỏ dòng phụ; vắng thì giữ cách P4 (tiêu đề là `labelKey`, dòng phụ là tên bản ghi). Ví dụ `orders.ship.title` "Giao đơn {code}", `inventory.adjust.title` "Điều chỉnh tồn {name}".
+- `tone: 'danger'`: không bao giờ là thao tác chính trên trang chi tiết hay panel; luôn cuối menu "…", sau vạch ngăn `role="separator"`, chữ và icon `--kb-danger`; nút chính trong hộp dạng Nguy hiểm, chữ là `labelKey`. Mở từ cạnh kanban (thả thẻ sang Đã huỷ) vẫn cùng tông. Không liên quan cờ `destructive` của lệnh.
+- `bodyKey`: thứ tự thân hộp là hộp lỗi (nếu có), câu `bodyKey`, rồi các ô. Ví dụ `orders.cancel.body`.
+- `prefill`: lấy từ dòng admin đã đọc (trang chi tiết, panel, thẻ kanban), không gọi thêm yêu cầu. Giá trị đầu, sửa được, không làm form thành "đã sửa"; lệnh vẫn kiểm giới hạn. Dòng thiếu cột hoặc giá trị rỗng thì ô trống, không báo lỗi. Ví dụ Giao đi `cod` ← số còn phải thu, Thu tiền `amount` ← số còn phải thu, Hoàn tiền `amount` ← đã thu. Cột "số còn phải thu" do story đơn hàng (S07/S10) thêm thành cột `derived` (ADR-026 §7), không thuộc lõi.
+- Chưa có nguồn (quyết định #310): không hiện gợi ý có `{max}`; nút không ghép số tiền.
+- Cả bốn khoá vào phần admin của `contract_hash` và metadata workspace của form. Thêm, đổi hoặc bỏ đều **minor** (ADR-026 §6.6): `contract-check` không coi chúng là phá hợp đồng.
 
 ## 4. Ví dụ: module `orders`
 
@@ -905,7 +929,7 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | 1.1 | 03/11/2026 | ADR-009 §6, §9 | `TableMeta.titleField?`; `ExtensionDef.key`, `.permission` (bắt buộc); `AdminViewDef.query`, `.command`, `.fields`; nghĩa chính xác của `searchable`; `defineCollectionQuery` cạnh `defineQuery`; `contract_hash` gồm JSON Schema vào/ra của truy vấn danh sách (thêm trường/lọc/sắp = minor module, bỏ = major) | C05 (story SDK đầu tiên) |
 | 1.1 | 03/11/2026 | ADR-018 §1, §3, §6, §7 | `kind: 'member'` (L3), `kind: 'date'` (L4); luật `ref` → chính module hoặc `dependsOn`, đích khác module có `titleField` (L5); khoá ngoại sang `identity.member`, hai cột `ON DELETE RESTRICT`, index mỗi cột `ref`/`member`; toán tử `me: true`, `'today'`, `refs.inactive` (L7); quy ước truy vấn `resolve_*`, `ctx.query`, `ctx.references` (§3.3) | L4: C06-S02; L1–L3: C06-S03; L5, L6: C06-S04; L7: bộ chạy C05 hoặc C06-S06 |
 | **1.2 đã duyệt, chờ hiện thực** | 15/11/2026, bổ sung 21/11/2026 | ADR-019 §1–§7, issue #128, #149 | `namedFilters`, `namedFilter`/`include.matches`/`items.matches`; StateMachineDef có kiểu và input binding; form mode/bindings/id; lỗi field/reference và admin.referenceQueries; allowlist kiểu admin, G9 hoãn; `admin.icon?` với union `ModuleIconName` theo KI8. Đề xuất §8 (23/12/2026, chờ duyệt): `details.fieldCodes` cho lỗi schema, `CommandContext.config()`, kanban `groupBy ∈ filters`. Schema/hash/snapshot gồm metadata mới; thêm tương thích là minor, thay đổi phá caller là major; không migration dữ liệu | S07; S11 + C06-S09; S09; S06/S08/S10; S05; story schema + validator icon. Không dùng trường mới trước story tương ứng |
-| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4; form `action`, `parent`, `form.labelKey`, `key` bắt buộc với `action` (§3.7, làm rõ #283): K01-P4 (PR #305) |
+| **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4; form `action`, `parent`, `form.labelKey`, `key` bắt buộc với `action` (§3.7, làm rõ #283): K01-P4 (PR #305); `form.titleKey`, `.tone`, `.bodyKey`, `.prefill` (§3.7, làm rõ #310): K01-P5 (#316) |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
 

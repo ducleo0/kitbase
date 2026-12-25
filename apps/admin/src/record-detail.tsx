@@ -37,10 +37,12 @@ export function RecordDetail({
   onOpen,
   onEdit,
   editView,
+  embedded = false,
   actions = [],
   parents = [],
   onActed,
   onAddPage,
+  onChanged,
 }: {
   workspaceId: string;
   id: string;
@@ -50,6 +52,8 @@ export function RecordDetail({
   onOpen: (entity: string, id: string) => void;
   editView?: View | undefined;
   onEdit?: (() => void) | undefined;
+  /** C05-S17: shown inside the quick-view panel, no Back button, no page h1. */
+  embedded?: boolean | undefined;
   /** ADR-026 §6.3: action forms of this entity the actor may run. */
   actions?: readonly View[] | undefined;
   /** ADR-026 §6.3: create forms of child records whose parent is this entity. */
@@ -58,6 +62,8 @@ export function RecordDetail({
   onActed?: ((done: { runId: string; text: string }) => void) | undefined;
   /** A parent form with lines opens as a page (components/K01 §1). */
   onAddPage?: ((form: View, parentTitle: string) => void) | undefined;
+  /** C05-S18: a cell was saved or undone here; the list under the panel re-reads its row. */
+  onChanged?: (() => void) | undefined;
 }) {
   // The record as the button saw it: a metadata reload re-reads the page
   // but must not reset the open form (K01-P4 ca 5).
@@ -69,6 +75,7 @@ export function RecordDetail({
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [paging, setPaging] = useState<number>();
@@ -76,6 +83,7 @@ export function RecordDetail({
     const controller = new AbortController();
     setBusy(true);
     setError(false);
+    setDenied(false);
     setRecord(undefined);
     setRelated([]);
     void (async () => {
@@ -104,7 +112,13 @@ export function RecordDetail({
       );
       if (controller.signal.aborted) return;
       const first = result.results[0];
-      if (!first?.ok) throw new Error('detail.failed');
+      if (!first?.ok) {
+        if (first?.code === 'workspace.forbidden') {
+          setDenied(true);
+          return;
+        }
+        throw new Error('detail.failed');
+      }
       setRecord(first.data.items[0]);
       setRelated(
         result.results
@@ -207,14 +221,10 @@ export function RecordDetail({
       // Keep the saved value on screen; opening the page again reads it.
     }
     setRecord(fresh);
+    onChanged?.();
   }
-  const nameOf = (row: Record<string, unknown>) =>
-    title
-      ? formatAdminValue(title, row)
-      : view.titleField
-        ? formatAdminValue({ field: view.titleField, kind: 'text' }, row)
-        : vi['admin.detail'];
   const status = columns.find((column) => column.kind === 'enum');
+  const Heading = embedded ? 'h2' : 'h1';
   const titleOf = (row: Record<string, unknown>) =>
     title
       ? formatAdminValue(title, row)
@@ -264,7 +274,7 @@ export function RecordDetail({
   }
   return (
     <section className="collection-page record-detail">
-      <Button onClick={onBack}>{vi['admin.back']}</Button>
+      {!embedded && <Button onClick={onBack}>{vi['admin.back']}</Button>}
       {problem && (
         <div className="record-banner" role="alert">
           {problem.kind === 'session' ? (
@@ -285,6 +295,8 @@ export function RecordDetail({
       )}
       {busy ? (
         <p role="status">{vi['common.loading']}</p>
+      ) : denied ? (
+        <p role="alert">{vi['admin.denied']}</p>
       ) : error ? (
         <div role="alert">
           <p>{vi['admin.load_error']}</p>
@@ -297,11 +309,11 @@ export function RecordDetail({
           </Button>
         </div>
       ) : !record ? (
-        <h1>{vi['admin.missing']}</h1>
+        <Heading>{vi['admin.missing']}</Heading>
       ) : (
         <>
           <header className="record-header">
-            <h1>{titleOf(record)}</h1>
+            <Heading>{titleOf(record)}</Heading>
             {primary && (
               <div className="record-commands">
                 <Button
@@ -412,9 +424,9 @@ export function RecordDetail({
                               runId,
                               text: fill(vi['admin.cell_saved'], {
                                 field: adminLabel(column.labelKey),
-                                name: nameOf(shown),
+                                name: titleOf(shown),
                               }),
-                              name: nameOf(shown),
+                              name: titleOf(shown),
                             });
                           }}
                           onProblem={setProblem}

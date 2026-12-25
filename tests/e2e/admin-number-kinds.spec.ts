@@ -284,9 +284,10 @@ test('K01-P1 AC2, AC6: money, numbers and Có/Không on list and detail', async 
     fullPage: true,
   });
 
-  // Detail (phone page at 360px) shows the same values. From 768px the
-  // other cells edit in place (C05 T5/T6, C05-S18): open by the title cell.
-  await first.locator('.collection-title').click();
+  // Detail (phone page at 360px) shows the same values. From 768px the name
+  // cell opens the quick view (C05-S17) and the other cells edit in place
+  // (C05-S18): the row edge opens the page.
+  await first.click({ position: { x: 2, y: 2 } });
   await expect(page).toHaveURL(new RegExp(`/collections/${entity}/${id(1)}$`));
   const detail = page.locator('.record-detail dl');
   const value = (label: string) =>

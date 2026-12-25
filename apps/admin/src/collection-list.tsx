@@ -289,10 +289,12 @@ export function CollectionList({
   icon,
   onCreate,
   onOpen,
+  onQuick,
   onBoard,
   schema,
   editForm,
   onOpenRecord,
+  changed,
 }: {
   workspaceId: string;
   /** Person key for the browser-only column settings (ADR-024 §4). */
@@ -304,12 +306,16 @@ export function CollectionList({
   memories: Map<string, ListMemory>;
   onCreate?: (() => void) | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  // C05-S17: from 768px the name cell opens the quick-view panel instead.
+  onQuick?: ((id: string) => void) | undefined;
   // C05-S11: the same entity has a board view.
   onBoard?: (() => void) | undefined;
   // C05-S18: the edit form whose command saves one cell (ADR-024 §1).
   schema?: WorkspaceSchema | undefined;
   editForm?: View | undefined;
   onOpenRecord?: ((entity: string, id: string) => void) | undefined;
+  /** C05-S18: a cell saved or undone in the quick view; re-read that row. */
+  changed?: { id: string; n: number } | undefined;
 }) {
   const key = `${workspaceId}/${view.entity}`;
   const [memory, setMemory] = useState<ListMemory>(
@@ -557,6 +563,14 @@ export function CollectionList({
     });
     if (!inside || outOfOrder(view, sort, next.rows, id)) setMoved(true);
   }
+  const changedN = changed?.n;
+  const changedId = changed?.id;
+  useEffect(() => {
+    if (changedN === undefined || !changedId) return;
+    const row = state.current.rows.find((item) => item.id === changedId);
+    if (row) void rereadRow(changedId, row);
+    // Only a new change counts; rereadRow reads the latest list state.
+  }, [changedN]);
   const openRow = (row: Row) => {
     inDetail.current = true;
     state.current.scroll = window.scrollY;
@@ -593,10 +607,15 @@ export function CollectionList({
       { namedFilter, filter, sort },
       urlDefinition(view),
     );
+    // C05-S17: the quick-view panel owns the `open` parameter; keep it.
+    const open = new URLSearchParams(window.location.search).get('open');
+    const params = new URLSearchParams(text);
+    if (open) params.set('open', open);
+    const next = params.toString();
     window.history.replaceState(
       window.history.state,
       '',
-      `${window.location.pathname}${text ? `?${text}` : ''}`,
+      `${window.location.pathname}${next ? `?${next}` : ''}`,
     );
   }, [filter, namedFilter, sort]);
   useEffect(() => {
@@ -1370,6 +1389,15 @@ export function CollectionList({
                         typeof row.id === 'string' && outside.has(row.id)
                       }
                       onActivate={() => {
+                        // C05-S17 T5: the name cell (and Enter on it) opens
+                        // the quick view; the cells are only for editing.
+                        if (onQuick && typeof row.id === 'string') {
+                          onQuick(row.id);
+                          return;
+                        }
+                        openRow(row);
+                      }}
+                      onOpenPage={() => {
                         openRow(row);
                       }}
                       onSaved={async (runId, column, shown) => {
@@ -1397,7 +1425,23 @@ export function CollectionList({
                     <button
                       className="collection-row"
                       key={typeof row.id === 'string' ? row.id : index}
-                      onClick={() => {
+                      data-row-id={
+                        typeof row.id === 'string' ? row.id : undefined
+                      }
+                      onClick={(event) => {
+                        if (
+                          onQuick &&
+                          typeof row.id === 'string' &&
+                          wide &&
+                          // Name cell, or Enter on the focused row (detail 0).
+                          (event.detail === 0 ||
+                            (event.target as HTMLElement).closest(
+                              '.collection-title',
+                            ))
+                        ) {
+                          onQuick(row.id);
+                          return;
+                        }
                         openRow(row);
                       }}
                     >
@@ -1476,6 +1520,7 @@ function CellRow({
   row,
   outside,
   onActivate,
+  onOpenPage,
   onSaved,
   onProblem,
   onOpen,
@@ -1488,7 +1533,10 @@ function CellRow({
   title: Column | undefined;
   row: Row;
   outside: boolean;
+  /** Name cell click or Enter: quick view from 768px (C05-S17 T5). */
   onActivate: () => void;
+  /** A click on the row outside its cells opens the full page (C05-S17). */
+  onOpenPage: () => void;
   onSaved: (runId: string, column: Column, shown: Row) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
   onOpen: (entity: string, id: string) => void;
@@ -1497,7 +1545,18 @@ function CellRow({
     <small className="collection-outside">{vi['admin.row_outside']}</small>
   ) : null;
   return (
-    <div className="collection-row collection-row-cells">
+    <div
+      className="collection-row collection-row-cells"
+      onClick={(event) => {
+        // Cells stop their own clicks; only the row edge and read-only
+        // cells reach here, as on the row button below 768px. Editors are
+        // portals: their clicks bubble through React but not the DOM row.
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest('a, button, [role="button"]')) return;
+        onOpenPage();
+      }}
+    >
       {columns.map((column) => {
         const field = editing.fields.get(column.field);
         const isTitle = column === title;
@@ -1522,6 +1581,7 @@ function CellRow({
               className={cls}
               render={(shown) => <AdminValue column={column} row={shown} />}
               onActivate={isTitle ? onActivate : undefined}
+              rowAnchor={isTitle}
               onSaved={(runId, shown) => onSaved(runId, column, shown)}
               onProblem={onProblem}
               onOpen={onOpen}
@@ -1534,7 +1594,11 @@ function CellRow({
             <button
               type="button"
               className="collection-open"
-              onClick={onActivate}
+              data-row-id={typeof row.id === 'string' ? row.id : undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                onActivate();
+              }}
             >
               <AdminValue column={column} row={row} />
             </button>

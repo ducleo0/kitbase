@@ -477,3 +477,52 @@ test('K01-P4 AC4: a board edge with a form opens it; closing keeps the card, sav
   ).toBeVisible();
   await expectNoOverflow(page);
 });
+
+test('K01-P4 AC1 + C05-S17: the quick-view panel offers the same actions as the page', async ({
+  page,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, 'Xem nhanh chỉ từ 768px');
+  const state = await fake(page);
+  await page.goto(`/w/${workspaceId}/collections/${entity}?open=${id(1)}`);
+  const panel = page.getByRole('complementary', {
+    name: vi['admin.quick_view'].replace('{name}', '').trim(),
+  });
+  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText(
+    LONG,
+  );
+  const commands = panel.locator('.record-commands');
+  const ship = commands.getByRole('button', {
+    name: label('orders.cmd.ship'),
+    exact: true,
+  });
+  await expect(ship).toBeVisible();
+  await expect(
+    commands.getByRole('button', { name: label('admin.page_more') }),
+  ).toBeVisible();
+  await ship.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('#record-field-carrier').fill('Tự giao');
+  await dialog
+    .getByRole('button', { name: label('orders.cmd.ship'), exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  expect(state.commands).toEqual([
+    {
+      name: 'ticket_sample.send_ticket',
+      input: {
+        carrier: 'Tự giao',
+        tracking: null,
+        ticketId: id(1),
+        to: 'sent',
+        from: 'open',
+      },
+    },
+  ]);
+  await expect(
+    page.getByRole('button', { name: vi['admin.undo'] }),
+  ).toBeVisible();
+  // The panel reads the record again: sent has no "send" edge any more.
+  await expect(panel).toBeVisible();
+  await expect(ship).toHaveCount(0);
+  await expectNoOverflow(page);
+});

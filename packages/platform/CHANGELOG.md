@@ -4,6 +4,10 @@
 
 - `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.
 
+## K01-S01 · nhãn giá trị enum dùng chung trong module
+
+- `platform.get_workspace_schema`: khoá nhãn giá trị enum vẫn là `<entity>.<cột>.<giá trị>`; chỉ khi khoá đó không có trong `copy/vi.md` mà có `<module>.<cột>.<giá trị>` thì dùng khoá module (ví dụ `catalog.status.selling`). Metadata của module hiện có không đổi. Không đổi lệnh, sự kiện, migration.
+
 ## K01-P4 · form thao tác và form tạo từ bản ghi cha
 
 - `contract-check` (ADR-026 §6.6): minor khi thêm form có `key` mới (gồm form `action`), thêm cạnh mới có `form`, thêm `availableWhen`, đổi `labelKey`. Major khi bỏ form, thêm/bỏ/đổi `form` của cạnh đã có, đổi hoặc bỏ `availableWhen` đã có, thêm/đổi/bỏ `parent`.

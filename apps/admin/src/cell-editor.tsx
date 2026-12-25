@@ -111,6 +111,7 @@ export function EditableCell({
   className = '',
   panel = false,
   onActivate,
+  rowAnchor = false,
   onSaved,
   onProblem,
   onOpen,
@@ -131,6 +132,8 @@ export function EditableCell({
   panel?: boolean;
   /** Title cell: click and Enter open the record; F2 or typing edits (T5). */
   onActivate?: (() => void) | undefined;
+  /** Name cell: the quick view returns focus here when it closes (C05-S17). */
+  rowAnchor?: boolean;
   /** Applied: the parent re-reads the row; `shown` is the optimistic row. */
   onSaved: (runId: string, shown: Row) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
@@ -540,6 +543,7 @@ export function EditableCell({
       className={`cell-edit${panel ? ' cell-edit-panel' : ''}${mode === 'text' ? ' cell-editing' : ''} ${className}`}
       data-cell-id={id}
       data-cell={field.field}
+      data-row-id={rowAnchor ? id : undefined}
       role="button"
       tabIndex={0}
       aria-label={

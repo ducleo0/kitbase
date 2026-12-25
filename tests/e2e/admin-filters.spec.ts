@@ -169,7 +169,8 @@ test('C05-S07 filters, marks, member/ref picker, empty state, paging and memory'
     cursor: 'next',
   });
   const before = requests.length;
-  await rows.first().click();
+  // C05-S17: the name cell opens the quick view from 768px; the row edge opens the page.
+  await rows.first().click({ position: { x: 2, y: 2 } });
   await page
     .getByRole('button', { name: vi['admin.back'], exact: true })
     .click();

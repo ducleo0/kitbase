@@ -16,17 +16,36 @@ import {
   tasksManifest,
   tasksMigrations,
 } from '../../../packages/modules/tasks/src/manifest.js';
+import {
+  catalogCommands,
+  catalogEvents,
+  catalogManifest,
+  catalogMigrations,
+} from '../../../packages/modules/catalog/src/manifest.js';
 
-export const productModules = [contactsManifest, tasksManifest] as const;
+export const productModules = [
+  contactsManifest,
+  tasksManifest,
+  catalogManifest,
+] as const;
 
 export const productModuleMigrations = [
   { manifest: contactsManifest, directory: contactsMigrations },
   { manifest: tasksManifest, directory: tasksMigrations },
+  { manifest: catalogManifest, directory: catalogMigrations },
 ];
 
-export const productCommands = [...contactsCommands, ...tasksCommands];
+export const productCommands = [
+  ...contactsCommands,
+  ...tasksCommands,
+  ...catalogCommands,
+];
 
-export const productEvents = [...contactsEvents, ...tasksEvents];
+export const productEvents = [
+  ...contactsEvents,
+  ...tasksEvents,
+  ...catalogEvents,
+];
 
 // Existing snapshots retain their original label keys. Resolve their approved
 // copy aliases at the product boundary without changing immutable manifests.

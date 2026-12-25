@@ -1,5 +1,9 @@
 # SDK
 
+## K01-S01 · icon Sản phẩm
+
+- `moduleIconNames` thêm `shopping-bag` (ADR-026 §8, KI8): minor, manifest cũ không đổi.
+
 ## K01-P4 · form thao tác và form tạo từ bản ghi cha
 
 - Khối `form` (manifest 1.4, đều tuỳ chọn): `mode: 'action'` (nút trên trang chi tiết, gắn lệnh của module, bắt buộc `idInput` uuid cấp đầu và `key`; ô bắt buộc theo input lệnh, gửi đủ mọi ô), `parent: { input, entity }` (chỉ form `create`; `input` là uuid bắt buộc ngoài `fields`; `entity` là bảng của module hoặc của module trong `dependsOn`), `availableWhen: { field, in }` (chỉ `action`; cột của entity, giá trị enum hợp lệ, có trong truy vấn của view chi tiết), `labelKey` (nhãn nút và tiêu đề hộp lệnh; bắt buộc với form `action` và form có `parent`). ADR-026 §6.3.

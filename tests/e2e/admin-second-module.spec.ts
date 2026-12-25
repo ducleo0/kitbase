@@ -287,9 +287,14 @@ test('C05-S11 AC8 second module: S06 list and S08 detail from its manifest', asy
     .click();
   await expect(rows).toHaveCount(30);
   await expectNoOverflow(page);
-  // S08.1: title, field pairs, call/copy and mail/copy. From 768px the
-  // other cells edit in place (C05 T5/T6, C05-S18): open by the title cell.
+  // S08.1: title, field pairs, call/copy and mail/copy. From 768px the name
+  // cell opens the quick view (C05-S17) and the other cells edit in place
+  // (C05-S18): the full page is one step away in the panel.
   await rows.first().locator('.collection-title').click();
+  if ((page.viewportSize()?.width ?? 0) >= 768)
+    await page
+      .getByRole('button', { name: vi['admin.open_full'], exact: true })
+      .click();
   await expect(page).toHaveURL(new RegExp(`/collections/${entity}/${id(1)}$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Phiếu 01');
   await expect(page.locator('a[href="tel:0901234567"]')).toBeVisible();
