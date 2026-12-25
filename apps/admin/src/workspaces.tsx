@@ -102,8 +102,13 @@ export function WorkspaceApp({
     text?: string;
   }>();
   const [detailRevision, setDetailRevision] = useState(0);
-  // ADR-026 §6.3: title of the parent a page form was opened from.
-  const parentTitle = useRef<{ id: string; title: string }>(undefined);
+  // ADR-026 §6.3: the parent a page form was opened from, as its detail page
+  // read it: its title, and the row `prefill` reads (K01-P5).
+  const parentTitle = useRef<{
+    id: string;
+    title: string;
+    row: Record<string, unknown>;
+  }>(undefined);
   const [navigationOpen, setNavigationOpen] = useState(true);
   const metadataRequest = useRef(0);
   async function loadSchema(
@@ -903,6 +908,14 @@ export function WorkspaceApp({
                         view={addForm}
                         schema={schema}
                         fixed={{ [parentInput]: recordId }}
+                        {...(parentTitle.current?.id === recordId
+                          ? {
+                              source: {
+                                row: parentTitle.current.row,
+                                title: parentTitle.current.title,
+                              },
+                            }
+                          : {})}
                         onCancel={() => {
                           navigate(entity, recordId);
                         }}
@@ -1050,8 +1063,8 @@ export function WorkspaceApp({
                             });
                             setDetailRevision((value) => value + 1);
                           }}
-                          onAddPage={(form, title) => {
-                            parentTitle.current = { id: recordId, title };
+                          onAddPage={(form, parent) => {
+                            parentTitle.current = { id: recordId, ...parent };
                             navigate(
                               entity,
                               recordId,

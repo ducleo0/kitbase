@@ -26,7 +26,7 @@ import {
   parseLinePath,
   type LineState,
 } from './form-lines.js';
-import { actionInput } from './form-actions.js';
+import { actionInput, dialogHeading, prefillValues } from './form-actions.js';
 import { QuoteScheduler } from './quote-scheduler.js';
 import { QuoteValues, RecordLines, type LineQuote } from './record-lines.js';
 import { request, RequestError } from './request.js';
@@ -187,6 +187,16 @@ export interface FormDialog {
   /** After a rejection no input explains: the sentence when the record moved on. */
   conflict?: (() => Promise<string | undefined>) | undefined;
 }
+/**
+ * K01-P5 (#310): the record a dialog or parent page acts on (the open record
+ * of an action form, the parent of a parent form), as the admin already read
+ * it. Fills `titleKey` and the `prefill` inputs; nothing is requested.
+ */
+export interface FormSource {
+  row: Readonly<Record<string, unknown>>;
+  /** `titleField` value as shown, for `{code}` and `{name}`. */
+  title: string;
+}
 
 export function RecordForm({
   workspaceId,
@@ -195,6 +205,7 @@ export function RecordForm({
   id,
   fixed = {},
   dialog,
+  source,
   onCancel,
   onSaved,
   onOpen,
@@ -207,6 +218,7 @@ export function RecordForm({
   /** Inputs the admin fills and never shows: action id/target/source, parent id. */
   fixed?: Readonly<Record<string, string>> | undefined;
   dialog?: FormDialog | undefined;
+  source?: FormSource | undefined;
   onCancel: () => void;
   onSaved: (saved: { id: string; runId: string }) => void;
   onOpen: (entity: string, id: string) => void;
@@ -217,7 +229,11 @@ export function RecordForm({
   const editing = view.formMode === 'edit';
   // ADR-026 §6.3: every field is sent, required ones checked, nothing loaded.
   const acting = view.formMode === 'action';
-  const [values, setValues] = useState<Values>({});
+  // K01-P5: `prefill` gives first values from the source record; they are
+  // the form's starting point, not an edit.
+  const [values, setValues] = useState<Values>(() =>
+    prefillValues(fields, form?.prefill, source?.row, toInput),
+  );
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [loading, setLoading] = useState(editing);
@@ -912,6 +928,10 @@ export function RecordForm({
           <p>{vi['admin.save_error']}</p>
         ) : null}
       </div>
+      {/* K01-P5: the consequence sentence, after the error box, before the fields. */}
+      {form.bodyKey && (
+        <p className="lead record-dialog-body">{adminLabel(form.bodyKey)}</p>
+      )}
       {linesMeta && (
         <RecordLines
           workspaceId={workspaceId}
@@ -1162,7 +1182,11 @@ export function RecordForm({
       <div
         className={dialog ? 'actions record-dialog-actions' : 'record-savebar'}
       >
-        <Button tone="primary" type="submit" disabled={busy}>
+        <Button
+          tone={form.tone === 'danger' ? 'danger' : 'primary'}
+          type="submit"
+          disabled={busy}
+        >
           {busy ? vi['admin.saving'] : (dialog?.submit ?? vi['admin.save'])}
         </Button>
         <Button onClick={onCancel}>
@@ -1184,9 +1208,11 @@ export function RecordForm({
   return (
     <section className="collection-page record-form-page">
       <h1>
-        {form.labelKey
-          ? adminLabel(form.labelKey)
-          : vi[editing ? 'admin.edit' : 'admin.create']}
+        {form.titleKey && source
+          ? dialogHeading(form, adminLabel, source.title).title
+          : form.labelKey
+            ? adminLabel(form.labelKey)
+            : vi[editing ? 'admin.edit' : 'admin.create']}
       </h1>
       {body}
     </section>

@@ -17,7 +17,7 @@ import {
   formatAdminValue,
   type ListMemory,
 } from './collection-list.js';
-import { edgeInput } from './form-actions.js';
+import { dialogHeading, edgeInput } from './form-actions.js';
 import { RecordForm, rejectionCopy, SavedToast } from './record-form.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
@@ -143,6 +143,15 @@ export function RecordBoard({
     cardColumns.find((column) => column.field === view.titleField) ??
     cardColumns[0];
   const details = cardColumns.filter((column) => column !== title).slice(0, 3);
+  /** `titleField` value of a card, for a dialog's `{code}`/`{name}` (K01-P5). */
+  const cardTitle = (row: Row) => {
+    const column = view.titleField
+      ? ((view.columns ?? []).find(
+          (candidate) => candidate.field === view.titleField,
+        ) ?? { field: view.titleField, kind: 'text' })
+      : title;
+    return column ? formatAdminValue(column, row) : undefined;
+  };
   const transitionsFrom = (from: string) =>
     (board?.transitions ?? []).filter((item) => item.from === from);
   const stateOf = (row: Row) =>
@@ -908,9 +917,14 @@ export function RecordBoard({
           view={formMove.form}
           schema={schema}
           fixed={formMove.fixed}
+          // K01-P5: the card is the source record: title, tone, prefill.
+          source={{ row: formMove.row, title: cardTitle(formMove.row) ?? '' }}
           dialog={{
-            title: adminLabel(formMove.form.form?.labelKey),
-            subtitle: title ? formatAdminValue(title, formMove.row) : undefined,
+            ...dialogHeading(
+              formMove.form.form,
+              adminLabel,
+              cardTitle(formMove.row),
+            ),
             submit: adminLabel(formMove.form.form?.labelKey),
           }}
           onCancel={() => {

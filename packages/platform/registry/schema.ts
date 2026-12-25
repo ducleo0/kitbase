@@ -303,6 +303,15 @@ export function workspaceSchema(
                   ...(view.form.labelKey
                     ? { labelKey: view.form.labelKey }
                     : {}),
+                  // K01-P5 (#310): present only when declared.
+                  ...(view.form.titleKey
+                    ? { titleKey: view.form.titleKey }
+                    : {}),
+                  ...(view.form.bodyKey ? { bodyKey: view.form.bodyKey } : {}),
+                  ...(view.form.tone ? { tone: view.form.tone } : {}),
+                  ...(view.form.prefill
+                    ? { prefill: { ...view.form.prefill } }
+                    : {}),
                   ...(view.form.idInput ? { idInput: view.form.idInput } : {}),
                   idOutput: view.form.idOutput,
                   fields: labelledFields(
