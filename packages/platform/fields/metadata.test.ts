@@ -6,7 +6,9 @@ import {
   customFieldMetadata,
 } from '../../sdk/src/workspace-schema.js';
 import type { CustomFieldDefinition } from './commands.js';
-import { acceptsCustomFields } from './list.js';
+import type { UserActor } from '../../sdk/src/command.js';
+import { Rejection } from '../command/rejection.js';
+import { acceptsCustomFields, listCustomFieldsQuery } from './list.js';
 import { customFieldMetadataItem } from './metadata.js';
 
 const id = '0b5f3c1e-8d2a-4c47-9e61-3f2a7b9c4d10';
@@ -121,5 +123,38 @@ describe('acceptsCustomFields', () => {
       'contacts',
     ])
       expect(accepts(entity)).toBe(false);
+  });
+});
+
+describe('platform.list_custom_fields without the query runner context', () => {
+  const owner: UserActor = {
+    kind: 'user',
+    accountId: '7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    role: 'owner',
+    permissions: new Set(['platform.manage_custom_fields']),
+  };
+  const collection = () => Promise.reject(new Error('not used'));
+
+  it('refuses with query.unavailable when the active modules are missing', async () => {
+    const refusal = await listCustomFieldsQuery
+      .execute({ actor: owner, collection }, { entity: 'contacts.contact' })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    expect(refusal).toBeInstanceOf(Rejection);
+    expect(refusal).toMatchObject({ code: 'query.unavailable' });
+  });
+
+  it('checks the permission before anything else', async () => {
+    await expect(
+      listCustomFieldsQuery.execute(
+        {
+          actor: { ...owner, role: 'staff', permissions: new Set() },
+          collection,
+        },
+        { entity: 'contacts.contact' },
+      ),
+    ).rejects.toThrow('workspace.forbidden');
   });
 });

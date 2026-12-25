@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { defineQuery, type CollectionContext } from '../../sdk/src/query.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 import { customFieldListOutput } from '../../sdk/src/workspace-schema.js';
+import { Rejection } from '../command/rejection.js';
 import { customFieldPermission, readAllCustomFields } from './commands.js';
 import { entityName } from './definition.js';
 import { customFieldMetadataItem } from './metadata.js';
@@ -47,8 +48,10 @@ export const listCustomFieldsQuery = defineQuery({
     { entity },
   ) {
     const { modules, db, workspaceId } = context;
-    // Without the active modules the rule of ADR-021 §6 cannot be checked.
-    if (!modules || !db || !workspaceId) throw new Error('query.unavailable');
+    // Without the active modules the rule of ADR-021 §6 cannot be checked:
+    // refuse with a public code (e.g. `ctx.query` from a command).
+    if (!modules || !db || !workspaceId)
+      throw new Rejection('query.unavailable');
     if (!acceptsCustomFields(modules, entity)) throw invalidEntity();
     const fields = await readAllCustomFields(db, workspaceId, entity);
     return {

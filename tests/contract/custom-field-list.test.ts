@@ -28,6 +28,9 @@ import {
 import { listCustomFieldsQuery } from '../../packages/platform/fields/list.js';
 import { platformModules } from '../../packages/platform/registry/core.js';
 import { collectionLookup } from '../../packages/platform/query/collection.js';
+import { workspaceSchema } from '../../packages/platform/registry/schema.js';
+import type { CustomFieldDefinition } from '../../packages/platform/fields/commands.js';
+import { createHash } from 'node:crypto';
 import {
   createTenancy,
   type Tenancy,
@@ -337,6 +340,43 @@ describe('field id in metadata (AC1, AC4)', () => {
       label: 'Hạng',
     });
     expect((await schema(a, actor)).schemaHash).toBe(before);
+  });
+  it('hashes the id into schemaHash: same definition, other id, other hash', () => {
+    const reader: UserActor = {
+      kind: 'user',
+      accountId: ownerAccount,
+      role: 'staff',
+      permissions: new Set(['contacts.view_contacts']),
+    };
+    const definition = (id: string): CustomFieldDefinition => ({
+      id,
+      key: 'ma_khach',
+      kind: 'text',
+      label: 'Mã khách',
+      pii: false,
+      position: 0,
+    });
+    const project = (id: string) =>
+      workspaceSchema(
+        [contactsManifest],
+        reader,
+        new Map(),
+        new Map([['contacts.contact', [definition(id)]]]),
+      );
+    const first = project(ids.ma_khach ?? '');
+    const other = project(crypto.randomUUID());
+    // The hash covers exactly the published modules, `id` included.
+    expect(first.schemaHash).toBe(
+      createHash('sha256').update(JSON.stringify(first.modules)).digest('hex'),
+    );
+    expect(
+      first.modules.find((module) => module.id === 'contacts')?.customFields?.[
+        'contacts.contact'
+      ]?.[0]?.id,
+    ).toBe(ids.ma_khach);
+    expect(JSON.stringify(first.modules)).toContain(ids.ma_khach);
+    expect(other.schemaHash).not.toBe(first.schemaHash);
+    expect(project(ids.ma_khach ?? '').schemaHash).toBe(first.schemaHash);
   });
 });
 
