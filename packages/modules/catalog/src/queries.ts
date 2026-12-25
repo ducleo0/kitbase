@@ -10,6 +10,7 @@ const productFields = [
   'price',
   'track_stock',
   'allow_backorder',
+  'variant_count',
   'created_at',
   'updated_at',
 ] as const;
@@ -46,4 +47,43 @@ export const searchCategories = defineCollectionQuery({
   sorts: ['name', 'updated_at'],
   defaultSort: { field: 'name', dir: 'asc' },
   search: true,
+});
+
+// K01-S02: variants, read with and without cost like products (ADR-026 §1).
+const variantFields = [
+  'product_id',
+  'name',
+  'option1',
+  'option2',
+  'position',
+  'status',
+  'sku',
+  'barcode',
+  'price',
+  'track_stock',
+  'allow_backorder',
+  'created_at',
+  'updated_at',
+] as const;
+const variantList = {
+  entity: 'catalog.variant',
+  filters: ['product_id', 'status'],
+  sorts: ['name', 'price', 'updated_at'],
+  defaultSort: { field: 'name', dir: 'asc' },
+  // The display name holds product name and option values (AC6).
+  search: true,
+} as const;
+
+export const searchVariants = defineCollectionQuery({
+  ...variantList,
+  name: catalogQueryNames.searchVariants,
+  permission: catalogPermissions.view,
+  fields: variantFields,
+});
+
+export const searchVariantsWithCost = defineCollectionQuery({
+  ...variantList,
+  name: catalogQueryNames.searchVariantsWithCost,
+  permission: catalogPermissions.viewCost,
+  fields: [...variantFields, 'cost'],
 });

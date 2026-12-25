@@ -1,5 +1,23 @@
 # Thay đổi hợp đồng module Sản phẩm
 
+## 1.1.0 · K01-S02
+
+- Migration `1002_catalog_variants.sql`, chỉ thêm cột và bảng; dòng có sẵn giữ một biến thể ẩn, `position` 1, Đang bán, không có giá trị thuộc tính.
+  - `catalog.product`: `option1_name`, `option2_name` (tên thuộc tính, tối đa hai, trống = sản phẩm một loại), `variant_count` (`int`, `derived`, lệnh duy trì). Cột chép giá, mã trên dòng sản phẩm từ nay là bản chép của **biến thể đầu tiên** (theo `position`); `update_product` sửa giá, mã thì sửa biến thể đó.
+  - `catalog.variant`: `name` (tên hiển thị "Tên sản phẩm (Giá trị 1 / Giá trị 2)", khoá chữ `catalog.variant_name`, lệnh ghi; `titleField`), `option1`, `option2` và khoá so sánh `option1_key`, `option2_key` (chữ thường: "M" trùng "m"), `position`, `status` (`selling` | `stopped`). `UNIQUE (workspace_id, product_id, option1_key, option2_key)` kiểm lúc commit. Có `search_text` (tên, SKU, mã vạch) và index sắp `name`, `price`, `updated_at`. Dòng có sẵn trước bản này có `name` trống cho tới lần sửa sản phẩm kế tiếp.
+  - `catalog.product_snapshot`: thêm `option1_name`, `option2_name`.
+  - `catalog.variant_snapshot` (mới): giá trị biến thể trước khi đổi thuộc tính, sửa hoặc xoá biến thể; các dòng của một lần đổi chung `snapshot_id`.
+- Lệnh công khai (`agent: propose`):
+  - `catalog.set_product_options({productId, options: [{name, values[]}]}) → {productId, snapshotId, variantIds}` (`destructive`): đặt toàn bộ thuộc tính. Thuộc tính khớp theo tên, rồi theo vị trí (đổi tên). Biến thể ẩn thành tổ hợp đầu tiên, giữ id; chỉ tạo tổ hợp có giá trị mới (biến thể đã xoá không tự quay lại), biến thể mới lấy giá bán, giá vốn, cờ tồn của biến thể có nhiều giá trị chung nhất, mã để trống, xếp sau biến thể cũ; bỏ giá trị thì xoá biến thể mang giá trị đó. Lỗi theo trường: `catalog.option_third`, `catalog.option_name`, `catalog.value_dup` (`options.<i>.values`), `catalog.variants_max` (quá 100).
+  - `catalog.update_variant({variantId, status?, price?, cost?, sku?, barcode?, trackStock?, allowBackorder?}) → {productId, variantId, snapshotId}`: SKU, mã vạch như `update_product` (`catalog.sku_taken`, `catalog.barcode_taken`).
+  - `catalog.remove_variant({variantId}) → {productId, variantId, snapshotId}` (`destructive`, cũng là lệnh ngược khi hoàn tác việc khôi phục biến thể).
+  - Biến thể đã có đơn, phiếu nhập, sổ tồn (bảng trỏ tới theo ADR-018) không bị xoá: `catalog.variant.in_use` kèm `referencedBy` (và `field: 'options'` khi đến từ đổi thuộc tính); Chủ chuyển nó sang Ngừng bán. Xoá biến thể cuối cùng: `catalog.last_variant`. Không có: `catalog.variant_not_found`.
+- Lệnh nội bộ chỉ dùng khi hoàn tác: `catalog.restore_product_options` (về thuộc tính và tập biến thể trước, xoá biến thể mới tạo; biến thể mới đã được dùng thì từ chối `catalog.variant.in_use`), `catalog.restore_variant` (giá trị cũ hoặc tạo lại biến thể đã xoá cùng id).
+- Truy vấn: `catalog.search_variants` (khoá xem, không có `cost`), `catalog.search_variants_with_cost` (khoá xem giá vốn); lọc `product_id`, `status`; sắp `name`, `price`, `updated_at`; tìm theo tên hiển thị, SKU, mã vạch. Truy vấn sản phẩm thêm trường `variant_count`.
+- Admin: trang sản phẩm có khối liên quan Biến thể; danh sách, chi tiết biến thể theo cặp view có/không giá vốn; form sửa biến thể. `referenceQueries` thêm `catalog.variant`.
+- Công cụ agent thêm ba lệnh và hai truy vấn trên.
+- Sự kiện không đổi payload: đổi thuộc tính phát `product_updated` và `variant_created|updated|removed` cho từng biến thể; đổi tên sản phẩm phát `variant_updated` cho mỗi biến thể đổi tên.
+
 ## 1.0.0 · K01-S01
 
 - Module mới `catalog` (`@kitbase/mod-catalog`), không phải core, không phụ thuộc module nào (ADR-026 §1). Icon `shopping-bag`.

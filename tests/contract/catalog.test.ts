@@ -309,6 +309,7 @@ async function footprint(workspaceId: string) {
     variants: await rows('variant', workspaceId),
     categories: await count('catalog.category'),
     snapshots: await count('catalog.product_snapshot'),
+    variantSnapshots: await count('catalog.variant_snapshot'),
     outbox: await count('platform.outbox_event'),
     audit: await count('platform.audit_change'),
   };
@@ -365,9 +366,15 @@ describe('manifest', () => {
       { use: 'catalog.update_product', risk: 'write' },
       { use: 'catalog.create_category', risk: 'write' },
       { use: 'catalog.update_category', risk: 'write' },
+      // K01-S02: options and variant edits are drafts for the owner.
+      { use: 'catalog.set_product_options', risk: 'write' },
+      { use: 'catalog.update_variant', risk: 'write' },
+      { use: 'catalog.remove_variant', risk: 'write' },
       { use: 'catalog.search_products', risk: 'read' },
       { use: 'catalog.search_products_with_cost', risk: 'read' },
       { use: 'catalog.search_categories', risk: 'read' },
+      { use: 'catalog.search_variants', risk: 'read' },
+      { use: 'catalog.search_variants_with_cost', risk: 'read' },
     ]);
     // Every label the manifest names is approved copy.
     const copy = vi as Readonly<Partial<Record<string, string>>>;
@@ -741,6 +748,8 @@ describe('K01-S01 products', () => {
     expect(staffViews.map((v) => `${v.entity}:${v.kind}`)).toEqual([
       'catalog.product:list',
       'catalog.product:detail',
+      'catalog.variant:list',
+      'catalog.variant:detail',
       'catalog.category:list',
       'catalog.category:detail',
     ]);
@@ -927,6 +936,570 @@ describe('K01-S01 products', () => {
     // Undo-only operations cannot be called directly.
     expect(
       await run(a, 'catalog.revert_product_creation', { productId }),
+    ).toMatchObject({ status: 'rejected', code: 'command.not_available' });
+  });
+});
+
+interface VariantDbRow {
+  id: string;
+  product_id: string;
+  name: string | null;
+  option1: string | null;
+  option2: string | null;
+  position: number;
+  status: string;
+  sku: string | null;
+  barcode: string | null;
+  price: string;
+  cost: string | null;
+  track_stock: boolean;
+  allow_backorder: boolean;
+  revision: number;
+}
+const COLOR_SIZE = [
+  { name: 'Màu', values: ['Trắng', 'Đen'] },
+  { name: 'Size', values: ['M', 'L'] },
+];
+async function variantsOf(workspaceId: string, productId: string) {
+  return (
+    await sql<VariantDbRow>`select * from catalog.variant where workspace_id=${workspaceId} and product_id=${productId} order by position, id`.execute(
+      admin,
+    )
+  ).rows;
+}
+async function productOf(workspaceId: string, productId: string) {
+  return (
+    await sql<
+      Row & {
+        option1_name: string | null;
+        option2_name: string | null;
+        variant_count: number;
+      }
+    >`select * from catalog.product where workspace_id=${workspaceId} and id=${productId}`.execute(
+      admin,
+    )
+  ).rows[0];
+}
+async function setOptions(
+  workspaceId: string,
+  productId: string,
+  options: unknown = COLOR_SIZE,
+) {
+  const { runId, output } = await applied(
+    run(workspaceId, 'catalog.set_product_options', { productId, options }),
+  );
+  return {
+    runId,
+    output: output as {
+      productId: string;
+      snapshotId: string;
+      variantIds: string[];
+    },
+  };
+}
+/** A later module's line pointing at a variant (orders, stock from S04 on). */
+async function referenceVariant(workspaceId: string, variantId: string) {
+  await sql`create schema if not exists qa_ref;
+    create table if not exists qa_ref.line (workspace_id uuid not null, id uuid not null, variant_id uuid not null,
+      primary key (workspace_id, id),
+      foreign key (workspace_id, variant_id) references catalog.variant (workspace_id, id));
+    grant usage on schema qa_ref to kitbase_app; grant select on qa_ref.line to kitbase_app`.execute(
+    admin,
+  );
+  await sql`insert into qa_ref.line values (${workspaceId}, ${crypto.randomUUID()}, ${variantId})`.execute(
+    admin,
+  );
+}
+async function clearReferences(workspaceId: string) {
+  await sql`delete from qa_ref.line where workspace_id=${workspaceId}`.execute(
+    admin,
+  );
+}
+
+describe('K01-S02 variants', () => {
+  it('turns the hidden variant into the first of four, each with its price and cost (AC1)', async () => {
+    const id = await workspace();
+    const { productId, variantId } = (await createProduct(id)).output;
+    const { runId, output } = await setOptions(id, productId);
+    const variants = await variantsOf(id, productId);
+    expect(variants.map((v) => v.name)).toEqual([
+      'Áo thun basic (Trắng / M)',
+      'Áo thun basic (Trắng / L)',
+      'Áo thun basic (Đen / M)',
+      'Áo thun basic (Đen / L)',
+    ]);
+    expect(output.variantIds).toEqual(variants.map((v) => v.id));
+    // The hidden variant keeps its ID and codes so old orders and stock stay right.
+    expect(variants[0]).toMatchObject({
+      id: variantId,
+      option1: 'Trắng',
+      option2: 'M',
+      sku: 'AT-01',
+      barcode: SHIRT.barcode,
+    });
+    for (const variant of variants)
+      expect(variant).toMatchObject({
+        price: '150000',
+        cost: '80000',
+        status: 'selling',
+        track_stock: true,
+        allow_backorder: false,
+      });
+    expect(variants.slice(1).map((v) => [v.sku, v.barcode])).toEqual([
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+    expect(await productOf(id, productId)).toMatchObject({
+      option1_name: 'Màu',
+      option2_name: 'Size',
+      variant_count: 4,
+      sku: 'AT-01',
+      price: '150000',
+    });
+    expect((await events(id, runId)).map((event) => event.type)).toEqual([
+      'catalog.product_updated',
+      'catalog.variant_created',
+      'catalog.variant_created',
+      'catalog.variant_created',
+      'catalog.variant_updated',
+    ]);
+    // Journal without prices, cost or option values.
+    const journal = (
+      await sql<{
+        after: unknown;
+        before: unknown;
+      }>`select after, before from platform.audit_change where workspace_id=${id} and command_run_id=${runId}`.execute(
+        admin,
+      )
+    ).rows;
+    expect(JSON.stringify(journal)).not.toMatch(/150000|80000|Trắng|Đen/);
+    // Variants read with cost only through the cost query.
+    const withCost = await items(
+      id,
+      { filter: { product_id: { eq: productId } } },
+      'catalog.search_variants_with_cost',
+    );
+    expect(withCost).toHaveLength(4);
+    expect(withCost[0]).toMatchObject({ cost: 80_000, price: 150_000 });
+    const hoa = await staff(id);
+    const staffRows = await items(
+      id,
+      { filter: { product_id: { eq: productId } } },
+      'catalog.search_variants',
+      hoa,
+    );
+    expect(staffRows).toHaveLength(4);
+    for (const row of staffRows) expect(row).not.toHaveProperty('cost');
+    expect(
+      await read(id, 'catalog.search_variants_with_cost', {}, hoa),
+    ).toMatchObject({ ok: false, code: 'workspace.forbidden' });
+    // The product page lists its variants (C05 related block).
+    for (const who of [await actor(id), hoa]) {
+      const detail = (await schema(id, who)).modules
+        .find((m) => m.id === 'catalog')
+        ?.views.find(
+          (v) => v.entity === 'catalog.product' && v.kind === 'detail',
+        );
+      expect(detail?.related).toEqual([
+        expect.objectContaining({
+          entity: 'catalog.variant',
+          field: 'product_id',
+          titleField: 'name',
+        }),
+      ]);
+    }
+  });
+
+  it('changes only the edited variant and keeps codes unique (AC2)', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    const other = (
+      await createProduct(id, {
+        name: 'Quần jean',
+        price: 320_000,
+        barcode: '8930000000001',
+      })
+    ).output;
+    await setOptions(id, productId);
+    const before = await variantsOf(id, productId);
+    const target = before[2];
+    if (!target) throw new Error('missing variant');
+    const edited = await applied(
+      run(id, 'catalog.update_variant', {
+        variantId: target.id,
+        price: 170_000,
+        cost: 90_000,
+        sku: 'AT-01-DEN-M',
+        barcode: '8930000000002',
+        allowBackorder: true,
+        status: 'stopped',
+      }),
+    );
+    const after = await variantsOf(id, productId);
+    expect(after[2]).toMatchObject({
+      price: '170000',
+      cost: '90000',
+      sku: 'AT-01-DEN-M',
+      barcode: '8930000000002',
+      allow_backorder: true,
+      status: 'stopped',
+    });
+    expect(after.filter((_, index) => index !== 2)).toEqual(
+      before.filter((_, index) => index !== 2),
+    );
+    // The product row copies its first variant, which did not change.
+    expect(await productOf(id, productId)).toMatchObject({ price: '150000' });
+    expect(await events(id, edited.runId)).toEqual([
+      {
+        type: 'catalog.variant_updated',
+        payload: { productId, variantId: target.id },
+      },
+    ]);
+    // SKU (without case) and barcode stay unique in the workspace.
+    const free = after[3];
+    if (!free) throw new Error('missing variant');
+    const snapshot = await footprint(id);
+    expect(
+      await run(id, 'catalog.update_variant', {
+        variantId: free.id,
+        sku: 'at-01',
+      }),
+    ).toEqual({
+      status: 'rejected',
+      code: 'catalog.sku_taken',
+      details: {
+        field: 'sku',
+        reference: { entity: 'catalog.product', id: productId },
+      },
+    });
+    expect(
+      await run(id, 'catalog.update_variant', {
+        variantId: free.id,
+        barcode: '8930000000001',
+      }),
+    ).toEqual({
+      status: 'rejected',
+      code: 'catalog.barcode_taken',
+      details: {
+        field: 'barcode',
+        reference: { entity: 'catalog.product', id: other.productId },
+      },
+    });
+    expect(
+      await run(
+        id,
+        'catalog.update_variant',
+        {
+          variantId: free.id,
+          price: 1,
+        },
+        await staff(id),
+      ),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    expect(await footprint(id)).toMatchObject({
+      products: snapshot.products,
+      variants: snapshot.variants,
+    });
+    // Editing the first variant moves the product row with it.
+    await applied(
+      run(id, 'catalog.update_variant', {
+        variantId: after[0]?.id,
+        price: 155_000,
+      }),
+    );
+    expect(await productOf(id, productId)).toMatchObject({ price: '155000' });
+    // Undo brings the edited variant back.
+    expect(await undo(id, edited.runId)).toMatchObject({ status: 'applied' });
+    expect((await variantsOf(id, productId))[2]).toMatchObject({
+      price: '150000',
+      cost: '80000',
+      sku: null,
+      status: 'selling',
+    });
+    // Renaming the product renames every variant.
+    await applied(
+      run(id, 'catalog.update_product', { productId, name: 'Áo phông' }),
+    );
+    expect((await variantsOf(id, productId)).map((v) => v.name)).toEqual([
+      'Áo phông (Trắng / M)',
+      'Áo phông (Trắng / L)',
+      'Áo phông (Đen / M)',
+      'Áo phông (Đen / L)',
+    ]);
+  });
+
+  it('adds exactly the two variants of a new size and leaves the others alone (AC3)', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    await setOptions(id, productId);
+    const black = (await variantsOf(id, productId))[2];
+    await applied(
+      run(id, 'catalog.update_variant', {
+        variantId: black?.id,
+        price: 170_000,
+      }),
+    );
+    const before = await variantsOf(id, productId);
+    const { output } = await setOptions(id, productId, [
+      { name: 'Màu', values: ['Trắng', 'Đen'] },
+      { name: 'Size', values: ['M', 'L', 'XL'] },
+    ]);
+    const after = await variantsOf(id, productId);
+    expect(after.slice(0, 4)).toEqual(before);
+    expect(after.slice(4)).toEqual([
+      expect.objectContaining({
+        name: 'Áo thun basic (Trắng / XL)',
+        price: '150000',
+        cost: '80000',
+        sku: null,
+      }),
+      // A new black size copies the black variant's price.
+      expect.objectContaining({
+        name: 'Áo thun basic (Đen / XL)',
+        price: '170000',
+      }),
+    ]);
+    expect(output.variantIds).toHaveLength(6);
+    expect(await productOf(id, productId)).toMatchObject({ variant_count: 6 });
+  });
+
+  it('removes unused variants and refuses used ones, which can only stop selling (AC4)', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    await setOptions(id, productId);
+    const [whiteM, whiteL, blackM, blackL] = await variantsOf(id, productId);
+    if (!whiteM || !whiteL || !blackM || !blackL)
+      throw new Error('missing variants');
+    // A used variant blocks taking its value out; nothing changes.
+    await referenceVariant(id, blackL.id);
+    const before = await footprint(id);
+    const sizeM = [
+      { name: 'Màu', values: ['Trắng', 'Đen'] },
+      { name: 'Size', values: ['M'] },
+    ];
+    expect(
+      await run(id, 'catalog.set_product_options', {
+        productId,
+        options: sizeM,
+      }),
+    ).toEqual({
+      status: 'rejected',
+      code: 'catalog.variant.in_use',
+      details: { field: 'options', referencedBy: ['qa_ref.line'] },
+    });
+    expect(
+      await run(id, 'catalog.remove_variant', { variantId: blackL.id }),
+    ).toEqual({
+      status: 'rejected',
+      code: 'catalog.variant.in_use',
+      details: { referencedBy: ['qa_ref.line'] },
+    });
+    expect(await footprint(id)).toEqual(before);
+    // What the owner can do instead: stop selling it.
+    await applied(
+      run(id, 'catalog.update_variant', {
+        variantId: blackL.id,
+        status: 'stopped',
+      }),
+    );
+    await clearReferences(id);
+    // Unused: taking L out removes both L variants.
+    const removed = await setOptions(id, productId, sizeM);
+    expect((await variantsOf(id, productId)).map((v) => v.id)).toEqual([
+      whiteM.id,
+      blackM.id,
+    ]);
+    expect(
+      (await events(id, removed.runId)).filter(
+        (event) => event.type === 'catalog.variant_removed',
+      ),
+    ).toHaveLength(2);
+    // One variant at a time, with undo bringing it back under its ID.
+    const dropped = await applied(
+      run(id, 'catalog.remove_variant', { variantId: blackM.id }),
+    );
+    expect((await variantsOf(id, productId)).map((v) => v.id)).toEqual([
+      whiteM.id,
+    ]);
+    expect(await productOf(id, productId)).toMatchObject({ variant_count: 1 });
+    expect(
+      await run(id, 'catalog.remove_variant', { variantId: whiteM.id }),
+    ).toMatchObject({ status: 'rejected', code: 'catalog.last_variant' });
+    expect(await undo(id, dropped.runId)).toMatchObject({ status: 'applied' });
+    expect((await variantsOf(id, productId)).map((v) => v.name)).toEqual([
+      'Áo thun basic (Trắng / M)',
+      'Áo thun basic (Đen / M)',
+    ]);
+  });
+
+  it('rejects a third option, repeated values and more than 100 variants by field (AC5)', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    const before = await footprint(id);
+    const values = (n: number) =>
+      Array.from({ length: n }, (_, index) => `V${String(index)}`);
+    const cases: [unknown, Record<string, string>][] = [
+      [
+        [...COLOR_SIZE, { name: 'Chất liệu', values: ['Cotton'] }],
+        { options: 'catalog.option_third' },
+      ],
+      [
+        [
+          { name: 'Màu', values: ['Trắng'] },
+          { name: 'Size', values: ['M', 'm'] },
+        ],
+        {
+          options: 'catalog.value_dup',
+          'options.1.values': 'catalog.value_dup',
+        },
+      ],
+      [
+        [
+          { name: 'Màu', values: values(11) },
+          { name: 'Size', values: values(10) },
+        ],
+        { options: 'catalog.variants_max' },
+      ],
+      [
+        [{ name: ' ', values: ['M'] }],
+        {
+          options: 'catalog.option_name',
+          'options.0.name': 'catalog.option_name',
+        },
+      ],
+    ];
+    for (const [options, fieldCodes] of cases)
+      expect(
+        await run(id, 'catalog.set_product_options', { productId, options }),
+      ).toMatchObject({
+        status: 'rejected',
+        code: 'command.invalid_input',
+        details: { fieldCodes },
+      });
+    expect(await footprint(id)).toEqual(before);
+    // Exactly 100 is fine.
+    await setOptions(id, productId, [
+      { name: 'Màu', values: values(10) },
+      { name: 'Size', values: values(10) },
+    ]);
+    expect(await variantsOf(id, productId)).toHaveLength(100);
+  });
+
+  it('names variants "Product (Value 1 / Value 2)" and finds them by folded words (AC6)', async () => {
+    const id = await workspace();
+    const { productId } = (await createProduct(id)).output;
+    await setOptions(id, productId);
+    const found = await items(id, { q: 'den thun' }, 'catalog.search_variants');
+    expect(found.map((row) => row.name).sort()).toEqual([
+      'Áo thun basic (Đen / L)',
+      'Áo thun basic (Đen / M)',
+    ]);
+    for (const row of found) expect(String(row.name)).not.toContain('·');
+    expect(
+      (await items(id, { q: 'at-01' }, 'catalog.search_variants')).map(
+        (row) => row.name,
+      ),
+    ).toEqual(['Áo thun basic (Trắng / M)']);
+  });
+
+  it('undoes added options back to one variant until a new variant is used (AC7)', async () => {
+    const id = await workspace();
+    const { productId, variantId } = (await createProduct(id)).output;
+    const before = await variantsOf(id, productId);
+    const added = await setOptions(id, productId);
+    const undone = await undo(id, added.runId);
+    if (undone.status !== 'applied') throw new Error('undo failed');
+    expect(await variantsOf(id, productId)).toEqual([
+      expect.objectContaining({
+        id: variantId,
+        name: 'Áo thun basic',
+        option1: null,
+        option2: null,
+        sku: 'AT-01',
+        price: before[0]?.price,
+      }),
+    ]);
+    expect(await productOf(id, productId)).toMatchObject({
+      option1_name: null,
+      option2_name: null,
+      variant_count: 1,
+    });
+    // Undoing the undo brings the same four variants back.
+    expect(await undo(id, undone.runId)).toMatchObject({ status: 'applied' });
+    expect((await variantsOf(id, productId)).map((v) => v.id)).toEqual(
+      added.output.variantIds,
+    );
+    // A new variant used since: undo is refused and nothing moves.
+    const again = await setOptions(id, productId, [
+      { name: 'Màu', values: ['Trắng', 'Đen', 'Xanh'] },
+      { name: 'Size', values: ['M', 'L'] },
+    ]);
+    const blue = again.output.variantIds.at(-1);
+    if (!blue) throw new Error('missing variant');
+    await referenceVariant(id, blue);
+    const snapshot = await footprint(id);
+    expect(await bus.undo(id, await actor(id), again.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'catalog.variant.in_use',
+      details: { referencedBy: ['qa_ref.line'] },
+    });
+    expect(await footprint(id)).toEqual(snapshot);
+    await clearReferences(id);
+    // A new variant edited since: undo is a conflict.
+    await applied(
+      run(id, 'catalog.update_variant', { variantId: blue, price: 1 }),
+    );
+    expect(await bus.undo(id, await actor(id), again.runId)).toMatchObject({
+      status: 'rejected',
+      code: 'command.undo_conflict',
+    });
+  });
+
+  it('isolates variants between workspaces (RLS)', async () => {
+    const a = await workspace();
+    const b = await workspace();
+    const { productId, variantId } = (await createProduct(a)).output;
+    await setOptions(a, productId);
+    const before = await footprint(a);
+    expect(
+      await run(b, 'catalog.set_product_options', {
+        productId,
+        options: COLOR_SIZE,
+      }),
+    ).toMatchObject({ status: 'rejected', code: 'catalog.product_not_found' });
+    for (const name of ['catalog.update_variant', 'catalog.remove_variant'])
+      expect(
+        await run(b, name, {
+          variantId,
+          ...(name === 'catalog.update_variant' ? { price: 1 } : {}),
+        }),
+      ).toMatchObject({
+        status: 'rejected',
+        code: 'catalog.variant_not_found',
+      });
+    expect(await items(b, {}, 'catalog.search_variants_with_cost')).toEqual([]);
+    const visible = await tenancy.withWorkspace(b, await actor(b), async (tx) =>
+      Promise.all(
+        ['variant', 'variant_snapshot', 'product_snapshot'].map(
+          async (table) =>
+            (
+              await sql<{
+                n: string;
+              }>`select count(*) as n from ${sql.table(`catalog.${table}`)}`.execute(
+                tx,
+              )
+            ).rows[0]?.n,
+        ),
+      ),
+    );
+    expect(visible).toEqual(['0', '0', '0']);
+    expect(await footprint(a)).toEqual(before);
+    expect(
+      await run(a, 'catalog.restore_variant', {
+        variantId,
+        snapshotId: crypto.randomUUID(),
+      }),
     ).toMatchObject({ status: 'rejected', code: 'command.not_available' });
   });
 });

@@ -37,6 +37,8 @@ export interface CatalogProduct {
   created_at: Timestamp;
   id: string;
   name: string;
+  option1_name: string | null;
+  option2_name: string | null;
   price: Int8;
   revision: number;
   search_text: Generated<string | null>;
@@ -44,6 +46,7 @@ export interface CatalogProduct {
   status: string;
   track_stock: boolean;
   updated_at: Timestamp;
+  variant_count: Generated<number>;
   workspace_id: string;
 }
 
@@ -55,6 +58,8 @@ export interface CatalogProductSnapshot {
   created_at: Timestamp;
   id: string;
   name: string;
+  option1_name: string | null;
+  option2_name: string | null;
   price: Int8;
   product_created_at: Timestamp;
   product_id: string;
@@ -74,13 +79,43 @@ export interface CatalogVariant {
   cost: Int8 | null;
   created_at: Timestamp;
   id: string;
+  name: string | null;
+  option1: string | null;
+  option1_key: string | null;
+  option2: string | null;
+  option2_key: string | null;
+  position: Generated<number>;
+  price: Int8;
+  product_id: string;
+  revision: number;
+  search_text: Generated<string | null>;
+  sku: string | null;
+  sku_key: string | null;
+  status: Generated<string>;
+  track_stock: boolean;
+  updated_at: Timestamp;
+  workspace_id: string;
+}
+
+export interface CatalogVariantSnapshot {
+  allow_backorder: boolean;
+  barcode: string | null;
+  cost: Int8 | null;
+  created_at: Timestamp;
+  id: string;
+  name: string | null;
+  option1: string | null;
+  option2: string | null;
+  position: number;
   price: Int8;
   product_id: string;
   revision: number;
   sku: string | null;
-  sku_key: string | null;
+  snapshot_id: string;
+  status: string;
   track_stock: boolean;
-  updated_at: Timestamp;
+  variant_created_at: Timestamp;
+  variant_id: string;
   workspace_id: string;
 }
 
@@ -89,4 +124,5 @@ export interface DB {
   'catalog.product': CatalogProduct;
   'catalog.product_snapshot': CatalogProductSnapshot;
   'catalog.variant': CatalogVariant;
+  'catalog.variant_snapshot': CatalogVariantSnapshot;
 }

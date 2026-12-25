@@ -9,6 +9,13 @@ import {
   normalizeText,
   productStatuses,
 } from './fields.js';
+import {
+  duplicateIndex,
+  OPTIONS_MAX,
+  optionKey,
+  VARIANTS_MAX,
+  variantTotal,
+} from './options.js';
 
 export const catalogPermissions = {
   view: 'catalog.view_products',
@@ -26,12 +33,19 @@ export const catalogCommandNames = {
   updateProduct: 'catalog.update_product',
   restoreProduct: 'catalog.restore_product',
   revertProductCreation: 'catalog.revert_product_creation',
+  setProductOptions: 'catalog.set_product_options',
+  restoreProductOptions: 'catalog.restore_product_options',
+  updateVariant: 'catalog.update_variant',
+  removeVariant: 'catalog.remove_variant',
+  restoreVariant: 'catalog.restore_variant',
 } as const;
 
 export const catalogQueryNames = {
   searchProducts: 'catalog.search_products',
   searchProductsWithCost: 'catalog.search_products_with_cost',
   searchCategories: 'catalog.search_categories',
+  searchVariants: 'catalog.search_variants',
+  searchVariantsWithCost: 'catalog.search_variants_with_cost',
 } as const;
 
 export const catalogEventNames = {
@@ -56,6 +70,11 @@ export const catalogRejections = {
   productNotFound: 'catalog.product_not_found',
   productInUse: 'catalog.product_in_use',
   snapshotNotFound: 'catalog.snapshot_not_found',
+  variantNotFound: 'catalog.variant_not_found',
+  // The copy key itself (copy/vi.md): a variant with orders, receipts or
+  // stock rows is not removed; the owner sets it to stopped instead (AC4).
+  variantInUse: 'catalog.variant.in_use',
+  lastVariant: 'catalog.last_variant',
 } as const;
 
 export const categoryAggregateType = 'category';
@@ -244,6 +263,123 @@ export const revertProductCreationOutput = z.strictObject({
 export type RevertProductCreationOutput = z.output<
   typeof revertProductCreationOutput
 >;
+
+// K01-S02: options and variants.
+const optionName = z
+  .string()
+  .transform(normalizeText)
+  .refine((value) => value.length > 0, 'catalog.option_name')
+  .refine((value) => characterCount(value) <= NAME_MAX);
+const optionValue = z
+  .string()
+  .transform(normalizeText)
+  .refine((value) => value.length > 0)
+  .refine((value) => characterCount(value) <= NAME_MAX);
+const productOption = z.strictObject({
+  name: optionName,
+  values: z.array(optionValue).min(1),
+});
+export const setProductOptionsInput = z.strictObject({
+  productId: z.uuid(),
+  // The whole list of options after the change; empty = one hidden variant.
+  options: z
+    .array(productOption)
+    .max(OPTIONS_MAX, 'catalog.option_third')
+    .superRefine((options, ctx) => {
+      const names = new Set<string>();
+      options.forEach((option, index) => {
+        const key = optionKey(option.name);
+        if (names.has(key))
+          ctx.addIssue({ code: 'custom', path: [index, 'name'], message: '' });
+        names.add(key);
+        if (duplicateIndex(option.values) >= 0)
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'values'],
+            message: 'catalog.value_dup',
+          });
+      });
+      if (variantTotal(options) > VARIANTS_MAX)
+        ctx.addIssue({
+          code: 'custom',
+          path: [],
+          message: 'catalog.variants_max',
+        });
+    }),
+});
+export type SetProductOptionsInput = z.output<typeof setProductOptionsInput>;
+export const setProductOptionsOutput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid(),
+  // Variants after the change, in position order.
+  variantIds: z.array(z.uuid()),
+});
+export type SetProductOptionsOutput = z.output<typeof setProductOptionsOutput>;
+
+export const restoreProductOptionsInput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type RestoreProductOptionsInput = z.output<
+  typeof restoreProductOptionsInput
+>;
+export const restoreProductOptionsOutput = z.strictObject({
+  productId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type RestoreProductOptionsOutput = z.output<
+  typeof restoreProductOptionsOutput
+>;
+
+const variantUpdatable = [
+  'status',
+  'price',
+  'cost',
+  'sku',
+  'barcode',
+  'trackStock',
+  'allowBackorder',
+] as const;
+export const updateVariantInput = z
+  .strictObject({
+    variantId: z.uuid(),
+    status: status.optional(),
+    price: price.optional(),
+    cost: cost.nullable().optional(),
+    sku: code.optional(),
+    barcode: code.optional(),
+    trackStock: z.boolean().optional(),
+    allowBackorder: z.boolean().optional(),
+  })
+  .refine(
+    (input) => variantUpdatable.some((field) => input[field] !== undefined),
+    { message: 'catalog.nothing_to_update' },
+  );
+export type UpdateVariantInput = z.output<typeof updateVariantInput>;
+export const updateVariantOutput = z.strictObject({
+  productId: z.uuid(),
+  variantId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type UpdateVariantOutput = z.output<typeof updateVariantOutput>;
+
+export const removeVariantInput = z.strictObject({ variantId: z.uuid() });
+export type RemoveVariantInput = z.output<typeof removeVariantInput>;
+export const removeVariantOutput = updateVariantOutput;
+export type RemoveVariantOutput = z.output<typeof removeVariantOutput>;
+
+export const restoreVariantInput = z.strictObject({
+  variantId: z.uuid(),
+  snapshotId: z.uuid(),
+});
+export type RestoreVariantInput = z.output<typeof restoreVariantInput>;
+export const restoreVariantOutput = z.strictObject({
+  productId: z.uuid(),
+  variantId: z.uuid(),
+  snapshotId: z.uuid().nullable(),
+  recreated: z.boolean(),
+});
+export type RestoreVariantOutput = z.output<typeof restoreVariantOutput>;
 
 // Event payloads carry identifiers and flags only (ADR-026 §10).
 export const categoryEventPayload = z.strictObject({ categoryId: z.uuid() });

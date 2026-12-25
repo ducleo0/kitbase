@@ -23,11 +23,14 @@ import {
   lockProduct,
   money,
   productRef,
+  renameVariants,
   saveSnapshot,
+  variantValues,
   variantChanged,
   variantColumns,
   type VariantValues,
 } from './shared.js';
+import { variantName } from '../options.js';
 
 export const restoreProduct = defineCommand<
   RestoreProductInput,
@@ -126,6 +129,7 @@ export const restoreProduct = defineCommand<
           workspace_id: ctx.workspaceId,
           id: snapshot.variant_id,
           product_id: input.productId,
+          name: snapshot.name,
           ...variantColumns(values),
           revision: snapshot.variant_revision + 1,
           created_at: snapshot.variant_created_at,
@@ -164,11 +168,16 @@ export const restoreProduct = defineCommand<
       { productId: input.productId },
       productRef(input.productId),
     );
-    if (variantChanged(current.variant, values)) {
+    const name = variantName(snapshot.name, variantValues(current.variant));
+    if (
+      variantChanged(current.variant, values) ||
+      name !== current.variant.name
+    ) {
       await ctx.db
         .updateTable('catalog.variant')
         .set({
           ...variantColumns(values),
+          name,
           revision: current.variant.revision + 1,
           updated_at: now,
         })
@@ -187,6 +196,8 @@ export const restoreProduct = defineCommand<
           productRef(input.productId),
         );
     }
+    if (snapshot.name !== current.product.name)
+      await renameVariants(ctx, input.productId, snapshot.name, now);
     return { productId: input.productId, snapshotId, recreated: false };
   },
 });
