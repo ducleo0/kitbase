@@ -111,7 +111,7 @@ interface TableMeta {
 #### 3.2 Tạo trường Relation
 
 - `platform.define_custom_field` nhận thêm `target`, `multiple`. Lệnh kiểm `target` là bảng có `relationTarget` của một module **đang active**.
-- Metadata `customFields` (ADR-021 §5) thêm `scale?`, `multiple?`, `target?: { entity, labelKey }`, `enumValues[].color`. Sự kiện `platform.custom_field_*` thêm `target?`, `multiple?`, `scale?` (optional, giữ version 1).
+- Metadata `customFields` (ADR-021 §5) thêm `scale?`, `multiple?`, `target?: { entity, labelKey }`, `enumValues[].color` (và `id`, theo "Làm rõ" 25/12/2026 ở đầu ADR-021, #269). Sự kiện `platform.custom_field_*` thêm `target?`, `multiple?`, `scale?` (optional, giữ version 1).
 - Module đích bị tắt: trường Relation trỏ tới nó **ẩn khi đọc và không ghi được** (như trường `archived`), định nghĩa và giá trị giữ nguyên; bật lại thì thấy lại. Không thêm cổng chặn tắt module (ADR-016 §7, ADR-020).
 
 #### 3.3 Gắn (ghi giá trị)
