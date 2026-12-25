@@ -18,10 +18,10 @@ test('C06-S08 moves keyboard focus into the draft after preview navigation', asy
   await page
     .getByRole('button', { name: vi['workspace.home.open_apps'], exact: true })
     .click();
-  const preview = page.getByRole('button', {
-    name: vi['apps.kit.preview'],
-    exact: true,
-  });
+  // K01-S03: two kits are offered; take the starter card's action.
+  const preview = page
+    .getByRole('region', { name: vi['kits.starter.name'], exact: true })
+    .getByRole('button', { name: vi['apps.kit.preview'], exact: true });
   await preview.focus();
   await page.keyboard.press('Enter');
   await expect(
