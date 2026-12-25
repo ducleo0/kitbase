@@ -11,6 +11,8 @@
 #   ./kitbase mail-test <email address>
 #   ./kitbase backup            back up the whole database now (ADR-023 §6)
 #   ./kitbase backup verify <file>
+#   ./kitbase restore <file>    replace all data with a backup (ADR-023 §7)
+#   ./kitbase restore --drill <file>   test a backup without touching Kitbase
 #
 # Run it from the install directory (for example /opt/kitbase) as a user that
 # may use Docker. It never prints kitbase.env or the container environment.
@@ -246,8 +248,263 @@ cmd_backup() {
   esac
 }
 
+# --- Restore (ADR-023 §7) ---------------------------------------------------
+
+# One value of kitbase.env, as compose reads a plain or quoted line. Used for
+# the migration login of restore only; never printed.
+env_value() {
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'
+}
+
+# One operation at a time (ADR-023 §2): upgrade, restore, rollback, cleanup.
+OPS_LOCK_DIR=""
+ops_lock() {
+  local lock="$HERE/.ops.lock" pid
+  if command -v flock >/dev/null 2>&1; then
+    exec 8>"$lock"
+    flock -n 8 || fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running"
+    return
+  fi
+  # No flock (a macOS development machine): mkdir is atomic.
+  if ! mkdir "$lock.d" 2>/dev/null; then
+    pid="$(cat "$lock.d/pid" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running"
+    fi
+    rm -rf "$lock.d"
+    mkdir "$lock.d" 2>/dev/null || fail "ops.busy: another operation is starting"
+  fi
+  printf '%s\n' "$$" >"$lock.d/pid"
+  OPS_LOCK_DIR="$lock.d"
+}
+
+RESTORE_TMP=""
+restore_exit() {
+  [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
+  [[ -n "$RESTORE_TMP" ]] && rm -rf "$RESTORE_TMP"
+  return 0
+}
+
+# Database steps in a one-off container of the pinned postgres image, as the
+# migration login (never kitbase_backup, ADR-023 §6). The password reaches
+# the container through the environment, not the command line. Reads the
+# backup as the user running ./kitbase, from its folder mounted read-only.
+RESTORE_DIR=""
+restore_step() {
+  local mount=()
+  [[ -n "$RESTORE_DIR" ]] && mount=(-v "$RESTORE_DIR:/restore:ro")
+  PGPASSWORD="$(env_value POSTGRES_PASSWORD)" compose run --rm --no-deps -T \
+    --entrypoint bash --user "$(id -u):$(id -g)" \
+    -e PGUSER=postgres -e PGPASSWORD -e PGDATABASE=postgres \
+    -e KITBASE_RESTORE_MIN="$([[ -f "$RELEASE" ]] && release_field minUpgradeFrom || true)" \
+    -v "$HERE/kitbase-restore.sh:/opt/kitbase/kitbase-restore.sh:ro" ${mount[@]+"${mount[@]}"} \
+    backup /opt/kitbase/kitbase-restore.sh "$@" </dev/null
+}
+
+# migrate | bootstrap of this release on another database (ADR-023 §7 steps
+# 6-7). Its full output stays in a private temporary file: only migration
+# names, statuses and fixed error texts are shown, never a Postgres message
+# or detail (they may quote a value).
+migrate_on() {
+  local operation="$1" database="$2" log="$RESTORE_TMP/migrate-$1.log"
+  if compose run --rm --no-deps -T migrate migrate "$operation" --database "$database" </dev/null >"$log" 2>&1; then
+    return 0
+  fi
+  grep -E '^[0-9]{4}_[A-Za-z0-9_]+: [A-Za-z]+$' "$log" >&2 || true
+  grep -o -E "corrupted migrations[^'\"]*|Registry not ready: [^'\"]*|Installed module not supported: [^'\"]*|Unsafe existing role: [a-z_]+|Snapshot conflict: [^'\"]*|Module contract rejected|Migration failed|code: '[0-9A-Z]{5}'" "$log" |
+    head -n 5 >&2 || true
+  return 1
+}
+
+info_field() { sed -n "s/^$1=//p" <<<"$2" | head -n 1; }
+json_text() { printf '"%s"' "$(tr -cd 'A-Za-z0-9._:+-' <<<"$1")"; }
+
+cmd_restore() {
+  local drill="" skip_current="" file=""
+  while (($#)); do
+    case "$1" in
+      --drill) drill=1 ;;
+      --skip-current-backup) skip_current=1 ;;
+      -*) fail "usage: ./kitbase restore [--drill | --skip-current-backup] <file.dump>" ;;
+      *)
+        [[ -z "$file" ]] || fail "usage: ./kitbase restore [--drill | --skip-current-backup] <file.dump>"
+        file="$1"
+        ;;
+    esac
+    shift
+  done
+  if [[ -z "$file" || -n "$drill" && -n "$skip_current" ]]; then
+    fail "usage: ./kitbase restore [--drill | --skip-current-backup] <file.dump>"
+  fi
+  [[ -f "$ENV_FILE" ]] || fail "kitbase.env not found: run ./kitbase init first"
+  [[ -f "$file" ]] || fail "restore.not_found: $file: file not found"
+  [[ -r "$file" ]] || fail "restore.not_found: $file: this user cannot read it"
+  RESTORE_DIR="$(cd "$(dirname "$file")" && pwd)"
+  local name
+  name="$(basename "$file")"
+
+  ops_lock
+  RESTORE_TMP="$(mktemp -d)"
+  trap restore_exit EXIT
+  load_image
+  prepare_backup_dir
+  # A fresh server after `init` has not started anything yet.
+  compose up --detach postgres >/dev/null 2>&1 || {
+    show_logs postgres
+    fail "restore.db_unreachable: the database did not start"
+  }
+  wait_healthy postgres
+
+  # Steps 1-2: every refusal happens here, before anything changes.
+  local started_iso info
+  started_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  local started=$SECONDS
+  info="$(restore_step check "/restore/$name")" || fail "nothing was changed"
+  local created_vn created_at data_version installed
+  created_vn="$(info_field created_vn "$info")"
+  created_at="$(info_field created_at "$info")"
+  data_version="$(info_field data_version "$info")"
+  installed="$(version)"
+  say "Backup $name"
+  say "  Time:    $created_vn (Vietnam time)"
+  say "  Version: Kitbase $data_version (installed: Kitbase $installed)"
+
+  if [[ -n "$drill" ]]; then
+    restore_drill "$name" "$started_iso" "$started" "$created_at" "$data_version"
+    return
+  fi
+
+  local state live workspaces
+  state="$(restore_step state)" || fail "nothing was changed"
+  live="$(info_field live "$state")"
+  workspaces="$(info_field workspaces "$state")"
+
+  # Step 3: say exactly what is replaced, by which point in time, and ask.
+  local domain answer=""
+  domain="$(env_value KITBASE_DOMAIN | tr '[:upper:]' '[:lower:]')"
+  say ""
+  if [[ "$live" == kitbase ]]; then
+    say "This REPLACES ALL CURRENT DATA of this install ($workspaces workspace(s): members, roles, contacts,"
+    say "tasks, history, installed modules and kits) with the data of $created_vn (Vietnam time)."
+    say "Every change made after $created_vn in any workspace is lost. Everybody signs in again by email."
+    if [[ -n "$skip_current" ]]; then
+      say "WARNING: --skip-current-backup: the current data is NOT backed up first and cannot be brought back."
+    else
+      say "The current data is backed up first (kind pre-restore), so a wrong restore can be undone."
+    fi
+  else
+    say "This install has no data yet: it gets the data of $created_vn (Vietnam time)."
+  fi
+  printf 'Type the domain of this install (%s) to continue: ' "$domain"
+  read -r answer || true
+  answer="$(printf '%s' "$answer" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  printf '\n'
+  if [[ -z "$domain" || "$answer" != "$domain" ]]; then
+    fail "restore.not_confirmed: not confirmed, nothing was changed"
+  fi
+
+  # Steps 4-5. Stop first, then back up: the pre-restore backup holds exactly
+  # the data being replaced (same order as upgrade, ADR-023 §2).
+  say "Stopping Kitbase (web, API, background jobs, backups) ..."
+  compose stop caddy api workers backup >/dev/null 2>&1 || true
+  local pre_file=""
+  if [[ "$live" == kitbase && -z "$skip_current" ]]; then
+    if ! compose run --rm --no-deps -T -e KITBASE_BACKUP_HOST_DIR="$(backup_dir)" backup backup pre-restore \
+      </dev/null >"$RESTORE_TMP/pre.log" 2>&1; then
+      cat "$RESTORE_TMP/pre.log" >&2
+      say "Starting Kitbase again on the current data ..."
+      (cmd_up) >/dev/null || true
+      fail "restore.current_backup_failed: the current data could not be backed up, nothing was changed. If the current database is damaged, run again with --skip-current-backup"
+    fi
+    cat "$RESTORE_TMP/pre.log"
+    pre_file="$(sed -n 's/^Backup created: //p' "$RESTORE_TMP/pre.log")"
+  fi
+
+  # Steps 6-8 on a new database; `kitbase` is not touched until step 9, so
+  # any failure (or Ctrl-C) leaves the current data as it was.
+  RESTORE_LIVE="$live"
+  RESTORE_STARTED_ISO="$started_iso"
+  trap 'restore_abort restore.interrupted "interrupted"' INT TERM
+  say "Restoring into a new database ..."
+  restore_step create kitbase_restore || restore_abort restore.failed "cannot create the new database"
+  migrate_on bootstrap kitbase_restore || restore_abort restore.failed "cannot prepare the new database (roles, grants)"
+  restore_step load kitbase_restore "/restore/$name" || restore_abort restore.failed "the backup could not be loaded"
+  say "Checking the restored data with Kitbase $installed (migrations, modules, startup check) ..."
+  migrate_on migrate kitbase_restore || restore_abort restore.failed "the restored data does not start with Kitbase $installed"
+  local revoked
+  revoked="$(restore_step revoke kitbase_restore)" || restore_abort restore.failed "cannot sign out the restored sessions"
+
+  # Step 9: switch databases in one transaction.
+  local ts old swapped kept
+  ts="$(date -u +%Y%m%d_%H%M%S)"
+  old="kitbase_before_restore_$ts"
+  swapped="$(restore_step swap kitbase_restore "$old")" || restore_abort restore.failed "cannot switch to the restored data"
+  trap - INT TERM
+  kept="$(info_field kept "$swapped")"
+
+  # Step 10: start, record, then a fresh manual backup as the new reference.
+  say "Starting Kitbase on the restored data ..."
+  local details
+  details="{\"backup_file\":$(json_text "$name"),\"backup_created_at\":$(json_text "$created_at"),\"from_version\":$(json_text "$data_version"),\"to_version\":$(json_text "$installed"),\"pre_restore_file\":$([[ -n "$pre_file" ]] && json_text "$(basename "$pre_file")" || printf null),\"sessions_revoked\":$(info_field sessions "$revoked"),\"login_codes_revoked\":$(info_field login_codes "$revoked")"
+  if ! (cmd_up); then
+    restore_step record restore failed restore.unhealthy "$started_iso" "$details,\"duration_ms\":$(((SECONDS - started) * 1000))}" || true
+    fail "restore.unhealthy: the restored data is in place but Kitbase did not become ready, so nobody can reach it. Run ./kitbase restore again, or restore the pre-restore backup${pre_file:+ $pre_file}"
+  fi
+  restore_step record restore ok "" "$started_iso" "$details,\"duration_ms\":$(((SECONDS - started) * 1000))}" || true
+  say ""
+  say "Restore finished in $((SECONDS - started)) s: data of $created_vn (Vietnam time), Kitbase $data_version."
+  say "  Everybody signs in again by email; login links sent before the restore no longer work."
+  [[ -n "$pre_file" ]] && say "  Data before the restore: $pre_file"
+  [[ -n "$kept" ]] && say "  Previous database kept as $kept (removed by the next restore)"
+  say "New reference backup:"
+  cmd_backup || say "kitbase: warning: the reference backup failed; run ./kitbase backup" >&2
+}
+
+# A failure before the switch: drop the new database, start the services on
+# the current data again (nothing to start on a fresh server), record it.
+restore_abort() {
+  trap - INT TERM
+  local code="$1" message="$2"
+  restore_step drop kitbase_restore >/dev/null 2>&1 || true
+  if [[ "${RESTORE_LIVE:-}" == kitbase ]]; then
+    restore_step record restore failed "$code" "$RESTORE_STARTED_ISO" "{}" >/dev/null 2>&1 || true
+    say "Starting Kitbase again on the current data ..." >&2
+    (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase did not start again, run ./kitbase up" >&2
+  fi
+  fail "$code: $message; the current data is unchanged"
+}
+
+# ./kitbase restore --drill (ADR-023 §7): steps 1-2 and 6-7 into a throwaway
+# database while Kitbase keeps running; nothing stops, `kitbase` is not touched.
+restore_drill() {
+  local name="$1" started_iso="$2" started="$3" created_at="$4" data_version="$5" db summary
+  db="kitbase_drill_$(date -u +%Y%m%d_%H%M%S)"
+  DRILL_DB="$db"
+  DRILL_STARTED_ISO="$started_iso"
+  trap 'drill_abort restore.interrupted "interrupted"' INT TERM
+  say "Drill: restoring into $db while Kitbase keeps running ..."
+  restore_step create "$db" || drill_abort restore.failed "cannot create the drill database"
+  migrate_on bootstrap "$db" || drill_abort restore.failed "cannot prepare the drill database"
+  restore_step load "$db" "/restore/$name" || drill_abort restore.failed "the backup could not be loaded"
+  migrate_on migrate "$db" || drill_abort restore.failed "the restored data does not start with Kitbase $(version)"
+  summary="$(restore_step summary "$db")" || drill_abort restore.failed "cannot read the drill database"
+  restore_step drop "$db" || say "kitbase: warning: could not remove $db" >&2
+  trap - INT TERM
+  local seconds=$((SECONDS - started))
+  restore_step record drill ok "" "$started_iso" \
+    "{\"backup_file\":$(json_text "$name"),\"backup_created_at\":$(json_text "$created_at"),\"from_version\":$(json_text "$data_version"),\"to_version\":$(json_text "$(version)"),\"duration_ms\":$((seconds * 1000))}" || true
+  say "Drill passed in $seconds s: $summary; migrate and startup check ok. Kitbase was not touched."
+}
+
+drill_abort() {
+  trap - INT TERM
+  restore_step drop "$DRILL_DB" >/dev/null 2>&1 || true
+  restore_step record drill failed "$1" "$DRILL_STARTED_ISO" "{}" >/dev/null 2>&1 || true
+  fail "$1: drill failed: $2; Kitbase was not touched"
+}
+
 usage() {
-  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 main() {
@@ -263,6 +520,7 @@ main() {
     jobs) require_docker && cmd_jobs "$@" ;;
     mail-test) require_docker && cmd_mail_test "$@" ;;
     backup) require_docker && cmd_backup "$@" ;;
+    restore) require_docker && cmd_restore "$@" ;;
     -h | --help | help | '') usage ;;
     *)
       usage >&2

@@ -2,7 +2,7 @@
 
 Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nhập SSH, gõ lệnh, sửa file văn bản). Làm theo thứ tự, cài xong trong khoảng một giờ.
 
-> **Cảnh báo dữ liệu thật.** Bản cài này mới có **sao lưu bằng tay** (mục "Sao lưu"), **chưa có khôi phục và sao lưu theo lịch** (sẽ có ở giai đoạn M2, epic C14). Cho tới lúc đó, chỉ dùng để thử và đánh giá: **không nhập dữ liệu thật của khách hàng hay doanh nghiệp** (danh bạ khách, đơn hàng, thông tin cá nhân). Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu mất, không lấy lại được.
+> **Cảnh báo dữ liệu thật.** Bản cài này mới có **sao lưu bằng tay** (mục "Sao lưu") và **khôi phục** (mục "Khôi phục"), **chưa có sao lưu theo lịch** (sẽ có ở giai đoạn M2, epic C14). Cho tới lúc đó, chỉ dùng để thử và đánh giá: **không nhập dữ liệu thật của khách hàng hay doanh nghiệp** (danh bạ khách, đơn hàng, thông tin cá nhân). Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu mất, không lấy lại được.
 
 ## Mục lục
 
@@ -198,17 +198,19 @@ Người không có tài khoản và không có lời mời, hoặc email khác 
 
 Chạy trong `/opt/kitbase`:
 
-| Lệnh                             | Việc làm                                                                                                          |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `./kitbase status`               | Xem các dịch vụ đang chạy                                                                                         |
-| `./kitbase logs`                 | Xem nhật ký; thêm tên dịch vụ (`api`, `workers`, `backup`, `caddy`, `postgres`, `migrate`) và `--tail 100` để lọc |
-| `./kitbase check`                | Kiểm lại `kitbase.env`                                                                                            |
-| `./kitbase down`                 | Dừng Kitbase, **giữ dữ liệu**                                                                                     |
-| `./kitbase up`                   | Chạy (lại) sau khi sửa cấu hình                                                                                   |
-| `./kitbase jobs`                 | Xem việc nền đang lỗi chưa xử lý (ví dụ email mời chưa gửi được)                                                  |
-| `./kitbase mail-test <email>`    | Gửi thử email                                                                                                     |
-| `./kitbase backup`               | Sao lưu toàn bộ database ngay (xem mục "Sao lưu")                                                                 |
-| `./kitbase backup verify <file>` | Kiểm một bản sao lưu còn đọc được                                                                                 |
+| Lệnh                               | Việc làm                                                                                                          |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `./kitbase status`                 | Xem các dịch vụ đang chạy                                                                                         |
+| `./kitbase logs`                   | Xem nhật ký; thêm tên dịch vụ (`api`, `workers`, `backup`, `caddy`, `postgres`, `migrate`) và `--tail 100` để lọc |
+| `./kitbase check`                  | Kiểm lại `kitbase.env`                                                                                            |
+| `./kitbase down`                   | Dừng Kitbase, **giữ dữ liệu**                                                                                     |
+| `./kitbase up`                     | Chạy (lại) sau khi sửa cấu hình                                                                                   |
+| `./kitbase jobs`                   | Xem việc nền đang lỗi chưa xử lý (ví dụ email mời chưa gửi được)                                                  |
+| `./kitbase mail-test <email>`      | Gửi thử email                                                                                                     |
+| `./kitbase backup`                 | Sao lưu toàn bộ database ngay (xem mục "Sao lưu")                                                                 |
+| `./kitbase backup verify <file>`   | Kiểm một bản sao lưu còn đọc được                                                                                 |
+| `./kitbase restore <file>`         | Thay toàn bộ dữ liệu bằng một bản sao lưu (xem mục "Khôi phục")                                                   |
+| `./kitbase restore --drill <file>` | Diễn tập khôi phục một bản sao lưu mà không đụng tới Kitbase đang chạy                                            |
 
 **Không bao giờ** chạy `docker compose down -v`, `docker volume rm` hay `docker system prune --volumes`: sẽ xoá database (`postgres-data`) và chứng chỉ HTTPS (`caddy-data`). Mất chứng chỉ thì phải xin lại, mà Let's Encrypt giới hạn số lần xin mỗi tuần. Không dùng `docker compose config` vì lệnh này in ra bí mật.
 
@@ -302,7 +304,51 @@ Lỗi thì in `backup: <mã>: <lý do>`:
 | `backup.dump_failed`    | Đọc database không thành công                                     | Xem `./kitbase logs postgres --tail 100`, gửi cho đội hỗ trợ                      |
 | `backup.verify_failed`  | Bản sao lưu không đọc lại được, thiếu file `.json` hoặc đã bị đổi | Không dùng bản đó; sao lưu lại bằng `./kitbase backup`                            |
 
-Khôi phục từ bản sao lưu, sao lưu theo lịch và chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản cũng thuộc giai đoạn M2, không làm tay.
+Sao lưu theo lịch và chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản cũng thuộc giai đoạn M2, không làm tay.
+
+## Khôi phục
+
+Khôi phục **thay toàn bộ dữ liệu** của bản cài (mọi doanh nghiệp, thành viên, vai trò, liên hệ, việc, nhật ký, module và bộ đã cài) bằng dữ liệu ở thời điểm của một bản sao lưu. Mọi thay đổi sau thời điểm đó mất. Không khôi phục riêng một doanh nghiệp hay một bản ghi được.
+
+Chạy trong `/opt/kitbase`, chép file `.dump` **và** file `.json` cùng tên vào một thư mục trên máy chủ (ví dụ `/root/khoi-phuc/`):
+
+```sh
+./kitbase restore /root/khoi-phuc/<tên file>.dump
+```
+
+Lệnh làm theo thứ tự:
+
+1. Kiểm bản sao lưu: có file `.json`, đúng SHA-256, đọc được, đúng là bản sao lưu Kitbase, phiên bản khôi phục được vào bản đang cài. Sai thì dừng ngay, **chưa đổi gì**.
+2. In thời điểm sao lưu (giờ Việt Nam), phiên bản, số doanh nghiệp sẽ bị thay, rồi bắt **gõ tên miền của bản cài** để xác nhận. Gõ sai hoặc bỏ trống thì không đổi gì.
+3. Dừng Kitbase (người dùng không vào được trong lúc khôi phục), **tự sao lưu dữ liệu hiện tại** (loại `pre-restore`) để khôi phục nhầm vẫn quay lại được.
+4. Khôi phục vào một database mới, chạy migration và kiểm khởi động trên đó. Lỗi ở bước này thì xoá database mới, bật lại Kitbase trên dữ liệu cũ **không bị đụng tới**.
+5. Đăng xuất mọi người, huỷ mã đăng nhập chưa dùng; đổi sang database mới; bật Kitbase; sao lưu ngay một bản mới làm mốc.
+
+Sau khi khôi phục **mọi người đăng nhập lại bằng email**; liên kết, mã đăng nhập gửi trước lúc khôi phục không dùng được nữa. Email mời đã gửi trước thời điểm sao lưu không bị gửi lại. Database cũ được giữ một bản (tên `kitbase_before_restore_<thời điểm>`), lần khôi phục thành công sau sẽ xoá.
+
+**Khôi phục nhầm:** khôi phục lại bản `pre-restore` mà lệnh in ở dòng `Data before the restore`.
+
+**Máy chủ mới (máy cũ hỏng):** dựng máy chủ theo mục 1–5 (cùng phiên bản Kitbase với bản sao lưu, hoặc mới hơn), `./kitbase init`, điền `kitbase.env` (cùng tên miền và email quản trị như cũ; bí mật mới do `init` sinh là được), **không cần** `./kitbase up`, rồi chạy `./kitbase restore <file>`. Chủ doanh nghiệp đăng nhập bằng email như cũ.
+
+**Diễn tập** (nên làm mỗi tháng một lần với bản sao lưu mới nhất): `./kitbase restore --drill <file>` khôi phục vào một database tạm trong lúc Kitbase vẫn chạy, in thời gian khôi phục, số doanh nghiệp, số bảng, rồi xoá database tạm. Không dừng gì, không đổi dữ liệu.
+
+Lỗi thì in `restore: <mã>: <lý do>` hoặc `kitbase: <mã>: <lý do>`:
+
+| Mã                              | Nghĩa                                                                               | Cách sửa                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `restore.not_found`             | Không thấy file hoặc người chạy lệnh không đọc được                                 | Kiểm đường dẫn; chạy bằng đúng người quản trị máy chủ                                                         |
+| `restore.not_kitbase`           | Thiếu file `.json` đi kèm, file `.json` sai dạng, hoặc không phải database Kitbase  | Chép cả file `.json` cùng tên; dùng file do `./kitbase backup` tạo                                            |
+| `restore.checksum`              | File bị cắt cụt hoặc bị sửa                                                         | Dùng bản sao lưu khác, hoặc chép lại từ nơi lưu ngoài máy chủ                                                 |
+| `restore.backup_newer`          | Bản sao lưu của Kitbase mới hơn bản đang cài                                        | Cài (nâng) Kitbase lên phiên bản lệnh in ra rồi khôi phục lại                                                 |
+| `restore.backup_too_old`        | Bản sao lưu quá cũ so với bản đang cài                                              | Cài đúng phiên bản lệnh in ra, khôi phục ở đó, rồi nâng lần lượt                                              |
+| `restore.not_confirmed`         | Không gõ đúng tên miền; không đổi gì                                                | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                           |
+| `restore.current_backup_failed` | Không sao lưu được dữ liệu hiện tại; không đổi gì, Kitbase chạy lại                 | Xem mục "Sao lưu". Database hiện tại hỏng hẳn thì chạy lại với `--skip-current-backup` (mất dữ liệu hiện tại) |
+| `restore.failed`                | Khôi phục lỗi trước khi đổi database; dữ liệu hiện tại giữ nguyên, Kitbase chạy lại | Gửi cho đội hỗ trợ các dòng lệnh in ra (không có dữ liệu khách)                                               |
+| `restore.unhealthy`             | Đã đổi sang dữ liệu khôi phục nhưng Kitbase không khởi động; chưa ai vào được       | Chạy lại `./kitbase restore`, hoặc khôi phục bản `pre-restore`                                                |
+| `restore.interrupted`           | Bị ngắt (Ctrl-C) trước khi đổi database; dữ liệu hiện tại giữ nguyên                | Chạy lại lệnh                                                                                                 |
+| `ops.busy`                      | Đang có một lần khôi phục (hoặc thao tác vận hành khác) chạy                        | Chờ lần kia xong                                                                                              |
+
+Lệnh bị dừng giữa chừng (mất SSH, máy tắt) thì Kitbase có thể đang dừng nhưng dữ liệu hiện tại vẫn nguyên: chạy lại `./kitbase restore <file>` (hoặc `./kitbase up` để chạy tiếp trên dữ liệu cũ).
 
 ---
 

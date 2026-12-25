@@ -2,18 +2,19 @@
 
 File trong thư mục này là nguồn của gói cài giao cho khách. Hướng dẫn cài cho người cài là `HUONG-DAN-CAI.md` (C15-S05).
 
-| File                                                                                  | Vào gói cài         | Vai trò                                                                                              |
-| ------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `Dockerfile`, `Dockerfile.dockerignore`, `image-entrypoint.sh`, `tsconfig.image.json` | Không (thành image) | Image `kitbase:<phiên bản>`, lệnh `migrate`, `api`, `workers`, `check-config`, `jobs`, `mail-test`   |
-| `compose.yaml`                                                                        | Có                  | Sáu dịch vụ: `postgres`, `migrate`, `api`, `workers`, `backup`, `caddy`; chỉ `caddy` mở cổng 80/443  |
-| `Caddyfile`                                                                           | Có                  | HTTPS Let's Encrypt theo `KITBASE_DOMAIN`                                                            |
-| `kitbase.env.example`                                                                 | Có                  | Mẫu cấu hình; `./kitbase init` sinh bí mật                                                           |
-| `HUONG-DAN-CAI.md`                                                                    | Có                  | Hướng dẫn cài tiếng Việt, mục "Khi gặp lỗi", mẫu biên bản diễn tập (C15-S05)                         |
-| `kitbase`                                                                             | Có                  | `init`, `check`, `up`, `down`, `status`, `logs`, `jobs`, `mail-test`, `backup`, `backup verify`      |
-| `kitbase-backup.sh`                                                                   | Có                  | Script của dịch vụ `backup` (ADR-023 §6): `pg_dump -Fc` bằng role `kitbase_backup`, kiểm bản sao lưu |
-| `release.json`                                                                        | Có (sinh lúc build) | Phiên bản, build, ngày, `minUpgradeFrom`, digest image (ADR-023 §1)                                  |
-| `compose.ci.yaml`, `smoke.sh`                                                         | Không               | Chạy thử trong CI và trên máy: Caddy `tls internal`, Mailpit, cổng loopback riêng                    |
-| `build-release.sh`                                                                    | Không               | Tạo `kitbase-<v>-image-amd64.tar.gz`, `kitbase-<v>-install.tar.gz`, `SHA256SUMS`                     |
+| File                                                                                  | Vào gói cài         | Vai trò                                                                                                                        |
+| ------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Dockerfile`, `Dockerfile.dockerignore`, `image-entrypoint.sh`, `tsconfig.image.json` | Không (thành image) | Image `kitbase:<phiên bản>`, lệnh `migrate` (`bootstrap`, `--database`), `api`, `workers`, `check-config`, `jobs`, `mail-test` |
+| `compose.yaml`                                                                        | Có                  | Sáu dịch vụ: `postgres`, `migrate`, `api`, `workers`, `backup`, `caddy`; chỉ `caddy` mở cổng 80/443                            |
+| `Caddyfile`                                                                           | Có                  | HTTPS Let's Encrypt theo `KITBASE_DOMAIN`                                                                                      |
+| `kitbase.env.example`                                                                 | Có                  | Mẫu cấu hình; `./kitbase init` sinh bí mật                                                                                     |
+| `HUONG-DAN-CAI.md`                                                                    | Có                  | Hướng dẫn cài tiếng Việt, mục "Khi gặp lỗi", mẫu biên bản diễn tập (C15-S05)                                                   |
+| `kitbase`                                                                             | Có                  | `init`, `check`, `up`, `down`, `status`, `logs`, `jobs`, `mail-test`, `backup`, `backup verify`, `restore`, `restore --drill`  |
+| `kitbase-backup.sh`                                                                   | Có                  | Script của dịch vụ `backup` (ADR-023 §6): `pg_dump -Fc` bằng role `kitbase_backup`, kiểm bản sao lưu                           |
+| `kitbase-restore.sh`                                                                  | Có                  | Bước database của `./kitbase restore` (ADR-023 §7), chạy một lần trong image Postgres bằng quyền migration                     |
+| `release.json`                                                                        | Có (sinh lúc build) | Phiên bản, build, ngày, `minUpgradeFrom`, digest image (ADR-023 §1)                                                            |
+| `compose.ci.yaml`, `smoke.sh`                                                         | Không               | Chạy thử trong CI và trên máy: Caddy `tls internal`, Mailpit, cổng loopback riêng                                              |
+| `build-release.sh`                                                                    | Không               | Tạo `kitbase-<v>-image-amd64.tar.gz`, `kitbase-<v>-install.tar.gz`, `SHA256SUMS`                                               |
 
 ## Chạy thử trên máy dev
 
