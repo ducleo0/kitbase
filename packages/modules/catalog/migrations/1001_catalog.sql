@@ -53,11 +53,14 @@ CREATE INDEX product_price ON catalog.product (workspace_id, price, id);
 CREATE INDEX product_updated ON catalog.product (workspace_id, updated_at, id);
 
 -- SKU and barcode are unique per workspace when present (NULLs never collide).
+-- SKUs compare without case ("at-01" is "AT-01"): `sku` keeps the code as
+-- typed and `sku_key`, its lower-case form written by the commands, is unique.
 CREATE TABLE catalog.variant (
   workspace_id uuid NOT NULL REFERENCES identity.workspace(id),
   id uuid NOT NULL,
   product_id uuid NOT NULL,
   sku text CHECK (sku <> ''),
+  sku_key text CHECK (sku_key <> ''),
   barcode text CHECK (barcode <> ''),
   price bigint NOT NULL CHECK (price >= 0),
   cost bigint CHECK (cost >= 0),
@@ -67,7 +70,8 @@ CREATE TABLE catalog.variant (
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
   PRIMARY KEY (workspace_id, id),
-  UNIQUE (workspace_id, sku),
+  CHECK ((sku IS NULL) = (sku_key IS NULL)),
+  UNIQUE (workspace_id, sku_key),
   UNIQUE (workspace_id, barcode),
   FOREIGN KEY (workspace_id, product_id) REFERENCES catalog.product (workspace_id, id) ON DELETE RESTRICT
 );

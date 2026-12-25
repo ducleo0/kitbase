@@ -11,6 +11,7 @@ import {
   categoryAggregateType,
   productAggregateType,
 } from '../contract.js';
+import { skuKey } from '../fields.js';
 
 export type CatalogContext = CommandContext<DB>;
 export type CategoryRow = Selectable<CatalogCategory>;
@@ -102,7 +103,8 @@ export async function assertCategoryExists(
 }
 
 /**
- * SKU and barcode are unique across the variants of a workspace. The holder
+ * SKU and barcode are unique across the variants of a workspace, SKU without
+ * case (decision on issue #240). The holder
  * is named through its product, the record the admin can open.
  */
 export async function assertCodeAvailable(
@@ -111,12 +113,15 @@ export async function assertCodeAvailable(
   code: string,
   variantId: string,
 ): Promise<void> {
-  await lockKey(ctx, `catalog.${field}:${code}`);
+  // SKUs compare through their key, like the unique constraint; barcodes as is.
+  const column = field === 'sku' ? 'sku_key' : 'barcode';
+  const value = field === 'sku' ? skuKey(code) : code;
+  await lockKey(ctx, `catalog.${field}:${value}`);
   const holder = await ctx.db
     .selectFrom('catalog.variant')
     .select('product_id')
     .where('workspace_id', '=', ctx.workspaceId)
-    .where(field, '=', code)
+    .where(column, '=', value)
     .where('id', '<>', variantId)
     .executeTakeFirst();
   if (holder)
@@ -199,6 +204,14 @@ export interface VariantValues {
   cost: number | null;
   track_stock: boolean;
   allow_backorder: boolean;
+}
+
+/** The variant columns for `values`, with the SKU comparison key. */
+export function variantColumns(values: VariantValues) {
+  return {
+    ...values,
+    sku_key: values.sku === null ? null : skuKey(values.sku),
+  };
 }
 
 export function variantChanged(before: VariantRow, after: VariantValues) {

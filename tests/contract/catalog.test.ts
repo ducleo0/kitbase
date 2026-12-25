@@ -275,6 +275,7 @@ interface Row {
   category_id: string | null;
   status: string;
   sku: string | null;
+  sku_key?: string | null;
   barcode: string | null;
   price: string;
   cost: string | null;
@@ -530,6 +531,93 @@ describe('K01-S01 products', () => {
       }),
     ).toMatchObject({ status: 'applied' });
     await createProduct(b);
+  });
+
+  it('treats SKUs differing only by case as the same SKU, keeping the typed case (#240)', async () => {
+    const id = await workspace();
+    const lower = (
+      await createProduct(id, { name: 'Áo thun basic', price: 1, sku: 'at-01' })
+    ).output;
+    const before = await footprint(id);
+    const taken = {
+      status: 'rejected',
+      code: 'catalog.sku_taken',
+      details: {
+        field: 'sku',
+        reference: { entity: 'catalog.product', id: lower.productId },
+      },
+    };
+    expect(
+      await run(id, 'catalog.create_product', {
+        name: 'Áo khác',
+        price: 1,
+        sku: 'AT-01',
+      }),
+    ).toEqual(taken);
+    expect(await footprint(id)).toEqual(before);
+    const other = (
+      await createProduct(id, { name: 'Quần jean', price: 1, sku: 'QJ-02' })
+    ).output;
+    const withOther = await footprint(id);
+    expect(
+      await run(id, 'catalog.update_product', {
+        productId: other.productId,
+        sku: 'At-01',
+      }),
+    ).toEqual(taken);
+    expect(await footprint(id)).toEqual(withOther);
+    // Searching in another case finds the one product, written as typed.
+    expect(
+      (await items(id, { q: 'AT-01' })).map((row) => [row.id, row.sku]),
+    ).toEqual([[lower.productId, 'at-01']]);
+    // Re-casing its own SKU is not a clash and stores the new spelling.
+    await applied(
+      run(id, 'catalog.update_product', {
+        productId: lower.productId,
+        sku: 'AT-01',
+      }),
+    );
+    expect((await rows('variant', id)).map((row) => row.sku).sort()).toEqual([
+      'AT-01',
+      'QJ-02',
+    ]);
+    // The database refuses a second spelling even past the command check.
+    await expect(
+      sql`update catalog.variant set sku = 'at-01', sku_key = 'at-01' where workspace_id = ${id} and product_id = ${other.productId}`.execute(
+        admin,
+      ),
+    ).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'variant_workspace_id_sku_key_key',
+    });
+    expect(
+      (await rows('variant', id)).map((row) => [row.sku, row.sku_key]).sort(),
+    ).toEqual([
+      ['AT-01', 'at-01'],
+      ['QJ-02', 'qj-02'],
+    ]);
+  });
+
+  it('lets only one of two concurrent spellings of a SKU be created (#240)', async () => {
+    const id = await workspace();
+    const results = await Promise.all(
+      ['VH-09', 'vh-09'].map((sku) =>
+        run(id, 'catalog.create_product', {
+          name: `Váy ${sku}`,
+          price: 1,
+          sku,
+        }),
+      ),
+    );
+    expect(results.map((result) => result.status).sort()).toEqual([
+      'applied',
+      'rejected',
+    ]);
+    expect(
+      results.find((result) => result.status === 'rejected'),
+    ).toMatchObject({ code: 'catalog.sku_taken', details: { field: 'sku' } });
+    expect(await rows('variant', id)).toHaveLength(1);
+    expect(await rows('product', id)).toHaveLength(1);
   });
 
   it('rejects invalid names and prices by field without writing anything (AC4)', async () => {

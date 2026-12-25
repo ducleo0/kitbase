@@ -6,7 +6,7 @@
 - Bảng (migration `1001_catalog.sql`), đều có `workspace_id`, RLS, guard ghi qua lệnh và nhật ký:
   - `catalog.category` (Nhóm hàng, một cấp): `name`, `name_key` (tên gấp: chữ thường, bỏ dấu, gộp khoảng trắng; duy nhất trong workspace, nên "Ao" trùng "Áo").
   - `catalog.product`: `name`, `category_id` (`ref` → `catalog.category`), `status` (`selling` | `stopped`), và bản chép của biến thể duy nhất: `sku`, `barcode`, `price`, `cost` (`money`, `bigint` đồng), `track_stock`, `allow_backorder`. Lệnh của module ghi hai dòng trong cùng transaction; cột chép để danh sách, tìm và form tự sinh chạy trên một bảng.
-  - `catalog.variant`: biến thể ẩn mang mã và giá mà đơn, tồn, phiếu nhập trỏ tới; `sku`, `barcode` duy nhất trong workspace khi có (trống thì nhiều biến thể được trống).
+  - `catalog.variant`: biến thể ẩn mang mã và giá mà đơn, tồn, phiếu nhập trỏ tới; `sku`, `barcode` duy nhất trong workspace khi có (trống thì nhiều biến thể được trống). SKU so không phân biệt hoa thường ("at-01" trùng "AT-01", cột `sku_key` là chữ thường của SKU do lệnh ghi, `UNIQUE (workspace_id, sku_key)`, quyết định trên #240), lưu và hiển thị đúng cách viết đã nhập; mã vạch so đúng từng ký tự.
   - `catalog.product_snapshot`: giá trị trước khi sửa/khôi phục/hoàn tác tạo, để lệnh ngược chỉ mang ID (giá vốn không vào nhật ký).
 - Khoá quyền: `catalog.view_products`, `catalog.view_cost`, `catalog.edit_products`, đều do kit cấp.
 - Lệnh công khai (`agent: propose`):

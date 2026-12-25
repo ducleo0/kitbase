@@ -32,6 +32,14 @@ export function foldKey(value: string): string {
     .toLowerCase();
 }
 
+/**
+ * Comparison key for SKUs, which are unique regardless of case (issue #240):
+ * "AT-01" and "at-01" share the key "at-01". Diacritics still count.
+ */
+export function skuKey(sku: string): string {
+  return sku.toLowerCase();
+}
+
 /** SKU and barcode: trimmed, as typed; blank means "no code". */
 export function normalizeCode(raw: string): string | null {
   const code = raw.normalize('NFC').trim();

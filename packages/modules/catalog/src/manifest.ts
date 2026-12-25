@@ -203,6 +203,7 @@ export const catalogManifest = defineModule({
         ...variantColumns,
         // Searched through the product row; the variant has no search document.
         sku: { kind: 'text', labelKey: 'catalog.field.sku' },
+        sku_key: { kind: 'text', readOnly: true },
         barcode: { kind: 'text', labelKey: 'catalog.field.barcode' },
         ...stamps,
       },

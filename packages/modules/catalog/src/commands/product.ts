@@ -22,6 +22,7 @@ import {
   productRef,
   saveSnapshot,
   variantChanged,
+  variantColumns,
   type VariantValues,
 } from './shared.js';
 
@@ -86,7 +87,7 @@ export const createProduct = defineCommand<
         workspace_id: ctx.workspaceId,
         id: variantId,
         product_id: productId,
-        ...values,
+        ...variantColumns(values),
         revision: 1,
         created_at: now,
         updated_at: now,
@@ -179,7 +180,11 @@ export const updateProduct = defineCommand<
     if (variantChanged(variant, values)) {
       await ctx.db
         .updateTable('catalog.variant')
-        .set({ ...values, revision: variant.revision + 1, updated_at: now })
+        .set({
+          ...variantColumns(values),
+          revision: variant.revision + 1,
+          updated_at: now,
+        })
         .where('workspace_id', '=', ctx.workspaceId)
         .where('id', '=', variant.id)
         .execute();

@@ -25,6 +25,7 @@ import {
   productRef,
   saveSnapshot,
   variantChanged,
+  variantColumns,
   type VariantValues,
 } from './shared.js';
 
@@ -125,7 +126,7 @@ export const restoreProduct = defineCommand<
           workspace_id: ctx.workspaceId,
           id: snapshot.variant_id,
           product_id: input.productId,
-          ...values,
+          ...variantColumns(values),
           revision: snapshot.variant_revision + 1,
           created_at: snapshot.variant_created_at,
           updated_at: now,
@@ -167,7 +168,7 @@ export const restoreProduct = defineCommand<
       await ctx.db
         .updateTable('catalog.variant')
         .set({
-          ...values,
+          ...variantColumns(values),
           revision: current.variant.revision + 1,
           updated_at: now,
         })

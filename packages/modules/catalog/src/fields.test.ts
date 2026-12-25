@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldKey, normalizeCode, normalizeText } from './fields.js';
+import { foldKey, normalizeCode, normalizeText, skuKey } from './fields.js';
 import {
   createCategoryInput,
   createProductInput,
@@ -15,6 +15,15 @@ const issues = (result: {
     issue.path.join('.'),
     issue.message,
   ]);
+
+describe('skuKey (#240)', () => {
+  it('ignores case only, keeping diacritics and punctuation', () => {
+    expect(skuKey('AT-01')).toBe(skuKey('at-01'));
+    expect(skuKey('At-01')).toBe('at-01');
+    expect(skuKey('ÁO-01')).toBe('áo-01');
+    expect(skuKey('ÁO-01')).not.toBe(skuKey('AO-01'));
+  });
+});
 
 describe('foldKey (K01-S01 AC2)', () => {
   it.each([

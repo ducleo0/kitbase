@@ -78,6 +78,7 @@ export interface CatalogVariant {
   product_id: string;
   revision: number;
   sku: string | null;
+  sku_key: string | null;
   track_stock: boolean;
   updated_at: Timestamp;
   workspace_id: string;
