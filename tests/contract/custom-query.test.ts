@@ -5,7 +5,13 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { Kysely, PostgresDialect, sql } from 'kysely';
+import {
+  CompiledQuery,
+  Kysely,
+  PostgresDialect,
+  sql,
+  type KyselyPlugin,
+} from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CommandBus } from '../../packages/platform/command/index.js';
 import type {
@@ -41,6 +47,7 @@ import {
 } from '../../apps/api/src/composition.js';
 import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
 import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
+import { collectionLookup } from '../../packages/platform/query/collection.js';
 
 type Uuid = ReturnType<typeof crypto.randomUUID>;
 const registry = createProductRegistry();
@@ -872,7 +879,10 @@ describe('archived fields (AC5) and workspace isolation', () => {
 });
 
 describe('performance on the ADR-009 fixture (AC4, ADR-025 §7.3)', () => {
-  it('filters with GIN and sorts 50,000 rows a workspace with 20 custom fields under p95 300 ms', async () => {
+  // Under RLS the GIN index on `custom` is not used (ADR-021, clarified
+  // 25/12/2026, #319): reads scan the workspace's rows through an index on
+  // `workspace_id`, never the whole table.
+  it('filters and sorts 50,000 rows a workspace with 20 custom fields under p95 300 ms, scanning only the workspace', async () => {
     const bench = await workspace();
     const keys: { text: string[]; number: string[] } = { text: [], number: [] };
     for (let index = 1; index <= 10; index += 1) {
@@ -930,17 +940,67 @@ describe('performance on the ADR-009 fixture (AC4, ADR-025 §7.3)', () => {
           from generate_series(1,50000) i`.execute(tx);
     });
     await sql`analyze contacts.contact`.execute(admin);
-    // A selective containment condition is served by the GIN index.
-    const plan = await sql<{
-      'QUERY PLAN': string;
-    }>`explain select id from contacts.contact r where r.workspace_id=${bench} and r.custom @> ${JSON.stringify({ t02: 'Anh 1' })}::jsonb`.execute(
-      admin,
-    );
-    expect(plan.rows.map((line) => line['QUERY PLAN']).join('\n')).toContain(
-      'contact_custom',
-    );
     const owner = await actorFor(bench);
-    const measure = async (input: Record<string, unknown>) => {
+    // The plan of the exact page SQL the runner builds, as `kitbase_app`
+    // with the workspace set (RLS on): captured by a plugin, then EXPLAINed.
+    const search = contactsManifest.queries.find(
+      (candidate) => candidate.name === 'contacts.search_contacts',
+    );
+    if (!search?.collection) throw new Error('search_contacts');
+    const collection = search.collection;
+    const rare = { 'custom.t02': { eq: 'Anh 1' } };
+    const plan = await tenancy.withWorkspace(
+      bench,
+      owner,
+      async (tx) => {
+        const executor = tx.getExecutor();
+        const captured: CompiledQuery[] = [];
+        const recorder: KyselyPlugin = {
+          transformQuery: (args) => {
+            captured.push(executor.compileQuery(args.node, args.queryId));
+            return args.node;
+          },
+          transformResult: (args) => Promise.resolve(args.result),
+        };
+        await collectionLookup(tx.withPlugin(recorder), bench, owner, [
+          contactsManifest,
+        ])(
+          collection,
+          search.input.parse({
+            filter: rare,
+            sort: { field: 'custom.t02', dir: 'asc' },
+            limit: 25,
+          }) as Parameters<ReturnType<typeof collectionLookup>>[1],
+        );
+        const page = captured.find((query) =>
+          query.sql.includes('with anchor as'),
+        );
+        if (!page) throw new Error('page query not captured');
+        const result = await tx.executeQuery<{ 'QUERY PLAN': string }>(
+          CompiledQuery.raw(`explain ${page.sql}`, [...page.parameters]),
+        );
+        return result.rows.map((line) => line['QUERY PLAN']).join('\n');
+      },
+      { readOnly: true, isolationLevel: 'repeatable read' },
+    );
+    const workspaceIndexes = (
+      await sql<{
+        indexname: string;
+      }>`select indexname from pg_indexes where schemaname='contacts' and tablename='contact' and indexdef like '%(workspace_id%'`.execute(
+        admin,
+      )
+    ).rows.map((row) => row.indexname);
+    expect(workspaceIndexes.length).toBeGreaterThan(0);
+    expect(plan).not.toMatch(/Seq Scan on contact\b/);
+    expect(
+      workspaceIndexes.some(
+        (name) =>
+          plan.includes(`using ${name} on contact r`) ||
+          plan.includes(`Bitmap Index Scan on ${name} `),
+      ),
+      plan,
+    ).toBe(true);
+    const measure = async (input: Record<string, unknown>, rows = 25) => {
       const times: number[] = [];
       for (let sample = 0; sample < 25; sample += 1) {
         const started = performance.now();
@@ -950,7 +1010,8 @@ describe('performance on the ADR-009 fixture (AC4, ADR-025 §7.3)', () => {
         times.push(performance.now() - started);
         const result = results[0] as Result;
         if (!result.ok) throw new Error(JSON.stringify(result));
-        expect(result.data.items).toHaveLength(25);
+        if (rows === 25) expect(result.data.items).toHaveLength(25);
+        else expect(result.data.items.length).toBeLessThanOrEqual(rows);
       }
       times.sort((x, y) => x - y);
       return times[Math.ceil(times.length * 0.95) - 1] ?? Infinity;
@@ -969,6 +1030,20 @@ describe('performance on the ADR-009 fixture (AC4, ADR-025 §7.3)', () => {
       include: { custom: true },
       limit: 25,
     });
+    // Hardest under a workspace scan: a filter matching very few rows, and
+    // one matching none, so every row of the workspace is read.
+    const few = await measure(
+      { filter: rare, sort: { field: 'custom.t02', dir: 'asc' }, limit: 25 },
+      5,
+    );
+    const none = await measure(
+      {
+        filter: { 'custom.t03': { isNull: true } },
+        sort: { field: 'custom.t02', dir: 'asc' },
+        limit: 25,
+      },
+      0,
+    );
     // Reported, not gated: a filter matching every row of the workspace.
     const wide = await measure({
       filter: { 'custom.t03': { isNull: false } },
@@ -976,9 +1051,12 @@ describe('performance on the ADR-009 fixture (AC4, ADR-025 §7.3)', () => {
       limit: 25,
     });
     console.info(
-      `custom field benchmark: rows/workspace=50000 workspaces=5 fields=20 samples=25 p95 text=${text.toFixed(1)}ms number=${number.toFixed(1)}ms all-rows-text=${wide.toFixed(1)}ms`,
+      `custom field benchmark: rows/workspace=50000 workspaces=5 fields=20 samples=25 p95 text=${text.toFixed(1)}ms number=${number.toFixed(1)}ms few-rows=${few.toFixed(1)}ms no-rows=${none.toFixed(1)}ms all-rows-text=${wide.toFixed(1)}ms`,
     );
+    console.info(`custom field plan (kitbase_app, RLS):\n${plan}`);
     expect(text).toBeLessThan(300);
     expect(number).toBeLessThan(300);
+    expect(few).toBeLessThan(300);
+    expect(none).toBeLessThan(300);
   }, 600_000);
 });
