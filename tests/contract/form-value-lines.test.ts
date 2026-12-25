@@ -601,14 +601,69 @@ describe('contract-check for value lines (ADR-026 §6.6)', () => {
         delete formOf(views).placement;
       },
     ],
-    [
-      'a larger max is still minor',
+  ])('changing %s is minor', (_case, edit) => {
+    expect(change(edit)).toBe('minor');
+  });
+
+  it('a larger max is minor', () => {
+    const smaller = fixture((views) => {
+      linesOf(views).max = 1;
+    });
+    expect(
+      contractChange(snapshotModule(smaller), snapshotModule(fixture())),
+    ).toBe('minor');
+  });
+
+  it('a new field in fields is minor', () => {
+    const withNote = command(
+      'tag_sample.set_tags',
+      z.strictObject({
+        itemId: z.uuid(),
+        groups: z.array(group.extend({ note: z.string().optional() })).max(2),
+      }),
+    );
+    const before = fixture(() => undefined, { commands: [withNote] });
+    const after = fixture(
       (views) => {
-        linesOf(views).max = 2;
+        const declared = linesOf(views);
+        declared.fields = [...declared.fields, 'note'];
+        declared.labels = { ...declared.labels, note: 'tag.name' };
       },
-    ],
-  ])('%s: minor or none', (_case, edit) => {
-    expect(['minor', 'none']).toContain(change(edit));
+      { commands: [withNote] },
+    );
+    expect(contractChange(snapshotModule(before), snapshotModule(after))).toBe(
+      'minor',
+    );
+  });
+
+  it('notices added to the quote output are minor', () => {
+    // ADR-026 §6.2: `notices?` is optional in the quote output shape.
+    const quote = (output: z.ZodType) =>
+      read(
+        'tag_sample.quote_tags',
+        z.object({
+          itemId: z.uuid(),
+          groups: z.array(
+            z.object({ name: z.string(), values: z.array(z.string()) }),
+          ),
+        }),
+        output,
+      );
+    const before = fixture(() => undefined, {
+      queries: [listItems, getTags, quote(quoteOutput.omit({ notices: true }))],
+    });
+    const after = fixture(() => undefined, {
+      queries: [
+        listItems,
+        getTags,
+        quote(
+          quoteOutput.extend({ notices: quoteOutput.shape.notices.optional() }),
+        ),
+      ],
+    });
+    expect(contractChange(snapshotModule(before), snapshotModule(after))).toBe(
+      'minor',
+    );
   });
 
   it('a new value lines form with a new key is minor', () => {
