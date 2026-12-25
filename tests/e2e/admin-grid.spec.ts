@@ -138,7 +138,7 @@ test('C05-S15 AC1-4: grid, resize and Cột menu persist in this browser', async
     dialog.getByText(
       vi['admin.column_moved']
         .replace('{name}', vi['contacts.field.note'])
-        .replace('{n}', '2'),
+        .replace('{n}', '3'),
     ),
   ).toBeVisible();
   await dialog

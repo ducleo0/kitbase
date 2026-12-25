@@ -287,7 +287,13 @@ export function WorkspaceApp({
         (target === 'history' || target === 'apps') &&
           window.location.pathname.startsWith(`/w/${id}/${target}/`)
           ? window.location.pathname
-          : `/w/${id}${target === 'home' ? '' : `/${target}`}`,
+          : `/w/${id}${target === 'home' ? '' : `/${target}`}${
+              // C05-S15 T3: a pasted list URL keeps its view, filters and sort.
+              target.startsWith('collections/') &&
+              window.location.pathname === `/w/${id}/${target}`
+                ? window.location.search
+                : ''
+            }`,
       );
     } catch (value) {
       if (!controller.signal.aborted)
