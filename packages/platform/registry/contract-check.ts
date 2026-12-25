@@ -252,14 +252,27 @@ function machineBreaks(before: Json, after: Json | undefined): boolean {
   );
 }
 
-/** A form keeps its target, its fields and their bindings; new fields come bound. */
-function formBreaks(
-  before: JsonObject,
-  after: JsonObject | undefined,
-): boolean {
-  if (!after) return true;
-  const target = (form: JsonObject) => without(form, 'fields', 'bindings');
+/**
+ * ADR-026 §6.6: lines keep input, entity, parent column, line id, query, `min`
+ * and every bound field; only new bound fields and a larger `max` are additions.
+ */
+function linesBreak(before: Json | undefined, after: Json | undefined) {
+  if (before === undefined) return after !== undefined;
+  if (!isObject(before) || !isObject(after)) return true;
+  const target = (lines: JsonObject) =>
+    without(lines, 'fields', 'bindings', 'max');
   if (!same(target(before), target(after))) return true;
+  if (
+    typeof before.max !== 'number' ||
+    typeof after.max !== 'number' ||
+    after.max < before.max
+  )
+    return true;
+  return fieldsBreak(before, after);
+}
+
+/** Fields keep their bindings; a new field comes with its own binding. */
+function fieldsBreak(before: JsonObject, after: JsonObject): boolean {
   const fields = stringSet(before.fields),
     nextFields = stringSet(after.fields),
     bindings = before.bindings,
@@ -277,6 +290,22 @@ function formBreaks(
       ),
     ),
   );
+}
+
+/** A form keeps its target, its fields and their bindings; new fields come bound. */
+function formBreaks(
+  before: JsonObject,
+  after: JsonObject | undefined,
+): boolean {
+  if (!after) return true;
+  const target = (form: JsonObject) =>
+    without(form, 'fields', 'bindings', 'lines', 'quote');
+  if (!same(target(before), target(after))) return true;
+  // ADR-026 §6.6: adding `quote` is minor; changing or removing it breaks.
+  if (before.quote !== undefined && !same(before.quote, after.quote))
+    return true;
+  if (linesBreak(before.lines, after.lines)) return true;
+  return fieldsBreak(before, after);
 }
 
 /**
@@ -310,10 +339,12 @@ export function adminChange(before: JsonObject, after: JsonObject): Change {
       case 'forms': {
         const form = (entry: JsonObject) => {
           const entity = text(entry.entity),
-            mode = text(entry.mode);
+            mode = text(entry.mode),
+            key = text(entry.key);
+          // ADR-026 §6.4: forms without `key` keep their ADR-019 identity.
           return entity === undefined || mode === undefined
             ? undefined
-            : `${entity}:${mode}`;
+            : `${entity}:${mode}${key === undefined ? '' : `:${key}`}`;
         };
         const forms = keyed(previous, 'form', form),
           replacements = keyed(current, 'form', form);
