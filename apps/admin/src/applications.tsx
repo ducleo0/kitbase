@@ -4,6 +4,7 @@ import {
   applicationsSchema,
   applicationDraftSchema as draftSchema,
   applicationApplySchema as applySchema,
+  draftKitId,
   type ApplicationDraft as Draft,
   type Applications,
   type ApplicationKit,
@@ -11,8 +12,11 @@ import {
 import { vi } from './i18n/vi.js';
 import { request, RequestError } from './request.js';
 
+const copy = vi as Readonly<Record<string, string>>;
+// ADR-016 §3: the workspace already has a kit, so another cannot be installed.
+const kitTaken = 'platform.kit_change_unsupported';
 const t = (key: string, args: Record<string, string> = {}) => {
-  const text = (vi as Readonly<Record<string, string>>)[key];
+  const text = copy[key];
   if (text === undefined) throw new Error(`Missing copy: ${key}`);
   return Object.entries(args).reduce<string>(
     (value, [name, replacement]) => value.replaceAll(`{${name}}`, replacement),
@@ -45,13 +49,25 @@ export function ApplicationsPage({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'load' | 'preview' | 'apply'>();
   const [state, setState] = useState<
-    'changed' | 'already' | 'denied' | 'expired' | 'superseded' | 'discarded'
+    | 'changed'
+    | 'already'
+    | 'denied'
+    | 'expired'
+    | 'superseded'
+    | 'discarded'
+    | 'has_kit'
   >();
+  // K01-S03: the catalog can offer several kits; this is the one being
+  // previewed, read back from a saved draft, or just installed.
+  const [selected, setSelected] = useState<string>();
   const [notice, setNotice] = useState(false);
   const previewKey = useRef<string | undefined>(undefined);
   const title = useRef<HTMLHeadingElement>(null);
   const base = `/api/w/${workspaceId}`;
-  const kit = data?.kits[0];
+  const kits = data?.kits ?? [];
+  const activeId = (draft && draftKitId(draft)) ?? selected;
+  const kit = kits.find((k) => k.id === activeId);
+  const installedKit = kits.find((k) => k.installed);
   const kitName = kit ? t(kit.labelKey) : '';
   const moduleNames = kit?.modules.map((m) => t(m.labelKey)).join(', ') ?? '';
   async function load(signal?: AbortSignal) {
@@ -72,7 +88,9 @@ export function ApplicationsPage({
     if (id)
       await request(`${base}/changesets/${id}`, signal ? { signal } : {})
         .then((value) => {
-          setDraft(draftSchema.parse(value));
+          const saved = draftSchema.parse(value);
+          setDraft(saved);
+          setSelected(draftKitId(saved));
         })
         .catch((value: unknown) => {
           if (!(value instanceof Error && value.name === 'AbortError'))
@@ -90,6 +108,7 @@ export function ApplicationsPage({
   }, []);
   function showDraft(value: Draft) {
     setDraft(value);
+    setSelected(draftKitId(value));
     window.history.replaceState(
       {},
       '',
@@ -103,8 +122,9 @@ export function ApplicationsPage({
     window.history.replaceState({}, '', `/w/${workspaceId}/apps`);
     void load();
   }
-  async function preview() {
-    if (!kit || busy) return;
+  async function preview(target = kit) {
+    if (!target || busy) return;
+    setSelected(target.id);
     setBusy(true);
     setError(undefined);
     previewKey.current ??= crypto.randomUUID();
@@ -116,7 +136,7 @@ export function ApplicationsPage({
             commands: [
               {
                 name: 'platform.install_kit',
-                input: { kitId: kit.id, version: kit.version },
+                input: { kitId: target.id, version: target.version },
               },
             ],
             idempotencyKey: previewKey.current,
@@ -125,9 +145,11 @@ export function ApplicationsPage({
       );
       previewKey.current = undefined;
       setState(
-        value.preview.results[0]?.output?.changed === false
-          ? 'already'
-          : undefined,
+        value.preview.results[0]?.code === kitTaken
+          ? 'has_kit'
+          : value.preview.results[0]?.output?.changed === false
+            ? 'already'
+            : undefined,
       );
       showDraft(value);
     } catch (value) {
@@ -138,6 +160,8 @@ export function ApplicationsPage({
         )
       )
         setState('denied');
+      else if (value instanceof RequestError && value.code === kitTaken)
+        setState('has_kit');
       else setError('preview');
     } finally {
       setBusy(false);
@@ -184,6 +208,7 @@ export function ApplicationsPage({
           setState('superseded');
         else if (value.code === 'command.draft_discarded')
           setState('discarded');
+        else if (value.code === kitTaken) setState('has_kit');
         else setError('apply');
       } else setError('apply');
     } finally {
@@ -198,6 +223,15 @@ export function ApplicationsPage({
         ? draft.status
         : undefined);
   const denied = !canInstall || actualState === 'denied';
+  // ADR-016 §3: one kit per workspace. A draft for another kit than the one
+  // installed meanwhile cannot be applied any more.
+  const hasKit =
+    actualState === 'has_kit' ||
+    (!!draft &&
+      draft.status === 'draft' &&
+      (draft.preview.results[0]?.code === kitTaken ||
+        (!!installedKit && installedKit.id !== activeId)));
+  const hasKitKey = `kits.${activeId ?? ''}.error.has_kit`;
   const terminal = actualState && actualState !== 'denied';
   useEffect(() => {
     title.current?.focus();
@@ -265,7 +299,7 @@ export function ApplicationsPage({
           {t(
             draft
               ? 'commands.draft.lead'
-              : kit?.installed
+              : installedKit
                 ? 'apps.lead_installed'
                 : 'apps.lead_available',
           )}
@@ -311,14 +345,26 @@ export function ApplicationsPage({
         <div role="status" className="workspace-panel">
           {t('common.loading')}
         </div>
-      ) : !kit ? (
+      ) : !kits.length ? (
         data && (
           <div className="workspace-panel">
             <h2>{t('apps.catalog_empty')}</h2>
             <p>{t('apps.catalog_empty_body')}</p>
           </div>
         )
-      ) : terminal ? (
+      ) : hasKit ? (
+        <div className="workspace-panel stack" role="status">
+          <h2>{t('commands.draft.changed')}</h2>
+          <p>
+            {t(
+              copy[hasKitKey] === undefined
+                ? 'apps.draft.changed_body'
+                : hasKitKey,
+            )}
+          </p>
+          <Button onClick={back}>{t('apps.view_installed')}</Button>
+        </div>
+      ) : terminal && kit ? (
         <div className="workspace-panel stack" role="status">
           <h2>{t(statusCopy[0], { kit: kitName })}</h2>
           <p>{t(statusCopy[1])}</p>
@@ -343,7 +389,7 @@ export function ApplicationsPage({
             </Button>
           )}
         </div>
-      ) : draft ? (
+      ) : draft && kit ? (
         <>
           {denied && (
             <div role="alert" className="workspace-panel">
@@ -438,48 +484,61 @@ export function ApplicationsPage({
           </div>
         </>
       ) : (
-        <>
-          <article className="workspace-panel apps-card">
-            <header>
-              <p>{t('apps.kit.group')}</p>
-              <h2>{kitName}</h2>
-              <p>{t(kit.summaryKey)}</p>
-              {kit.installed && (
-                <>
-                  <span className="apps-badge success">
-                    ✓ {t('apps.kit.installed')}
-                  </span>
-                  {kit.installedAt && (
-                    <p>
-                      {t('apps.kit.installed_on', dateParts(kit.installedAt))}
-                    </p>
-                  )}
-                </>
+        kits.map((item) => (
+          <section
+            key={item.id}
+            className="stack"
+            aria-labelledby={`apps-kit-${item.id}`}
+          >
+            <article className="workspace-panel apps-card">
+              <header>
+                <p>{t('apps.kit.group')}</p>
+                <h2 id={`apps-kit-${item.id}`}>{t(item.labelKey)}</h2>
+                <p>{t(item.summaryKey)}</p>
+                {item.installed && (
+                  <>
+                    <span className="apps-badge success">
+                      ✓ {t('apps.kit.installed')}
+                    </span>
+                    {item.installedAt && (
+                      <p>
+                        {t(
+                          'apps.kit.installed_on',
+                          dateParts(item.installedAt),
+                        )}
+                      </p>
+                    )}
+                  </>
+                )}
+              </header>
+              <p className="apps-group">
+                {t(item.installed ? 'apps.kit.includes' : 'apps.kit.will_add')}
+              </p>
+              {moduleList(item)}
+              {!item.installed && !canInstall && (
+                <footer>
+                  {t('apps.kit.owner_only', { name: workspaceName })}
+                </footer>
               )}
-            </header>
-            <p className="apps-group">
-              {t(kit.installed ? 'apps.kit.includes' : 'apps.kit.will_add')}
-            </p>
-            {moduleList(kit)}
-            {!kit.installed && !canInstall && (
-              <footer>
-                {t('apps.kit.owner_only', { name: workspaceName })}
-              </footer>
+            </article>
+            {!item.installed && canInstall && (
+              <div className="apps-actions">
+                <Button
+                  tone="primary"
+                  disabled={busy}
+                  aria-busy={busy && selected === item.id}
+                  onClick={() => void preview(item)}
+                >
+                  {t(
+                    busy && selected === item.id
+                      ? 'commands.draft.loading'
+                      : 'apps.kit.preview',
+                  )}
+                </Button>
+              </div>
             )}
-          </article>
-          {!kit.installed && canInstall && (
-            <div className="apps-actions">
-              <Button
-                tone="primary"
-                disabled={busy}
-                aria-busy={busy}
-                onClick={() => void preview()}
-              >
-                {t(busy ? 'commands.draft.loading' : 'apps.kit.preview')}
-              </Button>
-            </div>
-          )}
-        </>
+          </section>
+        ))
       )}
     </section>
   );

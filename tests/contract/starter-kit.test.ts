@@ -235,7 +235,7 @@ async function records(id: string, who?: UserActor) {
   return { contactId, taskId: (task.outputs[0] as { taskId: string }).taskId };
 }
 
-it('production catalog contains only the starter kit and real product modules (AC8,10)', async () => {
+it('production catalog contains only real kits and real product modules (AC8,10)', async () => {
   const artifact = await registryArtifact(
     fileURLToPath(new URL('../../', import.meta.url)),
   );
@@ -248,7 +248,8 @@ it('production catalog contains only the starter kit and real product modules (A
       .snapshots()
       .filter((s) => s.kind === 'kit')
       .map((s) => s.id),
-  ).toEqual(['starter']);
+    // K01-S03 adds the sales kit next to the starter kit.
+  ).toEqual(['sales', 'starter']);
   expect(
     registry
       .list()
@@ -278,8 +279,11 @@ it('C06-S08 projects production catalog and current module states without exposi
   const app = api(ownerId);
   const before = await app.request(`/api/w/${id}/applications`);
   expect(before.status).toBe(200);
+  // K01-S03: the sales kit is offered too (sorted by id); its projection is
+  // checked in sales-kit.test.ts.
   expect(await before.json()).toEqual({
     kits: [
+      expect.objectContaining({ id: 'sales', installed: false }),
       {
         id: 'starter',
         version: '1.0.0',
