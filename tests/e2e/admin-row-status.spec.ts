@@ -126,9 +126,10 @@ test('C05-S19 AC1, AC4: the status cell runs the transition command, locks while
   await expect(cell).toHaveAttribute('aria-busy', 'true');
   await expect(cell).toHaveAttribute('aria-disabled', 'true');
   // Focus stays on the cell; neither a click nor Enter opens a second move.
+  // Forced: Playwright treats aria-disabled as not clickable, a person can.
   await expect(cell).toBeFocused();
-  await cell.click();
-  await cell.press('Enter');
+  await cell.click({ force: true });
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('menu')).toHaveCount(0);
   expect(commands).toHaveLength(1);
   release();
