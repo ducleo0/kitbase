@@ -279,10 +279,10 @@ describe('list moveWith contract (ADR-024 §2, AC5; #198)', () => {
     expect(change(withViews(moving), withViews(listView))).toBe('major');
   });
 
-  it('classifies Công việc 4.5.0 as a minor change of 4.4.0', () => {
+  it('classifies Công việc 4.6.0 as a minor change of 4.5.0', () => {
     const before: ModuleManifest = {
       ...tasksManifest,
-      version: '4.4.0',
+      version: '4.5.0',
       admin: {
         ...tasksManifest.admin,
         views: tasksManifest.admin.views.map((view) =>
@@ -290,7 +290,7 @@ describe('list moveWith contract (ADR-024 §2, AC5; #198)', () => {
         ),
       },
     };
-    expect(tasksManifest.version).toBe('4.5.0');
+    expect(tasksManifest.version).toBe('4.6.0');
     expect(change(before, tasksManifest)).toBe('minor');
   });
 });

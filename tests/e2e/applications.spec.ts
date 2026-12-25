@@ -249,7 +249,7 @@ test('C06-S08 keeps draft on network failure, requires review after drift and ex
       commands: [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'contacts', version: '1.6.0' },
+          input: { moduleId: 'contacts', version: '1.7.0' },
         },
       ],
       idempotencyKey: crypto.randomUUID(),

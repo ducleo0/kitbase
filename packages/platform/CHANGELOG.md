@@ -7,6 +7,14 @@
 - `contract-check` (#198): thêm list `moveWith` là minor; bỏ list đó, đổi `query`/`moveWith`/`entity` của nó là major; bỏ list duy nhất tham chiếu một máy là major (máy rời hợp đồng).
 - Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
 
+## C16-S03 · đọc, lọc, sắp theo trường tự thêm
+
+- SDK `collectionInputSchema`/`bindCollectionOutput` nhận `{ custom }` của bảng (ADR-021 §5). Chỉ danh sách trên bảng khai `custom` đổi schema: `filter` nhận thêm khoá `custom.<key>` (`customFilterSchema`: `eq`, `in` 1–20, `isNull`, đánh dấu `pii`), `sort.field` nhận thêm `custom.<key>`, `include.custom`, mỗi item có `custom?: { [key]: string | number | boolean | string[] }` (đánh dấu `pii`). Bộ lọc có tên trong manifest vẫn không tham chiếu được trường tự thêm.
+- Bộ chạy truy vấn (`query/list.ts`, `query/collection.ts`): đọc định nghĩa active một lần khi input có trường tự thêm (`readQueryCustomFields`), quy tắc thuần ở `fields/query.ts`. Lọc theo bảng ADR-025 §2: `eq`/`in` thành `custom @> …` (OR), `isNull` thành `custom ? key`, Boolean `eq: false` thành `NOT custom @> {key: true}`; giá trị được chuẩn hoá như khi ghi; toán tử không hợp kiểu, giá trị không thể lưu, trường lưu trữ hoặc không tồn tại → `query.invalid_input` với `paths: ['filter.custom.<key>']`. Sắp theo ADR-025 §7.1 (Text `vi-x-icu`, Number/Currency/Rating `numeric`, Date/Date and Time `collate "C"`, Select theo thứ tự lựa chọn, Boolean), trống cuối cả hai chiều, khoá phụ `id`; kiểu không sắp được hoặc trường lưu trữ → `query.invalid_input` với `paths: ['sort.field']`. Băm con trỏ gồm `revision` của trường đang sắp: đổi định nghĩa giữa hai trang → `query.cursor_expired`. `include.custom` chỉ trả khoá của trường active, đọc cùng câu SQL.
+- `platform.get_workspace_schema`: mỗi module có thêm `customFields: { [entity]: [...] }` cho thực thể khai `custom` mà actor đọc được danh sách (mảng rỗng khi chưa có trường): `key`, `kind`, `label`, `pii`, `position`, `sortable`, `enumValues` (`value`, `label`, `archived`, `color`), `scale`, `target`, `multiple`. Định nghĩa đọc trong cùng transaction và vào `schemaHash`.
+- `contract-check`: hai mảnh sinh tự động cho trường tự thêm (`additionalProperties` của `filter`, nhánh `anyOf` thứ hai của `sort.field`) được so riêng: thêm là minor, bỏ là major.
+- Không đổi lệnh, sự kiện, manifest `platform`; không migration lõi.
+
 ## C05-S18 · sửa ngay trên ô
 
 - `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.
