@@ -39,7 +39,7 @@
 | đang giữ | tạm giữ, committed, reserved | Hàng đã xác nhận cho đơn nhưng chưa giao đi (K01) |
 | có thể bán | khả dụng, available | Tồn thực trừ đang giữ (K01) |
 | sổ biến động tồn | lịch sử kho, thẻ kho | Mọi lần tồn thực hoặc đang giữ đổi, mỗi lần một dòng (K01) |
-| kiểm kho, điều chỉnh tồn | cân kho, stocktake, adjust | Kiểm kho: đặt theo số đếm thực tế. Điều chỉnh tồn: cộng hoặc trừ có lý do. Tên lệnh chung là "Điều chỉnh tồn" (K01-S05) |
+| kiểm kho, điều chỉnh tồn | cân kho, stocktake, adjust | Kiểm kho: đặt theo số đếm thực tế. Cộng hoặc trừ: thay đổi một số có lý do. Điều chỉnh tồn là tên chung của hai việc này, không còn là tên lệnh (K01-S05, B6 duyệt 25/12/2026) |
 | giao đi | ship, xuất kho giao hàng | Đơn rời kho cho hãng giao hoặc người giao của shop (K01-S09) |
 | hãng giao | đơn vị vận chuyển, nhà vận chuyển | GHN, GHTK, Tự giao… (K01) |
 | tiền thu hộ (COD) | COD đứng một mình | Tiền hãng giao thu của khách rồi trả lại shop (K01) |
@@ -679,6 +679,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.invalid_long` | Không được quá {max} ký tự. |
 | `admin.kit_group` | bộ {kit} |
 | `admin.option_search` | Tìm lựa chọn |
+| `admin.multi_max` | Chọn tối đa {max} mục. |
 | `admin.field_moved` | Đã chuyển trường {name} tới vị trí {n} |
 | `admin.field_move_error` | Chưa chuyển được trường {name}. Kiểm tra kết nối rồi thử lại. |
 | `admin.custom_too_large` | Các trường tự thêm của bản ghi này đã quá dài. Rút ngắn bớt nội dung rồi lưu. |
@@ -768,7 +769,7 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.demo.no_modules_body` | Chưa có ứng dụng đang bật. Vào Ứng dụng để bắt đầu. |
 | `admin.demo.signs` | Ước lượng tổng đơn hàng, Ỷ, ỹ |
 
-Bổ sung khi soát trước C16-S06 đến S09 (25/12/2026, `flows/C05.md` mục "Soát trước C16-S06 đến S09"): `admin.option_search` là ô tìm trong lớp chọn nhiều của Multi-select (Relation giữ `admin.search`); `admin.field_moved`, `admin.field_move_error` là toast sau Chuyển lên/Chuyển xuống ở trang Trường dữ liệu (admin điền `{name}`, `{n}` từ danh sách đang hiện, không lấy từ lời từ chối); `admin.custom_too_large` cho mã `platform.custom_field.too_large`.
+Bổ sung khi soát trước C16-S06 đến S09 (25/12/2026, `flows/C05.md` mục "Soát trước C16-S06 đến S09"): `admin.option_search` là ô tìm trong lớp chọn nhiều của Multi-select (Relation giữ `admin.search`); `admin.field_moved`, `admin.field_move_error` là toast sau Chuyển lên/Chuyển xuống ở trang Trường dữ liệu (admin điền `{name}`, `{n}` từ danh sách đang hiện, không lấy từ lời từ chối); `admin.custom_too_large` cho mã `platform.custom_field.too_large`. `admin.multi_max` hiện dưới ô tìm khi Multi-select hoặc Relation nhiều đã đủ số mục tối đa (C1, duyệt 25/12/2026); admin điền `{max}` từ cấu hình trường, không lấy từ lời từ chối.
 
 Mã từ chối của lõi cho giá trị trường tự thêm (ADR-021 §4, ADR-025) dùng khoá có sẵn, không thêm khoá trùng chữ:
 
@@ -855,6 +856,7 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.field.address` | Địa chỉ giao |
 | `orders.address_hint` | Ghi đủ số nhà, đường, phường hoặc xã, tỉnh. Tối đa 500 ký tự. |
 | `orders.create_contact` | Lưu người nhận thành liên hệ mới |
+| `orders.create_contact_hint` | Số đã là của một liên hệ thì đơn gắn vào liên hệ đó, không tạo thêm. |
 | `orders.contact_exists` | Số này đang là của liên hệ {name}. Đơn sẽ gắn với liên hệ đó. |
 | `orders.block.lines` | Hàng |
 | `orders.block.customer` | Khách và giao hàng |
@@ -946,9 +948,11 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.done.bounced` | Đơn {code} hoàn về. Hàng đã về kho. |
 | `orders.done.reship` | Đã giao lại đơn {code} |
 | `orders.done.collect` | Đã thu {amount} cho đơn {code} |
+| `orders.done.collect_saved` | Đã ghi khoản thu cho đơn {code} |
 | `orders.done.cancel` | Đã huỷ đơn {code} |
 | `orders.done.cancel_paid` | Đơn đã thu {amount}. Chủ hoàn tiền cho khách bằng Hoàn tiền trên đơn. |
 | `orders.done.refund` | Đã hoàn {amount} cho đơn {code} |
+| `orders.done.refund_saved` | Đã ghi khoản hoàn tiền cho đơn {code} |
 | `orders.ship.title` | Giao đơn {code} |
 | `orders.field.carrier` | Hãng giao |
 | `orders.carrier.self` | Tự giao |
@@ -968,6 +972,7 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.collect.submit` | Thu {amount} |
 | `orders.cancel.title` | Huỷ đơn {code}? |
 | `orders.cancel.body` | Đơn chuyển sang Đã huỷ và không mở lại được. Hàng đang giữ được nhả cho đơn khác. |
+| `orders.cancel.body_paid` | Đơn chuyển sang Đã huỷ và không mở lại được. Hàng đang giữ được nhả cho đơn khác. Đơn đã thu tiền nên sau khi huỷ, Chủ hoàn tiền cho khách bằng Hoàn tiền trên đơn. |
 | `orders.field.cancel_reason` | Lý do huỷ |
 | `orders.cancel_reason.customer` | Khách huỷ |
 | `orders.cancel_reason.out_of_stock` | Hết hàng |
@@ -1016,12 +1021,12 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.error.qty` | Số lượng phải là số nguyên lớn hơn 0. |
 | `orders.error.price` | Đơn giá không được âm. |
 | `orders.error.stopped` | Món này đã ngừng bán. Bỏ món này hoặc chọn món khác. |
-| `orders.error.discount_over` | Giảm giá không được lớn hơn tiền hàng {amount}. |
+| `orders.error.discount_over` | Giảm giá không được lớn hơn tiền hàng. |
 | `orders.error.percent` | Nhập phần trăm từ 0 đến 100. |
 | `orders.error.fee` | Phí giao không được âm. |
 | `orders.error.address_long` | Địa chỉ không được quá 500 ký tự. |
-| `orders.error.ship_missing` | Điền {fields} trước khi giao đi. Hoặc chọn Tự giao, Khách nhận tại chỗ nếu khách lấy ở shop. |
-| `orders.error.pay_over` | Số tiền vượt số còn phải thu {amount}. |
+| `orders.error.ship_missing` | Đơn còn thiếu người nhận, số điện thoại hoặc địa chỉ. Sửa đơn để điền, hoặc chọn Khách nhận tại chỗ nếu khách lấy ở shop. |
+| `orders.error.pay_over` | Số tiền vượt số còn phải thu của đơn. Xem Còn phải thu ở khối Tiền. |
 | `orders.error.amount` | Nhập số tiền lớn hơn 0, theo đồng. |
 | `orders.error.future_date` | Ngày không được sau hôm nay. |
 | `orders.error.reason_note` | Ghi rõ lý do khi chọn Khác. |
@@ -1077,6 +1082,13 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `inventory.adjust.done` | Đã điều chỉnh {name}: {change}, tồn thực còn {n} |
 | `inventory.adjust.error_count` | Nhập số nguyên từ 0 trở lên. |
 | `inventory.adjust.error_delta` | Nhập số nguyên khác 0, ví dụ −2 hoặc 3. |
+| `inventory.count` | Kiểm kho |
+| `inventory.count.title` | Kiểm kho {name} |
+| `inventory.count.submit` | Lưu số đếm |
+| `inventory.count.done` | Đã lưu số đếm {name} |
+| `inventory.delta.title` | Cộng hoặc trừ tồn {name} |
+| `inventory.delta.done` | Đã ghi thay đổi tồn {name} |
+| `inventory.opening.done_saved` | Đã nhập tồn đầu {name} |
 | `inventory.empty` | Chưa có hàng nào theo dõi tồn |
 | `inventory.empty_body` | Thêm sản phẩm ở Sản phẩm, tồn của từng biến thể sẽ hiện ở đây. |
 | `purchasing.create` | Lập phiếu nhập |
@@ -1346,7 +1358,7 @@ Tồn kho, S04 và S05 (`inventory.*`):
 |---|---|
 | `inventory.opening` | Nhập tồn đầu |
 | `inventory.opening.title` | Nhập tồn đầu {name} |
-| `inventory.opening.hint` | Chỉ nhập một lần. Lần sau dùng Điều chỉnh tồn để đặt lại theo số đếm. |
+| `inventory.opening.hint` | Chỉ nhập một lần. Lần sau dùng Kiểm kho để đặt lại theo số đếm. |
 | `inventory.opening.field` | Số lượng tồn đầu |
 | `inventory.opening.submit` | Lưu tồn đầu |
 | `inventory.opening.done` | Đã nhập tồn đầu {name}: {n} |
@@ -1358,7 +1370,7 @@ Tồn kho, S04 và S05 (`inventory.*`):
 | `inventory.ledger.actor` | Người làm |
 | `inventory.ledger_empty` | Chưa có biến động nào. |
 | `inventory.ledger_note` | Sổ chỉ ghi thêm, không sửa hay xoá được. Ghi sai thì điều chỉnh bằng một dòng mới. |
-| `inventory.error.opening_exists` | Biến thể này đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm. |
+| `inventory.error.opening_exists` | Biến thể này đã có tồn đầu. Dùng Kiểm kho để đặt lại theo số đếm. |
 | `inventory.error.untracked` | Biến thể này đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước. |
 | `inventory.untracked_note` | Biến thể này không theo dõi tồn nên không có số tồn. |
 | `inventory.error.opening_qty` | Nhập số nguyên lớn hơn 0. |
@@ -1373,9 +1385,9 @@ Tồn kho, S04 và S05 (`inventory.*`):
 | `orders.error.line_invalid` | Món này không còn chọn được. Tải lại rồi chọn món khác. |
 | `orders.error.contact_denied` | Bạn chưa có quyền tạo liên hệ. Bỏ chọn Lưu người nhận thành liên hệ mới, đơn vẫn lưu được. |
 | `orders.done.contact` | Đã tạo liên hệ mới cùng đơn. |
-| `orders.error.status_locked` | Đơn {code} đang ở trạng thái {status} nên không sửa dòng được. |
+| `orders.error.status_locked` | Đơn đã giao đi, hoàn thành hoặc đã huỷ nên không sửa dòng được. |
 | `orders.error.cancelled_final` | Đơn đã huỷ không chuyển sang trạng thái khác được. |
-| `orders.error.cod` | Tiền thu hộ phải từ 0 ₫ đến {max}. |
+| `orders.error.cod` | Tiền thu hộ phải từ 0 ₫ đến tổng tiền đơn. |
 | `orders.error.cod_locked` | Đơn đã hoàn thành nên không sửa tiền thu hộ được. |
 | `orders.cmd.edit_shipping` | Sửa thông tin giao |
 | `orders.done.shipping_saved` | Đã lưu thông tin giao đơn {code} |
@@ -1444,7 +1456,7 @@ Dùng khoá có sẵn, không thêm khoá mới (cùng chữ, một nơi giữ):
 | Số tiền không hợp lệ (S10, S15, S16) | `orders.error.amount` |
 | Ngày ở tương lai (S10, S16) | `orders.error.future_date` |
 | Lý do Khác thiếu ghi chú (S05, S08, S12) | `orders.error.reason_note` |
-| Không đủ hàng (S04, S08, S09, S11) | `orders.error.out_of_stock_line`, `orders.error.counter_stock` |
+| Không đủ hàng (S04, S08, S09, S11) | Admin tự sinh: `inventory.error.insufficient_stock` (B3); bán tại quầy: `orders.error.counter_stock`. `orders.error.out_of_stock*` chỉ cho agent (M3) |
 | Thiếu hàng khi lập phiếu nhập hoặc đơn | `orders.error.no_lines`, `purchasing.error.no_lines` |
 | Mã vạch, SKU, tìm trong Kho và picker | `orders.search_items` |
 | Tìm khách, nhà cung cấp theo tên hoặc số điện thoại (S07, S13) | `orders.search_customer` |
@@ -1457,5 +1469,15 @@ Dùng khoá có sẵn, không thêm khoá mới (cùng chữ, một nơi giữ):
 | Nhãn đã có đủ cho S18 ca 5 (Nhân viên ẩn khối, không hiện số 0) | Không cần khoá mới |
 
 Soát trước K01-S04 đến S10 (25/12/2026, `flows/K01.md` mục "Soát trước S04 đến S10"): thêm `inventory.error.insufficient_stock`, `inventory.error.later_movement_exists` (mã từ chối ADR-026 §2.2, §3.3, trước đây chưa có chữ) và nhãn cột `orders.field.overpaid` (cột thu thừa trên trang đơn; `orders.overpaid` có `{amount}` chỉ dùng khi chữ do module tự dựng). Bỏ `{name}` khỏi `inventory.error.opening_exists`, `inventory.error.untracked`, `orders.error.stopped`, `orders.error.line_invalid`: admin hiện lời từ chối nguyên văn, không điền chỗ trống, và lời từ chối không mang tên (ADR-019 §4, như `catalog.variant.in_use` ở #241); lỗi dòng hiện dưới đúng dòng nên không cần tên.
+
+Chữ duyệt 25/12/2026 (quyết định trên PR #334, #335; `flows/K01.md` mục B, `flows/C05.md` C1):
+
+- B2 (b): lời từ chối không chỗ trống, số nằm trong `details` cho agent. Đổi chữ `orders.error.pay_over`, `orders.error.discount_over`, `orders.error.cod`, `orders.error.ship_missing`, `orders.error.status_locked`. Chữ đúng bảng đề xuất đã duyệt.
+- B6: hai form Kiểm kho (`inventory.count`, lệnh chính) và Cộng hoặc trừ (nhãn `inventory.adjust.delta`, tiêu đề `inventory.delta.title`, nút `inventory.adjust.submit`, trong "…"). Ô và lý do giữ khoá `inventory.adjust.*`. `inventory.adjust`, `inventory.adjust.title`, `inventory.adjust.mode`, `inventory.adjust.count` chỉ còn ở demo cũ và chữ của agent. `inventory.opening.hint`, `inventory.error.opening_exists` chỉ sang Kiểm kho.
+- B7: `inventory.opening.suggest` không hiện ở admin tự sinh.
+- B9: `orders.create_contact_hint` (mới) dưới ô `orders.create_contact`.
+- B10: `orders.cancel.body_paid` (mới) cho form Huỷ của đơn đã thu; `orders.cancel.paid_note`, `orders.done.cancel_paid` chỉ cho agent.
+- B1 (`form.doneKey`, có ở K01-P6): chỗ trống chỉ `{code}`, `{name}`. Lệnh có chữ xong mang số dùng câu không số: Thu tiền `orders.done.collect_saved`, Hoàn tiền `orders.done.refund_saved`, Nhập tồn đầu `inventory.opening.done_saved`, Kiểm kho `inventory.count.done`, Cộng hoặc trừ `inventory.delta.done` (mới). Lệnh khác dùng nguyên khoá `orders.done.*` đã có. Khoá có `{amount}`, `{n}`, `{change}` giữ cho agent.
+- C1: `admin.multi_max` (mới), xem mục C05.
 
 Khoá đổi hoặc bỏ: không bỏ khoá nào. Đổi chữ một khoá: `orders.search` thành "Tìm theo mã đơn, mã vận đơn, tên hoặc số điện thoại" (S09 ca 7 tìm theo mã vận đơn). Đã sửa cả demo `screens/K01-demo.html`.
