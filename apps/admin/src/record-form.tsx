@@ -26,7 +26,7 @@ import {
   parseLinePath,
   type LineState,
 } from './form-lines.js';
-import { actionInput } from './form-actions.js';
+import { actionInput, dialogHeading, prefillValues } from './form-actions.js';
 import { QuoteScheduler } from './quote-scheduler.js';
 import { QuoteValues, RecordLines, type LineQuote } from './record-lines.js';
 import { request, RequestError } from './request.js';
@@ -187,6 +187,16 @@ export interface FormDialog {
   /** After a rejection no input explains: the sentence when the record moved on. */
   conflict?: (() => Promise<string | undefined>) | undefined;
 }
+/**
+ * K01-P5 (#310): the record a dialog or parent page acts on (the open record
+ * of an action form, the parent of a parent form), as the admin already read
+ * it. Fills `titleKey` and the `prefill` inputs; nothing is requested.
+ */
+export interface FormSource {
+  row: Readonly<Record<string, unknown>>;
+  /** `titleField` value as shown, for `{code}` and `{name}`. */
+  title: string;
+}
 
 export function RecordForm({
   workspaceId,
@@ -195,6 +205,7 @@ export function RecordForm({
   id,
   fixed = {},
   dialog,
+  source,
   onCancel,
   onSaved,
   onOpen,
@@ -207,6 +218,7 @@ export function RecordForm({
   /** Inputs the admin fills and never shows: action id/target/source, parent id. */
   fixed?: Readonly<Record<string, string>> | undefined;
   dialog?: FormDialog | undefined;
+  source?: FormSource | undefined;
   onCancel: () => void;
   onSaved: (saved: { id: string; runId: string }) => void;
   onOpen: (entity: string, id: string) => void;
@@ -217,7 +229,11 @@ export function RecordForm({
   const editing = view.formMode === 'edit';
   // ADR-026 §6.3: every field is sent, required ones checked, nothing loaded.
   const acting = view.formMode === 'action';
-  const [values, setValues] = useState<Values>({});
+  // K01-P5: `prefill` gives first values from the source record; they are
+  // the form's starting point, not an edit.
+  const [values, setValues] = useState<Values>(() =>
+    prefillValues(fields, form?.prefill, source?.row, toInput),
+  );
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [loading, setLoading] = useState(editing);
@@ -912,6 +928,10 @@ export function RecordForm({
           <p>{vi['admin.save_error']}</p>
         ) : null}
       </div>
+      {/* K01-P5: the consequence sentence, after the error box, before the fields. */}
+      {form.bodyKey && (
+        <p className="lead record-dialog-body">{adminLabel(form.bodyKey)}</p>
+      )}
       {linesMeta && (
         <RecordLines
           workspaceId={workspaceId}
@@ -1168,7 +1188,11 @@ export function RecordForm({
       <div
         className={dialog ? 'actions record-dialog-actions' : 'record-savebar'}
       >
-        <Button tone="primary" type="submit" disabled={busy}>
+        <Button
+          tone={form.tone === 'danger' ? 'danger' : 'primary'}
+          type="submit"
+          disabled={busy}
+        >
           {busy ? vi['admin.saving'] : (dialog?.submit ?? vi['admin.save'])}
         </Button>
         <Button onClick={onCancel}>
@@ -1190,108 +1214,16 @@ export function RecordForm({
   return (
     <section className="collection-page record-form-page">
       <h1>
-        {form.labelKey
-          ? adminLabel(form.labelKey)
-          : vi[editing ? 'admin.edit' : 'admin.create']}
+        {form.titleKey && source
+          ? dialogHeading(form, adminLabel, source.title).title
+          : form.labelKey
+            ? adminLabel(form.labelKey)
+            : vi[editing ? 'admin.edit' : 'admin.create']}
       </h1>
       {body}
     </section>
   );
 }
 
-const undoResult = z.object({
-  status: z.string(),
-  id: z.string().optional(),
-  code: z.string().optional(),
-  details: z
-    .object({ referencedBy: z.array(z.string()).optional() })
-    .optional(),
-});
-/** C03 undo from the save toast: propose the inverse draft, then approve it. */
-export function SavedToast({
-  workspaceId,
-  runId,
-  schema,
-  onUndone,
-  onClose,
-  text = vi['admin.saved'],
-}: {
-  workspaceId: string;
-  runId: string;
-  schema: Schema;
-  onUndone: () => void;
-  onClose: () => void;
-  // The board reuses this C03 undo toast for a moved card (C05-S11).
-  text?: string;
-}) {
-  const [message, setMessage] = useState<string>(text);
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  const running = useRef(false);
-  const post = async (path: string) => {
-    const response = await fetch(`/api/w/${workspaceId}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    return undoResult.parse(await response.json());
-  };
-  const blocked = (result: z.infer<typeof undoResult>) => {
-    // ADR-019 §4: entity names become labels only for metadata the actor sees.
-    const labels = [
-      ...new Set(
-        (result.details?.referencedBy ?? []).flatMap((entity) => {
-          const key = schema.modules
-            .flatMap((module) => module.views)
-            .find((view) => view.entity === entity)?.labelKey;
-          return key && copy[key] ? [copy[key]] : [];
-        }),
-      ),
-    ];
-    return labels.length
-      ? fill(vi['admin.undo_blocked'], { type: labels.join(', ') })
-      : (rejectionCopy(result.code) ?? vi['commands.undo.unavailable']);
-  };
-  async function undo() {
-    if (running.current) return;
-    running.current = true;
-    setBusy(true);
-    try {
-      let result = await post(`/runs/${encodeURIComponent(runId)}/undo`);
-      if (result.status === 'draft' && result.id)
-        result = await post(
-          `/changesets/${encodeURIComponent(result.id)}/apply`,
-        );
-      if (result.status === 'applied') {
-        setMessage(vi['admin.undone']);
-        setDone(true);
-        window.dispatchEvent(
-          new CustomEvent('workspace-metadata-invalidated', {
-            detail: { workspaceId },
-          }),
-        );
-        onUndone();
-      } else if (result.status === 'rejected') setMessage(blocked(result));
-      else setMessage(vi['commands.undo.unavailable']);
-    } catch {
-      setMessage(vi['common.offline']);
-    } finally {
-      running.current = false;
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="toast record-toast" role="status">
-      <p>{message}</p>
-      <div>
-        {!done && (
-          <Button disabled={busy} onClick={() => void undo()}>
-            {vi['admin.undo']}
-          </Button>
-        )}
-        <Button tone="ghost" onClick={onClose}>
-          {vi['common.close']}
-        </Button>
-      </div>
-    </div>
-  );
-}
+// The C03 undo toast moved to saved-toast.tsx so the list can use it (C05-S18).
+export { SavedToast } from './saved-toast.js';

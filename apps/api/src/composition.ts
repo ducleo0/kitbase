@@ -3,6 +3,7 @@
 import { createModuleRegistry } from '../../../packages/platform/registry/index.js';
 import { platformModules } from '../../../packages/platform/registry/core.js';
 import { starterKit } from '../../../packages/kits/starter/manifest.js';
+import { salesKit } from '../../../packages/kits/sales/manifest.js';
 import {
   contactsCommands,
   contactsEvents,
@@ -58,6 +59,6 @@ export const productApplicationLabels: Readonly<Record<string, string>> = {
 export function createProductRegistry() {
   return createModuleRegistry(
     [...platformModules, ...productModules],
-    [starterKit],
+    [starterKit, salesKit],
   );
 }

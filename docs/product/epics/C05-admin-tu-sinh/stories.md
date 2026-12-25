@@ -424,7 +424,7 @@ Mọi story đợt này kiểm chung: ở 1280px và 768px theo flow, 360px khô
 4. Given sau khi lưu dòng không còn đúng thứ tự hoặc bộ lọc, When xem, Then dòng đứng yên, có chữ "Ngoài bộ lọc" khi hợp, dải thông tin và **Làm mới danh sách** đúng T8.
 5. Given lỗi trường (SĐT sai, thiếu tên) hoặc SĐT trùng (lỗi có `reference`), When lưu, Then lỗi ngay tại ô, chữ đã gõ còn, có "Mở bản ghi đang dùng" với lỗi trùng; mất mạng hoặc hết phiên thì đúng bảng nhánh lỗi của flow.
 6. Given hoàn tác khi bản ghi đã bị sửa tiếp, When bấm Hoàn tác, Then toast `admin.undo_stale`, không ghi đè.
-7. Given hai người sửa cùng một ô, When người sau lưu, Then người sau thắng, không báo; lần trước có trong nhật ký và hoàn tác được (ADR-024 §1, N48).
+7. Given hai người sửa cùng một ô, When người sau lưu, Then người sau thắng, không báo; lần trước có trong nhật ký; lần sửa sau cùng hoàn tác được, hoàn tác lần trước bị từ chối có thông báo (ADR-002 §8, ADR-024 §1, N48; làm rõ 25/12/2026, #262).
 8. Given dưới 768px, When xem danh sách, Then không có sửa trên ô; trong panel và trang đầy đủ, mỗi giá trị là một ô sửa giống bảng.
 9. E2e trên Liên hệ và Công việc; sau lưu chỉ đọc lại đúng một dòng.
 

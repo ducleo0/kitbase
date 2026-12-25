@@ -98,3 +98,66 @@ export function actionInput<
   }
   return { ...input, ...fixed };
 }
+
+/**
+ * K01-P5 (#310, components/K01.md §7.1): the commands a detail page shows.
+ * A `tone: 'danger'` form is never the primary action, even when it is the
+ * only one: it sits last in the "…" menu, after a separator when other
+ * commands come before it (the approved demo drops a leading separator).
+ * Forms without a tone keep the K01-P4 order.
+ */
+export function arrangeActions<A extends { view: FormView }>(
+  offered: readonly A[],
+): { primary: A | undefined; more: A[]; danger: A[] } {
+  const danger = offered.filter(
+    (action) => action.view.form?.tone === 'danger',
+  );
+  const calm = offered.filter((action) => action.view.form?.tone !== 'danger');
+  const [primary, ...more] = calm;
+  return { primary, more, danger };
+}
+
+/**
+ * K01-P5: title of a command dialog (or of the page a parent form with lines
+ * opens as). With `titleKey` the copy is filled with the source record's
+ * `titleField` value for both `{code}` and `{name}`, and there is no subtitle;
+ * without it the K01-P4 title and subtitle stay.
+ */
+export function dialogHeading(
+  form:
+    Pick<NonNullable<FormView['form']>, 'labelKey' | 'titleKey'> | undefined,
+  copy: (key: string | undefined) => string,
+  source: string | undefined,
+): { title: string; subtitle: string | undefined } {
+  if (form?.titleKey !== undefined && source !== undefined)
+    return {
+      // A function replacer: a code holding `$&` stays as typed.
+      title: copy(form.titleKey).replace(/\{(code|name)\}/g, () => source),
+      subtitle: undefined,
+    };
+  return { title: copy(form?.labelKey), subtitle: source };
+}
+
+/**
+ * K01-P5: first values of the inputs in `prefill`, from the source row the
+ * admin already read (detail page, board card). A missing or empty column
+ * leaves the input blank; nothing is requested.
+ */
+export function prefillValues<F extends { input: string }>(
+  fields: readonly F[],
+  prefill: Readonly<Record<string, string>> | undefined,
+  row: Readonly<Record<string, unknown>> | undefined,
+  toInput: (field: F, value: unknown) => string,
+): Record<string, string> {
+  if (!prefill || !row) return {};
+  const values: Record<string, string> = {};
+  for (const field of fields) {
+    const column = prefill[field.input];
+    if (column === undefined || !Object.hasOwn(row, column)) continue;
+    const value = row[column];
+    if (value === null || value === undefined) continue;
+    const text = toInput(field, value);
+    if (text !== '') values[field.input] = text;
+  }
+  return values;
+}
