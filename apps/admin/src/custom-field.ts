@@ -13,13 +13,9 @@ import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema
 import { vi } from './i18n/vi.js';
 
 export type CopyKey = keyof typeof vi;
-/**
- * One entry of `customFields[entity]`. `id` arrives with C16-S05a (#328); until
- * then it is absent and the Sửa/Lưu trữ entries stay off (AC3, AC6).
- */
 export type CustomFieldMeta = NonNullable<
   WorkspaceSchema['modules'][number]['customFields']
->[string][number] & { id?: string };
+>[string][number];
 
 export const fieldLimit = CUSTOM_FIELD_LIMIT;
 export const permissionManageFields = 'platform.manage_custom_fields';

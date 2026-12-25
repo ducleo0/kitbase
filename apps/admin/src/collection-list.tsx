@@ -1724,7 +1724,6 @@ export function CollectionList({
 /**
  * Title of a custom field column. With an `id` and the right to manage, it
  * opens the Sửa trường / Lưu trữ trường menu (T14); without, it is plain text.
- * Waits for C16-S05a (#328): until `customFields[].id` exists, no menu.
  */
 function CustomHead({
   column,
@@ -1738,8 +1737,7 @@ function CustomHead({
   onMenu: (field: CustomFieldMeta, fieldId: string) => void;
 }) {
   const name = columnName(column);
-  const fieldId = field?.id;
-  if (manage && field && fieldId)
+  if (manage && field)
     return (
       <button
         type="button"
@@ -1747,7 +1745,7 @@ function CustomHead({
         aria-haspopup="menu"
         data-field-head={column.field}
         onClick={() => {
-          onMenu(field, fieldId);
+          onMenu(field, field.id);
         }}
       >
         {name}

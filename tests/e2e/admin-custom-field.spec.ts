@@ -347,3 +347,59 @@ test('C16-S05: long field name stays inside the frame at every width', async ({
     await expect(head(page, label)).toHaveText(label);
   }
 });
+
+test('C16-S05 AC3: edit and archive a field from the column menu', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Ô + chỉ từ 768px');
+  const workspaceId = await setup(page);
+  const response = await page.request.post(`/api/w/${workspaceId}/commands`, {
+    headers: jsonHeaders,
+    data: {
+      idempotencyKey: crypto.randomUUID(),
+      commands: [
+        {
+          name: 'platform.define_custom_field',
+          input: {
+            entity: 'contacts.contact',
+            kind: 'number',
+            label: 'Điểm',
+            pii: false,
+            scale: 1,
+          },
+        },
+      ],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto(listUrl(workspaceId));
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+
+  // Sửa trường: kind and decimals are shown locked, the name can change.
+  await head(page, 'Điểm').click();
+  await page
+    .getByRole('menuitem', { name: vi['admin.field_edit'], exact: true })
+    .click();
+  const form = page.getByRole('dialog', { name: vi['admin.field_edit'] });
+  await expect(form.getByText(vi['admin.kind_locked'])).toBeVisible();
+  await form.getByLabel(vi['admin.field_name']).fill('Điểm thưởng');
+  await form
+    .getByRole('button', { name: vi['admin.field_save'], exact: true })
+    .click();
+  await expect(head(page, 'Điểm thưởng')).toBeVisible();
+  await expect(
+    page.getByText(vi['admin.field_saved'].replace('{name}', 'Điểm thưởng')),
+  ).toBeVisible();
+
+  // Lưu trữ trường: no confirmation, column goes, Hoàn tác brings it back.
+  await head(page, 'Điểm thưởng').click();
+  await page
+    .getByRole('menuitem', { name: vi['admin.field_archive'], exact: true })
+    .click();
+  await expect(head(page, 'Điểm thưởng')).toBeHidden();
+  await expect(
+    page.getByText(vi['admin.field_archived'].replace('{name}', 'Điểm thưởng')),
+  ).toBeVisible();
+  await page.getByRole('button', { name: vi['admin.undo'] }).click();
+  await expect(head(page, 'Điểm thưởng')).toBeVisible();
+});

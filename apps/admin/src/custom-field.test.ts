@@ -196,6 +196,7 @@ describe('list columns', () => {
   it('names the column by the owner label, read-only, under custom.<key>', () => {
     expect(
       customColumn({
+        id: '0198a000-0000-7000-8000-000000000001',
         key: 'hang',
         kind: 'enum',
         label: 'Hạng',
