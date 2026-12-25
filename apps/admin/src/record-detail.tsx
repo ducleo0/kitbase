@@ -56,7 +56,11 @@ export function RecordDetail({
   /** A parent form with lines opens as a page (components/K01 §1). */
   onAddPage?: ((form: View, parentTitle: string) => void) | undefined;
 }) {
-  const [acting, setActing] = useState<DetailAction>();
+  // The record as the button saw it: a metadata reload re-reads the page
+  // but must not reset the open form (K01-P4 ca 5).
+  const [acting, setActing] = useState<
+    DetailAction & { record: Record<string, unknown> }
+  >();
   const [menuOpen, setMenuOpen] = useState(false);
   const [record, setRecord] = useState<Record<string, unknown>>();
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
@@ -182,19 +186,22 @@ export function RecordDetail({
     setMenuOpen(false);
     if (action.view.form?.lines && action.view.formMode === 'create')
       onAddPage?.(action.view, record ? titleOf(record) : '');
-    else setActing(action);
+    else if (record) setActing({ ...action, record });
   }
   /**
    * ADR-026 §6.3 (ca 5): after a rejection, read the record again; when the
    * state the button depended on moved, say where it went.
    */
-  async function conflict(action: DetailAction) {
+  async function conflict(
+    action: DetailAction,
+    record: Record<string, unknown>,
+  ) {
     const form = action.view.form;
     const watched = [
       ...(form?.availableWhen ? [form.availableWhen.field] : []),
       ...(form?.transitions ?? []).map((edge) => edge.field),
     ];
-    if (!record || !watched.length || !view.query) return undefined;
+    if (!watched.length || !view.query) return undefined;
     const fresh = response.parse(
       await request(`/api/w/${workspaceId}/queries`, {
         method: 'POST',
@@ -414,7 +421,7 @@ export function RecordDetail({
           ))}
         </Menu>
       )}
-      {acting && record && schema && (
+      {acting && schema && (
         <RecordForm
           workspaceId={workspaceId}
           view={acting.view}
@@ -422,9 +429,9 @@ export function RecordDetail({
           fixed={acting.fixed}
           dialog={{
             title: label(acting),
-            subtitle: titleOf(record),
+            subtitle: titleOf(acting.record),
             submit: label(acting),
-            conflict: () => conflict(acting),
+            conflict: () => conflict(acting, acting.record),
           }}
           onCancel={() => {
             setActing(undefined);
@@ -439,7 +446,9 @@ export function RecordDetail({
             onActed?.({
               runId,
               text: parent
-                ? fill(vi['admin.parent_done'], { parent: titleOf(record) })
+                ? fill(vi['admin.parent_done'], {
+                    parent: titleOf(acting.record),
+                  })
                 : vi['admin.saved'],
             });
           }}

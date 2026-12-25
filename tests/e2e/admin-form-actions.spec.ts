@@ -373,7 +373,8 @@ test('K01-P4 AC3: a parent form fills the parent id, hides it and returns with u
   expect(state.commands).toEqual([
     {
       name: 'ticket_sample.add_payment',
-      input: { amount: 150_000, note: null, ticketId: id(2) },
+      // A create form leaves a blank optional field out (ADR-019 §3).
+      input: { amount: 150_000, ticketId: id(2) },
     },
   ]);
   await expect(page).toHaveURL(new RegExp(`/collections/${entity}/${id(2)}$`));
