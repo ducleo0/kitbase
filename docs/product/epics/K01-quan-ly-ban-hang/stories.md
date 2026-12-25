@@ -1,8 +1,9 @@
 # K01 · Kit "Quản lý bán hàng": stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (product owner, 24/12/2026; Q1–Q9 theo đề xuất, nên S18 giữ) · PM · 24/12/2026 · Nguồn: [brief](brief.md), `origin/main` tại `cdcc100`.
-> **22 story:** 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 4 story lõi P1–P4 theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-hang-ton-kho.md) §11 (`size:core`, thêm 24/12/2026 sau khi ADR-026 duyệt, Q1–Q4 theo đề xuất).
+> **23 story:** 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 5 story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-hang-ton-kho.md): P1–P4 (§11, `size:core`, thêm 24/12/2026 sau khi ADR-026 duyệt, Q1–Q4 theo đề xuất) và P6 (`size:core`, thêm 25/12/2026).
 > **Issue (24/12/2026):** S01 #240, S02 #241, S03 #242, S04 #243, S05 #244, S06 #245, S07 #246, S08 #247, S09 #248, S10 #249, S11 #250, S12 #251, S13 #252, S14 #253, S15 #254, S16 #255, S17 #256, S18 #257. Cổng: ADR-026 #274 (Tech Lead), UX luồng K01 #275, khoá chữ #276. Mọi story `status:draft` tới khi cổng và story đứng trước xong. Story lõi (24/12/2026): P1 #280, P2 #281 (`status:ready`), P3 #282, P4 #283 (`status:draft`, chờ UX #275).
+> **25/12/2026 (sau soát trước S04–S10):** sửa theo quyết định người dùng gộp 4 nhóm A–D ([comment trên PR #334](https://github.com/ducleo0/kitbase/pull/334)), nguồn chi tiết là comment Tech Lead/UX trên #243–#249 và `flows/K01.md` mục "Soát trước S04 đến S10" (B1–B10). Đổi: thêm story lõi **K01-P6** #336 (trước S06, `status:draft` chờ hợp đồng Tech Lead trong ADR-026); S04 dòng tồn tạo ở biến động đầu tiên (ca 1, 4, 6, thêm ca 11), sửa ca 2, 3, 5 (sổ ở trang chi tiết Kho); S05 tách Kiểm kho và Cộng hoặc trừ; lời từ chối dùng câu không chỗ trống (S04 ca 6, S08–S10 ca 2); S06 tạo cột trạng thái thanh toán; S08 ca 7 và hai form Huỷ; **S10 làm trước S09**. P5 (#316) là việc lõi theo #310, chỉ ghi ở issue.
 > Tên bảng, trường, trạng thái theo mục "Module và bảng" của brief. "Quyền xem đơn", "quyền sửa giá"... là khoá quyền module theo ADR-015; tên khoá do Dev đặt. "Cổng N" là mục N trong "Cổng kỹ thuật" của brief, đã chốt ở ADR-026 (duyệt 24/12/2026).
 
 ## Thứ tự và đợt
@@ -14,18 +15,19 @@ flowchart LR
     P2["P2 · Lớp lệnh cho chứng từ"]
     P3["P3 · Form có dòng con, tính thử"]
     P4["P4 · Form thao tác, tạo từ bản ghi cha"]
+    P6["P6 · Chọn hàng, điền sẵn, câu sau khi lưu, lệnh chạy ngay"]
   end
   subgraph D1["Đợt 1 · Sản phẩm, tồn kho"]
     S01["S01 · Sản phẩm, nhóm hàng"] --> S02["S02 · Biến thể"]
     S01 --> S03["S03 · Kit Bán hàng"]
     S02 --> S04["S04 · Tồn kho, sổ biến động"]
-    S04 --> S05["S05 · Kiểm kho, điều chỉnh"]
+    S04 --> S05["S05 · Kiểm kho, cộng hoặc trừ"]
   end
   subgraph D2["Đợt 2 · Đơn hàng, thu tiền"]
     S06["S06 · Đơn nhiều dòng"] --> S07["S07 · Khách, kênh, giảm giá, phí giao"]
     S07 --> S08["S08 · Xác nhận, huỷ, giữ hàng"]
-    S08 --> S09["S09 · Giao hàng, hoàn thành"]
     S08 --> S10["S10 · Thu tiền đơn"]
+    S10 --> S09["S09 · Giao hàng, hoàn thành"]
     S09 & S10 --> S11["S11 · Bán tại quầy"]
   end
   subgraph D3["Đợt 3 · Nhập hàng"]
@@ -46,6 +48,8 @@ flowchart LR
   P3 --> S12
   P3 --> S14
   P3 --> P4
+  P4 --> P6
+  P6 --> S06
   P4 --> S08
   P4 --> S09
   P4 --> S10
@@ -62,14 +66,16 @@ flowchart LR
 |---|---|---|---|
 | P1, P2 | — | Không | ADR-026 §3–§5, §7 (đã duyệt) |
 | P3, P4 | UX #275 theo ADR-026 §6; P4 sau P3 | Có (#275) | ADR-026 §6 |
+| P6 | P3, P4, P5 (đã merge); hợp đồng Tech Lead ghi vào ADR-026 §6 | Không (đã chốt B1, B4, B5 ở `flows/K01.md`; picker theo `components/K01.md`) | ADR-026 §6.1, §6.2, §6.3, §6.6 (làm rõ cho P6) |
 | S01 | P1 | Khoá chữ (`ux-lite`) | ADR-026 §7 |
 | S02 | S01 | Khoá chữ | ADR-026 §7 |
 | S03 | S01 | Không (màn Ứng dụng C06-S08) | Không (ADR-005, 015, 016) |
 | S04 | S02, P2 | Khoá chữ | ADR-026 §2, §3 |
 | S05 | S04 | Khoá chữ | Không |
-| S06, S07 | S03, S04, P2, P3 | **Có** (luồng K01: tạo đơn nhiều dòng) | ADR-026 §4, §6 |
-| S08, S09 | S07, P4 | **Có** (chi tiết đơn, các bước) | ADR-026 §2.3, §3.3, §6.3 |
-| S10 | S08, P4 | **Có** (thu tiền đơn) | ADR-026 §1, §6.3 |
+| S06, S07 | S03, S04, P2, P3, **P6** | **Có** (luồng K01: tạo đơn nhiều dòng) | ADR-026 §4, §6 |
+| S08 | S07, P4, P6 | **Có** (chi tiết đơn, các bước) | ADR-026 §2.3, §3.3, §6.3 |
+| S10 | S08, P4, P6 | **Có** (thu tiền đơn) | ADR-026 §1, §6.3, §7 |
+| S09 | **S10** (cột còn phải thu), P4, P6 | **Có** (chi tiết đơn, các bước) | ADR-026 §2.3, §3.3, §6.3, §7 |
 | S11 | S09, S10 | **Có** (bán tại quầy) | Không thêm |
 | S12 | S09, S10, P3 | **Có** (phiếu trả) | ADR-026 §1, §6 |
 | S13 | S03 | Khoá chữ | Không |
@@ -182,6 +188,34 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 
 ---
 
+### K01-P6 · Chọn hàng nhiều món, điền sẵn đầu chứng từ, câu sau khi lưu và lệnh chạy ngay
+
+Issue #336. Thêm 25/12/2026 theo quyết định người dùng (nhóm C, [comment trên PR #334](https://github.com/ducleo0/kitbase/pull/334)) sau soát trước S04–S10: gom năm chỗ admin tự sinh chưa làm được mà màn đã duyệt cần (`flows/K01.md` mục "Soát trước S04 đến S10" B1, B4, B5; #245 mục 1; #246 mục 1). Hợp đồng manifest do Tech Lead ghi vào ADR-026 §6 (đang ghi); tên khoá dưới đây là tên trong quyết định, Dev theo bản ADR khi có. Test lõi dùng **module fixture trung lập**: `packages/platform` không nhắc id module hay kit của K01.
+
+**Là** người lập chứng từ, **tôi muốn** chọn nhiều món hàng một lượt kèm giá và số còn bán được, được điền sẵn thông tin đầu chứng từ, thấy câu báo đúng việc vừa làm và bấm một lần cho thao tác không cần nhập gì **để** lên đơn trên điện thoại trong khoảng 2 phút và không bấm thừa.
+
+**Tiêu chí chấp nhận**
+
+1. **Picker chọn hàng (`lines.picker`):** Given form có dòng con khai `lines.picker` (truy vấn danh sách của module đích, tối đa 3 cột phụ gồm cột `ext`, điều kiện lọc cố định, ô số lượng của dòng), When validator chạy, Then nhận; cột phụ hay cột lọc không có trong truy vấn đó, ô số lượng không phải ô số nguyên của phần tử dòng, ô chọn không phải ô `ref` của phần tử dòng: bị từ chối, mỗi ca một test.
+2. Given picker trên module fixture, When mở và tìm theo tên hoặc mã, Then mỗi kết quả hiện tên, mã, giá, số có thể bán (cột phụ hiện theo kiểu của cột); bản ghi bị điều kiện lọc loại (ví dụ ngừng bán) không hiện; người xem chỉ thấy bản ghi mình có quyền đọc.
+3. Given picker, When chọn 3 món rồi xác nhận, Then form có thêm 3 dòng, mỗi dòng số lượng 1, và tính thử chạy lại (K01-P3 ca 4); When chọn một món đã có trên form (trong cùng lượt hoặc lượt sau), Then số lượng của dòng đó tăng thêm 1, không thêm dòng mới.
+4. Given dòng cũ trỏ tới bản ghi nay bị điều kiện lọc loại khỏi picker, When mở form sửa, Then dòng vẫn hiện đúng tên (đọc tiêu đề không bị lọc).
+5. Given picker không có kết quả, đích chưa có bản ghi nào, hoặc tải lỗi, When mở, Then hiện trạng thái rỗng hoặc lỗi kèm Thử lại theo mẫu C05; dữ liệu đã nhập trên form còn nguyên. Chạm tới `max` dòng thì không thêm được, báo như K01-P3 ca 2.
+6. **Điền sẵn đầu chứng từ (`defaults` trong `quote`):** Given output `quote` có `defaults` cấp đầu, When ô đầu chứng từ đang trống, Then admin điền giá trị gợi ý; ô người dùng đã sửa không bị ghi đè; ô do `defaults` điền mà người dùng chưa sửa thì được cập nhật khi `quote` trả giá trị mới. Admin gọi lại `quote` khi bất kỳ ô nào trong input của `quote` đổi, cùng luật 300 ms và tối đa một yêu cầu đang chạy (K01-P3 ca 4).
+7. Given `defaults` chứa dữ liệu cá nhân, When chạy, Then `quote` vẫn đánh dấu `pii` (ADR-026 §6.2), log không chứa giá trị điền sẵn; người xem không có quyền đọc nguồn của giá trị thì ô không được điền, không có lỗi.
+8. **Câu sau khi lưu (`form.doneKey`):** Given form khai `doneKey`, When lệnh áp dụng thành công, Then toast dùng câu đó, chỗ trống `{code}`, `{name}` điền bằng tiêu đề của bản ghi, kèm Hoàn tác như cũ; form không khai `doneKey` giữ câu chung như hiện nay (test hồi quy). Kiểm copy từ chối `doneKey` không có trong `copy/vi.md` hoặc có chỗ trống khác `{code}`, `{name}`.
+9. **Form sửa theo trạng thái:** Given form `edit` khai `labelKey`, `availableWhen`, `placement: 'menu'`, When bản ghi ở trạng thái ngoài `availableWhen`, Then không có lối vào Sửa trên trang chi tiết và panel xem nhanh; trong trạng thái cho phép, Sửa nằm trong menu "…" với nhãn `labelKey`; gọi lệnh sửa trực tiếp ở trạng thái không cho phép vẫn bị lệnh từ chối. Form `edit` không khai các khoá này giữ đúng cách hiện có.
+10. **Lệnh chạy ngay:** Given form `action` không có ô nào hiện và không có `tone: 'danger'`, When bấm nút trên trang chi tiết, panel hoặc menu, Then lệnh chạy ngay không mở hộp, toast kèm Hoàn tác; bấm liên tiếp hai lần chỉ gửi một lệnh. Lệnh bị từ chối (trạng thái đã đổi, thiếu quyền) thì toast lỗi, dữ liệu không đổi. Form có ô hoặc có `tone: 'danger'` vẫn mở hộp như K01-P5.
+11. Given `contract-check`, When thêm hoặc đổi từng khoá mới, Then phân loại minor/major đúng bảng ADR-026 §6.6 bản Tech Lead cập nhật cho P6; mỗi khoá một test.
+12. Given 360px, When dùng picker, Then picker mở toàn màn, vùng chạm 44px, chọn nhiều và xác nhận được không cần xoay ngang hay phóng to; lệnh chạy ngay và Sửa trong menu dùng được bằng một tay.
+13. Given toàn bộ test C05, C06, C16 và K01-P1–P5 hiện có, When chạy, Then đạt nguyên trạng; module không khai khoá mới có metadata và hash phần form như trước.
+
+**Agent:** không thêm công cụ. `defaults` có trong output của `quote` (công cụ đọc "báo giá đơn này"); agent vẫn gọi thẳng lệnh, không qua picker.
+**Ngoài phạm vi:** tham số số trong lời từ chối (quyết định nhóm B: câu không chỗ trống); toast hoặc nút mang số tiền; ô hiện theo điều kiện trong form; quét mã vạch (N70); chọn hàng cho trường Relation của C16 (C16-S07, dùng picker chung riêng).
+**Phụ thuộc:** K01-P3, K01-P4, K01-P5 (#316, đã merge); hợp đồng ADR-026 §6.1 (picker), §6.2 (`defaults`), §6.3 (`doneKey`, form sửa, lệnh chạy ngay), §6.6 do Tech Lead ghi, cần xong trước khi code; `flows/K01.md` B1, B4, B5 và `components/K01.md` dòng picker. Chạm `record-picker.tsx`, `record-lines.tsx`, `record-form.tsx`, `record-detail.tsx`: không chạy song song với C16-S06, S07, S08; một Dev làm nối tiếp. Story lớn hơn mức 1–2 ngày thường lệ (người dùng chốt gộp một story): Dev được chia nhiều PR dưới cùng issue theo nhóm ca (1–5; 6–8; 9–10), mỗi PR đủ test cho phần của nó. **Chặn:** S06 (picker), S07 (`defaults` đầu đơn), S08–S10 (`doneKey`, Sửa đơn theo trạng thái, lệnh chạy ngay). **Size:** core.
+
+---
+
 ## Đợt 1 · Sản phẩm, tồn kho
 
 ### K01-S01 · Sản phẩm và nhóm hàng
@@ -252,38 +286,41 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 
 **Tiêu chí chấp nhận**
 
-1. Given biến thể theo dõi tồn chưa có tồn, When Chủ khai tồn ban đầu 10, Then tồn thực 10, đang giữ 0, có thể bán 10; sổ biến động có một dòng lý do "Tồn ban đầu", +10, tồn sau 10, người làm, thời điểm.
-2. Given biến thể đã có dòng sổ khác "Tồn ban đầu", When khai tồn ban đầu lần nữa, Then bị từ chối, gợi ý dùng kiểm kho (S05).
-3. Given biến thể tắt theo dõi tồn, When mở tồn kho, Then không có dòng tồn và không khai được; bật lại thì bắt đầu từ 0.
-4. Given danh sách tồn kho, When xem, Then mỗi biến thể theo dõi tồn có tồn thực, đang giữ, có thể bán; lọc có tên "Sắp hết" (có thể bán ≤ ngưỡng, > 0) và "Hết hàng" (≤ 0) ra đúng biến thể; tìm theo tên, SKU, mã vạch.
-5. Given trang chi tiết một biến thể, When xem lịch sử, Then thấy sổ biến động mới nhất trước, mỗi dòng có lý do, thay đổi, tồn sau, chứng từ (nếu có), người làm.
-6. Module Kho có **lệnh dùng chung cho module khác** (qua hợp đồng công khai, cùng transaction, ADR-026 cổng 2) để: giữ hàng, nhả giữ, xuất (giảm tồn thực, có hoặc không kèm nhả giữ), nhập (tăng tồn thực); mỗi lệnh ghi một dòng sổ với lý do và chứng từ. Given giữ hàng khi có thể bán nhỏ hơn số cần và biến thể không cho đặt khi hết hàng, Then bị từ chối với mã lỗi "không đủ hàng" kèm biến thể và số có thể bán; biến thể cho đặt khi hết thì được, có thể bán thành âm.
+1. Given biến thể theo dõi tồn chưa có biến động nào, When Chủ khai tồn ban đầu 10, Then dòng tồn của biến thể được tạo ở lần này với tồn thực 10, đang giữ 0, có thể bán 10; sổ biến động có một dòng lý do "Tồn ban đầu", +10, tồn sau 10, người làm, thời điểm.
+2. Given biến thể đã có ít nhất một dòng sổ chưa bị hoàn tác (của bất kỳ lý do nào, kể cả "Tồn ban đầu"), When khai tồn ban đầu, Then bị từ chối bằng câu không chỗ trống (`inventory.error.opening_exists`), gợi ý dùng Kiểm kho (S05), không đổi gì. Given lần khai tồn ban đầu duy nhất đã được hoàn tác (ca 9), When khai lại, Then được.
+3. Given biến thể có tồn thực 5 rồi bị tắt theo dõi tồn, When mở Tồn kho, Then biến thể không hiện, không khai tồn ban đầu, không kiểm kho được (gửi qua agent hoặc API thì bị từ chối `inventory.error.untracked`), số tồn không bị xoá; trong lúc tắt, đơn và phiếu nhập không đổi tồn của biến thể đó. When bật lại, Then biến thể hiện lại với đúng số trước khi tắt (tồn thực 5); muốn đặt lại số thì dùng Kiểm kho (S05).
+4. Given danh sách tồn kho, When xem, Then mỗi biến thể theo dõi tồn đã có biến động có tồn thực, đang giữ, có thể bán; lọc có tên "Sắp hết" (có thể bán ≤ ngưỡng, > 0) và "Hết hàng" (≤ 0) ra đúng biến thể; tìm theo tên, SKU, mã vạch.
+5. Given biến thể đã có biến động, When mở trang biến thể của Sản phẩm, Then thấy tồn thực, đang giữ, có thể bán; When mở trang chi tiết của biến thể đó trong Kho, Then thấy ba số và sổ biến động mới nhất trước, mỗi dòng có lý do, thay đổi, tồn sau, chứng từ (nếu có), người làm.
+6. Module Kho có **lệnh dùng chung cho module khác** (qua hợp đồng công khai, cùng transaction, ADR-026 cổng 2) để: giữ hàng, nhả giữ, xuất (giảm tồn thực, có hoặc không kèm nhả giữ), nhập (tăng tồn thực); mỗi lệnh ghi một dòng sổ với lý do và chứng từ; biến thể chưa có dòng tồn thì dòng tồn được tạo ở lệnh này. Given giữ hàng khi có thể bán nhỏ hơn số cần và biến thể không cho đặt khi hết hàng, Then bị từ chối với mã "không đủ hàng" (`inventory.insufficient_stock`) và đường dẫn tới dòng thiếu (ADR-026 §6.5); câu hiện cho người dùng không có chỗ trống (`inventory.error.insufficient_stock`), không nêu tên hay số. Biến thể cho đặt khi hết thì được, có thể bán thành âm.
 7. Given hai lệnh giữ hàng chạy song song trên biến thể có thể bán 1, mỗi lệnh cần 1, biến thể không cho đặt khi hết, When cả hai áp dụng, Then đúng một thành công, một bị từ chối "không đủ hàng"; tồn không âm.
 8. Given dòng sổ biến động, When bất kỳ ai (kể cả Chủ) cố sửa hoặc xoá, Then không có lệnh nào làm được; sai thì điều chỉnh bằng dòng mới.
-9. Given hoàn tác một lần khai tồn ban đầu chưa có dòng sổ sau, Then tồn về như trước và có dòng sổ đảo; có dòng sổ sau thì từ chối vì xung đột.
-10. Given Nhân viên, When xem tồn kho, Then xem được; When khai tồn ban đầu, Then bị từ chối.
+9. Given hoàn tác một lần khai tồn ban đầu chưa có dòng sổ sau, Then tồn về như trước và có dòng sổ đảo; có dòng sổ sau thì từ chối vì xung đột (`inventory.error.later_movement_exists`).
+10. Given Nhân viên, When xem tồn kho và trang biến thể, Then xem được, không thấy lệnh Nhập tồn đầu; When khai tồn ban đầu qua agent hoặc API, Then bị từ chối.
+11. Given biến thể theo dõi tồn chưa có biến động nào, When xem danh sách Tồn kho hoặc lọc "Hết hàng", Then biến thể không có ở đó; trang biến thể (Sản phẩm) có lệnh Nhập tồn đầu cho Chủ; khi chọn hàng lên đơn, số có thể bán của biến thể đó tính là 0. Xoá biến thể hoặc hoàn tác tạo sản phẩm chưa có biến động nào không bị Kho chặn (S01 ca 8, S02 ca 4, ca 7).
 
 **Agent:** đọc tồn và sổ biến động là công cụ đọc ("áo đen M còn mấy cái"); khai tồn ban đầu là công cụ soạn bản nháp.
 **Ngoài phạm vi:** nhiều kho (N66), hàng đang về (N67), giá trị tồn kho theo giá vốn (N69).
-**Phụ thuộc:** S02, **K01-P2** (`derived`, `caller`, `docref`); ADR-026 §2 (lệnh `inventory.move_stock`, thứ tự khoá), §3. Theo ADR-026 Q3 (a): biến thể mới hoặc đổi tên hiện ở danh sách Tồn kho sau vài giây; khai tồn ban đầu ngay sau khi tạo sản phẩm vẫn được. **Size:** core (dùng chung cho đơn và nhập hàng, đồng thời).
+**Phụ thuộc:** S02 (PR #320 merge trước, vì S04 thêm `catalog.resolve_variants` vào module catalog, ADR-026 §2.6), **K01-P2** (`derived`, `caller`, `docref`); ADR-026 §2 (lệnh `inventory.move_stock`, thứ tự khoá, dòng tồn tạo ở biến động đầu tiên theo quyết định 25/12/2026), §3. Theo ADR-026 Q3 (a): tên biến thể đổi thì danh sách Tồn kho cập nhật sau vài giây; khai tồn ban đầu ngay sau khi tạo sản phẩm vẫn được. **Size:** core (dùng chung cho đơn và nhập hàng, đồng thời).
 
 ---
 
-### K01-S05 · Kiểm kho và điều chỉnh tồn
+### K01-S05 · Kiểm kho và cộng, trừ tồn
 
 **Là** Chủ, **tôi muốn** đặt lại số tồn theo số đếm thực tế hoặc trừ hàng hỏng, mất, tặng **để** tồn trên máy khớp với kệ hàng.
 
+Hai thao tác riêng trên trang tồn của biến thể trong Kho (quyết định 25/12/2026, `flows/K01.md` B6): **Kiểm kho** (đặt theo số đếm) là thao tác chính, **Cộng hoặc trừ** (nhập số thay đổi) là thao tác phụ. Không có một hộp đổi qua lại giữa hai cách.
+
 **Tiêu chí chấp nhận**
 
-1. Given biến thể tồn thực 10, When Chủ kiểm kho đặt số thực tế 9, lý do Hàng mất, Then tồn thực 9, sổ có dòng −1 lý do "Hàng mất", lý do kiểm kho và ghi chú.
-2. Given điều chỉnh kiểu cộng trừ, When Chủ ghi −2 lý do Hàng hỏng, Then tồn thực giảm 2; ghi +1 lý do Khác kèm ghi chú bắt buộc, Then tăng 1.
-3. Given số thực tế bằng tồn thực hiện tại, When lưu kiểm kho, Then không ghi dòng sổ, báo không có chênh lệch.
-4. Given đặt số thực tế nhỏ hơn số đang giữ (ví dụ đang giữ 3, đặt 2), When lưu, Then được phép, có thể bán thành âm, và kết quả báo rõ đang giữ cho đơn nhiều hơn hàng thực.
+1. Given biến thể tồn thực 10, When Chủ dùng Kiểm kho đặt số thực tế 9, lý do Hàng mất, Then tồn thực 9, sổ có dòng −1 lý do "Hàng mất", lý do kiểm kho và ghi chú.
+2. Given Cộng hoặc trừ, When Chủ ghi −2 lý do Hàng hỏng, Then tồn thực giảm 2; ghi +1 lý do Khác kèm ghi chú bắt buộc, Then tăng 1.
+3. Given số thực tế bằng tồn thực lúc áp dụng, When lưu Kiểm kho, Then lệnh từ chối báo không có chênh lệch (`inventory.adjust.no_diff`); không có dòng sổ, không có dòng nhật ký hay mục hoàn tác mới.
+4. Given đặt số thực tế nhỏ hơn số đang giữ (ví dụ đang giữ 3, đặt 2), When lưu, Then được phép, có thể bán thành âm, và kết quả lệnh báo có thể bán đã âm (kiểm ở kết quả lệnh; toast có số chưa làm, như S08 ca 7).
 5. Given số thực tế âm, không phải số nguyên, thay đổi bằng 0, hoặc lý do "Khác" không có ghi chú, When lưu, Then bị từ chối theo trường.
 6. Given lần điều chỉnh đã áp dụng, When hoàn tác và chưa có dòng sổ sau trên biến thể đó, Then tồn về như trước, có dòng sổ đảo; có dòng sau thì từ chối vì xung đột.
 7. Given Nhân viên, When điều chỉnh, Then bị từ chối.
 
-**Agent:** kiểm kho và điều chỉnh là công cụ soạn bản nháp ("trừ 2 áo đen M bị hỏng").
+**Agent:** kiểm kho và cộng, trừ là công cụ soạn bản nháp ("trừ 2 áo đen M bị hỏng"); bản nháp kiểm kho giữ số đếm, số chênh tính lúc áp dụng.
 **Ngoài phạm vi:** phiếu kiểm kho nhiều dòng, kiểm theo nhóm hàng (N66).
 **Phụ thuộc:** S04. Khoá chữ lý do. **Size:** routine.
 
@@ -306,11 +343,13 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 7. Given đơn Mới, When xem tồn kho, Then không đổi (giữ hàng ở S08).
 8. Given lần tạo đơn, When hoàn tác và đơn chưa bị đổi tiếp, Then đơn không còn (mã đơn bị bỏ qua, không dùng lại); đã đổi tiếp thì từ chối vì xung đột.
 9. Given danh sách đơn, When xem, Then có mã đơn, khách hoặc người nhận, tổng tiền, trạng thái đơn, trạng thái thanh toán, thời điểm đặt; tìm theo mã đơn được; mới nhất trước.
-10. Given trên 360px, When tạo đơn 3 dòng bằng chọn hàng theo tên hoặc SKU, Then làm được mà không phải xoay ngang hay phóng to (đo trong buổi test trên máy, mục tiêu 2 phút cùng S07).
+10. Given trên 360px, When tạo đơn 3 dòng bằng chọn hàng theo tên hoặc SKU, Then làm được mà không phải xoay ngang hay phóng to (đo tay trong buổi test trên máy, mục tiêu 2 phút cùng S07; QA không kết luận ca này bằng test tự động, PR ghi rõ).
+11. Given đơn vừa tạo, When xem danh sách đơn và lọc theo trạng thái thanh toán, Then đơn có trạng thái thanh toán Chưa thanh toán và lọc ra đúng. Cột trạng thái thanh toán của đơn có từ story này (chỉ đọc trên form, không sửa tay); S10 chỉ cập nhật giá trị, không đổi nghĩa cột.
+12. Given chọn hàng khi tạo đơn (picker K01-P6), When tìm, Then mỗi biến thể hiện tên, SKU, giá bán, số có thể bán; biến thể ngừng bán (theo sản phẩm hoặc biến thể) không hiện; biến thể theo dõi tồn chưa có biến động hiện có thể bán 0 (S04 ca 11); chọn lại món đã có trên đơn thì số lượng dòng đó tăng 1.
 
 **Agent:** tạo đơn, sửa dòng là công cụ soạn bản nháp; tìm đơn theo mã là công cụ đọc. Agent M3 dùng lệnh này để soạn đơn từ đoạn chat dán vào (N19).
 **Ngoài phạm vi:** khách, người nhận, kênh, giảm giá, phí giao (S07); giữ hàng (S08); giảm giá từng dòng; quét mã vạch (N70).
-**Phụ thuộc:** S03, S04, **K01-P2** (số chứng từ), **K01-P3** (form có dòng con, tính thử); ADR-026 §4, §6; UX luồng K01 (#275). **Size:** core (tiền).
+**Phụ thuộc:** S03, S04, **K01-P2** (số chứng từ), **K01-P3** (form có dòng con, tính thử), **K01-P6** (picker chọn hàng, `doneKey`); ADR-026 §4, §6; UX luồng K01 (#275). **Size:** core (tiền).
 
 ---
 
@@ -332,7 +371,7 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 
 **Agent:** công cụ soạn đơn nhận khách, người nhận, địa chỉ, kênh, giảm giá, phí giao; agent khai cần đọc người nhận, SĐT, địa chỉ (`needsPii`).
 **Ngoài phạm vi:** địa chỉ có cấu trúc (N74), mã giảm giá (N68, Q4), tính phí giao theo hãng (N63).
-**Phụ thuộc:** S06; C06-S01; ADR-018. **Size:** core (dữ liệu khách, tiền).
+**Phụ thuộc:** S06; **K01-P6** (`defaults` đầu đơn cho ca 1, 4); C06-S01; ADR-018. **Size:** core (dữ liệu khách, tiền).
 
 ---
 
@@ -343,18 +382,19 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 **Tiêu chí chấp nhận**
 
 1. Given đơn Mới có Đen/M × 2, có thể bán 10, When xác nhận, Then đơn Đã xác nhận, Đen/M đang giữ 2, có thể bán 8; sổ có dòng "Giữ cho đơn" gắn mã đơn; sự kiện đổi trạng thái kèm trạng thái cũ, mới.
-2. Given có thể bán 1, đơn cần 2, biến thể không cho đặt khi hết, When xác nhận, Then bị từ chối "không đủ hàng" nêu biến thể và số có thể bán; đơn vẫn Mới. Biến thể cho đặt khi hết thì xác nhận được.
+2. Given có thể bán 1, đơn cần 2, biến thể không cho đặt khi hết, When xác nhận, Then bị từ chối "không đủ hàng" bằng câu không chỗ trống (`inventory.error.insufficient_stock`), không nêu tên hay số và không liệt kê từng dòng; câu hiện trên trang đơn (hoặc kèm thẻ về cột cũ trên bảng theo trạng thái); lời từ chối mang đường dẫn dòng thiếu (`lines.<i>`, ADR-026 §6.5), nên khi sửa đơn (ca 4) lỗi hiện dưới đúng dòng đó; đơn vẫn Mới. Biến thể cho đặt khi hết thì xác nhận được.
 3. Given dòng có biến thể tắt theo dõi tồn, When xác nhận, Then không giữ gì cho dòng đó.
 4. Given đơn Đã xác nhận, When sửa số lượng dòng (2 → 3) hoặc thêm, bớt dòng, Then số đang giữ đổi đúng chênh lệch trong cùng lần lưu; không đủ hàng thì từ chối cả lần sửa.
 5. Given đơn Đã xác nhận, When bỏ xác nhận, Then về Mới và nhả toàn bộ giữ; When huỷ với lý do, Then Đã huỷ, nhả giữ; đơn Mới huỷ thì không đổi tồn. Lý do "Khác" cần ghi chú.
-6. Given đơn Đang giao, Hoàn thành hoặc Đã huỷ, When sửa dòng, Then bị từ chối; khi Đã huỷ thì không chuyển sang trạng thái nào khác.
-7. Given đơn đã có khoản thu (S10), When huỷ, Then vẫn huỷ được và kết quả báo còn tiền đã thu cần hoàn (Chủ hoàn theo S12 ca 9); không tự tạo khoản chi.
+6. Given đơn Đang giao, Hoàn thành hoặc Đã huỷ, When mở trang đơn, Then không có lối vào Sửa đơn (K01-P6); When gọi lệnh sửa dòng trực tiếp, Then bị từ chối; khi Đã huỷ thì không chuyển sang trạng thái nào khác.
+7. Given đơn đã có khoản thu (S10), When huỷ, Then vẫn huỷ được; kết quả lệnh có số tiền đã thu cần hoàn (kiểm ở output của lệnh) và trang đơn vẫn hiện Đã thu (Chủ hoàn theo S12 ca 9); không tự tạo khoản chi. Toast mang số tiền chưa làm (quyết định 25/12/2026).
 8. Given lần xác nhận, When hoàn tác và đơn chưa chuyển tiếp, Then đơn về Mới, giữ được nhả, có dòng sổ đảo; đơn đã Đang giao thì từ chối vì xung đột.
 9. Given bảng theo trạng thái của đơn, When chuyển thẻ Mới → Đã xác nhận, Then chạy đúng lệnh xác nhận (kể cả từ chối khi không đủ hàng); bộ lọc "Chờ xác nhận" ra đúng đơn Mới.
+10. Given đơn chưa có khoản thu, When mở Huỷ, Then hộp Huỷ có câu hậu quả thường (`orders.cancel.body`); Given đơn đã có khoản thu, When mở Huỷ, Then hộp có câu nhắc hoàn tiền sau khi huỷ (`orders.cancel.body_paid`). Hai cách mở cùng gọi một lệnh huỷ; mỗi trạng thái thanh toán chỉ thấy đúng một lối Huỷ.
 
 **Agent:** xác nhận, bỏ xác nhận, huỷ là công cụ soạn bản nháp ("huỷ đơn DH000012 vì khách không nghe máy").
 **Ngoài phạm vi:** xác nhận nhiều đơn một lúc (N42), tự huỷ đơn quá hạn (C09).
-**Phụ thuộc:** S07, S04, **K01-P4** (form thao tác: huỷ có lý do; cạnh máy trạng thái mở form); ADR-026 §2.3, §3.3, §6.3; UX chi tiết đơn (#275). **Size:** core (tồn dùng chung, đồng thời).
+**Phụ thuộc:** S07, S04, **K01-P4** (form thao tác: huỷ có lý do; cạnh máy trạng thái mở form), **K01-P6** (Sửa đơn theo trạng thái, Xác nhận và Bỏ xác nhận chạy ngay kèm Hoàn tác, câu sau khi lưu); ADR-026 §2.3, §3.3, §6.3; UX chi tiết đơn (#275), `flows/K01.md` B3, B4, B5, B10. Phần "đơn đã thu" của ca 7, ca 10 cần khoản thu của S10: S08 merge trước thì test bằng dữ liệu đặt sẵn đã thu, PR ghi rõ. **Size:** core (tồn dùng chung, đồng thời).
 
 ---
 
@@ -365,7 +405,7 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 **Tiêu chí chấp nhận**
 
 1. Given đơn Đã xác nhận có người nhận, SĐT, địa chỉ, When giao đi với hãng GHTK, mã vận đơn "S123", Then đơn Đang giao; mỗi dòng theo dõi tồn: tồn thực giảm, đang giữ giảm đúng số lượng, sổ có dòng "Xuất giao đơn"; tiền thu hộ mặc định = tổng tiền − đã thu, sửa được trong 0…tổng tiền.
-2. Given đơn thiếu người nhận, SĐT hoặc địa chỉ, When giao đi bằng hãng khác "Tự giao", Then bị từ chối nêu trường thiếu; "Tự giao" không bắt buộc mã vận đơn.
+2. Given đơn thiếu người nhận, SĐT hoặc địa chỉ, When giao đi bằng hãng khác "Tự giao", Then bị từ chối bằng câu không chỗ trống (`orders.error.ship_missing`: đơn còn thiếu người nhận, số điện thoại hoặc địa chỉ), không nêu riêng trường nào thiếu; đơn vẫn Đã xác nhận. "Tự giao" không bắt buộc mã vận đơn.
 3. Given đơn Đã xác nhận, When đánh dấu khách nhận tại chỗ, Then đơn Hoàn thành, tồn thực giảm, nhả giữ; không cần người nhận, địa chỉ.
 4. Given đơn Đang giao, When giao thành công, Then Hoàn thành, ghi thời điểm; When giao không thành công, Then Hoàn về, tồn thực tăng lại đúng số đã xuất, sổ có dòng "Hàng giao không thành công về kho".
 5. Given đơn Hoàn về, When giao lại, Then Đang giao và xuất lại (không đủ hàng thì từ chối như S08 ca 2); When huỷ, Then Đã huỷ, không đổi tồn.
@@ -376,7 +416,7 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 
 **Agent:** giao đi, giao thành công, hoàn về là công cụ soạn bản nháp; lọc đơn đang giao là công cụ đọc ("đơn nào gửi GHTK quá 5 ngày chưa xong").
 **Ngoài phạm vi:** tạo vận đơn qua API hãng, cập nhật trạng thái tự động, đối soát COD (N63); giao một phần (N73); in phiếu giao (N71).
-**Phụ thuộc:** S08, **K01-P4** (form thao tác giao đi). **Size:** core (tồn, tiền thu hộ, dữ liệu khách).
+**Phụ thuộc:** S08, **S10** (làm S10 trước: tiền thu hộ điền sẵn từ cột còn phải thu do S10 thêm, ADR-026 §7), **K01-P4** (form thao tác giao đi), **K01-P6** (Giao thành công, Giao không thành công, Giao lại, Khách nhận tại chỗ chạy ngay kèm Hoàn tác; câu sau khi lưu). **Size:** core (tồn, tiền thu hộ, dữ liệu khách).
 
 ---
 
@@ -387,9 +427,9 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 **Tiêu chí chấp nhận**
 
 1. Given đơn tổng 320.000đ chưa thu, When ghi thu 100.000đ chuyển khoản, Then có khoản thu "Thu tiền đơn" mã PT tự tăng, gắn đơn, ngày hôm nay; đơn đã thu 100.000đ, Thanh toán một phần.
-2. Given thu thêm 220.000đ tiền mặt, Then đã thu 320.000đ, Đã thanh toán; thu vượt tổng tiền thì bị từ chối, nêu số còn phải thu.
+2. Given thu thêm 220.000đ tiền mặt, Then đã thu 320.000đ, Đã thanh toán, còn phải thu 0. Given còn phải thu 100.000đ, When ghi thu 150.000đ, Then bị từ chối bằng câu không chỗ trống trỏ tới Còn phải thu ở khối Tiền của đơn (`orders.error.pay_over`), không nêu số trong câu; không có khoản thu nào được tạo.
 3. Given đơn Mới, Đã xác nhận, Đang giao hoặc Hoàn thành, When ghi thu, Then được; Given đơn Đã huỷ, When ghi thu, Then bị từ chối.
-4. Given tổng tiền đơn giảm sau khi đã thu (sửa dòng khi Đã xác nhận), When đã thu > tổng mới, Then lần sửa vẫn lưu được và đơn báo "thu thừa" kèm số tiền; trạng thái thanh toán là Đã thanh toán.
+4. Given tổng tiền đơn giảm sau khi đã thu (sửa dòng khi Đã xác nhận), When đã thu > tổng mới, Then lần sửa vẫn lưu được và đơn hiện Thu thừa kèm số tiền (cột của đơn ở khối Tiền, không phải câu có chỗ trống); trạng thái thanh toán là Đã thanh toán.
 5. Given số tiền ≤ 0, không nguyên, phương thức ngoài danh sách, ngày ở tương lai, When ghi thu, Then bị từ chối theo trường.
 6. Given Nhân viên có quyền sửa đơn nhưng không có quyền xem sổ quỹ, When ghi thu tiền đơn, Then làm được; When mở sổ quỹ hay danh sách thu chi, Then bị từ chối (ADR-026 cổng 4).
 7. Given bộ lọc "Chưa thu đủ" trên đơn, When xem, Then ra đơn chưa Đã huỷ có đã thu < tổng tiền.
@@ -398,7 +438,7 @@ Bốn story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-h
 
 **Agent:** ghi thu tiền đơn là công cụ soạn bản nháp ("anh Minh chuyển khoản 320k cho đơn DH000012"); trạng thái thanh toán là công cụ đọc.
 **Ngoài phạm vi:** cổng thanh toán, VietQR tự đối soát (N63); thu nhiều đơn một lần; hoàn tiền (S12); sổ quỹ (S16).
-**Phụ thuộc:** S08, **K01-P4** (form tạo từ bản ghi cha); ADR-026 §1 (`order_payment`, lệnh lồng sang Thu chi); UX thu tiền (#275). **Size:** core (tiền, quyền).
+**Phụ thuộc:** S08, **K01-P4** (form tạo từ bản ghi cha), **K01-P6** (câu sau khi lưu); ADR-026 §1 (`order_payment`, lệnh lồng sang Thu chi), §7 (cột đã thu, còn phải thu, thu thừa; làm trước S09); UX thu tiền (#275). Cập nhật cột trạng thái thanh toán do S06 tạo. **Chặn:** S09. **Size:** core (tiền, quyền).
 
 ---
 
