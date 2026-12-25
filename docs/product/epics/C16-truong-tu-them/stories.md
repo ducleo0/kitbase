@@ -1,8 +1,9 @@
 # C16 · Trường do doanh nghiệp tự thêm: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **phạm vi đã duyệt** (product owner, 24/12/2026, #232) · PM · 24/12/2026 · Nguồn: [brief](brief.md), ADR-021, ADR-025, [flows/C05.md](../../../design/flows/C05.md) T13–T31.
-> **9 story:** 6 `size:core` (S01–S04 lõi, S06 tiền, S07 Relation), 3 `size:routine` (S05, S08, S09). Không cần UX hay ADR thêm: thiết kế và chữ đã duyệt ở PR #234, kỹ thuật ở ADR-021, ADR-025.
+> **10 story:** 7 `size:core` (S01–S04 lõi, S05a `id` trường + truy vấn trường, S06 tiền, S07 Relation), 3 `size:routine` (S05, S08, S09). Không cần UX hay ADR thêm: thiết kế và chữ đã duyệt ở PR #234, kỹ thuật ở ADR-021, ADR-025.
 > **Issue (24/12/2026):** S01 #265, S02 #266, S03 #267, S04 #268, S05 #269, S06 #270, S07 #271, S08 #272, S09 #273. S01 `status:ready`, còn lại `status:draft` tới khi story đứng trước merge.
+> **25/12/2026:** thêm S05a #328, tách từ S05 theo quyết định Tech Lead trên #269 (làm rõ ADR-021, PR #329). S05 AC3, AC6 và S09 phụ thuộc S05a.
 
 ## Thứ tự (ADR-025 §5)
 
@@ -11,11 +12,12 @@ flowchart LR
   S01["S01 · Định nghĩa trường, lệnh, quyền"] --> S02["S02 · Ghi giá trị 13 kiểu, Liên hệ + Công việc"]
   S02 --> S03["S03 · Đọc, lọc, sắp"]
   S02 & S03 --> S04["S04 · Relation (lõi)"]
-  S03 --> S05["S05 · Thêm cột, form trường"]
+  S01 --> S05a["S05a · id trường, truy vấn trường"]
+  S03 & S05a --> S05["S05 · Thêm cột, form trường"]
   S03 --> S06["S06 · Hiện và sửa trên ô 13 kiểu"]
   S04 & S06 --> S07["S07 · Relation trên admin"]
   S06 --> S08["S08 · Lọc, sắp trên admin"]
-  S05 --> S09["S09 · Trang Trường dữ liệu, điện thoại"]
+  S05 & S05a --> S09["S09 · Trang Trường dữ liệu, điện thoại"]
 ```
 
 Mọi story kiểm chung: workspace A không thấy trường hay giá trị của B (RLS, test A↔B); Nhân viên không thêm, sửa, lưu trữ trường (quyền `owner_only`), vẫn nhập giá trị nếu có quyền sửa bản ghi; mọi thao tác có nhật ký và hoàn tác; nhãn trường là dữ liệu của doanh nghiệp, không phải khoá chữ; log không chứa giá trị của trường đánh dấu dữ liệu cá nhân; chữ giao diện lấy từ `docs/design/copy/vi.md`; giao diện không dùng dấu ` · ` (C05 T32).
@@ -115,7 +117,28 @@ Mọi story kiểm chung: workspace A không thấy trường hay giá trị c�
 
 **Agent:** không thêm.
 **Ngoài phạm vi:** quản lý dưới 768px (S09).
-**Phụ thuộc:** S03, C05-S15; flow C05 T13–T16, T20, T21, T31. **Size:** routine.
+**Phụ thuộc:** S03, S05a (AC3, AC6 dùng `id` của trường; AC1, AC2, AC4, AC5 làm trước được), C05-S15; flow C05 T13–T16, T20, T21, T31. **Size:** routine.
+
+---
+
+### C16-S05a · `id` của trường trong metadata và truy vấn danh sách trường (gồm đã lưu trữ)
+
+**Là** Chủ, **tôi muốn** admin biết `id` của từng trường tự thêm và thấy được trường đã lưu trữ **để** sửa, lưu trữ trường từ menu tiêu đề cột (S05) và khôi phục trường ở trang Trường dữ liệu (S09).
+
+Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/12/2026 (PR #329), không cần UX, không cần ADR mới. Issue #328.
+
+**Tiêu chí chấp nhận**
+
+1. Given workspace có trường active, When gọi `platform.get_workspace_schema`, Then mỗi phần tử `modules[].customFields[entity]` có `id` = `platform.custom_field.id`; metadata trường của SDK và registry có `id`; điều kiện xem không đổi (ai đọc được danh sách thực thể); `schemaHash` vẫn đổi khi định nghĩa đổi.
+2. Given Chủ, When gọi `platform.list_custom_fields` với `{ entity }`, Then nhận `{ fields }` gồm trường active (theo `position`, `key`) rồi trường `archived` (theo `key`), mỗi phần tử có các trường như metadata + `id` + `status`; `kind` lạ bị bỏ qua (ADR-021 §8.4); RLS bật.
+3. Given `entity` không khai `custom`, không tồn tại, hoặc module đang tắt, When gọi, Then `query.invalid_input` (cùng quy tắc lệnh ADR-021 §6).
+4. Given Nhân viên (không có `platform.manage_custom_fields`), When gọi `platform.list_custom_fields`, Then bị từ chối quyền; `get_workspace_schema` vẫn trả `id` của trường active cho Nhân viên đọc được thực thể.
+5. Given hai workspace A, B, When A gọi, Then không thấy trường của B (test A↔B); log không chứa nhãn trường.
+6. CHANGELOG của registry (`packages/platform`) và SDK ghi: thêm `id` vào metadata (cộng thêm, `schemaHash` đổi một lần khi nâng cấp) và truy vấn mới.
+
+**Agent:** `id` có trong metadata để agent đề xuất `update_custom_field`/`archive_custom_field`; agent dùng truy vấn mới trong quyền của người đang chat.
+**Ngoài phạm vi:** migration, lệnh hay sự kiện mới; đổi input của bốn lệnh quản lý trường; màn (S05, S09). Chi tiết kỹ thuật ở #328.
+**Phụ thuộc:** S01; ADR-021 §1, §6, §8.4 và mục "Làm rõ" 25/12/2026. **Chặn:** S05 AC3, AC6; S09 khối "Đã lưu trữ". **Size:** core (đổi hợp đồng metadata, thêm truy vấn công khai ở `packages/platform`).
 
 ---
 
@@ -183,8 +206,8 @@ Mọi story kiểm chung: workspace A không thấy trường hay giá trị c�
 1. Given nút "…" ở đầu danh sách, When chọn **Trường dữ liệu**, Then trang "Trường dữ liệu của {module}" có **Thêm trường**, "n/30" và ba khối đúng T18 (tự thêm, có sẵn chỉ đọc, đã lưu trữ có **Khôi phục trường**).
 2. Given **Chuyển lên/Chuyển xuống**, When đổi, Then `position` chung cho cả doanh nghiệp đổi (form, panel, thứ tự cột mặc định); menu Cột (C05-S15) vẫn chỉ đổi cách hiện của một người.
 3. Given 360px, When quản lý trường, Then chỉ qua trang này; chọn kiểu và form trường là sheet; trường tự thêm hiện ở chi tiết và form sửa sau trường có sẵn (T19).
-4. Given Nhân viên, When mở trang, Then chỉ đọc kèm câu "Chỉ Chủ doanh nghiệp thêm, sửa và lưu trữ được trường."
+4. Given Nhân viên, When mở trang, Then chỉ đọc kèm câu "Chỉ Chủ doanh nghiệp thêm, sửa và lưu trữ được trường."; không có khối "Đã lưu trữ" vì Nhân viên không gọi được `platform.list_custom_fields` (S05a AC4), khối này chỉ Chủ thấy.
 5. Given khôi phục khi đã đủ 30 trường, Then báo `admin.field_limit`.
 
 **Agent:** không thêm.
-**Phụ thuộc:** S05; flow C05 T18, T19. **Size:** routine.
+**Phụ thuộc:** S05, S05a (khối "Đã lưu trữ", Khôi phục trường); flow C05 T18, T19. **Size:** routine.
