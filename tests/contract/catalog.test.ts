@@ -1362,6 +1362,44 @@ describe('K01-S02 variants', () => {
         { options: 'catalog.variants_max' },
       ],
       [
+        [
+          { name: 'Màu', values: ['Trắng'] },
+          { name: 'màu', values: ['M'] },
+        ],
+        {
+          options: 'catalog.option_dup',
+          'options.1.name': 'catalog.option_dup',
+        },
+      ],
+      [
+        [{ name: 'Màu', values: [] }],
+        {
+          options: 'catalog.values_required',
+          'options.0.values': 'catalog.values_required',
+        },
+      ],
+      [
+        [{ name: 'Màu', values: ['Trắng', ' '] }],
+        {
+          options: 'catalog.values_required',
+          'options.0.values': 'catalog.values_required',
+        },
+      ],
+      [
+        [{ name: 'M'.repeat(201), values: ['M'] }],
+        {
+          options: 'catalog.option_name_too_long',
+          'options.0.name': 'catalog.option_name_too_long',
+        },
+      ],
+      [
+        [{ name: 'Màu', values: ['M'.repeat(201)] }],
+        {
+          options: 'catalog.value_too_long',
+          'options.0.values': 'catalog.value_too_long',
+        },
+      ],
+      [
         [{ name: ' ', values: ['M'] }],
         {
           options: 'catalog.option_name',
@@ -1378,6 +1416,24 @@ describe('K01-S02 variants', () => {
         details: { fieldCodes },
       });
     expect(await footprint(id)).toEqual(before);
+    // Every code the admin turns into `catalog.error.<code>` has its sentence.
+    const copy = vi as Readonly<Partial<Record<string, string>>>;
+    for (const code of [
+      'option_third',
+      'option_name',
+      'option_dup',
+      'option_name_too_long',
+      'values_required',
+      'value_too_long',
+      'value_dup',
+      'variants_max',
+      'last_variant',
+    ]) {
+      expect(copy[`catalog.error.${code}`], code).toBeDefined();
+      expect(copy[`catalog.error.${code}`], code).not.toMatch(/\{/);
+    }
+    // The in-use rejection is itself a copy key, without placeholders.
+    expect(copy['catalog.variant.in_use']).not.toMatch(/\{/);
     // Exactly 100 is fine.
     await setOptions(id, productId, [
       { name: 'Màu', values: values(10) },
@@ -1401,6 +1457,45 @@ describe('K01-S02 variants', () => {
         (row) => row.name,
       ),
     ).toEqual(['Áo thun basic (Trắng / M)']);
+
+    // ADR-009 §5 (#241): a one-letter word starts a word, next to a longer one.
+    const nam = (
+      await createProduct(id, { name: 'Áo thun nam', price: 120_000 })
+    ).output;
+    await setOptions(id, nam.productId, [
+      { name: 'Màu', values: ['Đen'] },
+      { name: 'Size', values: ['L'] },
+    ]);
+    const odd = (
+      await createProduct(id, {
+        name: 'Khăn len 2.0 (mới) [x] a\\b',
+        price: 50_000,
+      })
+    ).output;
+    const names = async (q: string) =>
+      (await items(id, { q }, 'catalog.search_variants'))
+        .map((row) => row.name)
+        .sort();
+    // "m" inside "nam" does not count; "M" of the size does.
+    expect(await names('den m')).toEqual(['Áo thun basic (Đen / M)']);
+    expect(await names('Đen / M')).toEqual(['Áo thun basic (Đen / M)']);
+    expect(await names('DEN M')).toEqual(['Áo thun basic (Đen / M)']);
+    expect(await names('thun n')).toEqual(['Áo thun nam (Đen / L)']);
+    // Regex characters are plain characters.
+    for (const [q, expected] of [
+      ['khan (', ['Khăn len 2.0 (mới) [x] a\\b']],
+      ['khan [', ['Khăn len 2.0 (mới) [x] a\\b']],
+      ['khan .', []],
+      ['khan \\', []],
+      ['thun .', []],
+    ] as const)
+      expect(await names(q), q).toEqual(expected);
+    expect(odd.productId).toBeTruthy();
+    // Every word of one letter, or a single letter, stays refused.
+    for (const q of ['m', 'a b'])
+      expect(await read(id, 'catalog.search_variants', { q }), q).toMatchObject(
+        { ok: false, code: 'query.invalid_input' },
+      );
   });
 
   it('undoes added options back to one variant until a new variant is used (AC7)', async () => {

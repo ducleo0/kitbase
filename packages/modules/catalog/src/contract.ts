@@ -269,15 +269,21 @@ const optionName = z
   .string()
   .transform(normalizeText)
   .refine((value) => value.length > 0, 'catalog.option_name')
-  .refine((value) => characterCount(value) <= NAME_MAX);
+  .refine(
+    (value) => characterCount(value) <= NAME_MAX,
+    'catalog.option_name_too_long',
+  );
 const optionValue = z
   .string()
   .transform(normalizeText)
-  .refine((value) => value.length > 0)
-  .refine((value) => characterCount(value) <= NAME_MAX);
+  .refine((value) => value.length > 0, 'catalog.values_required')
+  .refine(
+    (value) => characterCount(value) <= NAME_MAX,
+    'catalog.value_too_long',
+  );
 const productOption = z.strictObject({
   name: optionName,
-  values: z.array(optionValue).min(1),
+  values: z.array(optionValue).min(1, 'catalog.values_required'),
 });
 export const setProductOptionsInput = z.strictObject({
   productId: z.uuid(),
@@ -290,15 +296,22 @@ export const setProductOptionsInput = z.strictObject({
       options.forEach((option, index) => {
         const key = optionKey(option.name);
         if (names.has(key))
-          ctx.addIssue({ code: 'custom', path: [index, 'name'], message: '' });
-        names.add(key);
-        if (duplicateIndex(option.values) >= 0)
           ctx.addIssue({
             code: 'custom',
-            path: [index, 'values'],
+            path: [index, 'name'],
+            message: 'catalog.option_dup',
+          });
+        names.add(key);
+        // The second of two equal values (AC5).
+        const repeated = duplicateIndex(option.values);
+        if (repeated >= 0)
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'values', repeated],
             message: 'catalog.value_dup',
           });
       });
+      // Relative to the array: the issue lands on `options` itself.
       if (variantTotal(options) > VARIANTS_MAX)
         ctx.addIssue({
           code: 'custom',

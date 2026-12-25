@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-S02 · tìm với từ 1 ký tự
+
+- Tìm `q` của truy vấn collection (ADR-009 §5, làm rõ #241): từ 1 ký tự được nhận khi câu tìm có ít nhất một từ từ 2 ký tự, và khớp ở đầu một từ (đầu chuỗi hoặc sau ký tự không phải chữ, số) trên chuỗi đã gập dấu; ký tự đặc biệt của regex khớp như chữ thường. `m`, `a b` vẫn `query.invalid_input`. Câu tìm hợp lệ trước đây giữ kết quả cũ; nhánh SĐT không đổi. Không đổi manifest, `search_text`, index hay migration.
+
 ## C05-S18 · sửa ngay trên ô
 
 - `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.
