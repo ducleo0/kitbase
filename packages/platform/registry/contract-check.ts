@@ -465,8 +465,10 @@ export function adminChange(before: JsonObject, after: JsonObject): Change {
           machineBreaks(machine, machines[name]),
         );
       }
-      case 'boards': {
-        // Compared as a set: changing a board removes the old one.
+      case 'boards':
+      case 'lists': {
+        // Compared as a set: changing a board or a list (ADR-024 §2) removes
+        // the old one; a new one is an addition.
         const boards = current ?? [];
         if (!Array.isArray(previous) || !Array.isArray(boards))
           return !same(previous, current);

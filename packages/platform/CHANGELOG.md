@@ -8,7 +8,14 @@
 - SDK `ctx.customFields(entity)`: `validatePatch` và `write` thành **async**; thêm `validateRestore(current, snapshot)`. Giá trị Relation: một UUID (`multiple = false`) hoặc 1–20 UUID không trùng, lưu chữ thường; sai dạng → `platform.custom_field.invalid_relation`. Id mới gắn được khoá dòng đích rồi kiểm bằng `resolve` của đích theo quyền actor; không dùng được (khác workspace, đã xoá, không có quyền xem) → `command.invalid_input` với `fieldCodes['custom.<key>'] = 'platform.custom_field.relation_unavailable'`, không lặp id. Bỏ gắn không kiểm. Hoàn tác từ snapshot kiểm lại id sẽ gắn lại (mọi trường Relation, kể cả lưu trữ); không dùng được → từ chối `platform.custom_field.relation_unavailable`, `paths: ['custom.<key>']`.
 - Module đích tắt: trường Relation trỏ tới nó ẩn khỏi `customFields` của `platform.get_workspace_schema`, khỏi `include.custom`, lọc/sắp và ghi (như trường lưu trữ); định nghĩa và giá trị giữ nguyên, bật lại thấy nguyên.
 - Đọc: danh sách trên bảng khai `custom` nhận `include.refs` cho trường Relation active: `refs['custom.<key>'] = { id, title, hidden, missing? }` (mảng khi `multiple`). Tiêu đề đọc một câu cho mỗi bảng đích trên cả trang, dưới RLS, theo quyền truy vấn danh sách của đích; không có quyền hoặc module đích tắt → `hidden: true`, `title: null`; có quyền mà không thấy id → `missing: true`. `title` đánh dấu `pii`. `include.refs` không kèm `include.custom` vẫn trả `refs`, không trả giá trị. `contract-check`: mảnh `additionalProperties` sinh tự động của `refs` được so riêng (thêm là minor, bỏ là major).
-- Không đổi sự kiện. `tasks.revert_task_creation` gọi `ctx.references` (module `tasks` 4.6.0).
+- Không đổi sự kiện. `tasks.revert_task_creation` gọi `ctx.references` (module `tasks` 4.7.0).
+
+## C05-S19 · đổi trạng thái ngay trên dòng
+
+- `platform.get_workspace_schema` trả khối `board` cho view `list` khai `moveWith` (ADR-024 §2): `field` là cột của máy, `transitions` chỉ gồm cạnh người xem chạy được theo quyền lệnh, cấu hình hiệu lực và quyền mở form của cạnh (ADR-026 §6.3). Người chỉ xem nhận danh sách rỗng. Máy được list tham chiếu cũng tính là "được tham chiếu": cạnh có `form` của nó hiện ở trang chi tiết như máy của kanban.
+- `contract_hash`: phần admin thêm `lists` (mỗi list `moveWith`, nhận diện theo `entity` + `query` + `moveWith`) và máy được list tham chiếu vào `stateMachines`, chỉ khi có list `moveWith`; module khác giữ nguyên hash.
+- `contract-check` (#198): thêm list `moveWith` là minor; bỏ list đó, đổi `query`/`moveWith`/`entity` của nó là major; bỏ list duy nhất tham chiếu một máy là major (máy rời hợp đồng).
+- Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
 
 ## C16-S03 · đọc, lọc, sắp theo trường tự thêm
 
