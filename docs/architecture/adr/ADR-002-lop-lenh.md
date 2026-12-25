@@ -1,6 +1,7 @@
 # ADR-002 · Lớp lệnh: chạy thử, bản nháp, áp dụng, nhật ký, hoàn tác
 
-Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-014, ADR-015
+Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-014, ADR-015, ADR-026
+Sửa cho khớp code (24/12/2026, #281, PR #292): §3, §4, §8, §11, §12 và Hệ quả ghi lại phần ADR-026 §3–§5 đã duyệt và đã hiện thực ở K01-P2. Không đổi lõi; thêm quy ước bắt buộc cho module viết lệnh lồng (§8).
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-003 (workspace, quyền), ADR-004 (outbox), ADR-005 (manifest) · `overview.md` §2.5, §2.11, §4 · `prd-mvp.md` §6–8 · `CLAUDE.md` luật 1, 3, 5
 
@@ -127,7 +128,7 @@ Một lô ở cấp trên cùng = **một transaction Postgres**.
    2. Kiểm nguồn, quyền và chính sách agent (mục 6).
    3. Chạy `handler`. Handler có thể:
       - khoá bản ghi gốc (`ctx.lock`);
-      - gọi lệnh lồng của module khác qua hợp đồng công khai (`ctx.execute`, cùng transaction, không kiểm quyền lại; lệnh gọi ở cấp trên cùng chịu trách nhiệm);
+      - gọi lệnh lồng của module khác qua hợp đồng công khai (`ctx.execute`, cùng transaction, không kiểm quyền lại; lệnh gọi ở cấp trên cùng chịu trách nhiệm). Ngoại lệ: `ctx.execute(call, { checkPermission: true })` kiểm khoá quyền của lệnh lồng với actor như lệnh cấp trên cùng, thiếu thì `workspace.forbidden` và cả lô không lưu (ADR-026 §3.4). Lệnh lồng đọc được `ctx.callerModule` (module của lệnh cha; `null` ở cấp trên cùng);
       - đọc qua truy vấn công khai (`ctx.query`);
       - phát sự kiện (`ctx.emit` → outbox, ADR-004);
       - từ chối có lý do (`ctx.reject`).
@@ -164,9 +165,11 @@ Một lô ở cấp trên cùng = **một transaction Postgres**.
 
 **Dấu vân tay** = hash của:
 
-- các dòng đổi, sắp xếp theo (bảng, id, thao tác, cột → giá trị mới), **bỏ** các cột thời gian `created_at`, `updated_at`;
+- các dòng đổi, sắp xếp theo (bảng, id, thao tác, cột → giá trị mới), **bỏ** các cột thời gian `created_at`, `updated_at`, và **bỏ** các cột manifest khai `derived` (số dồn: tồn, đã thu, tổng tiền) hoặc `autoNumber` (số chứng từ) của bảng đó (ADR-026 Q2 a, §3.1, §4). Lõi tra hai cờ này từ manifest trong registry theo tên bảng;
 - loại sự kiện + bản ghi gốc;
 - các hiệu ứng ngoài.
+
+Bỏ cột `derived`/`autoNumber` khỏi dấu vân tay **không** bỏ kiểm tra nghiệp vụ. Khi duyệt, lô vẫn chạy lại trên dữ liệu mới nhất (mục 5), nên điều kiện của lệnh được kiểm lại lúc áp dụng: hết hàng để giữ, tài khoản bị khoá, chứng từ đã sang trạng thái khác thì lô bị `rejected` với mã của lệnh. Chỉ khi số dồn hoặc số cấp mới khác bản đã xem, còn mọi cột khác giữ nguyên, thì áp dụng thẳng không cần duyệt lại. Đổi một cột thường vẫn trả `needs_reapproval` như cũ.
 
 ChangeSet hết hạn sau **7 ngày** chưa duyệt (việc nền theo lịch đánh dấu `expired`).
 
@@ -231,14 +234,49 @@ Màn "nhật ký" cho chủ shop là một **truy vấn** ghép: `command_run`, 
 
 1. Lấy các lệnh của lần chạy gốc, gồm cả lệnh lồng và lệnh do luật sinh trong cùng transaction.
 2. Có lệnh nào `inverse: none` → không hoàn tác được. Admin ẩn nút "Hoàn tác" và hiện lý do.
-3. **Kiểm xung đột:** với mỗi dòng trong `audit_change` của lần chạy, giá trị **hiện tại** của các cột đã đổi phải bằng giá trị "sau" đã ghi. Khác → từ chối, kèm "đơn DH0042 đã được Lan sửa lúc 10:05". Không ghi đè.
-4. Gọi `inverse.build({ input, output, changes })` của từng lệnh **theo thứ tự ngược**, được lô lệnh ngược (`source: undo`).
+3. **Kiểm xung đột:** với mỗi dòng trong `audit_change` của lần chạy (kể cả dòng do lệnh lồng ghi), giá trị **hiện tại** của các cột đã đổi phải bằng giá trị "sau" đã ghi. Khác → từ chối, kèm "đơn DH0042 đã được Lan sửa lúc 10:05". Không ghi đè. Bỏ qua cột manifest khai `derived` (ADR-026 §3.1); lệnh ngược phải cộng trừ số chênh cho các cột này, không đặt lại giá trị trước.
+4. Gọi `inverse.build({ input, output, changes, nested })` của từng lệnh **theo thứ tự ngược**, được lô lệnh ngược (`source: undo`). Lệnh `inverse: { kind: 'caller' }` không tự dựng; xem "Lệnh lồng" bên dưới.
 5. Lô lệnh ngược chạy thử như mọi lô, hiện hộp xác nhận. Nếu sự kiện của lần chạy gốc đã gây hiệu ứng ngoài thì cảnh báo, ví dụ "tin ZNS 'đã xác nhận' đã gửi, không thu hồi được". Người bấm hoàn tác chính là người duyệt.
 6. Áp dụng. Lệnh ngược phát sự kiện thật (ví dụ `catalog.variant_price_changed`), nên website, luật và read model tự cập nhật. Lần chạy gốc được đánh dấu `undone_by_run_id`.
 
 **Lệnh ngược nằm ngoài máy trạng thái thường.** Ví dụ đưa đơn từ "Đã xác nhận" về "Mới" không phải là chuyển trạng thái người dùng được làm. Module khai báo một lệnh `internal` chỉ nhận `sources: ['undo']` (ví dụ `orders.restore_order_status`). Máy trạng thái đánh dấu chuyển nào `undoable`.
 
 Hoàn tác của hoàn tác chính là làm lại, không cần cơ chế riêng.
+
+#### Lệnh lồng khi hoàn tác (ADR-026 §3.2, đúng như code K01-P2)
+
+**Thứ tự.** Lõi duyệt **mọi** lệnh của lần chạy (cấp trên cùng và lồng) theo thứ tự bắt đầu chạy, mới nhất trước. Lệnh lồng bắt đầu sau lệnh cha, nên lệnh ngược của một lệnh lồng tự dựng luôn đứng **trước** lệnh ngược của cha trong lô, dù cha ghi dữ liệu trước hay sau khi gọi nó.
+
+**Ai dựng lệnh ngược, theo `inverse` của từng lệnh:**
+
+| `inverse` của lệnh | Lõi làm gì khi hoàn tác |
+|---|---|
+| `{ kind: 'command', build }`, ở bất kỳ độ sâu nào | Gọi `build` của chính lệnh đó, như ADR-002 gốc. Giữ nguyên hành vi C01-S05 (`tests/contract/command-undo.test.ts`, `undo.nested`) |
+| `{ kind: 'caller' }` (chỉ lệnh `visibility: 'internal'`; `defineCommand` từ chối lệnh `public`) | Không gọi gì. Lệnh gọi nó chịu trách nhiệm đảo ngược qua `nested`. Nếu nằm ở cấp trên cùng: `command.caller_at_top_level`, cả khi chạy lẫn khi hoàn tác |
+| `{ kind: 'none', reason }`, ở bất kỳ độ sâu nào | Chặn hoàn tác cả lần chạy, như cũ |
+
+**`nested`.** Mọi lệnh tự dựng (`kind: 'command'`) đều nhận `nested`: danh sách **mọi** lệnh con cháu của nó trong lần chạy, theo thứ tự chạy (cũ trước). Mỗi phần tử:
+
+| Trường | Nghĩa |
+|---|---|
+| `name` | Tên lệnh |
+| `depth` | Độ sâu **tính từ lệnh đang dựng**: con trực tiếp là 1, cháu là 2 |
+| `input`, `output` | Bản nhật ký trong `command_run_item`, **không phải** input/output đầy đủ: chỉ các trường khai trong `audit.input`/`audit.output`, chỉ giá trị vô hướng (chuỗi, số, đúng/sai, `null`), bỏ trường có tên giống dữ liệu nhạy cảm (`phone`, `address`, `token`…) theo mục 7. Mảng như dòng chứng từ không có ở đây |
+| `changes` | Các dòng **chính lệnh đó** ghi (từ `audit_change`), không gồm dòng của con cháu nó |
+
+`nested` gồm cả con cháu kiểu `command` (lõi đã tự đảo) và kiểu `caller`. Danh sách này là thông tin, không phải danh sách việc phải đảo.
+
+**Rủi ro đảo hai lần.** Nếu `build` của cha dựng lệnh đảo cho một mục `nested` mà lệnh đó là kiểu `command`, lõi cũng đã dựng lệnh đảo của chính nó: cùng một thay đổi bị đảo hai lần (số tồn trừ hai lần, hoặc lần xoá thứ hai lỗi vì dòng đã mất). Ví dụ: `orders` gọi lồng lệnh công khai `contacts.create_contact` rồi trong `build` tự gọi `contacts.revert_contact_creation`. Lệnh công khai không thể là `caller`, nên lõi vẫn tự đảo nó. Thêm một bẫy về thứ tự: lõi đảo `create_contact` **trước** lệnh ngược của `orders`, tức xoá liên hệ khi đơn còn trỏ tới, nên lần hoàn tác bị chặn (`contacts.contact_in_use`, hoặc `command.reference_conflict` từ khoá ngoại).
+
+**Quy tắc cho module viết lệnh lồng (bắt buộc từ K01-S04 trở đi):**
+
+1. Trong `build`, chỉ dựng lệnh đảo cho mục `nested` có `depth: 1` mà lệnh đó khai `inverse: caller`. Bỏ qua mọi mục kiểu `command` (lõi đã đảo) và mục sâu hơn.
+2. Lệnh `caller` không gọi lồng lệnh `caller` khác. K01 không cần chuỗi này; cần thì hỏi Tech Lead trước khi code.
+3. `build` trả lệnh ngược `internal`, `sources: ['undo']` của **chính module** (ví dụ `orders.revert_confirmation`); lệnh đó gọi lồng lệnh đảo của con (ví dụ `inventory.move_stock` với số chênh ngược) theo thứ tự nó tự quyết. Không trả lệnh `caller` ở cấp trên cùng (bị `command.caller_at_top_level`). Người hoàn tác vì vậy chỉ cần quyền của module chứng từ.
+4. Muốn gọi một việc của module khác và **tự quyết thứ tự đảo** (cha ghi dữ liệu trỏ tới thứ con tạo, như đơn trỏ tới liên hệ mới), module đích phải có một lệnh `internal` khai `inverse: caller` cho việc đó (cùng khoá quyền với lệnh công khai tương ứng; gọi kèm `checkPermission: true` khi thay mặt người dùng; vẫn khai `sources` ít nhất một phần tử vì schema đòi, ví dụ `['undo']`, dù lệnh chỉ được gọi lồng) và một lệnh đảo `internal`, `sources: ['undo']`. Không gọi lồng lệnh công khai kiểu `command` rồi tự đảo nó.
+5. Gọi lồng lệnh kiểu `command` và để lõi tự đảo chỉ đúng khi dữ liệu của cha không phụ thuộc vào thứ con tạo, và lệnh ngược của cha không cần thứ đó còn tồn tại (vì con được đảo trước).
+6. Lệnh `caller` phải khai trong `audit.input`/`audit.output` đủ trường vô hướng mà cha cần để dựng lệnh đảo (ví dụ id biến thể, số chênh). Thứ không nằm được trong trường vô hướng thì dựng từ `changes`.
+7. Test tích hợp của lệnh cha phải hoàn tác thật trên Postgres và kiểm số cuối (không trừ hai lần) và thứ tự khoá ngoại.
 
 **Agent đề xuất hoàn tác được** ("hoàn tác thay đổi giá lúc nãy"). Kết quả là một bản nháp như mọi bản nháp khác.
 
@@ -287,6 +325,7 @@ Cách xử lý:
 - `ctx.reject(code, details)` → lỗi nghiệp vụ có kiểu. `code` là khoá chữ trong `copy/vi.md` (ví dụ `orders.cannot_cancel_delivered`), nên admin và agent nói lại cùng một câu.
 - Lỗi đầu vào → trả đường dẫn trường lỗi từ zod.
 - Lỗi hệ thống → `failed`, có mã trace, không lộ chi tiết nội bộ.
+- Mã thêm ở K01-P2 (ADR-026): lõi ném `command.caller_at_top_level` (lệnh `caller` chạy hoặc được hoàn tác ở cấp trên cùng), `command.invalid_series`, `command.invalid_prefix` (`ctx.nextNumber` sai dãy hoặc tiền tố); hàm SDK `checkDocRefSource` (module tự gọi) ném `command.invalid_source` (`source` không thuộc `callerModule`). Đều là lỗi của module viết sai, không phải lỗi người dùng gây ra; xem `module-manifest.md` §3.6.
 
 ### 12. Phác thảo TypeScript (hợp đồng, không phải code chạy được)
 
@@ -319,8 +358,15 @@ interface RowChange {
 
 interface CommandCall { ref?: string; name: CommandName; input: unknown }  // input có thể chứa { $ref: 'c1.productId' }
 
+interface NestedRun {                                // ADR-026 §3.2; xem mục 8 "Lệnh lồng khi hoàn tác"
+  name: CommandName; depth: number;                   // depth tính từ lệnh đang dựng (con = 1)
+  input: unknown; output: unknown;                    // bản nhật ký: trường vô hướng khai trong audit
+  changes: RowChange[];                               // dòng chính lệnh đó ghi
+}
+
 type InverseSpec<I, O> =
-  | { kind: 'command'; build(a: { input: I; output: O; changes: RowChange[] }): CommandCall[] }
+  | { kind: 'command'; build(a: { input: I; output: O; changes: RowChange[]; nested: NestedRun[] }): CommandCall[] }
+  | { kind: 'caller' }                                // chỉ lệnh internal; lệnh gọi nó dựng lệnh đảo (ADR-026 §3.2)
   | { kind: 'none'; reason: string };                 // khoá chữ giải thích cho chủ shop
 
 interface ExternalEffectDecl { connector: string; action: string; costly: boolean }
@@ -351,7 +397,10 @@ interface CommandContext {
   now(): Date;
   lock(ref: AggregateRef): Promise<void>;             // SELECT … FOR UPDATE bản ghi gốc
   emit<E extends EventName>(type: E, payload: EventPayload<E>, aggregate: AggregateRef): void;
-  execute<I2, O2>(cmd: CommandContract<I2, O2>, input: I2): Promise<O2>;  // lệnh lồng, cùng transaction
+  readonly callerModule: ModuleId | null;             // module của lệnh cha; null ở cấp trên cùng (ADR-026 §5)
+  execute<I2, O2>(cmd: CommandContract<I2, O2>, input: I2,
+    options?: { checkPermission?: boolean }): Promise<O2>;  // lệnh lồng, cùng transaction; ADR-026 §3.4
+  nextNumber(series: `${ModuleId}.${string}`, options: { prefix: string }): Promise<string>;  // ADR-026 §4
   query<I2, O2>(q: QueryContract<I2, O2>, input: I2): Promise<O2>;         // đọc trong cùng transaction
   reject(code: string, details?: Record<string, unknown>): never;
 }
@@ -408,7 +457,7 @@ declare function defineCommand<I, O>(def: CommandDef<I, O>): CommandContract<I, 
   - agent không có đường áp dụng;
   - database chặn mọi lần ghi ngoài Lớp lệnh;
   - bản đã duyệt mà lệch thì phải duyệt lại.
-- Đôi khi bạn sẽ thấy "dữ liệu đã thay đổi, xem lại bản nháp", ví dụ khi khách vừa đặt mua làm tồn kho đổi. Đó là cố ý.
+- Đôi khi bạn sẽ thấy "dữ liệu đã thay đổi, xem lại bản nháp", ví dụ khi có người vừa sửa giá. Đó là cố ý. Riêng số dồn (tồn, đã thu, tổng tiền) và số chứng từ do máy cấp thì không bắt duyệt lại; nếu không còn đủ hàng thì lần duyệt bị từ chối kèm lý do (ADR-026 Q2).
 - Hoàn tác không phải lúc nào cũng được: bị từ chối nếu ai đó đã sửa tiếp, và không áp dụng cho thao tác gọi ra ngoài. Lý do luôn hiện rõ.
 - M5, M6, M12 đo được trực tiếp từ `command_run` (nguồn agent, người duyệt) và `changeset` (duyệt nguyên, bị thay, bị bỏ).
 
