@@ -974,6 +974,8 @@ export function WorkspaceApp({
                         icon={module?.icon}
                         key={`${context.workspace.id}/${entity}`}
                         workspaceId={context.workspace.id}
+                        owner={overview?.email ?? ''}
+                        extraColumns={detail?.columns}
                         view={view}
                         memories={listMemories.current}
                         onOpen={
