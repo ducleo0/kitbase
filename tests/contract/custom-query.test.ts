@@ -923,9 +923,9 @@ describe('performance on the ADR-009 fixture (AC4, ADR-025 §7.3)', () => {
           select ${ws}::uuid, gen_random_uuid(), 'bench' || lpad(i::text,6,'0'), 1, now(), now(),
             (select jsonb_object_agg('t' || lpad(k::text,2,'0'),
                 case when k = 1 then 'nhom' || (i % 10)::text
-                  else (array['Anh','Ánh','Ấn','Dũng','Duy','Đặng'])[1 + (i * k) % 6] || ' ' || ((i * 7919 + k) % 9973)::text end)
+                  else (array['Anh','Ánh','Ấn','Dũng','Duy','Đặng'])[1 + (i * k) % 6] || ' ' || ((i::bigint * 7919 + k) % 9973)::text end)
               from generate_series(1,10) k)
-            || (select jsonb_object_agg('n' || lpad(k::text,2,'0'), round(((i * 104729 + k * 13) % 2000000 - 1000000) / 100.0, 2))
+            || (select jsonb_object_agg('n' || lpad(k::text,2,'0'), round(((i::bigint * 104729 + k * 13) % 2000000 - 1000000) / 100.0, 2))
               from generate_series(1,10) k)
           from generate_series(1,50000) i`.execute(tx);
     });
