@@ -3,7 +3,7 @@ CREATE TABLE ticket_sample.ticket (
   workspace_id uuid NOT NULL REFERENCES identity.workspace(id),
   id uuid NOT NULL,
   title text NOT NULL CHECK (title <> ''),
-  state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'sent', 'done', 'void')),
+  state text NOT NULL DEFAULT 'open' CHECK (state = 'open' OR state = 'sent' OR state = 'done' OR state = 'void'),
   carrier text,
   tracking text,
   void_reason text,

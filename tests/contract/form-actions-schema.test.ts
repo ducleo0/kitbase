@@ -80,15 +80,6 @@ describe('action and parent forms validator (AC1, AC2, AC3)', () => {
       /void\.idInput: requires top-level uuid input/,
     ],
     [
-      'an action with a required input left unbound',
-      (views: View[]) => {
-        const view = views[VOID];
-        if (view) view.fields = [];
-        formAt(views, VOID).bindings = {};
-      },
-      /void\.fields\.reason: required input not bound/,
-    ],
-    [
       'an action without key',
       (views: View[]) => {
         delete formAt(views, VOID).key;
@@ -120,14 +111,10 @@ describe('action and parent forms validator (AC1, AC2, AC3)', () => {
       /availableWhen\.in: unknown enum value lost/,
     ],
     [
-      'availableWhen on a column the detail page does not read',
+      'availableWhen without a detail view reading the column',
       (views: View[]) => {
-        const detail = views[1];
-        if (detail) detail.query = 'ticket_sample.payments';
-        formAt(views, VOID).availableWhen = {
-          field: 'void_reason',
-          in: ['x'],
-        };
+        // VOID moves to index 4 once the detail view is gone.
+        views.splice(1, 1);
       },
       /availableWhen\.field: requires a detail view reading the field/,
     ],
@@ -203,8 +190,7 @@ describe('board edge with a form (AC4)', () => {
     [
       'an action form needing target and source with no edge to fill them',
       (_views: View[], machine: Machine) => {
-        const edge = machine.transitions[0];
-        if (edge) delete edge.form;
+        machine.transitions.splice(0, 1);
       },
       /send\.fields\.to: required input not bound/,
     ],

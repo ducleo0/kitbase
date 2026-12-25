@@ -404,6 +404,10 @@ test('K01-P4 AC3: a parent form fills the parent id, hides it and returns with u
     input: { count: 12, ticketId: id(2) },
   });
   await expectNoOverflow(page);
+  // Without its parent the form does not open as a plain create form.
+  await page.goto(`/w/${workspaceId}/collections/ticket_sample.payment/new`);
+  await expect(page.getByText(vi['admin.denied'])).toBeVisible();
+  await expect(page.locator('#record-field-amount')).toHaveCount(0);
 });
 
 test('K01-P4 AC6: a reader gets no action or parent form', async ({ page }) => {

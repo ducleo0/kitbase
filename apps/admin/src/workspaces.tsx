@@ -791,11 +791,13 @@ export function WorkspaceApp({
                       entry.kind === 'kanban' &&
                       entry.board !== undefined,
                   );
+                  // A form with `parent` only opens from its parent's page.
                   const forms = module?.views.filter(
                     (entry) =>
                       entry.entity === entity &&
                       entry.kind === 'form' &&
-                      entry.form !== undefined,
+                      entry.form !== undefined &&
+                      entry.form.parent === undefined,
                   );
                   const pickForm = (mode: string, key: string | undefined) =>
                     forms?.find(
