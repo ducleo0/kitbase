@@ -298,12 +298,23 @@ function formBreaks(
   after: JsonObject | undefined,
 ): boolean {
   if (!after) return true;
+  // A label is copy, not contract; `parent` stays in the target (§6.6).
   const target = (form: JsonObject) =>
-    without(form, 'fields', 'bindings', 'lines', 'quote');
+    without(
+      form,
+      'fields',
+      'bindings',
+      'lines',
+      'quote',
+      'availableWhen',
+      'labelKey',
+    );
   if (!same(target(before), target(after))) return true;
-  // ADR-026 §6.6: adding `quote` is minor; changing or removing it breaks.
-  if (before.quote !== undefined && !same(before.quote, after.quote))
-    return true;
+  // ADR-026 §6.6: adding `quote` or `availableWhen` is minor; changing or
+  // removing one that was there breaks.
+  for (const key of ['quote', 'availableWhen'])
+    if (before[key] !== undefined && !same(before[key], after[key]))
+      return true;
   if (linesBreak(before.lines, after.lines)) return true;
   return fieldsBreak(before, after);
 }
