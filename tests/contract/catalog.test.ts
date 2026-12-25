@@ -581,11 +581,15 @@ describe('K01-S01 products', () => {
       'AT-01',
       'QJ-02',
     ]);
-    // The database refuses a second spelling even past the command check.
+    // The database refuses a second spelling even past the command check
+    // (triggers off so the write guard does not answer first).
     await expect(
-      sql`update catalog.variant set sku = 'at-01', sku_key = 'at-01' where workspace_id = ${id} and product_id = ${other.productId}`.execute(
-        admin,
-      ),
+      admin.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        await sql`update catalog.variant set sku = 'at-01', sku_key = 'at-01' where workspace_id = ${id} and product_id = ${other.productId}`.execute(
+          tx,
+        );
+      }),
     ).rejects.toMatchObject({
       code: '23505',
       constraint: 'variant_workspace_id_sku_key_key',
