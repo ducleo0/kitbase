@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { z } from 'zod';
 import {
   BoolValue,
@@ -11,11 +19,28 @@ import {
   formatWholeNumber,
   parseWholeNumber,
   NavIcon,
+  FieldKindIcon,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
+import {
+  clampWidth,
+  columnWidth,
+  emptyPrefs,
+  loadPrefs,
+  moveField,
+  prefsKey,
+  resolveColumns,
+  savePrefs,
+  type GridPrefs,
+} from './grid-prefs.js';
+import {
+  decodeListUrl,
+  encodeListUrl,
+  type UrlDefinition,
+} from './list-url.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type Column = NonNullable<View['columns']>[number];
@@ -218,8 +243,44 @@ const output = z.object({
   ),
 });
 
+/** Chip text for a condition read back from the URL (labels are not in the URL). */
+function urlLabel(field: Filter, condition: Condition): string {
+  const chip = (value: string) =>
+    fill(vi['admin.filter_chip'], {
+      field: adminLabel(field.labelKey),
+      value,
+    });
+  if (condition.me) return vi['admin.mine'];
+  if (condition.isNull !== undefined)
+    return chip(
+      vi[condition.isNull ? 'admin.filter_empty' : 'admin.filter_not_empty'],
+    );
+  if (field.kind === 'enum' && typeof condition.eq === 'string')
+    return adminLabel(field.enumLabels?.[condition.eq]);
+  if (field.kind === 'bool' && typeof condition.eq === 'boolean')
+    return chip(vi[condition.eq ? 'admin.bool_yes' : 'admin.bool_no']);
+  if (isNumberKind(field.kind) && typeof condition.eq === 'number')
+    return chip(
+      field.kind === 'money'
+        ? formatMoney(condition.eq)
+        : formatWholeNumber(condition.eq),
+    );
+  return adminLabel(field.labelKey);
+}
+const urlDefinition = (view: View): UrlDefinition => ({
+  namedFilters: Object.keys(view.namedFilters ?? {}),
+  filters: (view.filters ?? []).map((item) => ({
+    field: item.field,
+    kind: item.kind,
+    ...(item.enumLabels ? { enumValues: Object.keys(item.enumLabels) } : {}),
+  })),
+  sorts: (view.sorts ?? []).map((item) => item.field),
+});
+
 export function CollectionList({
   workspaceId,
+  owner,
+  extraColumns,
   view,
   memories,
   icon,
@@ -228,6 +289,10 @@ export function CollectionList({
   onBoard,
 }: {
   workspaceId: string;
+  /** Person key for the browser-only column settings (ADR-024 §4). */
+  owner: string;
+  /** Detail-view columns; those missing from the list start hidden (T17). */
+  extraColumns?: Column[] | undefined;
   view: View;
   icon?: ModuleIconName | undefined;
   memories: Map<string, ListMemory>;
@@ -247,13 +312,41 @@ export function CollectionList({
         loaded: false,
       },
   );
+  // T3: a URL that carries view, filters or sort wins over the remembered list.
+  const fromUrl = useMemo(
+    () => decodeListUrl(window.location.search, urlDefinition(view)),
+    [],
+  );
   const [search, setSearch] = useState(memory.search);
-  const [filter, setFilter] = useState(memory.filter ?? {});
-  const [filterLabels, setFilterLabels] = useState(memory.filterLabels ?? {});
-  const [namedFilter, setNamedFilter] = useState(memory.namedFilter ?? '');
+  const [filter, setFilter] = useState<Record<string, Condition>>(
+    fromUrl ? fromUrl.filter : (memory.filter ?? {}),
+  );
+  const [filterLabels, setFilterLabels] = useState<Record<string, string>>(
+    fromUrl
+      ? Object.fromEntries(
+          Object.entries(fromUrl.filter).flatMap(([field, condition]) => {
+            const spec = (view.filters ?? []).find(
+              (item) => item.field === field,
+            );
+            return spec ? [[field, urlLabel(spec, condition)]] : [];
+          }),
+        )
+      : (memory.filterLabels ?? {}),
+  );
+  const [namedFilter, setNamedFilter] = useState(
+    fromUrl ? fromUrl.namedFilter : (memory.namedFilter ?? ''),
+  );
+  const [viewMenu, setViewMenu] = useState(false);
+  const storageKey = prefsKey(owner, workspaceId, view.entity);
+  const [prefs, setPrefs] = useState<GridPrefs>(() => loadPrefs(storageKey));
+  const [columnMenu, setColumnMenu] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const dragging = useRef<string | undefined>(undefined);
   const [picker, setPicker] = useState<Filter>();
   const [numberFilter, setNumberFilter] = useState<Filter>();
-  const [sort, setSort] = useState<Sort | undefined>(memory.sort);
+  const [sort, setSort] = useState<Sort | undefined>(
+    fromUrl ? fromUrl.sort : memory.sort,
+  );
   // '' lists every sortable field; a field name comes from its column title.
   const [sortPicker, setSortPicker] = useState<string>();
   const [choices, setChoices] = useState<{ id: string; label: string }[]>([]);
@@ -280,9 +373,58 @@ export function CollectionList({
         vi[value.dir === 'asc' ? 'admin.sort_asc' : 'admin.sort_desc'],
       );
   const controller = useRef<AbortController | null>(null);
-  const columns = (view.columns ?? []).slice(0, 6);
-  const title =
-    columns.find((column) => column.field === view.titleField) ?? columns[0];
+  const resolved = resolveColumns(
+    view.columns ?? [],
+    extraColumns ?? [],
+    view.titleField,
+    prefs,
+  );
+  const columns = resolved.visible;
+  const title = resolved.all[0];
+  const changePrefs = (next: GridPrefs) => {
+    setPrefs(next);
+    savePrefs(storageKey, next);
+  };
+  const widthOf = (column: Column) =>
+    columnWidth(prefs, column.field, column === title);
+  const setWidth = (column: Column, value: number) => {
+    changePrefs({
+      ...prefs,
+      widths: { ...prefs.widths, [column.field]: clampWidth(value) },
+    });
+  };
+  const reorder = (field: string, delta: number) => {
+    const names = resolved.all.map((item) => item.field);
+    const next = moveField(names, field, delta);
+    if (next === names) return;
+    changePrefs({ ...prefs, order: next.slice(1) });
+    const column = resolved.all.find((item) => item.field === field);
+    setAnnounce(
+      fill(vi['admin.column_moved'], {
+        name: adminLabel(column?.labelKey),
+        n: String(next.indexOf(field) + 1),
+      }),
+    );
+  };
+  const toggleColumn = (field: string) => {
+    const hidden = new Set(
+      resolved.all
+        .filter((item) => resolved.isHidden(item.field))
+        .map((item) => item.field),
+    );
+    if (!hidden.delete(field)) hidden.add(field);
+    changePrefs({ ...prefs, hidden: [...hidden] });
+  };
+  const countText = !memory.loaded
+    ? '…'
+    : memory.total?.capped
+      ? '10.000+'
+      : String(memory.total?.value ?? memory.rows.length);
+  const gridStyle = {
+    '--grid-cols': columns
+      .map((column) => `${String(widthOf(column))}px`)
+      .join(' '),
+  } as CSSProperties;
   async function load(term: string, append = false) {
     const { filter, filterLabels, namedFilter, sort } = criteria.current;
     controller.current?.abort();
@@ -368,6 +510,17 @@ export function CollectionList({
     return undefined;
     // A view is mounted with a stable workspace/entity key.
   }, [search, filter, namedFilter, sort]);
+  useEffect(() => {
+    const text = encodeListUrl(
+      { namedFilter, filter, sort },
+      urlDefinition(view),
+    );
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${text ? `?${text}` : ''}`,
+    );
+  }, [filter, namedFilter, sort]);
   useEffect(() => {
     if (!picker) return;
     const active = new AbortController();
@@ -548,6 +701,163 @@ export function CollectionList({
           </Button>
         )}
       </div>
+      <div
+        className="collection-viewbar"
+        aria-label={vi['admin.views']}
+        role="group"
+      >
+        {Object.keys(view.namedFilters ?? {}).length ? (
+          <Button
+            aria-haspopup="menu"
+            onClick={() => {
+              setViewMenu(true);
+            }}
+          >
+            {namedFilter
+              ? adminLabel(view.namedFilters?.[namedFilter]?.labelKey)
+              : vi['admin.all']}
+            <span className="collection-count">{countText}</span>
+          </Button>
+        ) : (
+          <span className="collection-view-text">
+            {vi['admin.all']}
+            <span className="collection-count">{countText}</span>
+          </span>
+        )}
+        <Button
+          className="grid-only"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setColumnMenu(true);
+          }}
+        >
+          {vi['admin.columns']}
+        </Button>
+      </div>
+      {viewMenu && (
+        <Menu
+          label={vi['admin.views']}
+          onClose={() => {
+            setViewMenu(false);
+          }}
+        >
+          {[
+            ['', vi['admin.all']] as const,
+            ...Object.entries(view.namedFilters ?? {}).map(
+              ([key, value]) => [key, adminLabel(value.labelKey)] as const,
+            ),
+          ].map(([key, label]) => (
+            <Button
+              key={key}
+              role="menuitemradio"
+              aria-checked={namedFilter === key}
+              onClick={() => {
+                setNamedFilter(key);
+                setViewMenu(false);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </Menu>
+      )}
+      {columnMenu && (
+        <Dialog
+          title={vi['admin.columns_title']}
+          onClose={() => {
+            setColumnMenu(false);
+          }}
+        >
+          <p>{vi['admin.columns_hint']}</p>
+          <ul className="column-menu">
+            {resolved.all.map((column, index) => {
+              const name = adminLabel(column.labelKey);
+              return (
+                <li
+                  key={column.field}
+                  draggable={index > 0}
+                  onDragStart={() => {
+                    dragging.current = column.field;
+                  }}
+                  onDragOver={(event) => {
+                    if (index > 0) event.preventDefault();
+                  }}
+                  onDrop={() => {
+                    const from = resolved.all.findIndex(
+                      (item) => item.field === dragging.current,
+                    );
+                    if (
+                      dragging.current &&
+                      from > 0 &&
+                      index > 0 &&
+                      from !== index
+                    )
+                      reorder(dragging.current, index - from);
+                    dragging.current = undefined;
+                  }}
+                >
+                  {index > 0 ? (
+                    <button
+                      type="button"
+                      className="column-handle"
+                      aria-label={fill(vi['admin.column_drag'], { name })}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'ArrowUp' ||
+                          event.key === 'ArrowDown'
+                        ) {
+                          event.preventDefault();
+                          reorder(
+                            column.field,
+                            event.key === 'ArrowUp' ? -1 : 1,
+                          );
+                        }
+                      }}
+                    >
+                      ⋮⋮
+                    </button>
+                  ) : (
+                    <span className="column-handle" aria-hidden="true" />
+                  )}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!resolved.isHidden(column.field)}
+                      disabled={index === 0}
+                      onChange={() => {
+                        toggleColumn(column.field);
+                      }}
+                    />
+                    <FieldKindIcon kind={column.kind} />
+                    {name}
+                    {index === 0 && (
+                      <small> ({vi['admin.column_fixed']})</small>
+                    )}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="visually-hidden" role="status" aria-live="polite">
+            {announce}
+          </p>
+          <Button
+            onClick={() => {
+              changePrefs(emptyPrefs());
+              setAnnounce('');
+            }}
+          >
+            {vi['admin.columns_reset']}
+          </Button>
+          <Button
+            onClick={() => {
+              setColumnMenu(false);
+            }}
+          >
+            {vi['common.close']}
+          </Button>
+        </Dialog>
+      )}
       <div className="collection-tools">
         {view.search && (
           <label>
@@ -582,23 +892,6 @@ export function CollectionList({
         Object.keys(view.namedFilters ?? {}).length
       ) && (
         <div className="collection-filters" aria-label={vi['admin.filter']}>
-          <Button
-            aria-pressed={!namedFilter && !Object.keys(filter).length}
-            onClick={clear}
-          >
-            {vi['admin.all']}
-          </Button>
-          {Object.entries(view.namedFilters ?? {}).map(([key, value]) => (
-            <Button
-              key={key}
-              aria-pressed={namedFilter === key}
-              onClick={() => {
-                setNamedFilter(namedFilter === key ? '' : key);
-              }}
-            >
-              {adminLabel(value.labelKey)}
-            </Button>
-          ))}
           {(view.filters ?? []).map((field) =>
             field.kind === 'enum' ? (
               Object.entries(field.enumLabels ?? {}).map(([value, label]) => (
@@ -822,12 +1115,7 @@ export function CollectionList({
         )}
         {memory.loaded && (
           <p aria-live="polite">
-            {vi['admin.count'].replace(
-              '{count}',
-              memory.total?.capped
-                ? '10.000+'
-                : String(memory.total?.value ?? memory.rows.length),
-            )}
+            {vi['admin.count'].replace('{count}', countText)}
           </p>
         )}
         {memory.loaded && !memory.rows.length && !busy && !error && (
@@ -870,79 +1158,144 @@ export function CollectionList({
         )}
         {!!memory.rows.length && (
           <>
-            <div className="collection-table-head">
-              {columns.map((column) => (
-                <span
-                  key={column.field}
-                  className={
-                    isNumberKind(column.kind) ? 'collection-number' : undefined
-                  }
-                >
-                  {sorts.some((item) => item.field === column.field) ? (
-                    // T14: only `sorts` columns open the sort menu.
-                    <button
-                      type="button"
-                      className="collection-head-button"
-                      aria-haspopup="menu"
-                      onClick={() => {
-                        setSortPicker(column.field);
-                      }}
-                    >
-                      {adminLabel(column.labelKey)}
-                    </button>
-                  ) : (
-                    <span aria-hidden="true">
-                      {adminLabel(column.labelKey)}
-                    </span>
-                  )}
-                </span>
-              ))}
-            </div>
-            <div className="collection-rows">
-              {memory.rows.map((row, index) => (
-                <button
-                  className="collection-row"
-                  key={typeof row.id === 'string' ? row.id : index}
-                  onClick={() => {
-                    inDetail.current = true;
-                    state.current.scroll = window.scrollY;
-                    if (onOpen && typeof row.id === 'string') {
-                      onOpen(row.id);
-                      return;
+            <div className="collection-grid" style={gridStyle}>
+              <div className="collection-table-head">
+                {columns.map((column) => (
+                  <span
+                    key={column.field}
+                    className={
+                      isNumberKind(column.kind)
+                        ? 'collection-number'
+                        : undefined
                     }
-                    setSelected(row);
-                    window.scrollTo(0, 0);
-                  }}
-                >
-                  {columns.map((column) => (
-                    <span
-                      key={column.field}
-                      className={
-                        column === title
-                          ? 'collection-title'
-                          : column.kind === 'enum'
-                            ? 'collection-choice'
-                            : isNumberKind(column.kind)
-                              ? 'collection-number'
-                              : undefined
-                      }
-                    >
-                      <AdminValue column={column} row={row} />
-                    </span>
-                  ))}
-                  {z
-                    .array(z.string())
-                    .safeParse(row.matches)
-                    .data?.map((key) => (
-                      <span
-                        className="collection-choice collection-mark"
-                        key={key}
+                  >
+                    <FieldKindIcon kind={column.kind} />
+                    {sorts.some((item) => item.field === column.field) ? (
+                      // T14: only `sorts` columns open the sort menu.
+                      <button
+                        type="button"
+                        className="collection-head-button"
+                        aria-haspopup="menu"
+                        onClick={() => {
+                          setSortPicker(column.field);
+                        }}
                       >
-                        ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
+                        {adminLabel(column.labelKey)}
+                      </button>
+                    ) : (
+                      <span aria-hidden="true">
+                        {adminLabel(column.labelKey)}
+                      </span>
+                    )}
+                    <span
+                      className="column-resize"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={fill(vi['admin.resize_column'], {
+                        field: adminLabel(column.labelKey),
+                      })}
+                      aria-valuenow={widthOf(column)}
+                      aria-valuemin={80}
+                      aria-valuemax={640}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'ArrowLeft' ||
+                          event.key === 'ArrowRight'
+                        ) {
+                          event.preventDefault();
+                          setWidth(
+                            column,
+                            widthOf(column) +
+                              (event.key === 'ArrowLeft' ? -16 : 16),
+                          );
+                        }
+                      }}
+                      onPointerDown={(event) => {
+                        event.preventDefault();
+                        const handle = event.currentTarget;
+                        handle.setPointerCapture(event.pointerId);
+                        const startX = event.clientX;
+                        const start = widthOf(column);
+                        const grid =
+                          handle.closest<HTMLElement>('.collection-grid');
+                        const template = (width: number) =>
+                          columns
+                            .map((item) =>
+                              item === column
+                                ? `${String(clampWidth(width))}px`
+                                : `${String(widthOf(item))}px`,
+                            )
+                            .join(' ');
+                        const move = (next: PointerEvent) => {
+                          grid?.style.setProperty(
+                            '--grid-cols',
+                            template(start + next.clientX - startX),
+                          );
+                        };
+                        const up = (next: PointerEvent) => {
+                          handle.removeEventListener('pointermove', move);
+                          handle.removeEventListener('pointerup', up);
+                          const width = start + next.clientX - startX;
+                          grid?.style.setProperty(
+                            '--grid-cols',
+                            template(width),
+                          );
+                          setWidth(column, width);
+                        };
+                        handle.addEventListener('pointermove', move);
+                        handle.addEventListener('pointerup', up);
+                      }}
+                    />
+                  </span>
+                ))}
+              </div>
+              <div className="collection-rows">
+                {memory.rows.map((row, index) => (
+                  <button
+                    className="collection-row"
+                    key={typeof row.id === 'string' ? row.id : index}
+                    onClick={() => {
+                      inDetail.current = true;
+                      state.current.scroll = window.scrollY;
+                      if (onOpen && typeof row.id === 'string') {
+                        onOpen(row.id);
+                        return;
+                      }
+                      setSelected(row);
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    {columns.map((column) => (
+                      <span
+                        key={column.field}
+                        className={
+                          column === title
+                            ? 'collection-title'
+                            : column.kind === 'enum'
+                              ? 'collection-choice'
+                              : isNumberKind(column.kind)
+                                ? 'collection-number'
+                                : undefined
+                        }
+                      >
+                        <AdminValue column={column} row={row} />
                       </span>
                     ))}
-                </button>
-              ))}
+                    {z
+                      .array(z.string())
+                      .safeParse(row.matches)
+                      .data?.map((key) => (
+                        <span
+                          className="collection-choice collection-mark"
+                          key={key}
+                        >
+                          ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
+                        </span>
+                      ))}
+                  </button>
+                ))}
+              </div>
             </div>
           </>
         )}

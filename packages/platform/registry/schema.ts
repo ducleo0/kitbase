@@ -113,6 +113,97 @@ function documentFormMetadata(
       : {}),
   };
 }
+/** Whether the actor sees a view: its permission, query and command (and line query on edit). */
+function viewVisible(
+  module: ModuleManifest,
+  view: View,
+  allowed: (permission: string) => boolean,
+) {
+  return (
+    allowed(view.permission) &&
+    (!view.query ||
+      module.queries.some(
+        (query) => query.name === view.query && allowed(query.permission),
+      )) &&
+    (!view.command ||
+      module.commands.some(
+        (command) =>
+          command.name === view.command && allowed(command.permission),
+      )) &&
+    // An edit form with lines loads them with the line query.
+    (view.form?.mode !== 'edit' ||
+      !view.form.lines ||
+      module.queries.some(
+        (query) =>
+          query.name === view.form?.lines?.query && allowed(query.permission),
+      ))
+  );
+}
+/** ADR-026 §6.3: the action form with `key` on `entity`, when the actor sees it. */
+const visibleActionForm = (
+  module: ModuleManifest,
+  entity: string,
+  key: string,
+  allowed: (permission: string) => boolean,
+) =>
+  (module.admin?.views ?? []).find(
+    (view) =>
+      view.kind === 'form' &&
+      view.entity === entity &&
+      view.form?.mode === 'action' &&
+      view.form.key === key &&
+      viewVisible(module, view, allowed),
+  );
+/** Machines boards move with, by name: only those are contract (ADR-019 §6). */
+function boardMachines(module: ModuleManifest) {
+  return (module.admin?.views ?? []).flatMap((view) => {
+    const name =
+      view.kind === 'kanban' && view.moveWith?.startsWith('stateMachine:')
+        ? view.moveWith.slice('stateMachine:'.length)
+        : undefined;
+    const machine = stateMachineSchema.safeParse(
+      name ? module.stateMachines?.[name] : undefined,
+    );
+    return name && machine.success && machine.data.entity === view.entity
+      ? [{ name, machine: machine.data }]
+      : [];
+  });
+}
+/**
+ * ADR-026 §6.3: enabled edges that open an action form, for the detail page;
+ * undefined when no edge names the form. An empty list (every edge switched
+ * off) hides the button: the admin cannot fill the target and source inputs.
+ * The command is the form's own, so its permission is already checked.
+ */
+function actionTransitions(
+  module: ModuleManifest,
+  view: View,
+  config: Readonly<Record<string, unknown>> | undefined,
+) {
+  const key = view.form?.key;
+  if (view.form?.mode !== 'action' || !key) return undefined;
+  const machines = boardMachines(module).filter(
+    ({ machine }) =>
+      machine.entity === view.entity &&
+      machine.transitions.some((transition) => transition.form === key),
+  );
+  if (!machines.length) return undefined;
+  return machines.flatMap(({ name, machine }) =>
+    machine.transitions
+      .filter(
+        (transition) =>
+          transition.form === key &&
+          transitionEnabled(transition, name, config),
+      )
+      .map((transition) => ({
+        field: machine.field,
+        from: transition.from,
+        to: transition.to,
+        toInput: transition.toInput,
+        expectedFromInput: transition.expectedFromInput,
+      })),
+  );
+}
 /**
  * Board columns in enum order and the transitions this actor may run now:
  * command permitted and optional switch on (ADR-019 §2). A reader keeps the
@@ -150,7 +241,16 @@ function boardMetadata(
                   (command) =>
                     command.name === transition.command &&
                     allowed(command.permission),
-                ),
+                ) &&
+                // ADR-026 §6.3: an edge whose form the actor cannot open
+                // cannot be moved along either.
+                (transition.form === undefined ||
+                  !!visibleActionForm(
+                    module,
+                    view.entity,
+                    transition.form,
+                    allowed,
+                  )),
             )
             .map((transition) => ({
               from: transition.from,
@@ -159,6 +259,9 @@ function boardMetadata(
               idInput: transition.idInput,
               toInput: transition.toInput,
               expectedFromInput: transition.expectedFromInput,
+              ...(transition.form === undefined
+                ? {}
+                : { form: transition.form }),
             }))
         : [],
   };
@@ -240,27 +343,7 @@ export function workspaceSchema(
     labelKey: module.labelKey,
     ...(module.admin?.icon === undefined ? {} : { icon: module.admin.icon }),
     views: (module.admin?.views ?? [])
-      .filter(
-        (view) =>
-          allowed(view.permission) &&
-          (!view.query ||
-            module.queries.some(
-              (query) => query.name === view.query && allowed(query.permission),
-            )) &&
-          (!view.command ||
-            module.commands.some(
-              (command) =>
-                command.name === view.command && allowed(command.permission),
-            )) &&
-          // An edit form with lines loads them with the line query.
-          (view.form?.mode !== 'edit' ||
-            !view.form.lines ||
-            module.queries.some(
-              (query) =>
-                query.name === view.form?.lines?.query &&
-                allowed(query.permission),
-            )),
-      )
+      .filter((view) => viewVisible(module, view, allowed))
       .map((view) => ({
         entity: view.entity,
         kind: view.kind,
@@ -277,15 +360,40 @@ export function workspaceSchema(
               );
               const table = module.tables[view.entity.split('.')[1] ?? ''];
               if (!command || !table) return {};
+              const transitions = actionTransitions(
+                module,
+                view,
+                configs.get(module.id),
+              );
               return {
                 form: {
                   ...(view.form.key ? { key: view.form.key } : {}),
+                  ...(view.form.labelKey
+                    ? { labelKey: view.form.labelKey }
+                    : {}),
                   ...(view.form.idInput ? { idInput: view.form.idInput } : {}),
                   idOutput: view.form.idOutput,
                   fields: labelledFields(
                     view.entity,
                     adminFormFields(view, table.columns, command),
                   ),
+                  ...(view.form.parent
+                    ? {
+                        parent: {
+                          input: view.form.parent.input,
+                          entity: view.form.parent.entity,
+                        },
+                      }
+                    : {}),
+                  ...(view.form.availableWhen
+                    ? {
+                        availableWhen: {
+                          field: view.form.availableWhen.field,
+                          in: [...view.form.availableWhen.in],
+                        },
+                      }
+                    : {}),
+                  ...(transitions ? { transitions } : {}),
                   ...documentFormMetadata(module, view, command, allowed),
                 },
               };
