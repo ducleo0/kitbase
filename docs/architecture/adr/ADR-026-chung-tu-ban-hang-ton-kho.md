@@ -2,6 +2,7 @@
 
 Trạng thái: **đã duyệt** 24/12/2026 (product owner, trong chat; ghi ở #274). Q1–Q4 theo đề xuất
 Sửa cho khớp code (24/12/2026, #281, PR #292): §3.1 (dấu vân tay), §3.2 (lệnh lồng kiểu `command` vẫn tự dựng lệnh ngược; quy ước tránh đảo hai lần), §3.4 (ví dụ tạo liên hệ). Không đổi lõi; quy ước cho module ở ADR-002 §8.
+Làm rõ (25/12/2026, #283, PR #305): §6 thêm `form.labelKey`; `key` bắt buộc với form `action` (§6.3, §6.4, §6.6). Cùng khuôn đã duyệt, không đổi lõi hay hướng quyết định.
 Ngày: 2026-12-24
 Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
@@ -241,7 +242,8 @@ Phần thêm vào khối `form` của view (manifest 1.4, đều optional):
 ```ts
 form?: {
   mode: 'create' | 'edit' | 'action';            // MỚI: 'action'
-  key?: string;                                  // MỚI: phân biệt nhiều form cùng entity + mode
+  key?: string;                                  // MỚI: phân biệt nhiều form cùng entity + mode; bắt buộc với 'action'
+  labelKey?: I18nKey;                            // MỚI: nhãn nút và tiêu đề hộp; bắt buộc với 'action' và form có parent
   bindings; idInput?; idOutput;                  // như ADR-019 §3
   parent?: { input: string; entity: EntityName };          // MỚI: form tạo mở từ trang chi tiết của bản ghi cha
   lines?: {                                                // MỚI: dòng con
@@ -292,6 +294,7 @@ form?: {
 - `mode: 'action'`: nút trên trang chi tiết (và panel xem nhanh), gắn với lệnh của chính module, có `idInput`. Khác form sửa: ô **được bắt buộc**, gửi đủ mọi ô, không tính patch. Dùng cho giao đi (hãng, mã vận đơn, tiền thu hộ), huỷ (lý do, ghi chú), giao thành công. `availableWhen` chỉ để ẩn nút cho gọn; lệnh vẫn kiểm trạng thái và trả lỗi.
 - `parent`: form `create` của bảng con mở từ trang chi tiết của bản ghi cha, admin điền `parent.input` bằng id cha và không hiện ô đó. Dùng cho thu tiền đơn (bảng `order_payment`), lập phiếu trả từ đơn (`sales_return` có `lines`), khai tồn ban đầu từ trang biến thể (`inventory` tạo trên entity `catalog.variant`, hợp lệ vì `inventory` phụ thuộc `catalog`).
 - Cạnh máy trạng thái cần nhập thêm (ví dụ Đã xác nhận → Đang giao) khai `form: '<key>'`: thả thẻ trên kanban hoặc đổi trạng thái trên dòng (ADR-024 §2) mở form thao tác đó với `toInput`, `expectedFromInput` điền sẵn. Cạnh không cần nhập thêm giữ đúng ADR-019 §2 (S08 ca 9).
+- **Nhãn và khoá (làm rõ #283).** Form `action` bắt buộc `key` (cạnh máy trạng thái trỏ tới form bằng khoá này, và một entity thường có nhiều thao tác). Form `action` và form có `parent` bắt buộc `labelKey`: khoá copy làm chữ trên nút và tiêu đề hộp lệnh, module tự trỏ vào khoá có trong `copy/vi.md` như mọi `labelKey` khác của manifest. Lõi **không** suy nhãn từ tên lệnh hay `key` (không có quy ước ngầm kiểu `<module>.cmd.<key>`): copy hiện có không theo một mẫu (`orders.cmd.collect` cho nút, `orders.pay.title` cho hộp, `inventory.opening` cho form cha), và quy ước ngầm thì validator không bắt được khi sai. Form `create`/`edit` không `parent` được khai `labelKey` tuỳ chọn; vắng thì dùng nhãn như ADR-019.
 
 #### 6.4 Nhiều form cùng entity
 
@@ -307,7 +310,7 @@ Mọi khoá mới vào phần admin của `contract_hash`. Bổ sung bảng ADR-
 
 | Phần | Minor | Major |
 |---|---|---|
-| Form | Thêm form có `key` mới; thêm `quote`; thêm ô vào `lines.fields` cùng binding; thêm `availableWhen` | Bỏ hoặc đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `parent`, `quote` đã có; giảm `max` |
+| Form | Thêm form có `key` mới; thêm `quote`; thêm ô vào `lines.fields` cùng binding; thêm `availableWhen`; thêm hoặc đổi `labelKey` (chữ, không phải hợp đồng) | Bỏ hoặc đổi `lines.input`, `lines.entity`, `parentColumn`, `lineIdInput`, binding dòng, `parent`, `quote` đã có; giảm `max` |
 | Cạnh chuyển | Thêm `form` cho cạnh mới | Thêm, bỏ, đổi `form` của cạnh đã có |
 
 Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng mở toàn màn. Cách trình bày do UX #275 quyết trong khuôn hợp đồng này; nhu cầu ngoài khuôn (quét mã vạch, kéo thả dòng) phải quay lại Tech Lead trước khi code.
