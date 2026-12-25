@@ -29,6 +29,7 @@ import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
 import { CollectionList, type ListMemory } from './collection-list.js';
+import { permissionManageFields } from './custom-field.js';
 import { RecordDetail } from './record-detail.js';
 import { QuickViewHost } from './quick-view.js';
 import { RecordForm, SavedToast } from './record-form.js';
@@ -1172,6 +1173,7 @@ export function WorkspaceApp({
                             memories={listMemories.current}
                             schema={schema}
                             editForm={editForm}
+                            canManageFields={can(permissionManageFields)}
                             onOpenRecord={(target, id) => {
                               navigate(target, id);
                             }}
