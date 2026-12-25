@@ -132,7 +132,7 @@ export async function inspectModuleContract(
         select c.relname as table_name from pg_trigger t
         join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
         where n.nspname=${manifest.id} and t.tgname='relation_target_guard' and not t.tgisinternal
-          and t.tgfoid='platform.guard_relation_target()'::regprocedure
+          and t.tgfoid=to_regprocedure('platform.guard_relation_target()')
           and t.tgtype=11 and t.tgenabled in ('O','A')
       `.execute(db)
     ).rows.map((row) => row.table_name),
