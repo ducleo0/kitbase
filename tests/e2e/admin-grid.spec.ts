@@ -97,7 +97,7 @@ test('C05-S15 AC1-4: grid, resize and Cột menu persist in this browser', async
           JSON.stringify({
             widths: { gone: 300, phone: 5 },
             order: ['gone', 'email'],
-            hidden: ['also_gone'],
+            hidden: ['also_gone', 'note'],
           }),
         );
   });
@@ -193,6 +193,12 @@ test('C05-S15 AC3, AC5: view bar, URL carries view and sort but not the search',
     bar.getByRole('button', { name: new RegExp(vi['admin.all']) }),
   ).toHaveCount(0);
 
+  // A search term never reaches the URL.
+  await page.getByLabel(vi['admin.search'], { exact: true }).fill('Lê Văn');
+  await page.waitForTimeout(500);
+  expect(page.url()).not.toContain('L%C3%AA');
+  expect(page.url()).not.toContain('q=');
+
   // Tasks: menu of Tất cả / Của tôi / Trễ hạn.
   await page.goto(`/w/${workspaceId}/collections/tasks.task`);
   await bar.getByRole('button', { name: new RegExp(vi['admin.all']) }).click();
@@ -206,12 +212,6 @@ test('C05-S15 AC3, AC5: view bar, URL carries view and sort but not the search',
     .getByRole('menuitemradio', { name: vi['tasks.due.overdue'] })
     .click();
   await expect.poll(() => page.url()).toContain('view=overdue');
-
-  // A search term never reaches the URL.
-  await page.getByLabel(vi['admin.search'], { exact: true }).fill('Gọi khách');
-  await page.waitForTimeout(500);
-  expect(page.url()).not.toContain('Gọi');
-  expect(page.url()).not.toContain('q=');
 
   // The copied URL opens the same view in another tab.
   const other = await page.context().newPage();

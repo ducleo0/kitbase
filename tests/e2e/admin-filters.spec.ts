@@ -134,8 +134,13 @@ test('C05-S07 filters, marks, member/ref picker, empty state, paging and memory'
   await expect(rows).toHaveCount(25);
   await expect(rows.first()).toContainText(vi['admin.demo.overdue']);
   expect(requests).toHaveLength(1);
+  // C05-S15 T2: named filters live in the view menu next to "Tất cả".
   await page
-    .getByRole('button', { name: vi['admin.demo.overdue'], exact: true })
+    .getByRole('group', { name: vi['admin.views'] })
+    .getByRole('button', { name: new RegExp(vi['admin.all']) })
+    .click();
+  await page
+    .getByRole('menuitemradio', { name: vi['admin.demo.overdue'], exact: true })
     .click();
   await expect
     .poll(() => requests.at(-1))
