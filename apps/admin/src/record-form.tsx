@@ -990,7 +990,15 @@ export function RecordForm({
       )}
       {fields.map((field) => {
         const htmlId = `record-field-${field.input}`;
-        const error = errors[field.input];
+        const fieldRef =
+          reference && reference.field === field.input ? reference : undefined;
+        // A sentence naming the record in use ("{name}") gets its title once
+        // resolved; until then, or without access, the generic sentence.
+        const error = errors[field.input]?.includes('{name}')
+          ? fieldRef?.state === 'ready'
+            ? fill(errors[field.input] ?? '', { name: fieldRef.name })
+            : vi['admin.duplicate']
+          : errors[field.input];
         const common = {
           id: htmlId,
           name: field.input,
@@ -1006,8 +1014,6 @@ export function RecordForm({
         const change = (value: string) => {
           setValues((current) => ({ ...current, [field.input]: value }));
         };
-        const fieldRef =
-          reference && reference.field === field.input ? reference : undefined;
         return (
           <div className="field record-field" key={field.input}>
             <label htmlFor={picked(field) ? undefined : htmlId}>

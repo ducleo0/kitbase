@@ -7,6 +7,10 @@
 - `i18n/form-copy.ts`: `formCopyProblems(manifest, copy)` kiểm `titleKey`, `bodyKey` có trong copy, chỗ trống của tiêu đề chỉ `{code}`, `{name}`, câu hậu quả không chỗ trống. Chạy trong test trên mọi module của repo.
 - Không đổi lệnh, sự kiện, truy vấn, quyền hay migration.
 
+## K01-S01 · nhãn giá trị enum dùng chung trong module
+
+- `platform.get_workspace_schema`: khoá nhãn giá trị enum vẫn là `<entity>.<cột>.<giá trị>`; chỉ khi khoá đó không có trong `copy/vi.md` mà có `<module>.<cột>.<giá trị>` thì dùng khoá module (ví dụ `catalog.status.selling`). Metadata của module hiện có không đổi. Không đổi lệnh, sự kiện, migration.
+
 ## K01-P4 · form thao tác và form tạo từ bản ghi cha
 
 - `contract-check` (ADR-026 §6.6): minor khi thêm form có `key` mới (gồm form `action`), thêm cạnh mới có `form`, thêm `availableWhen`, đổi `labelKey`. Major khi bỏ form, thêm/bỏ/đổi `form` của cạnh đã có, đổi hoặc bỏ `availableWhen` đã có, thêm/đổi/bỏ `parent`.

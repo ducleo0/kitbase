@@ -10,7 +10,13 @@ import { workspaceSchema } from '../../packages/platform/registry/schema.js';
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
 import { platformModules } from '../../packages/platform/registry/core.js';
 import { expectNoOverflow } from './auth-helpers.js';
-import { billModule } from '../contract/fixtures/bill-module.js';
+import {
+  defineCollectionQuery,
+  defineCommand,
+  defineModule,
+} from '../../packages/sdk/src/index.js';
+import type { ModuleManifest } from '../../packages/sdk/src/module.js';
+import { billModule, collectForm } from '../contract/fixtures/bill-module.js';
 
 const workspaceId = '00000000-0000-4000-8000-000000000051';
 const id = (index: number) =>
@@ -21,16 +27,18 @@ const fill = (text: string, values: Record<string, string>) =>
 // A long code proves the filled title wraps at 360px.
 const LONG =
   'PT-0001-Khách-sỉ-Nguyễn-Thị-Phương-Thảo-ten-email@example-company.test';
-const registry = createModuleRegistry([...platformModules, billModule]);
+const registryOf = (module: ModuleManifest) =>
+  createModuleRegistry([...platformModules, module]);
+const registry = registryOf(billModule);
 const owner = [
   'bill_sample.view',
   'bill_sample.edit',
   'bill_sample.cancel',
   'bill_sample.collect',
 ];
-const metadata = (permissions: string[]) =>
+const metadata = (permissions: string[], modules = registry) =>
   workspaceSchema(
-    registry.list().filter((module) => module.id === 'bill_sample'),
+    modules.list().filter((module) => module.id === 'bill_sample'),
     {
       kind: 'user',
       accountId: workspaceId,
@@ -49,7 +57,11 @@ interface Fake {
   reads: number;
 }
 
-async function fake(page: Page, permissions = owner): Promise<Fake> {
+async function fake(
+  page: Page,
+  permissions = owner,
+  modules = registry,
+): Promise<Fake> {
   const state: Fake = {
     bills: [
       {
@@ -110,7 +122,9 @@ async function fake(page: Page, permissions = owner): Promise<Fake> {
       json: {
         results: queries.map(({ name, input }) => {
           if (name === 'platform.get_workspace_schema')
-            return { ok: true, data: metadata(permissions) };
+            return { ok: true, data: metadata(permissions, modules) };
+          if (name === 'bill_sample.payment_lines')
+            return { ok: true, data: { items: [], nextCursor: null } };
           if (name !== 'bill_sample.bills')
             return { ok: false, code: 'query.not_found' };
           state.reads += 1;
@@ -474,5 +488,123 @@ test('K01-P5 AC7, AC9: a board edge opens the danger form with the same tone, ti
     },
   ]);
   await expect(column('void').locator('.board-card')).toHaveCount(1);
+  await expectNoOverflow(page);
+});
+
+// The same parent form with `lines`: it opens as a page (components/K01 §1),
+// here from the quick-view panel (C05-S17), keeping `titleKey` and `prefill`.
+const collectLines = defineCommand({
+  name: 'bill_sample.collect_bill_lines',
+  permission: 'bill_sample.collect',
+  sources: ['admin'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'propose',
+  emits: [],
+  input: z.strictObject({
+    billId: z.uuid(),
+    amount: z.number().int().min(1),
+    lines: z
+      .array(
+        z.strictObject({
+          lineId: z.uuid().optional(),
+          note: z.string().min(1).max(200),
+        }),
+      )
+      .min(1)
+      .max(5),
+  }),
+  output: z.object({ paymentId: z.uuid() }),
+  audit: { input: ['billId', 'amount'], output: ['paymentId'] },
+  inverse: { kind: 'none', reason: 'e2e fixture, fake data plane' },
+  handler() {
+    return Promise.resolve({ paymentId: id(901) });
+  },
+});
+const listPaymentLines = defineCollectionQuery({
+  name: 'bill_sample.payment_lines',
+  entity: 'bill_sample.payment_line',
+  permission: 'bill_sample.view',
+  fields: ['payment_id', 'note'],
+  filters: ['payment_id'],
+  sorts: ['note'],
+  defaultSort: { field: 'note', dir: 'asc' },
+});
+const billLinesModule = defineModule({
+  ...billModule,
+  tables: {
+    ...billModule.tables,
+    payment_line: {
+      labelKey: 'orders.block.lines',
+      columns: {
+        workspace_id: { kind: 'id' },
+        id: { kind: 'id' },
+        payment_id: { kind: 'ref', ref: 'bill_sample.payment' },
+        note: { kind: 'text', labelKey: 'orders.field.note' },
+      },
+    },
+  },
+  commands: [...billModule.commands, collectLines],
+  queries: [...billModule.queries, listPaymentLines],
+  admin: {
+    views: [
+      ...billModule.admin.views.filter((view) => view !== collectForm),
+      {
+        ...collectForm,
+        command: 'bill_sample.collect_bill_lines',
+        form: {
+          ...collectForm.form,
+          mode: 'create',
+          bindings: { amount: 'amount' },
+          idOutput: 'paymentId',
+          lines: {
+            input: 'lines',
+            entity: 'bill_sample.payment_line',
+            parentColumn: 'payment_id',
+            query: 'bill_sample.payment_lines',
+            lineIdInput: 'lineId',
+            fields: ['note'],
+            bindings: { note: 'note' },
+            min: 1,
+            max: 5,
+          },
+        },
+      },
+    ],
+  },
+});
+
+test('K01-P5 AC6, AC9 + C05-S17: a parent form with lines opened from the quick-view panel keeps the filled title and the prefill', async ({
+  page,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, 'Xem nhanh chỉ từ 768px');
+  const state = await fake(page, owner, registryOf(billLinesModule));
+  await page.goto(`/w/${workspaceId}/collections/${entity}?open=${id(1)}`);
+  const panel = page.getByRole('complementary', {
+    name: vi['admin.quick_view'].replace('{name}', '').trim(),
+  });
+  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText(
+    LONG,
+  );
+  await panel
+    .locator('.record-commands')
+    .getByRole('button', { name: label('admin.page_more') })
+    .click();
+  const reads = state.reads;
+  await page
+    .getByRole('menuitem', { name: label('orders.cmd.collect') })
+    .click();
+  // A page, not a dialog: `/add/<child entity>/<key>` under the bill.
+  await expect(page).toHaveURL(
+    new RegExp(`/${entity}/${id(1)}/add/bill_sample\\.payment/collect$`),
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    fill(vi['orders.collect.title'], { code: LONG }),
+  );
+  await expect(page.locator('#record-field-amount')).toHaveValue('380.000');
+  // The title and the first value come from the row the panel read.
+  expect(state.reads).toBe(reads);
+  expect(state.commands).toEqual([]);
   await expectNoOverflow(page);
 });

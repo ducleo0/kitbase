@@ -39,6 +39,7 @@ export function RecordDetail({
   onOpen,
   onEdit,
   editView,
+  embedded = false,
   actions = [],
   parents = [],
   onActed,
@@ -52,6 +53,8 @@ export function RecordDetail({
   onOpen: (entity: string, id: string) => void;
   editView?: View | undefined;
   onEdit?: (() => void) | undefined;
+  /** C05-S17: shown inside the quick-view panel, no Back button, no page h1. */
+  embedded?: boolean | undefined;
   /** ADR-026 §6.3: action forms of this entity the actor may run. */
   actions?: readonly View[] | undefined;
   /** ADR-026 §6.3: create forms of child records whose parent is this entity. */
@@ -76,6 +79,7 @@ export function RecordDetail({
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [paging, setPaging] = useState<number>();
@@ -83,6 +87,7 @@ export function RecordDetail({
     const controller = new AbortController();
     setBusy(true);
     setError(false);
+    setDenied(false);
     setRecord(undefined);
     setRelated([]);
     void (async () => {
@@ -111,7 +116,13 @@ export function RecordDetail({
       );
       if (controller.signal.aborted) return;
       const first = result.results[0];
-      if (!first?.ok) throw new Error('detail.failed');
+      if (!first?.ok) {
+        if (first?.code === 'workspace.forbidden') {
+          setDenied(true);
+          return;
+        }
+        throw new Error('detail.failed');
+      }
       setRecord(first.data.items[0]);
       setRelated(
         result.results
@@ -182,6 +193,7 @@ export function RecordDetail({
   const columns = view.columns ?? [];
   const title = columns.find((column) => column.field === view.titleField);
   const status = columns.find((column) => column.kind === 'enum');
+  const Heading = embedded ? 'h2' : 'h1';
   const titleOf = (row: Record<string, unknown>) =>
     title
       ? formatAdminValue(title, row)
@@ -238,9 +250,11 @@ export function RecordDetail({
   }
   return (
     <section className="collection-page record-detail">
-      <Button onClick={onBack}>{vi['admin.back']}</Button>
+      {!embedded && <Button onClick={onBack}>{vi['admin.back']}</Button>}
       {busy ? (
         <p role="status">{vi['common.loading']}</p>
+      ) : denied ? (
+        <p role="alert">{vi['admin.denied']}</p>
       ) : error ? (
         <div role="alert">
           <p>{vi['admin.load_error']}</p>
@@ -253,11 +267,11 @@ export function RecordDetail({
           </Button>
         </div>
       ) : !record ? (
-        <h1>{vi['admin.missing']}</h1>
+        <Heading>{vi['admin.missing']}</Heading>
       ) : (
         <>
           <header className="record-header">
-            <h1>{titleOf(record)}</h1>
+            <Heading>{titleOf(record)}</Heading>
             {(primary !== undefined || menu.length > 0) && (
               <div className="record-commands">
                 {primary && (

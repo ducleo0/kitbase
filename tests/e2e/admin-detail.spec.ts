@@ -350,7 +350,11 @@ test('C05-S08 detail batches reads, formats fields, hides denied refs, pages rel
   await page
     .getByRole('button', { name: vi['admin.back'], exact: true })
     .click();
-  await page.locator('.collection-row').first().click();
+  // C05-S17: the name cell opens the quick view from 768px; the row edge opens the page.
+  await page
+    .locator('.collection-row')
+    .first()
+    .click({ position: { x: 2, y: 2 } });
   await expect(
     page.getByRole('heading', { name: title, exact: true }),
   ).toBeVisible();
