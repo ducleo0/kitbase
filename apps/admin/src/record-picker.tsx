@@ -176,7 +176,7 @@ export function RecordPicker({
   );
 }
 
-function PickerDialog({
+export function PickerDialog({
   workspaceId,
   title,
   field,
@@ -184,6 +184,7 @@ function PickerDialog({
   current,
   onClose,
   onPick,
+  onClear,
   fullScreen,
 }: {
   workspaceId: string;
@@ -194,6 +195,8 @@ function PickerDialog({
   fullScreen: boolean;
   onClose: () => void;
   onPick: (choice: Choice) => void;
+  /** C05-S18 (T6): a cell picker offers "Bỏ chọn" in the menu itself. */
+  onClear?: (() => void) | undefined;
 }) {
   const [term, setTerm] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -401,6 +404,9 @@ function PickerDialog({
           ))}
         </ul>
         <div className="actions">
+          {onClear && current && (
+            <Button onClick={onClear}>{vi['admin.remove_choice']}</Button>
+          )}
           <Button onClick={onClose}>{vi['common.close']}</Button>
         </div>
       </div>

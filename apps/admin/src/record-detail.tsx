@@ -5,6 +5,9 @@ import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
+import { cellEditing } from './cell-edit.js';
+import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
+import { SavedToast } from './saved-toast.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 const rows = z.object({
@@ -20,6 +23,8 @@ const response = z.object({
   ),
 });
 type Result = z.infer<typeof rows>;
+const fill = (text: string, values: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 export function RecordDetail({
   workspaceId,
   id,
@@ -28,6 +33,7 @@ export function RecordDetail({
   onOpen,
   onEdit,
   editView,
+  schema,
 }: {
   workspaceId: string;
   id: string;
@@ -36,6 +42,8 @@ export function RecordDetail({
   onOpen: (entity: string, id: string) => void;
   editView?: View | undefined;
   onEdit?: (() => void) | undefined;
+  // C05-S18: from 768px each value edits like a grid cell (ADR-024 §1, §6).
+  schema?: WorkspaceSchema | undefined;
 }) {
   const [record, setRecord] = useState<Record<string, unknown>>();
   const [related, setRelated] = useState<(Result | undefined)[]>([]);
@@ -146,10 +154,68 @@ export function RecordDetail({
   }
   const columns = view.columns ?? [];
   const title = columns.find((column) => column.field === view.titleField);
+  const wide = useWide();
+  const editing = schema
+    ? cellEditing(view, columns, editView, wide)
+    : undefined;
+  const [problem, setProblem] = useState<CellProblem>();
+  const [toast, setToast] = useState<{
+    runId: string;
+    text: string;
+    name: string;
+  }>();
+  /** ADR-024 §1: after a save, read only this record again. */
+  async function reread(shown: Record<string, unknown>) {
+    let fresh = shown;
+    try {
+      const result = response.parse(
+        await request(`/api/w/${workspaceId}/queries`, {
+          method: 'POST',
+          body: JSON.stringify({
+            queries: [
+              {
+                name: view.query,
+                input: { ids: [id], include: { refs: true } },
+              },
+            ],
+          }),
+        }),
+      ).results[0];
+      const item = result?.ok ? result.data.items[0] : undefined;
+      if (item) fresh = item;
+    } catch {
+      // Keep the saved value on screen; opening the page again reads it.
+    }
+    setRecord(fresh);
+  }
+  const nameOf = (row: Record<string, unknown>) =>
+    title
+      ? formatAdminValue(title, row)
+      : view.titleField
+        ? formatAdminValue({ field: view.titleField, kind: 'text' }, row)
+        : vi['admin.detail'];
   const status = columns.find((column) => column.kind === 'enum');
   return (
     <section className="collection-page record-detail">
       <Button onClick={onBack}>{vi['admin.back']}</Button>
+      {problem && (
+        <div className="record-banner" role="alert">
+          {problem.kind === 'session' ? (
+            <>
+              <p>{vi['admin.session_error']}</p>
+              <Button
+                onClick={() => {
+                  window.open('/login', '_blank', 'noopener');
+                }}
+              >
+                {vi['admin.sign_in']}
+              </Button>
+            </>
+          ) : (
+            <p>{problem.text}</p>
+          )}
+        </div>
+      )}
       {busy ? (
         <p role="status">{vi['common.loading']}</p>
       ) : error ? (
@@ -223,11 +289,70 @@ export function RecordDetail({
                   <span>{text}</span>
                 </span>
               );
+              const field = editing?.fields.get(column.field);
+              const show = (row: Record<string, unknown>) => {
+                const shown = formatAdminValue(column, row);
+                return (column.kind === 'ref' || column.kind === 'member') &&
+                  shown !== vi['admin.no_access'] &&
+                  shown !== '—' ? (
+                  <span className="record-chip">
+                    <span
+                      aria-hidden="true"
+                      className={`record-mark ${column.kind}`}
+                    >
+                      {shown[0]?.toLocaleUpperCase('vi')}
+                    </span>
+                    <span>{shown}</span>
+                  </span>
+                ) : (
+                  <AdminValue column={column} row={row} />
+                );
+              };
               return (
                 <div key={column.field}>
                   <dt>{adminLabel(column.labelKey)}</dt>
                   <dd>
-                    {linked ? (
+                    {field && editing && schema ? (
+                      <>
+                        <EditableCell
+                          panel
+                          workspaceId={workspaceId}
+                          schema={schema}
+                          editing={editing}
+                          field={field}
+                          row={record}
+                          label={adminLabel(column.labelKey)}
+                          text={text}
+                          render={show}
+                          onSaved={async (runId, shown) => {
+                            setProblem(undefined);
+                            await reread(shown);
+                            setToast({
+                              runId,
+                              text: fill(vi['admin.cell_saved'], {
+                                field: adminLabel(column.labelKey),
+                                name: nameOf(shown),
+                              }),
+                              name: nameOf(shown),
+                            });
+                          }}
+                          onProblem={setProblem}
+                          onOpen={onOpen}
+                        />
+                        {linked && (
+                          <a
+                            className="record-open-ref"
+                            href={`/w/${workspaceId}/collections/${target}/${encodeURIComponent(value)}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              onOpen(target, value);
+                            }}
+                          >
+                            {fill(vi['admin.open_reference'], { name: text })}
+                          </a>
+                        )}
+                      </>
+                    ) : linked ? (
                       <a
                         href={`/w/${workspaceId}/collections/${target}/${encodeURIComponent(value)}`}
                         onClick={(event) => {
@@ -316,6 +441,23 @@ export function RecordDetail({
         </>
       )}
       <p role="status">{notice}</p>
+      {toast && schema && (
+        <SavedToast
+          key={toast.runId}
+          workspaceId={workspaceId}
+          runId={toast.runId}
+          schema={schema}
+          text={toast.text}
+          staleText={fill(vi['admin.undo_stale'], { name: toast.name })}
+          invalidate={false}
+          onClose={() => {
+            setToast(undefined);
+          }}
+          onUndone={() => {
+            if (record) void reread(record);
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng nền tảng
 
+## C05-S18 · sửa ngay trên ô
+
+- `platform.get_workspace_schema` trả `form.undoable: true` cho form sửa (`mode: 'edit'`) khi lệnh của form có `inverse` dạng `command` (ADR-024 §1 điều kiện 5). Thiếu khoá này thì admin để mọi ô của view chỉ đọc. Trường optional, chỉ thêm. Không đổi manifest, lệnh, sự kiện, truy vấn hay migration.
+
 ## C16-S02 · ghi giá trị trường tự thêm
 
 - Bộ chạy lệnh cấp `ctx.customFields(entity)` (ADR-021 §4): chỉ bảng của chính module lệnh có khai `custom` (khác thì `command.invalid_custom_entity`), đọc định nghĩa active bằng `readActiveCustomFields`. Kiểm 13 kiểu theo ADR-025 §2 bằng hàm thuần `fields/values.ts`: chuẩn hoá về dạng lưu (Number thành số JSON, tối đa `scale` chữ số thập phân và 15 chữ số có nghĩa; Currency số nguyên |x| ≤ 999.999.999.999.999; Boolean chỉ lưu `true`; Date and Time đổi về UTC `YYYY-MM-DDTHH:mm:ss.sssZ`, bắt buộc múi giờ; Multi-select 1–20 giá trị, không trùng, theo thứ tự lựa chọn; Link chỉ `http:`/`https:`, không `user:pass@`; SĐT về dạng trong nước như Liên hệ; Rating 1–5). Lựa chọn đã ẩn: giữ được nếu bản ghi đang có, không chọn mới được.

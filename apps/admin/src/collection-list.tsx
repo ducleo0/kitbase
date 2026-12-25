@@ -41,6 +41,9 @@ import {
   encodeListUrl,
   type UrlDefinition,
 } from './list-url.js';
+import { cellEditing, outOfOrder, rowQueries } from './cell-edit.js';
+import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
+import { SavedToast } from './saved-toast.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type Column = NonNullable<View['columns']>[number];
@@ -287,6 +290,9 @@ export function CollectionList({
   onCreate,
   onOpen,
   onBoard,
+  schema,
+  editForm,
+  onOpenRecord,
 }: {
   workspaceId: string;
   /** Person key for the browser-only column settings (ADR-024 §4). */
@@ -300,6 +306,10 @@ export function CollectionList({
   onOpen?: ((id: string) => void) | undefined;
   // C05-S11: the same entity has a board view.
   onBoard?: (() => void) | undefined;
+  // C05-S18: the edit form whose command saves one cell (ADR-024 §1).
+  schema?: WorkspaceSchema | undefined;
+  editForm?: View | undefined;
+  onOpenRecord?: ((entity: string, id: string) => void) | undefined;
 }) {
   const key = `${workspaceId}/${view.entity}`;
   const [memory, setMemory] = useState<ListMemory>(
@@ -381,6 +391,20 @@ export function CollectionList({
   );
   const columns = resolved.visible;
   const title = resolved.all[0];
+  // C05-S18 (T6–T8): cells that edit, rows that left the conditions.
+  const wide = useWide();
+  const editing = schema
+    ? cellEditing(view, resolved.all, editForm, wide)
+    : undefined;
+  const [outside, setOutside] = useState<ReadonlySet<string>>(new Set());
+  const [moved, setMoved] = useState(false);
+  const [problem, setProblem] = useState<CellProblem>();
+  const [cellToast, setCellToast] = useState<{
+    runId: string;
+    id: string;
+    text: string;
+    name: string;
+  }>();
   const changePrefs = (next: GridPrefs) => {
     setPrefs(next);
     savePrefs(storageKey, next);
@@ -483,12 +507,66 @@ export function CollectionList({
       state.current = next;
       memories.set(key, next);
       setMemory(next);
+      // T8: a new read sorts and filters again; the notice goes.
+      setOutside(new Set());
+      setMoved(false);
     } catch {
       if (!active.signal.aborted) setError(true);
     } finally {
       if (!active.signal.aborted) setBusy(false);
     }
   }
+  /** ADR-024 §1: after a cell save, read only that row; it stays in place. */
+  async function rereadRow(id: string, shown: Row) {
+    const { filter, namedFilter, sort } = criteria.current;
+    let fresh = shown;
+    let inside = true;
+    try {
+      const body = output.parse(
+        await request(`/api/w/${workspaceId}/queries`, {
+          method: 'POST',
+          body: JSON.stringify({
+            queries: rowQueries(view, id, {
+              q: state.current.search,
+              filter,
+              namedFilter,
+            }),
+          }),
+        }),
+      );
+      const first = body.results[0];
+      const item = first?.ok ? first.data.items[0] : undefined;
+      if (item) fresh = item;
+      const second = body.results[1];
+      if (second?.ok) inside = second.data.items.length > 0;
+    } catch {
+      // Keep the saved value on screen; the next refresh reads it again.
+    }
+    const next: ListMemory = {
+      ...state.current,
+      rows: state.current.rows.map((row) => (row.id === id ? fresh : row)),
+    };
+    state.current = next;
+    memories.set(key, next);
+    setMemory(next);
+    setOutside((current) => {
+      const updated = new Set(current);
+      if (inside) updated.delete(id);
+      else updated.add(id);
+      return updated;
+    });
+    if (!inside || outOfOrder(view, sort, next.rows, id)) setMoved(true);
+  }
+  const openRow = (row: Row) => {
+    inDetail.current = true;
+    state.current.scroll = window.scrollY;
+    if (onOpen && typeof row.id === 'string') {
+      onOpen(row.id);
+      return;
+    }
+    setSelected(row);
+    window.scrollTo(0, 0);
+  };
   useEffect(() => {
     if (
       !state.current.loaded ||
@@ -701,6 +779,24 @@ export function CollectionList({
           </Button>
         )}
       </div>
+      {problem && (
+        <div className="record-banner" role="alert">
+          {problem.kind === 'session' ? (
+            <>
+              <p>{vi['admin.session_error']}</p>
+              <Button
+                onClick={() => {
+                  window.open('/login', '_blank', 'noopener');
+                }}
+              >
+                {vi['admin.sign_in']}
+              </Button>
+            </>
+          ) : (
+            <p>{problem.text}</p>
+          )}
+        </div>
+      )}
       <div
         className="collection-viewbar"
         aria-label={vi['admin.views']}
@@ -734,6 +830,14 @@ export function CollectionList({
           {vi['admin.columns']}
         </Button>
       </div>
+      {(moved || outside.size > 0) && (
+        <div className="collection-stale" role="status">
+          <p>{vi['admin.stale_notice']}</p>
+          <Button disabled={busy} onClick={() => void load(search)}>
+            {vi['admin.refresh']}
+          </Button>
+        </div>
+      )}
       {viewMenu && (
         <Menu
           label={vi['admin.views']}
@@ -1251,50 +1355,82 @@ export function CollectionList({
                 ))}
               </div>
               <div className="collection-rows">
-                {memory.rows.map((row, index) => (
-                  <button
-                    className="collection-row"
-                    key={typeof row.id === 'string' ? row.id : index}
-                    onClick={() => {
-                      inDetail.current = true;
-                      state.current.scroll = window.scrollY;
-                      if (onOpen && typeof row.id === 'string') {
-                        onOpen(row.id);
-                        return;
+                {memory.rows.map((row, index) =>
+                  editing && schema ? (
+                    <CellRow
+                      key={typeof row.id === 'string' ? row.id : index}
+                      workspaceId={workspaceId}
+                      schema={schema}
+                      editing={editing}
+                      view={view}
+                      columns={columns}
+                      title={title}
+                      row={row}
+                      outside={
+                        typeof row.id === 'string' && outside.has(row.id)
                       }
-                      setSelected(row);
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    {columns.map((column) => (
-                      <span
-                        key={column.field}
-                        className={
-                          column === title
-                            ? 'collection-title'
-                            : column.kind === 'enum'
-                              ? 'collection-choice'
-                              : isNumberKind(column.kind)
-                                ? 'collection-number'
-                                : undefined
-                        }
-                      >
-                        <AdminValue column={column} row={row} />
-                      </span>
-                    ))}
-                    {z
-                      .array(z.string())
-                      .safeParse(row.matches)
-                      .data?.map((key) => (
+                      onActivate={() => {
+                        openRow(row);
+                      }}
+                      onSaved={async (runId, column, shown) => {
+                        const id = typeof row.id === 'string' ? row.id : '';
+                        setProblem(undefined);
+                        await rereadRow(id, shown);
+                        setCellToast({
+                          runId,
+                          id,
+                          text: fill(vi['admin.cell_saved'], {
+                            field: adminLabel(column.labelKey),
+                            name: title ? formatAdminValue(title, shown) : '—',
+                          }),
+                          name: title ? formatAdminValue(title, shown) : '—',
+                        });
+                      }}
+                      onProblem={setProblem}
+                      onOpen={(entity, id) => {
+                        inDetail.current = true;
+                        state.current.scroll = window.scrollY;
+                        onOpenRecord?.(entity, id);
+                      }}
+                    />
+                  ) : (
+                    <button
+                      className="collection-row"
+                      key={typeof row.id === 'string' ? row.id : index}
+                      onClick={() => {
+                        openRow(row);
+                      }}
+                    >
+                      {columns.map((column) => (
                         <span
-                          className="collection-choice collection-mark"
-                          key={key}
+                          key={column.field}
+                          className={
+                            column === title
+                              ? 'collection-title'
+                              : column.kind === 'enum'
+                                ? 'collection-choice'
+                                : isNumberKind(column.kind)
+                                  ? 'collection-number'
+                                  : undefined
+                          }
                         >
-                          ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
+                          <AdminValue column={column} row={row} />
                         </span>
                       ))}
-                  </button>
-                ))}
+                      {z
+                        .array(z.string())
+                        .safeParse(row.matches)
+                        .data?.map((key) => (
+                          <span
+                            className="collection-choice collection-mark"
+                            key={key}
+                          >
+                            ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
+                          </span>
+                        ))}
+                    </button>
+                  ),
+                )}
               </div>
             </div>
           </>
@@ -1305,6 +1441,119 @@ export function CollectionList({
           </Button>
         )}
       </div>
+      {cellToast && schema && (
+        <SavedToast
+          key={cellToast.runId}
+          workspaceId={workspaceId}
+          runId={cellToast.runId}
+          schema={schema}
+          text={cellToast.text}
+          staleText={fill(vi['admin.undo_stale'], { name: cellToast.name })}
+          invalidate={false}
+          onClose={() => {
+            setCellToast(undefined);
+          }}
+          onUndone={() => {
+            const row = state.current.rows.find(
+              (item) => item.id === cellToast.id,
+            );
+            if (row) void rereadRow(cellToast.id, row);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+/** One grid row whose cells edit in place (C05-S18, T5–T8). */
+function CellRow({
+  workspaceId,
+  schema,
+  editing,
+  view,
+  columns,
+  title,
+  row,
+  outside,
+  onActivate,
+  onSaved,
+  onProblem,
+  onOpen,
+}: {
+  workspaceId: string;
+  schema: WorkspaceSchema;
+  editing: NonNullable<ReturnType<typeof cellEditing>>;
+  view: View;
+  columns: Column[];
+  title: Column | undefined;
+  row: Row;
+  outside: boolean;
+  onActivate: () => void;
+  onSaved: (runId: string, column: Column, shown: Row) => Promise<void>;
+  onProblem: (problem: CellProblem) => void;
+  onOpen: (entity: string, id: string) => void;
+}) {
+  const mark = outside ? (
+    <small className="collection-outside">{vi['admin.row_outside']}</small>
+  ) : null;
+  return (
+    <div className="collection-row collection-row-cells">
+      {columns.map((column) => {
+        const field = editing.fields.get(column.field);
+        const isTitle = column === title;
+        const cls = isTitle
+          ? 'collection-title'
+          : column.kind === 'enum'
+            ? 'collection-choice'
+            : isNumberKind(column.kind)
+              ? 'collection-number'
+              : '';
+        if (field)
+          return (
+            <EditableCell
+              key={column.field}
+              workspaceId={workspaceId}
+              schema={schema}
+              editing={editing}
+              field={field}
+              row={row}
+              label={adminLabel(column.labelKey)}
+              text={formatAdminValue(column, row)}
+              className={cls}
+              render={(shown) => <AdminValue column={column} row={shown} />}
+              onActivate={isTitle ? onActivate : undefined}
+              onSaved={(runId, shown) => onSaved(runId, column, shown)}
+              onProblem={onProblem}
+              onOpen={onOpen}
+            >
+              {isTitle && mark}
+            </EditableCell>
+          );
+        return isTitle ? (
+          <span key={column.field} className={cls}>
+            <button
+              type="button"
+              className="collection-open"
+              onClick={onActivate}
+            >
+              <AdminValue column={column} row={row} />
+            </button>
+            {mark}
+          </span>
+        ) : (
+          <span key={column.field} className={cls || undefined}>
+            <AdminValue column={column} row={row} />
+          </span>
+        );
+      })}
+      {z
+        .array(z.string())
+        .safeParse(row.matches)
+        .data?.map((key) => (
+          <span className="collection-choice collection-mark" key={key}>
+            ! {adminLabel(view.namedFilters?.[key]?.labelKey)}
+          </span>
+        ))}
+    </div>
   );
 }

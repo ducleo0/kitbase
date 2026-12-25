@@ -952,6 +952,7 @@ export function WorkspaceApp({
                           id={recordId}
                           view={detail}
                           editView={editForm}
+                          schema={schema}
                           onEdit={() => {
                             navigate(entity, recordId, '/edit');
                           }}
@@ -984,6 +985,11 @@ export function WorkspaceApp({
                         extraColumns={detail?.columns}
                         view={view}
                         memories={listMemories.current}
+                        schema={schema}
+                        editForm={editForm}
+                        onOpenRecord={(target, id) => {
+                          navigate(target, id);
+                        }}
                         onOpen={
                           detail
                             ? (id) => {

@@ -42,6 +42,9 @@ export const workspaceSchemaOutput = z.object({
               key: z.string().optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
+              // ADR-024 §1.5: edit form whose command has a command inverse,
+              // so a save from a cell can be undone. Absent: cells read-only.
+              undoable: z.literal(true).optional(),
               fields: z.array(formField),
               // ADR-026 §6.1: child lines of the document.
               lines: z
