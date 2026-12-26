@@ -262,17 +262,17 @@ ops_lock() {
   local lock="$HERE/.ops.lock" pid
   if command -v flock >/dev/null 2>&1; then
     exec 8>"$lock"
-    flock -n 8 || fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running"
+    flock -n 8 || fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running; if a previous command was just interrupted, wait about a minute and run it again"
     return
   fi
   # No flock (a macOS development machine): mkdir is atomic.
   if ! mkdir "$lock.d" 2>/dev/null; then
     pid="$(cat "$lock.d/pid" 2>/dev/null || true)"
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-      fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running"
+      fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running; if a previous command was just interrupted, wait about a minute and run it again"
     fi
     rm -rf "$lock.d"
-    mkdir "$lock.d" 2>/dev/null || fail "ops.busy: another operation is starting"
+    mkdir "$lock.d" 2>/dev/null || fail "ops.busy: another operation is starting; if a previous command was just interrupted, wait about a minute and run it again"
   fi
   printf '%s\n' "$$" >"$lock.d/pid"
   OPS_LOCK_DIR="$lock.d"

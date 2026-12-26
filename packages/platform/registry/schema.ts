@@ -14,6 +14,8 @@ import {
   adminQuoteColumns,
   adminQuoteInputs,
   type AdminFormField,
+  type PickColumnKind,
+  type PickStatusTone,
 } from '../../sdk/src/admin-form.js';
 import {
   movingMachineName,
@@ -64,6 +66,41 @@ const labelledFields = (entity: string, fields: readonly AdminFormField[]) =>
         }
       : {}),
   }));
+type Picker = NonNullable<
+  NonNullable<NonNullable<View['form']>['lines']>['picker']
+>;
+/** ADR-026 §6.8 A: the declared multi-pick; the validator fixed kinds and tones. */
+const pickerMetadata = (picker: Picker) => ({
+  input: picker.input,
+  quantityInput: picker.quantityInput,
+  query: picker.query,
+  columns: picker.columns.map((column) => ({
+    field: column.field,
+    kind: column.kind as PickColumnKind,
+    ...(column.labelKey ? { labelKey: column.labelKey } : {}),
+  })),
+  ...(picker.status
+    ? {
+        status: {
+          field: picker.status.field,
+          values: Object.fromEntries(
+            Object.entries(picker.status.values).map(([value, label]) => [
+              value,
+              { key: label.key, tone: label.tone as PickStatusTone },
+            ]),
+          ),
+        },
+      }
+    : {}),
+  keys: {
+    title: picker.keys.title ?? '',
+    hint: picker.keys.hint ?? '',
+    picked: picker.keys.picked ?? '',
+    submit: picker.keys.submit ?? '',
+    ...(picker.keys.empty ? { empty: picker.keys.empty } : {}),
+    ...(picker.keys.emptyBody ? { emptyBody: picker.keys.emptyBody } : {}),
+  },
+});
 const quoteColumns = (table: Table | undefined, fields: readonly string[]) =>
   fields.map((field) => {
     const column = table?.columns[field];
@@ -117,6 +154,8 @@ function documentFormMetadata(
               lines.entity,
               adminFormLineFields(view, lineTable.columns, command),
             ),
+            // ADR-026 §6.8 A (K01-P6): exactly as declared.
+            ...(lines.picker ? { picker: pickerMetadata(lines.picker) } : {}),
           },
         }
       : {}),
@@ -429,6 +468,8 @@ export function workspaceSchema(
                   ...(view.form.placement
                     ? { placement: view.form.placement }
                     : {}),
+                  // ADR-026 §6.8 C (K01-P6): present only when declared.
+                  ...(view.form.doneKey ? { doneKey: view.form.doneKey } : {}),
                   ...(view.form.prefill
                     ? { prefill: { ...view.form.prefill } }
                     : {}),

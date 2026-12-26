@@ -18,6 +18,7 @@ import {
   adminLinesLimit,
   adminLinesProblems,
   adminValueLinesProblems,
+  adminPickerProblems,
   adminDialogProblems,
   adminQuoteProblems,
   isAdminFieldKind,
@@ -198,14 +199,18 @@ const view = z.strictObject({
       prefill: z.record(inputName, id).optional(),
       // ADR-026 §6.3: create form opened from the parent record's detail page.
       parent: z.strictObject({ input: inputName, entity: name }).optional(),
-      // ADR-026 §6.3, action only: hides the button outside these states.
+      // ADR-026 §6.8 C (K01-P6), every mode: toast after the command ran,
+      // placeholders only {code}/{name}.
+      doneKey: text.optional(),
+      // ADR-026 §6.3, §6.8 D: action or edit form; hides the button (or the
+      // edit way in) outside these states.
       availableWhen: z
         .strictObject({ field: id, in: z.array(text).min(1) })
         .optional(),
       bindings: z.record(inputName, id),
       idInput: inputName.optional(),
       idOutput: inputName,
-      // ADR-026 §6.7: action form never primary, kept in the "…" menu.
+      // ADR-026 §6.7, §6.8 D: action or edit form never primary, kept in "…".
       placement: z.literal('menu').optional(),
       // ADR-026 §6.1: child lines edited in the same form. Without `entity`
       // they are value lines (§6.7): no child table, first data from `query`.
@@ -233,6 +238,39 @@ const view = z.strictObject({
             .optional(),
           min: z.number().int().min(0),
           max: z.number().int().min(1).max(adminLinesLimit),
+          // ADR-026 §6.8 A (K01-P6): table lines add items through a
+          // multi-pick reading the module's own pick query.
+          picker: z
+            .strictObject({
+              input: inputName,
+              quantityInput: inputName,
+              query: name,
+              columns: z.array(
+                z.strictObject({
+                  field: text,
+                  kind: text,
+                  labelKey: text.optional(),
+                }),
+              ),
+              status: z
+                .strictObject({
+                  field: text,
+                  values: z.record(
+                    text,
+                    z.strictObject({ key: text, tone: text }),
+                  ),
+                })
+                .optional(),
+              keys: z.strictObject({
+                title: text.optional(),
+                hint: text.optional(),
+                picked: text.optional(),
+                submit: text.optional(),
+                empty: text.optional(),
+                emptyBody: text.optional(),
+              }),
+            })
+            .optional(),
         })
         .optional(),
       // ADR-026 §6.2: read-only quote query recomputed while typing.
@@ -878,6 +916,12 @@ export function validateModuleManifest(
             )
           )
             fail(`${path}.field`, 'requires a detail view reading the field');
+          // ADR-026 §6.8 D: grid cells decide with the row the edit query read.
+          if (
+            v.form.mode === 'edit' &&
+            !queries.get(v.query ?? '')?.collection?.fields.includes(when.field)
+          )
+            fail(`${path}.field`, `edit query lacks ${when.field}`);
         }
         // ADR-026 §6.3 (#310): the source record is the open one (action) or
         // the parent; `prefill` reads it only when it is in this module.
@@ -931,8 +975,19 @@ export function validateModuleManifest(
           }))
             fail(path, detail);
         }
+        // ADR-026 §6.8 A: the multi-pick of table lines.
+        for (const [path, detail] of adminPickerProblems(v, command, {
+          columns:
+            lineEntity !== undefined
+              ? manifest.tables[lineEntity.slice(manifest.id.length + 1)]
+                  ?.columns
+              : undefined,
+          query: lines?.picker ? queries.get(lines.picker.query) : undefined,
+        }))
+          fail(path, detail);
         for (const [path, detail] of adminQuoteProblems(
           v,
+          command,
           v.form.quote ? queries.get(v.form.quote) : undefined,
           {
             form: displayedTable?.columns ?? {},

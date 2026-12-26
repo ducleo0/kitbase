@@ -468,21 +468,22 @@ describe('value lines validator (module-manifest.md §3.8)', () => {
   });
 });
 
-describe('placement (ADR-026 §6.7)', () => {
-  it('requires an action form', () => {
+describe('placement (ADR-026 §6.7, §6.8 D)', () => {
+  // module-manifest.md §3.9 opens placement to edit forms and replaces the
+  // §3.8 string `requires action form` (K01-P6).
+  it('requires an action or edit form', () => {
     const view = {
       entity: 'tag_sample.item',
       form: {
-        mode: 'edit' as const,
+        mode: 'create' as const,
         placement: 'menu' as const,
         bindings: {},
-        idInput: 'itemId',
         idOutput: 'itemId',
       },
     };
     expect(adminFormProblems(view, {}, setTags, undefined)).toContainEqual([
-      'admin.views.form.tag_sample.item.edit.placement',
-      'requires action form',
+      'admin.views.form.tag_sample.item.create.placement',
+      'requires action or edit form',
     ]);
   });
 });
