@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.9.0 · #307
+
+- Nới giới hạn độ dài giá trị `custom`: giá trị quá dài trả `invalid_<kind>` (ADR-025, #307). `contacts.create_contact` và `contacts.update_contact` nhận mọi độ dài giá trị, kiểm từng kiểu ở nền tảng trả `platform.custom_field.invalid_<kind>` tại `custom.<key>`. Nới input: minor.
+
 ## 1.8.0 · C16-S04
 
 - Bảng `contacts.contact` khai `relationTarget: { resolve: 'contacts.resolve_contacts' }` (ADR-025 §3.1): trường Relation trỏ được tới Liên hệ. Migration `1008_contact_relation_target.sql` chỉ gọi `platform.register_relation_target('contacts.contact'::regclass)`, gắn trigger chặn xoá liên hệ còn được liên kết.

@@ -474,6 +474,8 @@ describe('contract-check of the new keys (ca 11, ADR-026 §6.6)', () => {
 
 describe('modules declaring none of the new keys (ca 13)', () => {
   // Read on origin/main 5f1e5e8 (after C16-S04 relationTarget), before K01-P6.
+  // contacts 1.9.0 and tasks 4.8.0: #307 widened `customValuesInput` (minor),
+  // a change of their own, not a K01-P6 key.
   const before: Record<string, string> = {
     bill_sample:
       '94093dc6de4f354c9c8d846d523837cf7201ffac87a6b7eb7226cb1cec6142d4',
@@ -484,8 +486,8 @@ describe('modules declaring none of the new keys (ca 13)', () => {
     ticket_mark:
       '4db68e1db6e02a11ee6bd8cbe066b6078740bae6b10aa074b0f10d49680eef3a',
     contacts:
-      'f48ab0a15b46a7b6375dba6fcee6f5d2c023e116416c0493c8ac500363550d22',
-    tasks: '5e14528f4ac0e61da6ec955bc413d164c549d86e110e887c1f075334bbc85093',
+      'cb954c8211ce3e3885212ae69fee690db04737e424ce7fbab2a617463d56cca5',
+    tasks: '72b4fa27709a30eef4db2f3f7a9eecd027e05de6aea68eb262430386646a0857',
     catalog: 'cb116df51b1b7f0702cd3bede7e2dc11293f6c8624032e2085dfc534e8a0f969',
   };
 

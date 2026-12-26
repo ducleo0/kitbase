@@ -132,6 +132,22 @@ describe('wrong values (AC2)', () => {
   });
 });
 
+describe('datetime year boundaries (#307)', () => {
+  it.each([
+    ['0001-01-01T00:00:00Z', '0001-01-01T00:00:00.000Z'],
+    ['9999-12-31T23:59:59Z', '9999-12-31T23:59:59.000Z'],
+  ] as const)('accepts %s and stores %s', (raw, value) => {
+    expect(check(fields.datetime, raw)).toEqual(stored(value));
+  });
+
+  it.each(['0000-01-01T00:00:00+07:00', '9999-12-31T23:00:00-07:00'])(
+    'refuses %s, which leaves years 0000-9999 in UTC',
+    (raw) => {
+      expect(check(fields.datetime, raw)).toEqual(refused);
+    },
+  );
+});
+
 describe('clearing (AC3)', () => {
   it.each([
     [fields.text, '   '],
