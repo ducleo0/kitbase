@@ -90,6 +90,51 @@ const findParty = defineQuery({
     return { party: row ?? null };
   },
 });
+const seed = {
+  sources: ['admin'] as 'admin'[],
+  visibility: 'public' as const,
+  risk: 'write' as const,
+  agent: 'forbidden' as const,
+  emits: [],
+  inverse: { kind: 'none' as const, reason: 'fixture seed' },
+};
+const setLevel = defineCommand({
+  ...seed,
+  name: 'aux_sample.set_level',
+  permission: 'aux_sample.stock',
+  input: z.strictObject({
+    key: z.string().min(1),
+    available: z.number().int(),
+  }),
+  output: z.object({ key: z.string() }),
+  audit: { input: ['key', 'available'], output: ['key'] },
+  async handler(ctx: Context, input) {
+    await sql`insert into aux_sample.level(workspace_id,id,item_key,available) values (${ctx.workspaceId},${ctx.newId()},${input.key},${input.available}) on conflict (workspace_id, item_key) do update set available=excluded.available`.execute(
+      ctx.db,
+    );
+    return { key: input.key };
+  },
+});
+const createParty = defineCommand({
+  ...seed,
+  name: 'aux_sample.create_party',
+  permission: 'aux_sample.people',
+  input: z.strictObject({
+    code: z.string().min(1).max(50),
+    name: z.string().min(1).max(200),
+    phone: z.string().min(1).max(20),
+  }),
+  output: z.object({ partyId: z.uuid() }),
+  audit: { input: ['code'], output: ['partyId'] },
+  async handler(ctx: Context, input) {
+    const partyId = ctx.newId();
+    await sql`insert into aux_sample.party(workspace_id,id,code,name,phone) values (${ctx.workspaceId},${partyId},${input.code},${input.name},${input.phone})`.execute(
+      ctx.db,
+    );
+    return { partyId };
+  },
+});
+export const auxCommands = [setLevel, createParty] as const;
 export const auxModule = defineModule({
   id: 'aux_sample',
   version: '1.0.0',
@@ -120,7 +165,7 @@ export const auxModule = defineModule({
       },
     },
   },
-  commands: [],
+  commands: [...auxCommands],
   queries: [levels, findParty],
   events: [],
   migrations: './migrations',
@@ -485,7 +530,30 @@ const moveCommand = <To extends string, From extends string>(
 const lockCart = moveCommand('cart_sample.lock_cart', 'locked', 'open');
 const unlockCart = moveCommand('cart_sample.unlock_cart', 'open', 'locked');
 const voidCart = moveCommand('cart_sample.void_cart', 'void', 'open');
+const createItem = defineCommand({
+  ...write,
+  agent: 'forbidden',
+  name: 'cart_sample.create_item',
+  input: z.strictObject({
+    title: z.string().min(1).max(200),
+    sku: z.string().max(50).nullable(),
+    price: z.number().int().min(0),
+    active: z.boolean(),
+    tracked: z.boolean(),
+  }),
+  output: z.object({ itemId: z.uuid() }),
+  audit: { output: ['itemId'] },
+  inverse: { kind: 'none', reason: 'fixture seed' },
+  async handler(ctx: Context, input) {
+    const itemId = ctx.newId();
+    await sql`insert into cart_sample.item(workspace_id,id,title,sku,price,active,tracked) values (${ctx.workspaceId},${itemId},${input.title},${input.sku},${input.price},${input.active},${input.tracked})`.execute(
+      ctx.db,
+    );
+    return { itemId };
+  },
+});
 export const cartCommands = [
+  createItem,
   createCart,
   updateCart,
   revertCart,
