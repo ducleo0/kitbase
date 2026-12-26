@@ -17,7 +17,12 @@ import {
   formatAdminValue,
   type ListMemory,
 } from './collection-list.js';
-import { dialogHeading, doneMessage, edgeInput } from './form-actions.js';
+import {
+  dialogHeading,
+  doneMessage,
+  edgeInput,
+  type RunNowEdge,
+} from './form-actions.js';
 import { RecordForm, rejectionCopy, SavedToast } from './record-form.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
@@ -25,8 +30,7 @@ import { vi } from './i18n/vi.js';
 
 type Schema = WorkspaceSchema;
 type View = Schema['modules'][number]['views'][number];
-type Board = NonNullable<View['board']>;
-type Transition = Board['transitions'][number];
+type Transition = RunNowEdge;
 type Row = Record<string, unknown>;
 type Filter = NonNullable<ListMemory['filter']>;
 interface Column {
@@ -495,7 +499,13 @@ export function RecordBoard({
       );
       if (result.success && result.data.status === 'applied') {
         attempt.current = undefined;
-        setMoved({ runId: result.data.runId });
+        // ADR-026 §6.8 C: a run-now edge says its form's `doneKey`.
+        const text = doneMessage(transition.doneKey, cardTitle(row), vi);
+        setMoved(
+          text
+            ? { runId: result.data.runId, text }
+            : { runId: result.data.runId },
+        );
         release(() => {
           window.dispatchEvent(
             new CustomEvent('workspace-metadata-invalidated', {

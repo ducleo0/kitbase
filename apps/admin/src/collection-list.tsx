@@ -1546,18 +1546,32 @@ export function CollectionList({
                       onOpenPage={() => {
                         openRow(row);
                       }}
-                      onSaved={async (runId, column, shown) => {
+                      onSaved={async (runId, column, shown, doneKey) => {
                         const id = typeof row.id === 'string' ? row.id : '';
                         setProblem(undefined);
                         await rereadRow(id, shown);
+                        const name = title
+                          ? formatAdminValue(title, shown)
+                          : '—';
                         setCellToast({
                           runId,
                           id,
-                          text: fill(vi['admin.cell_saved'], {
-                            field: columnName(column),
-                            name: title ? formatAdminValue(title, shown) : '—',
-                          }),
-                          name: title ? formatAdminValue(title, shown) : '—',
+                          // ADR-026 §6.8 C: a run-now status edge says its
+                          // form's `doneKey`; a plain cell edit keeps the
+                          // generic sentence.
+                          text:
+                            doneMessage(
+                              doneKey,
+                              title
+                                ? formatAdminValue(title, shown)
+                                : undefined,
+                              vi,
+                            ) ??
+                            fill(vi['admin.cell_saved'], {
+                              field: columnName(column),
+                              name,
+                            }),
+                          name,
                         });
                       }}
                       onProblem={setProblem}
@@ -1798,7 +1812,12 @@ function CellRow({
   onActivate: () => void;
   /** A click on the row outside its cells opens the full page (C05-S17). */
   onOpenPage: () => void;
-  onSaved: (runId: string, column: Column, shown: Row) => Promise<void>;
+  onSaved: (
+    runId: string,
+    column: Column,
+    shown: Row,
+    doneKey?: string,
+  ) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
   onForm: (move: RowMove, from: string, to: string) => void;
   onOpen: (entity: string, id: string) => void;
@@ -1843,7 +1862,9 @@ function CellRow({
               enumLabels={column.enumLabels ?? {}}
               className={cls}
               render={(shown) => <AdminValue column={column} row={shown} />}
-              onSaved={(runId, shown) => onSaved(runId, column, shown)}
+              onSaved={(runId, shown, doneKey) =>
+                onSaved(runId, column, shown, doneKey)
+              }
               onProblem={onProblem}
               onForm={onForm}
             />

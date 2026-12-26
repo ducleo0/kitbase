@@ -354,15 +354,22 @@ describe('withRunNowEdges (K01-P6, ADR-026 §6.8 E)', () => {
     },
   };
   it('drops `form` from an edge whose form runs at once, keeps the others', () => {
-    const lock = form({ key: 'lock' });
+    const lock = form({ key: 'lock', doneKey: 'sample.done' });
     const voided = form({ key: 'void', tone: 'danger' });
     const next = withRunNowEdges(schema([board, lock, voided]));
     expect(next.modules[0]?.views[0]?.board?.transitions).toEqual([
-      edge('locked'),
+      { ...edge('locked'), doneKey: 'sample.done' },
       edge('void', 'void'),
       edge('done'),
     ]);
     expect(next.modules[0]?.views.slice(1)).toEqual([lock, voided]);
+  });
+  it('leaves `doneKey` undefined when the run-now form declares none', () => {
+    const lock = form({ key: 'lock' });
+    const next = withRunNowEdges(schema([board, lock]));
+    const transitions = next.modules[0]?.views[0]?.board?.transitions;
+    expect(transitions?.[0]?.doneKey).toBeUndefined();
+    expect(transitions?.[0]).not.toHaveProperty('form');
   });
   it('returns the views unchanged when no edge form runs at once', () => {
     const views = [board, form({ key: 'lock', bodyKey: 'sample.body' })];

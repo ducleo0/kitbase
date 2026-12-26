@@ -785,5 +785,15 @@ test('K01-P6 ca 10: a status edge whose form runs at once needs no dialog', asyn
     name: 'cart_sample.lock_cart',
     input: { cartId: id(500), to: 'locked', from: 'open' },
   });
+  // ca 10 + §6.8 C: the edge's form runs at once, so the toast says that
+  // form's `doneKey` with the source title, and offers undo.
+  await expect(
+    page.getByRole('status').filter({
+      hasText: fill(vi['orders.done.confirm'], { code: CODE }),
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: vi['admin.undo'] }),
+  ).toBeVisible();
   await expectNoOverflow(page);
 });

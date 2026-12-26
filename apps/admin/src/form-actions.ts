@@ -10,6 +10,34 @@ type Edge = Pick<
   'idInput' | 'toInput' | 'expectedFromInput'
 >;
 
+/**
+ * ADR-026 §6.8 C (K01-P6): an admin-only field on a board/list edge, kept
+ * when its form runs at once. `withRunNowEdges` drops `form` and remembers
+ * that form's `doneKey` here so the caller can still say the right sentence.
+ * Not part of the platform metadata: the zod schema keeps `form` as declared.
+ */
+export type RunNowEdge = Board['transitions'][number] & {
+  doneKey?: string | undefined;
+};
+
+/** A board whose transitions may carry the admin-only `doneKey`. */
+type RunNowBoard = Omit<Board, 'transitions'> & {
+  transitions: RunNowEdge[];
+};
+type RunNowView = Omit<
+  WorkspaceSchema['modules'][number]['views'][number],
+  'board'
+> & {
+  board?: RunNowBoard | undefined;
+};
+
+/** Workspace schema whose edges may carry the admin-only `doneKey`. */
+export type RunNowSchema = Omit<WorkspaceSchema, 'modules'> & {
+  modules: (Omit<WorkspaceSchema['modules'][number], 'views'> & {
+    views: RunNowView[];
+  })[];
+};
+
 export interface DetailAction {
   view: FormView;
   /** Inputs sent as they are, never shown: id, target, source, parent id. */
@@ -191,19 +219,19 @@ export function runsNow(view: FormView | undefined): boolean {
  * ADR-026 §6.8 E: an edge whose form runs at once moves like an edge
  * without form (same command, idInput, target and source, ADR-026 §6.3), on
  * the board and in the status cell. The metadata keeps `form` as declared;
- * the admin drops it once, where it reads the metadata.
+ * the admin drops it once, where it reads the metadata, and keeps the form's
+ * `doneKey` on the edge for the toast (ADR-026 §6.8 C).
  */
-export function withRunNowEdges(schema: WorkspaceSchema): WorkspaceSchema {
+export function withRunNowEdges(schema: WorkspaceSchema): RunNowSchema {
   const views = schema.modules.flatMap((module) => module.views);
-  const atOnce = (entity: string, key: string) =>
-    runsNow(
-      views.find(
-        (view) =>
-          view.kind === 'form' &&
-          view.entity === entity &&
-          view.formMode === 'action' &&
-          view.form?.key === key,
-      ),
+  const runNowForm = (entity: string, key: string): FormView | undefined =>
+    views.find(
+      (view) =>
+        view.kind === 'form' &&
+        view.entity === entity &&
+        view.formMode === 'action' &&
+        view.form?.key === key &&
+        runsNow(view),
     );
   return {
     ...schema,
@@ -211,19 +239,21 @@ export function withRunNowEdges(schema: WorkspaceSchema): WorkspaceSchema {
       ...module,
       views: module.views.map((view) =>
         view.board?.transitions.some(
-          (edge) => edge.form !== undefined && atOnce(view.entity, edge.form),
+          (edge) =>
+            edge.form !== undefined && runNowForm(view.entity, edge.form),
         )
           ? {
               ...view,
               board: {
                 ...view.board,
-                transitions: view.board.transitions.map((edge) => {
-                  if (
-                    edge.form === undefined ||
-                    !atOnce(view.entity, edge.form)
-                  )
-                    return edge;
-                  const moved = { ...edge };
+                transitions: view.board.transitions.map((edge): RunNowEdge => {
+                  if (edge.form === undefined) return edge;
+                  const form = runNowForm(view.entity, edge.form);
+                  if (!form) return edge;
+                  const moved: RunNowEdge = {
+                    ...edge,
+                    doneKey: form.form?.doneKey,
+                  };
                   delete moved.form;
                   return moved;
                 }),
