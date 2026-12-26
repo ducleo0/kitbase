@@ -127,8 +127,7 @@ describe('header defaults of the quote (ca 6, 7, §6.8 B)', () => {
   });
 
   it('lets edit and action forms ignore header defaults (one quote for both)', () => {
-    const edit = cartModule.admin?.views[EDIT];
-    if (!edit) throw new Error('no edit form');
+    const edit = cartModule.admin.views[EDIT];
     const quote = defineQuery({
       name: 'cart_sample.quote_cart',
       permission: 'cart_sample.view',
@@ -145,8 +144,8 @@ describe('header defaults of the quote (ca 6, 7, §6.8 B)', () => {
         { input: z.object({ cartId: z.uuid() }) },
         quote,
         {
-          form: cartModule.tables.cart?.columns ?? {},
-          lines: cartModule.tables.cart_line?.columns,
+          form: cartModule.tables.cart.columns,
+          lines: cartModule.tables.cart_line.columns,
         },
       ),
     ).toEqual([]);
@@ -205,7 +204,7 @@ describe('form.doneKey (ca 8, §6.8 C)', () => {
 
 describe('edit form by state (ca 9, §6.8 D)', () => {
   it('accepts availableWhen, placement and labelKey on an edit form', () => {
-    expect(cartModule.admin?.views[EDIT]?.form).toMatchObject({
+    expect(cartModule.admin.views[EDIT].form).toMatchObject({
       mode: 'edit',
       labelKey: 'orders.cmd.edit',
       placement: 'menu',
@@ -273,8 +272,8 @@ describe('edit form by state (ca 9, §6.8 D)', () => {
 
 describe('action form that runs at once (ca 10, §6.8 E)', () => {
   it('accepts an action form with no field, with or without a dialog', () => {
-    expect(cartModule.admin?.views[LOCK]?.fields).toEqual([]);
-    expect(cartModule.admin?.views[VOID]?.fields).toEqual([]);
+    expect(cartModule.admin.views[LOCK].fields).toEqual([]);
+    expect(cartModule.admin.views[VOID].fields).toEqual([]);
     expect(validate(cartModule)).not.toThrow();
   });
 

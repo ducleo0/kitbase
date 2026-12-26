@@ -28,12 +28,14 @@ import { request, RequestError } from './request.js';
 import { MembersPage } from './members.js';
 import { HistoryPage } from './history.js';
 import { ApplicationsPage } from './applications.js';
+import { z } from 'zod';
 import {
   adminLabel,
   CollectionList,
+  formatAdminValue,
   type ListMemory,
 } from './collection-list.js';
-import { dialogHeading } from './form-actions.js';
+import { dialogHeading, doneMessage, withRunNowEdges } from './form-actions.js';
 import { RecordDetail } from './record-detail.js';
 import { QuickViewHost } from './quick-view.js';
 import { RecordForm, SavedToast } from './record-form.js';
@@ -43,6 +45,52 @@ import {
   type WorkspaceSchema,
 } from '../../../packages/sdk/src/workspace-schema.js';
 import { applicationsSchema } from '../../../packages/sdk/src/applications.js';
+const copyTable = vi as Readonly<Partial<Record<string, string>>>;
+const savedRows = z.object({
+  results: z.array(
+    z.discriminatedUnion('ok', [
+      z.object({
+        ok: z.literal(true),
+        data: z.object({ items: z.array(z.record(z.string(), z.unknown())) }),
+      }),
+      z.object({ ok: z.literal(false), code: z.string() }),
+    ]),
+  ),
+});
+/**
+ * ADR-026 §6.8 C: title of the record a create (without parent) or edit form
+ * saved, as its detail page reads it. Undefined when it cannot be read.
+ */
+async function savedTitle(
+  workspaceId: string,
+  detail: SchemaModule['views'][number] | undefined,
+  id: string,
+): Promise<string | undefined> {
+  if (!detail?.query || !detail.titleField || !id) return undefined;
+  try {
+    const result = savedRows.parse(
+      await request(`/api/w/${workspaceId}/queries`, {
+        method: 'POST',
+        body: JSON.stringify({
+          queries: [
+            {
+              name: detail.query,
+              input: { ids: [id], include: { refs: true } },
+            },
+          ],
+        }),
+      }),
+    ).results[0];
+    const row = result?.ok ? result.data.items[0] : undefined;
+    if (!row) return undefined;
+    const column = detail.columns?.find(
+      (candidate) => candidate.field === detail.titleField,
+    ) ?? { field: detail.titleField, kind: 'text' as const };
+    return formatAdminValue(column, row);
+  } catch {
+    return undefined;
+  }
+}
 const metadataLabel = (key: string) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key] ?? vi['admin.list'];
 type SchemaModule = WorkspaceSchema['modules'][number];
@@ -164,7 +212,9 @@ export function WorkspaceApp({
       activeRequest.current === controller &&
       !controller?.signal.aborted
     ) {
-      const parsed = workspaceSchemaOutput.parse(result.data);
+      // ADR-026 §6.8 E: an edge whose form runs at once moves like an edge
+      // without form, on the board and in the status cell.
+      const parsed = withRunNowEdges(workspaceSchemaOutput.parse(result.data));
       setSchema(parsed);
       return parsed;
     }
@@ -963,7 +1013,14 @@ export function WorkspaceApp({
                             entity,
                             id: recordId,
                             created: false,
-                            text: t('admin.saved'),
+                            text:
+                              doneMessage(
+                                actForm.form?.doneKey,
+                                parentTitle.current?.id === recordId
+                                  ? parentTitle.current.title
+                                  : undefined,
+                                copyTable,
+                              ) ?? t('admin.saved'),
                           });
                           navigate(entity, recordId);
                         }}
@@ -1013,19 +1070,26 @@ export function WorkspaceApp({
                             parentTitle.current?.id === recordId
                               ? parentTitle.current.title
                               : undefined;
+                          const done = doneMessage(
+                            addForm.form?.doneKey,
+                            title,
+                            copyTable,
+                          );
                           setSaved({
                             workspaceId: context.workspace.id,
                             runId,
                             entity,
                             id: recordId,
                             created: false,
-                            ...(title
-                              ? {
-                                  text: t('admin.parent_done', {
-                                    parent: title,
-                                  }),
-                                }
-                              : {}),
+                            ...(done
+                              ? { text: done }
+                              : title
+                                ? {
+                                    text: t('admin.parent_done', {
+                                      parent: title,
+                                    }),
+                                  }
+                                : {}),
                           });
                           navigate(entity, recordId);
                         }}
@@ -1065,15 +1129,31 @@ export function WorkspaceApp({
                         onOpen={navigate}
                         onSaved={({ id, runId }) => {
                           stale();
-                          setSaved({
-                            workspaceId: context.workspace.id,
-                            runId,
-                            entity,
-                            id,
-                            created: creating,
-                          });
+                          const workspaceId = context.workspace.id;
+                          const toast = (text?: string) => {
+                            setSaved({
+                              workspaceId,
+                              runId,
+                              entity,
+                              id,
+                              created: creating,
+                              ...(text ? { text } : {}),
+                            });
+                          };
                           if (detail) navigate(entity, id);
                           else navigate(entity);
+                          // ADR-026 §6.8 C: the saved record's title, read
+                          // after leaving the form so it cannot be sent twice.
+                          const doneKey = formView.form?.doneKey;
+                          if (!doneKey) {
+                            toast();
+                            return;
+                          }
+                          void savedTitle(workspaceId, detail, id).then(
+                            (title) => {
+                              toast(doneMessage(doneKey, title, copyTable));
+                            },
+                          );
                         }}
                       />
                     );

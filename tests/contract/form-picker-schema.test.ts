@@ -40,9 +40,7 @@ function variant(
   extra: Partial<ModuleManifest> = {},
 ): ModuleManifest {
   // The create and edit forms share one lines object: clone each form alone.
-  const views = (cartModule.admin?.views ?? []).map((view) =>
-    structuredClone(view),
-  );
+  const views = cartModule.admin.views.map((view) => structuredClone(view));
   edit(views);
   return {
     ...cartModule,

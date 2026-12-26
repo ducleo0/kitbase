@@ -1,5 +1,14 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P6 · chọn hàng, giá trị đầu, toast riêng, sửa theo trạng thái, lệnh chạy ngay
+
+- Bối cảnh truy vấn tự viết có `query(name, input)` (ADR-018 A3, ADR-026 §6.8 A): đọc truy vấn của module đang bật theo quyền người xem, cùng transaction đọc, sâu tối đa 3 tầng; thiếu quyền ném `workspace.forbidden`, không có truy vấn hoặc quá sâu ném `query.unavailable`. Có ở `executeQueries`, `executeQuery` và `ctx.query` của lệnh. `query.unavailable` vào danh sách lỗi trả về người gọi.
+- `platform.get_workspace_schema`: `form.lines.picker` và `form.doneKey` như module khai; form `edit` trả `availableWhen`, `placement`. Module không khai khoá mới giữ nguyên metadata và hash phần form.
+- `contract-check` (ADR-026 §6.6): thêm `picker`, đổi `columns`/`status`/`keys` là minor; bỏ `picker`, đổi `picker.input`, `picker.quantityInput`, `picker.query` là major. Thêm, bỏ, đổi `doneKey` là minor; đổi `availableWhen` của form `edit` là minor; form `action` không dòng chuyển sang `fields: []` không tính là bỏ ô. Thêm, bỏ hoặc đổi hình `defaults` (tuỳ chọn) trong output `quote` là minor.
+- `formCopyProblems`: `doneKey` phải có trong `copy/vi.md`, chỉ chỗ trống `{code}`, `{name}`; khoá `picker.keys`, `labelKey` của cột và `status` phải có, chỉ `picked`, `submit` được `{n}`.
+- Admin: khối dòng có `picker` mở picker (sheet toàn màn dưới 768px, hộp thoại từ 768px; tìm 300 ms, đọc tiếp bằng `nextCursor`; chạm cộng 1; thêm nhiều món một lần, gộp vào dòng sẵn có; vượt `max` thì giữ lựa chọn và báo `admin.lines_max`); ô món trên dòng là chữ chỉ đọc, ô số lượng có nút bớt/thêm 44px. Form `create` nhận `defaults` cấp đầu của `quote` (ô trống, ô do `defaults` điền, ô người dùng nhập). Toast dùng `doneKey` (dialog, trang thao tác, trang thêm từ cha, tạo, sửa, cạnh kanban/list có form). Form `edit` có `availableWhen` ẩn lối sửa và khoá ô của dòng ngoài trạng thái; `placement: 'menu'` đưa Sửa vào "…". Form `action` không ô, không dòng, không `bodyKey`, không `tone` chạy ngay ở nút chính, "…", panel xem nhanh và cạnh trỏ tới nó.
+- `packages/ui`: `LineIcon` thêm `clock`, `minus`, `plus`.
+
 ## K01-S02 · dòng giá trị trên admin tự sinh
 
 - `platform.get_workspace_schema`: form có dòng giá trị (ADR-026 §6.7) trả `form.valueLines` thay cho `form.lines`; form `action` khai `placement` trả `form.placement`. View form có dòng giá trị chỉ hiện khi actor chạy được truy vấn dữ liệu đầu (như form sửa có dòng bảng).

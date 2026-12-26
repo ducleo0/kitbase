@@ -17,7 +17,7 @@ import {
   formatAdminValue,
   type ListMemory,
 } from './collection-list.js';
-import { dialogHeading, edgeInput } from './form-actions.js';
+import { dialogHeading, doneMessage, edgeInput } from './form-actions.js';
 import { RecordForm, rejectionCopy, SavedToast } from './record-form.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
@@ -108,7 +108,8 @@ export function RecordBoard({
   const [dragging, setDragging] = useState<Row>();
   const [over, setOver] = useState<string>();
   const [denied, setDenied] = useState<string>();
-  const [moved, setMoved] = useState<{ runId: string }>();
+  // ADR-026 §6.8 C: an edge with `form` says that form's `doneKey`.
+  const [moved, setMoved] = useState<{ runId: string; text?: string }>();
   // ADR-026 §6.3: an edge with `form` opens that action form before moving.
   const [formMove, setFormMove] = useState<{
     row: Row;
@@ -949,7 +950,12 @@ export function RecordBoard({
             setFormMove(undefined);
             const current = columnsRef.current;
             if (current) setColumns(relocate(current, row, from, to));
-            setMoved({ runId });
+            const text = doneMessage(
+              formMove.form.form?.doneKey,
+              cardTitle(row),
+              vi,
+            );
+            setMoved(text ? { runId, text } : { runId });
             window.dispatchEvent(
               new CustomEvent('workspace-metadata-invalidated', {
                 detail: { workspaceId },
@@ -964,7 +970,7 @@ export function RecordBoard({
           workspaceId={workspaceId}
           runId={moved.runId}
           schema={schema}
-          text={vi['admin.changed']}
+          text={moved.text ?? vi['admin.changed']}
           onClose={() => {
             setMoved(undefined);
           }}

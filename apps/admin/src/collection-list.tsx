@@ -45,12 +45,13 @@ import {
   cellEditing,
   outOfOrder,
   rowMoves,
+  rowFields,
   rowQueries,
   type RowMove,
 } from './cell-edit.js';
 import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
 import { StatusCell } from './status-cell.js';
-import { edgeInput } from './form-actions.js';
+import { doneMessage, edgeInput } from './form-actions.js';
 import { SavedToast } from './saved-toast.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
@@ -1576,10 +1577,17 @@ export function CollectionList({
               setCellToast({
                 runId,
                 id,
-                text: fill(vi['admin.cell_saved'], {
-                  field: adminLabel(status?.labelKey),
-                  name,
-                }),
+                // ADR-026 §6.8 C: the edge's form may have its own sentence.
+                text:
+                  doneMessage(
+                    action.form.form?.doneKey,
+                    title ? formatAdminValue(title, shown) : undefined,
+                    vi,
+                  ) ??
+                  fill(vi['admin.cell_saved'], {
+                    field: adminLabel(status?.labelKey),
+                    name,
+                  }),
                 name,
               });
             });
@@ -1663,7 +1671,8 @@ function CellRow({
       }}
     >
       {columns.map((column) => {
-        const field = editing?.fields.get(column.field);
+        // ADR-026 §6.8 D: a row outside `availableWhen` stays read-only.
+        const field = rowFields(editing, row)?.get(column.field);
         const isTitle = column === title;
         const cls = isTitle
           ? 'collection-title'

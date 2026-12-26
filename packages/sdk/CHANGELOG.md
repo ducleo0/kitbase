@@ -1,5 +1,14 @@
 # SDK
 
+## K01-P6 · chọn hàng, giá trị đầu, toast riêng, sửa theo trạng thái, lệnh chạy ngay
+
+- Khối `form.lines.picker` (ADR-026 §6.8 A, `module-manifest.md` §3.9, tuỳ chọn, minor): `input` (ô `ref` của phần tử dòng), `quantityInput` (ô số nguyên của phần tử dòng), `query` (truy vấn chọn của chính module, không phải danh sách, cùng khoá quyền với view; input `{ q?, cursor?, limit? }`, output `{ items: { id, title, values }[], nextCursor }`), `columns` (0–3, `kind` `text` | `code` | `int` | `money`, `labelKey?`), `status?` (`field`, `values: { [giá trị]: { key, tone: 'warning' | 'danger' } }`), `keys { title, hint, picked, submit, empty?, emptyBody? }`. Validator `adminPickerProblems` trả đúng chuỗi lỗi của §3.9 (`requires table lines`, `requires a ref field of the line`, `requires an int field of the line`, `requires a query of the module`, `input must be { q?, cursor?, limit? }`, `output must be { items: { id, title, values }[], nextCursor }`, `at most 3`, `duplicate field`, `unknown kind`, `output values lack`, `unknown tone`, `required`, `requires empty`).
+- `quote` output nhận `defaults?` cấp đầu (§6.8 B): với form `create`, khoá phải là ô hiện trong form (`unknown field`), kiểu như input lệnh (`type differs from command`); form `edit`, `action` bỏ qua nên một `quote` dùng chung cho tạo và sửa vẫn hợp lệ. `adminQuoteProblems` nay nhận thêm `command`.
+- `form.doneKey` (§6.8 C, mọi mode, tuỳ chọn): toast sau khi lệnh chạy xong. Chữ kiểm ở nền tảng.
+- Form `edit` nhận `availableWhen` và `placement: 'menu'` (§6.8 D): chuỗi lỗi đổi thành `requires an action or edit form` / `requires action or edit form`; thêm luật `query` của form sửa phải đọc cột của `availableWhen` (`edit query lacks <cột>`).
+- Form `action` được `fields: []` (§6.8 E); form `create`, `edit` vẫn `form requires fields`.
+- `workspaceSchemaOutput`: `form.doneKey`, `form.lines.picker` như khai. `NestedQuery` (kiểu của `query(name, input)` trong bối cảnh truy vấn tự viết, ADR-018 A3).
+
 ## K01-S02 · dòng giá trị, ô `text_list`, `quote.notices`, `placement`
 
 - Khối `form.lines` (manifest 1.4, ADR-026 §6.7, `module-manifest.md` §3.8): không khai `entity` là **dòng giá trị**, không có bảng con. `entity`, `parentColumn`, `lineIdInput`, `bindings` thành tuỳ chọn trong schema; dòng bảng (có `entity`) vẫn bắt buộc ba khoá còn lại (`<lines>.<khoá>: required`) và không nhận `labels`, `hints`, `keys` (`not allowed on table lines`). Dòng giá trị nhận `labels` (đủ mọi ô), `hints`, `keys { line, add, remove, value?, addValue?, removeValue?, savedHint? }`; `query` là truy vấn không phải danh sách của module, cùng khoá quyền với view, input có `idInput`, output có `[input]` cùng hình. Ô là `text` (chuỗi trơn) hoặc tối đa một `text_list` (mảng chuỗi trơn).

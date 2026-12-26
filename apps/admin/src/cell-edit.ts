@@ -20,6 +20,25 @@ export interface CellEditing {
   idInput: string;
   /** Column field → the form input bound to it. */
   fields: ReadonlyMap<string, CellField>;
+  /**
+   * ADR-026 §6.8 D (K01-P6): states whose rows the edit form takes; a row in
+   * another state shows read-only cells. The command still decides.
+   */
+  availableWhen?: { field: string; in: readonly string[] } | undefined;
+}
+
+/** ADR-026 §6.8 D: the bound fields of this row, none outside `availableWhen`. */
+export function rowFields(
+  editing: CellEditing | undefined,
+  row: Readonly<Record<string, unknown>>,
+): ReadonlyMap<string, CellField> | undefined {
+  if (!editing) return undefined;
+  const when = editing.availableWhen;
+  if (!when) return editing.fields;
+  const value = row[when.field];
+  return typeof value === 'string' && when.in.includes(value)
+    ? editing.fields
+    : undefined;
 }
 
 /**
@@ -56,7 +75,12 @@ export function cellEditing(
     const field = form.fields.find((item) => item.field === column.field);
     if (field && isAdminFieldKind(field.kind)) fields.set(column.field, field);
   }
-  return { command: editForm.command, idInput: form.idInput, fields };
+  return {
+    command: editForm.command,
+    idInput: form.idInput,
+    fields,
+    ...(form.availableWhen ? { availableWhen: form.availableWhen } : {}),
+  };
 }
 
 const numeric = (field: CellField) =>

@@ -2,11 +2,13 @@
 // components/K01.md §1). Phone: one card per line, stacked; from 768px the
 // inputs of a line sit in one row. Quote values stay on screen while a new
 // quote is computed (no skeleton, no flicker).
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   Button,
   LineIcon,
   WorkspaceIcon,
+  formatWholeNumber,
+  parseWholeNumber,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
@@ -15,8 +17,10 @@ import {
   type LineField,
   type LineState,
   type LinesMeta,
+  type PickedItem,
   type QuoteMeta,
 } from './form-lines.js';
+import { LinePicker } from './line-picker.js';
 import { RecordPicker, type Choice } from './record-picker.js';
 import { vi } from './i18n/vi.js';
 
@@ -84,6 +88,7 @@ export function RecordLines({
   onRemove,
   onEdit,
   onPick,
+  onPicked,
 }: {
   workspaceId: string;
   schema: Schema;
@@ -101,8 +106,12 @@ export function RecordLines({
   onRemove: (uid: string) => void;
   onEdit: (uid: string, input: string, value: string) => void;
   onPick: (uid: string, input: string, choice: Choice | undefined) => void;
+  /** ADR-026 §6.8 A: adds the picked items; false when over `max`. */
+  onPicked?: ((picked: readonly PickedItem[]) => boolean) | undefined;
 }) {
   const base = useId();
+  const picker = meta.picker;
+  const [picking, setPicking] = useState(false);
   const blockId = `${base}-lines`;
   const removeLabel = `${base}-remove`;
   return (
@@ -163,6 +172,7 @@ export function RecordLines({
                       register={register}
                       onEdit={onEdit}
                       onPick={onPick}
+                      picker={picker}
                     />
                   ))}
                 </div>
@@ -209,11 +219,36 @@ export function RecordLines({
         {countError && <p>{countError}</p>}
       </div>
       <div className="record-lines-add">
-        <Button onClick={onAdd} aria-describedby={`${blockId}-count`}>
+        {/* ADR-026 §6.8 A: with a picker, items come only from it. */}
+        <Button
+          onClick={
+            picker
+              ? () => {
+                  setPicking(true);
+                }
+              : onAdd
+          }
+          aria-describedby={`${blockId}-count`}
+        >
           <WorkspaceIcon kind="plus" />
-          {vi['admin.create']}
+          {picker ? adminLabel(picker.keys.title) : vi['admin.create']}
         </Button>
       </div>
+      {picker && picking && onPicked && (
+        <LinePicker
+          workspaceId={workspaceId}
+          picker={picker}
+          max={meta.max}
+          onClose={() => {
+            setPicking(false);
+          }}
+          onSubmit={(picked) => {
+            const ok = onPicked(picked);
+            if (ok) setPicking(false);
+            return ok;
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -229,6 +264,7 @@ function LineInput({
   register,
   onEdit,
   onPick,
+  picker,
 }: {
   workspaceId: string;
   schema: Schema;
@@ -240,6 +276,7 @@ function LineInput({
   register: (key: string, element: HTMLElement | null) => void;
   onEdit: (uid: string, input: string, value: string) => void;
   onPick: (uid: string, input: string, choice: Choice | undefined) => void;
+  picker?: LinesMeta['picker'];
 }) {
   const key = lineKey(line.uid, field.input);
   const value = line.values[field.input] ?? '';
@@ -258,6 +295,93 @@ function LineInput({
   const change = (next: string) => {
     onEdit(line.uid, field.input, next);
   };
+  // ADR-026 §6.8 A: the picked item is read-only text (change it by removing
+  // the line); the name comes from the pick or from the saved line's refs.
+  if (picker && field.input === picker.input)
+    return (
+      <div className="field record-field" data-field={field.input}>
+        <span className="record-label" id={`${htmlId}-label`}>
+          {label(field)}
+        </span>
+        <span
+          id={htmlId}
+          className="record-line-item"
+          role="textbox"
+          aria-readonly="true"
+          aria-labelledby={`${htmlId}-label`}
+          aria-describedby={`${htmlId}-error`}
+          aria-invalid={error !== undefined ? true : undefined}
+          tabIndex={-1}
+          ref={(element) => {
+            register(key, element);
+          }}
+        >
+          {line.choices[field.input]?.label ?? '—'}
+        </span>
+        <div className="record-error" id={`${htmlId}-error`}>
+          {error && <p>{error}</p>}
+          {!error && issue && <p className="record-issue">{issue}</p>}
+        </div>
+      </div>
+    );
+  if (picker && field.input === picker.quantityInput) {
+    const parsed = parseWholeNumber(value, { money: false });
+    const count = parsed.ok ? parsed.value : undefined;
+    const step = (delta: number) => {
+      // components/K01 §1: minus at 1 keeps 1; removing is the trash button.
+      const next = Math.max(1, (count ?? 0) + delta);
+      change(formatWholeNumber(next));
+    };
+    return (
+      <div className="field record-field" data-field={field.input}>
+        <label htmlFor={htmlId}>
+          {field.required
+            ? fill(vi['admin.required'], { field: label(field) })
+            : label(field)}
+        </label>
+        <div className="record-stepper">
+          {/* The stepper speeds up touch; the number input stays the
+              accessible way to set the quantity (no copy key for the
+              buttons yet, see the PR). */}
+          <Button
+            tone="ghost"
+            className="icon"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => {
+              step(-1);
+            }}
+          >
+            <LineIcon kind="minus" />
+          </Button>
+          <input
+            {...common}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            onChange={(event) => {
+              change(event.target.value);
+            }}
+          />
+          <Button
+            tone="ghost"
+            className="icon"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => {
+              step(1);
+            }}
+          >
+            <LineIcon kind="plus" />
+          </Button>
+        </div>
+        <div className="record-error" id={`${htmlId}-error`}>
+          {error && <p>{error}</p>}
+          {!error && issue && <p className="record-issue">{issue}</p>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="field record-field" data-field={field.input}>
       <label htmlFor={picked(field) ? undefined : htmlId}>
