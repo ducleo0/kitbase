@@ -57,9 +57,9 @@ Cấu hình Codex cấp dự án (chỉ có hiệu lực khi project đã đư�
 - Kiểm đã nạp: mở Codex trong repo, chạy `/debug-config`; hoặc `codex debug prompt-input "x"` rồi tìm "Network access is enabled" và "Approved command prefixes".
 - Quy tắc điều phối (chờ agent, tạo agent, vòng sửa) nằm ở [.claude/skills/orchestrate/SKILL.md](.claude/skills/orchestrate/SKILL.md); quy tắc tiết kiệm token cho mọi vai ở [AGENTS.md](AGENTS.md) mục 2.
 
-### Làm việc với DeepSeek qua OpenCode
+### Làm việc với OpenCode (DeepSeek, GPT Luna)
 
-Claude điều phối, DeepSeek V4.1 Flash (mặc định `opencode/deepseek-v4.1-flash-free` (bản miễn phí của tài khoản OpenCode); đổi bằng biến `KB_OC_MODEL`, ví dụ `opencode-go/deepseek-v4.1-flash` khi có gói Go hoặc `opencode/deepseek-v4-pro` khi có số dư) code và QA trong hai phiên riêng (Sonnet dự phòng QA). Quy trình đầy đủ: [.claude/skills/ds-implement/SKILL.md](.claude/skills/ds-implement/SKILL.md).
+Claude điều phối; qua gói OpenCode Go: Dev routine `deepseek-v4.1-flash`, Dev core `deepseek-v4-pro`, QA `gpt-6-luna` (QA lần 2 `deepseek-v4-pro`, dự phòng Sonnet). Đổi model một lần chạy bằng biến `KB_OC_MODEL`. Quy trình đầy đủ: [.claude/skills/ds-implement/SKILL.md](.claude/skills/ds-implement/SKILL.md).
 
 | Việc                                                         | Ai                                                                      | File                                                                                                                           |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |

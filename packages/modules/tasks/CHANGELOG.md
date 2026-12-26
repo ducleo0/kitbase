@@ -1,5 +1,11 @@
 # Công việc
 
+## 4.7.0 · C16-S04
+
+- Truy vấn công khai mới `tasks.resolve_tasks` (`{ ids }` → `{ items: { id }[] }`, quyền `tasks.view_tasks`, không dữ liệu cá nhân) theo ADR-018 §2.
+- Bảng `tasks.task` khai `relationTarget: { resolve: 'tasks.resolve_tasks' }` (ADR-025 §3.1): trường Relation trỏ được tới Công việc. Migration `1009_task_relation_target.sql` chỉ gọi `platform.register_relation_target('tasks.task'::regclass)`.
+- `tasks.revert_task_creation` gọi `ctx.references` sau khi khoá dòng: việc còn được liên kết → từ chối mới `tasks.task_in_use` với `referencedBy`. `tasks.restore_task` kiểm lại id Relation sẽ gắn lại (`validateRestore`). `tasks.list_tasks`, `tasks.list_contact_tasks` nhận `refs['custom.<key>']` cho trường Relation. Thêm truy vấn, khai báo và output tuỳ chọn: minor.
+
 ## 4.6.0 · C05-S19
 
 - View danh sách `tasks.task` khai `moveWith: 'stateMachine:status'`, dùng lại máy trạng thái của bảng theo trạng thái (ADR-024 §2): từ 768px, bấm ô trạng thái trên bảng mở menu các chuyển hợp lệ và chạy đúng lệnh `tasks.change_task_status` với `{ taskId, status, expectedStatus }`, có Hoàn tác. Thêm list `moveWith` là minor (ADR-024 §2, ADR-019 §6.1); bỏ hoặc đổi `query`/`moveWith`/`entity` của list này về sau là major. Không đổi lệnh, sự kiện, truy vấn hay migration.

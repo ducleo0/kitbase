@@ -278,7 +278,25 @@ export function validateModuleMigration(
         fail(`custom column requires tables.${table}.custom`);
       continue;
     }
-    // The sole executable call is the existing C03-S02 registration API.
+    // ADR-025 §3.1: a table declaring `relationTarget` gets the core delete
+    // guard of Relation values. One owned table, nothing else in the call.
+    if (verb === 'select' && statement[3] === 'register_relation_target') {
+      const call = statement.join(' ');
+      if (
+        !/^select platform \. register_relation_target \( '[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*' : : regclass \)$/.test(
+          call,
+        )
+      )
+        fail('unsupported platform.register_relation_target call');
+      const target = (statement[5] ?? '').slice(1, -1);
+      if (!target.startsWith(`${manifest.id}.`))
+        fail(`outside owned schema: ${target}`);
+      const table = target.slice(manifest.id.length + 1);
+      if (manifest.tables && !manifest.tables[table]?.relationTarget)
+        fail(`relation target requires tables.${table}.relationTarget`);
+      continue;
+    }
+    // The other executable call is the existing C03-S02 registration API.
     if (verb === 'select') {
       const call = statement.join(' ');
       if (

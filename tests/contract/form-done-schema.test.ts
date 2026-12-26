@@ -473,7 +473,7 @@ describe('contract-check of the new keys (ca 11, ADR-026 §6.6)', () => {
 });
 
 describe('modules declaring none of the new keys (ca 13)', () => {
-  // Read on origin/main d2bae20, before K01-P6.
+  // Read on origin/main 5f1e5e8 (after C16-S04 relationTarget), before K01-P6.
   const before: Record<string, string> = {
     bill_sample:
       '94093dc6de4f354c9c8d846d523837cf7201ffac87a6b7eb7226cb1cec6142d4',
@@ -484,8 +484,8 @@ describe('modules declaring none of the new keys (ca 13)', () => {
     ticket_mark:
       '4db68e1db6e02a11ee6bd8cbe066b6078740bae6b10aa074b0f10d49680eef3a',
     contacts:
-      '433820ebe2d120588df2621598e2d79360a5bc4f49ce3cee934d57b621cacf57',
-    tasks: '647e9c1ade2acc054825d9a291d9551831e9c113733b279053db2cd2fbccc520',
+      'f48ab0a15b46a7b6375dba6fcee6f5d2c023e116416c0493c8ac500363550d22',
+    tasks: '5e14528f4ac0e61da6ec955bc413d164c549d86e110e887c1f075334bbc85093',
     catalog: 'cb116df51b1b7f0702cd3bede7e2dc11293f6c8624032e2085dfc534e8a0f969',
   };
 
@@ -509,6 +509,6 @@ describe('modules declaring none of the new keys (ca 13)', () => {
     );
     expect(
       createHash('sha256').update(canonical(metadata.modules)).digest('hex'),
-    ).toBe('a4051bf30eb6eca8726232a8e3b84b0430564088b5db1fc545abcd30ed70ee67');
+    ).toBe('ba1d31dd699d82657b7e07526558115b05d178e213fe0c55b05eb3243f001071');
   });
 });
