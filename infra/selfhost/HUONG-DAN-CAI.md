@@ -2,7 +2,7 @@
 
 Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nhập SSH, gõ lệnh, sửa file văn bản). Làm theo thứ tự, cài xong trong khoảng một giờ.
 
-> **Cảnh báo dữ liệu thật.** Bản cài này đã có **sao lưu** (bằng tay và tự động mỗi ngày, mục "Sao lưu") và **khôi phục** (mục "Khôi phục"), **chưa có chép bản sao lưu ra khỏi máy chủ và cập nhật phiên bản** (sẽ có ở giai đoạn M2, epic C14). Cho tới lúc đó, chỉ dùng để thử và đánh giá: **không nhập dữ liệu thật của khách hàng hay doanh nghiệp** (danh bạ khách, đơn hàng, thông tin cá nhân). Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu mất, không lấy lại được.
+> **Cảnh báo dữ liệu thật.** Bản cài này đã có **sao lưu** (bằng tay và tự động mỗi ngày, mục "Sao lưu"), **khôi phục** (mục "Khôi phục") và **cập nhật phiên bản** (mục "Cập nhật phiên bản"), **chưa có chép bản sao lưu ra khỏi máy chủ** (sẽ có ở giai đoạn M2, epic C14). Cho tới lúc đó, chỉ dùng để thử và đánh giá: **không nhập dữ liệu thật của khách hàng hay doanh nghiệp** (danh bạ khách, đơn hàng, thông tin cá nhân). Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu mất, không lấy lại được.
 
 ## Mục lục
 
@@ -16,6 +16,7 @@ Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nh�
 8. [Đăng nhập lần đầu, tạo doanh nghiệp, mời thành viên, cài bộ Khởi đầu](#8-đăng-nhập-lần-đầu)
 9. [Lệnh dùng hằng ngày](#9-lệnh-dùng-hằng-ngày)
 10. [Khi gặp lỗi](#khi-gặp-lỗi)
+11. [Cập nhật phiên bản](#cập-nhật-phiên-bản)
 
 ## 1. Máy chủ tối thiểu
 
@@ -322,7 +323,7 @@ Kitbase tự sao lưu mỗi ngày lúc 03:00 giờ Việt Nam, không cần ai c
 | `backup.config`         | `KITBASE_BACKUP_HOURS` hoặc `KITBASE_BACKUP_KEEP` sai dạng             | Sửa theo ví dụ ở mục 5, `./kitbase check` rồi `./kitbase up`                                                              |
 | `backup.dir_unwritable` | Không ghi được vào thư mục sao lưu                                     | Kiểm `KITBASE_BACKUP_DIR` có tồn tại và thuộc người chạy lệnh                                                             |
 
-Chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản cũng thuộc giai đoạn M2, không làm tay.
+Chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản: xem mục "Cập nhật phiên bản".
 
 ## Khôi phục
 
@@ -367,6 +368,91 @@ Lỗi thì in `restore: <mã>: <lý do>` hoặc `kitbase: <mã>: <lý do>`:
 | `ops.busy`                      | Đang có một lần khôi phục (hoặc thao tác vận hành khác) chạy                        | Đợi thao tác đó xong rồi chạy lại. Nếu lệnh trước vừa bị ngắt (mất SSH, Ctrl+C, `kill`), đợi khoảng một phút rồi chạy lại |
 
 Lệnh bị dừng giữa chừng (mất SSH, máy tắt) thì Kitbase có thể đang dừng nhưng dữ liệu hiện tại vẫn nguyên: chạy lại `./kitbase restore <file>` (hoặc `./kitbase up` để chạy tiếp trên dữ liệu cũ).
+
+---
+
+## Cập nhật phiên bản
+
+Đội Kitbase giao cho bạn ba file của bản phát hành mới (thay `<v>` bằng số phiên bản mới, ví dụ `0.6.0`), đúng như ba file ở mục 4:
+
+- `kitbase-<v>-image-amd64.tar.gz`: chương trình Kitbase của bản mới.
+- `kitbase-<v>-install.tar.gz`: file cài đặt và hướng dẫn này của bản mới.
+- `SHA256SUMS`: mã kiểm của hai file trên.
+
+Chép cả ba vào cùng một thư mục trên máy chủ (ví dụ `~/kitbase-tai-ve`), rồi kiểm mã:
+
+```sh
+cd ~/kitbase-tai-ve
+sha256sum -c SHA256SUMS
+```
+
+Mỗi file phải ghi `OK`. Có file `FAILED` thì tải lại file đó, **đừng cập nhật tiếp**. Kiểm đạt rồi giải nén gói mới vào một thư mục tạm (xoá thư mục này sau khi xong):
+
+```sh
+mkdir -p ~/kitbase-moi
+tar -xzf kitbase-<v>-install.tar.gz --strip-components=1 -C ~/kitbase-moi
+cp kitbase-<v>-image-amd64.tar.gz ~/kitbase-moi/
+cd ~/kitbase-moi
+```
+
+Xem trước kế hoạch, **chưa đổi gì** (bản đang cài ở `/opt/kitbase`; cài chỗ khác thì thêm `--dir <thư mục cài>`):
+
+```sh
+sudo ./kitbase upgrade --check
+```
+
+Kế hoạch in phiên bản hiện tại → phiên bản mới, số migration sẽ chạy, dung lượng cần, thời gian dừng ước tính và các bước sẽ làm. Xem xong thì cập nhật:
+
+```sh
+sudo ./kitbase upgrade
+```
+
+Lệnh in kế hoạch rồi bắt **gõ tên miền của bản cài** để xác nhận; gõ sai hoặc bỏ trống thì không đổi gì. Sau khi xác nhận, lệnh làm theo thứ tự:
+
+1. Kiểm các file vừa tải (mã SHA-256), kiểm cấu hình và kiểm database có nâng được bằng bản mới không. Sai thì dừng ngay, **chưa đổi gì**.
+2. Dừng nhận người dùng (Caddy, api, workers, sao lưu tự động), rồi **tự sao lưu** dữ liệu (loại `pre-upgrade`) trước khi đổi bất cứ thứ gì.
+3. Chép database sang bản tạm, thay file của bản cài (bản cũ còn ở `/opt/kitbase/previous/<phiên bản cũ>/`), chạy migration và kiểm module đã cài ở mọi doanh nghiệp.
+4. Bật lại Kitbase, thử mở bằng tên miền rồi mới cho người dùng vào; xoá database tạm. Bản sao lưu `pre-upgrade`, thư mục `previous/` và chương trình cũ được giữ lại.
+
+Người dùng không vào được trong lúc dừng nhận người dùng (thường dưới một phút; nhiều dữ liệu thì lâu hơn, kế hoạch in số phút ước tính). Ai đang nhập dở thì bấm Lưu lại sau khi Kitbase chạy lại; không bị lưu hai lần.
+
+- Chỉ nâng **từ bản phát hành ngay trước**. Cách xa hơn một bản thì lệnh từ chối trước khi sao lưu hay đổi gì và nói rõ bản phải nâng lên trước; hãy nâng lần lượt từng bản.
+- Chạy lại đúng lệnh khi đã ở phiên bản mới thì báo `already at version`, không làm gì và không tạo thêm bản sao lưu.
+- Lỗi ở bước thay file, migration hay khởi động thì Kitbase **tự quay về bản cũ trên dữ liệu trước khi nâng** và chạy lại bình thường; lệnh báo bước lỗi và nói rõ bản cũ đang chạy lại.
+- Bản sao lưu trước khi nâng nằm trong `/opt/kitbase/backups` (tên kết thúc bằng `-pre-upgrade.dump`, kèm file `.json` cùng tên). Muốn quay về bằng tay: `./kitbase restore /opt/kitbase/backups/<tên file>.dump`. Database của lần nâng lỗi được giữ lại một bản tên `kitbase_failed_<thời điểm>` để đội hỗ trợ xem.
+- Mỗi lần nâng ghi một file log ở `/opt/kitbase/reports/upgrade-<thời điểm UTC>.log` (chỉ người quản trị máy chủ đọc được; thư mục quyền `700`, file `600`): phiên bản cũ, phiên bản mới, thời điểm, tên bước và kết quả từng bước, **không có dữ liệu khách hay bí mật**.
+
+Lỗi thì in `kitbase: <mã>: <lý do>`, các bước đã làm được ghi trong log:
+
+| Mã                                | Nghĩa                                                                                | Cách sửa                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `upgrade.usage`                   | Lệnh gọi sai, thiếu `--dir` hoặc chạy `./kitbase` trong chính thư mục cài            | Chạy từ thư mục gói mới đã giải nén, thêm `--dir /opt/kitbase` nếu bản cài ở chỗ khác           |
+| `upgrade.not_installed`           | Thư mục `--dir` không phải bản cài Kitbase (thiếu `kitbase.env` hoặc `release.json`) | Kiểm đường dẫn thư mục cài rồi chạy lại                                                         |
+| `upgrade.downgrade`               | Gói này cũ hơn bản đang chạy                                                         | Tải gói của bản mới hơn; hạ phiên bản chưa hỗ trợ                                               |
+| `upgrade.too_old`                 | Bản đang cài cũ hơn bản phát hành ngay trước bản mới                                 | Nâng lên đúng phiên bản lệnh in ra trước, rồi mới nâng tiếp bản này                             |
+| `upgrade.checksum_missing`        | Không có `SHA256SUMS`, không kiểm được file nào, hoặc thiếu dòng cho file image      | Chép đủ ba file vào cùng thư mục và tải lại file thiếu                                          |
+| `upgrade.checksum_mismatch`       | File tải về bị sửa hoặc hỏng (sai mã SHA-256)                                        | Tải lại file lệnh in ra; đừng cập nhật tiếp                                                     |
+| `upgrade.image_failed`            | Không nạp được chương trình `kitbase-<v>-image-amd64.tar.gz`                         | Chép file image vào thư mục gói mới hoặc tải lại                                                |
+| `upgrade.config`                  | `kitbase.env` không hợp lệ với bản mới                                               | Chạy `./kitbase check` trong `/opt/kitbase` để thấy biến sai theo mục "Thiếu hoặc sai cấu hình" |
+| `upgrade.db_unreachable`          | Database của bản đang cài không chạy hoặc không kết nối được                         | Chạy `./kitbase up` trong `/opt/kitbase` rồi nâng lại                                           |
+| `upgrade.plan_failed`             | Không đọc được kế hoạch migration của bản mới                                        | Chạy lại; vẫn lỗi thì gửi đội hỗ trợ kết quả `./kitbase status`                                 |
+| `upgrade.version_mismatch`        | Database không khớp `release.json` của bản đang cài                                  | Không tự sửa; gửi đội hỗ trợ                                                                    |
+| `upgrade.data_newer`              | Database đã có migration mới hơn bản này                                             | Đang dùng nhầm gói cũ; tải gói mới hơn                                                          |
+| `module.major_change_unsupported` | Có module đã cài ở một doanh nghiệp không tương thích với bản mới (mã module in kèm) | Chưa nâng bản này; gửi đội hỗ trợ mã module lệnh in ra                                          |
+| `upgrade.disk_low`                | Ổ chứa thư mục cài hoặc thư mục sao lưu không đủ trống                               | Giải phóng chỗ (cần 2 lần database + file image + 1 GB) rồi nâng lại                            |
+| `upgrade.not_confirmed`           | Không gõ đúng tên miền; không đổi gì                                                 | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                             |
+| `upgrade.log_unwritable`          | Không ghi được file log trong `/opt/kitbase/reports`                                 | Kiểm quyền thư mục `/opt/kitbase` (thường thiếu `sudo`)                                         |
+| `upgrade.prepare_failed`          | Không chuẩn bị được image mới hoặc thêm được cấu hình mới vào `kitbase.env`          | Chạy lại; vẫn lỗi thì gửi đội hỗ trợ                                                            |
+| `upgrade.stop_failed`             | Không dừng được các dịch vụ; bản cũ đã chạy lại                                      | Chạy `./kitbase status` rồi nâng lại                                                            |
+| `upgrade.backup_failed`           | Không sao lưu được trước khi nâng; bản cũ đã chạy lại, không đổi gì                  | Xem mục "Sao lưu", xử lý lỗi sao lưu rồi nâng lại                                               |
+| `upgrade.clone_failed`            | Không chép được database trước khi nâng; bản cũ đã chạy lại                          | Chạy `./kitbase status`; thử lại, vẫn lỗi thì gửi đội hỗ trợ                                    |
+| `upgrade.files_failed`            | Không thay được file của bản cài; bản cũ đã chạy lại                                 | Kiểm quyền `/opt/kitbase` rồi thử lại                                                           |
+| `upgrade.migrate_failed`          | Migration của bản mới lỗi; Kitbase tự quay về bản cũ trên dữ liệu cũ                 | Chưa nâng bản này; gửi đội hỗ trợ các dòng lệnh in ra và file log trong `reports/`              |
+| `upgrade.unhealthy`               | Bản mới không khởi động được; Kitbase tự quay về bản cũ                              | Chưa nâng bản này; gửi đội hỗ trợ file log trong `reports/`                                     |
+| `upgrade.proxy_failed`            | Bản mới đã cài nhưng chưa mở được qua tên miền; **không tự quay về**                 | Kiểm `./kitbase logs caddy`; cần thì quay về bằng `./kitbase restore <file pre-upgrade>`        |
+| `upgrade.rollback_failed`         | Tự quay về không xong (hiếm); lệnh in cách khôi phục bằng bản sao lưu                | Làm theo lệnh in ra (`./kitbase restore <file pre-upgrade>`) rồi gửi đội hỗ trợ                 |
+| `upgrade.interrupted`             | Lệnh bị ngắt (mất SSH, Ctrl+C); bản cũ được bật lại, dữ liệu giữ nguyên              | Chạy lại lệnh                                                                                   |
+| `ops.busy`                        | Đang có thao tác khác chạy (sao lưu, khôi phục, nâng cấp, dọn dẹp)                   | Đợi thao tác đó xong rồi chạy lại. Lệnh trước vừa bị ngắt thì đợi khoảng một phút rồi chạy lại  |
 
 ---
 
