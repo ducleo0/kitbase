@@ -11,12 +11,35 @@ export function searchConditions(
   const tokens = phone
     ? [query.trim()]
     : query.normalize('NFC').trim().split(/\s+/u);
-  if (!tokens.length || tokens.some((token) => Array.from(token).length < 2))
+  const length = (token: string) => Array.from(token).length;
+  // ADR-009 §5 (#241): a one-character word only alongside a longer word;
+  // a phone candidate stays one token of at least two characters.
+  if (
+    !tokens.length ||
+    (phone
+      ? tokens.some((token) => length(token) < 2)
+      : !tokens.some((token) => length(token) >= 2))
+  )
     throw new Error('query.invalid_input');
   return tokens.map((token) => {
     const key = phone
       ? sql<string>`platform.vn_phone(${token})`
       : sql<string>`platform.vn_fold(${token})`;
+    if (!phone && length(token) < 2) {
+      // Starts a word: at the start or after a character that is neither a
+      // letter nor a digit. Every other character of the folded key is
+      // escaped, so regex syntax in the input is matched literally.
+      // Parenthesised: `~` and `||` share one precedence level in Postgres.
+      const pattern = sql<string>`('(^|[^[:alnum:]])' || regexp_replace(${key}, '([^[:alnum:]])', repeat(chr(92), 3) || '1', 'g'))`;
+      const matches = columns
+        .filter(([, column]) => column.kind !== 'phone')
+        .map(
+          ([name]) =>
+            sql`platform.vn_fold(${sql.ref(`r.${name}`)}) ~ ${pattern}`,
+        );
+      if (!matches.length) return sql`false`;
+      return sql`(r.search_text ~ ${pattern} and (${sql.join(matches, sql` or `)}))`;
+    }
     const pattern = sql<string>`'%' || replace(replace(replace(${key}, chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_') || '%'`;
     const matches = columns
       .filter(([, column]) => phone || column.kind !== 'phone')

@@ -134,6 +134,9 @@ async function fake(page: Page, schema = owner): Promise<Fake> {
                 nextCursor: null,
               },
             };
+          // K01-S02: the product page also lists its variants (none here).
+          if (name.startsWith('catalog.search_variants'))
+            return { ok: true, data: { items: [], nextCursor: null } };
           const withCost = name === 'catalog.search_products_with_cost';
           if (!withCost && name !== 'catalog.search_products')
             return { ok: false, code: 'query.not_found' };
