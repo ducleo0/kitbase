@@ -2,10 +2,19 @@
 // The SDK has no copy table, so this check takes one: `titleKey` and
 // `bodyKey` exist in copy; a title only has `{code}` and `{name}`, which the
 // admin fills from the source record; a consequence sentence has none.
+// ADR-026 §6.7 (module-manifest.md §3.8): every `labels`, `hints` and `keys`
+// key of value lines exists; only `keys.line`, `keys.remove` and `keys.value`
+// take `{n}`, only `keys.removeValue` takes `{value}`, the rest take none.
 import { adminFormPath } from '../../sdk/src/admin-form.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 
 const titleSlots = new Set(['code', 'name']);
+const lineSlots: Readonly<Partial<Record<string, string>>> = {
+  line: 'n',
+  remove: 'n',
+  value: 'n',
+  removeValue: 'value',
+};
 const slots = (text: string) =>
   [...text.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1] ?? '');
 
@@ -44,6 +53,41 @@ export function formCopyProblems(
         for (const slot of slots(body))
           problems.push([
             `${base}.bodyKey`,
+            `placeholder {${slot}} not allowed`,
+          ]);
+    }
+    const lines = form.lines;
+    if (!lines || lines.entity !== undefined) continue;
+    const declared: [string, string, string | undefined][] = [
+      ...Object.entries(lines.labels ?? {}).map(
+        ([field, key]): [string, string, undefined] => [
+          `labels.${field}`,
+          key,
+          undefined,
+        ],
+      ),
+      ...Object.entries(lines.hints ?? {}).map(
+        ([field, key]): [string, string, undefined] => [
+          `hints.${field}`,
+          key,
+          undefined,
+        ],
+      ),
+      ...Object.entries(lines.keys ?? {}).flatMap(
+        ([name, key]): [string, string, string | undefined][] =>
+          key === undefined ? [] : [[`keys.${name}`, key, lineSlots[name]]],
+      ),
+    ];
+    for (const [path, key, allowed] of declared) {
+      const value = text(key);
+      if (value === undefined) {
+        problems.push([`${base}.lines.${path}`, `unknown copy key ${key}`]);
+        continue;
+      }
+      for (const slot of slots(value))
+        if (slot !== allowed)
+          problems.push([
+            `${base}.lines.${path}`,
             `placeholder {${slot}} not allowed`,
           ]);
     }

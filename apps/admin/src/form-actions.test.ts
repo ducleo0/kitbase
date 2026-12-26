@@ -156,6 +156,17 @@ describe('arrangeActions (K01-P5, #310)', () => {
     expect(keys(arranged.danger)).toEqual(['cancel', 'close']);
   });
 
+  it('keeps placement menu forms in "…", after the others, before danger (ADR-026 §6.7)', () => {
+    const options = form({ key: 'options', placement: 'menu' });
+    const alone = arrangeActions(of(options));
+    expect(alone.primary).toBeUndefined();
+    expect(keys(alone.more)).toEqual(['options']);
+    const arranged = arrangeActions(of(options, cancel, pay, ship));
+    expect(arranged.primary?.view).toBe(pay);
+    expect(keys(arranged.more)).toEqual(['ship', 'options']);
+    expect(keys(arranged.danger)).toEqual(['cancel']);
+  });
+
   it('keeps the K01-P4 order when no form has a tone', () => {
     const arranged = arrangeActions(of(pay, ship));
     expect(arranged.primary?.view).toBe(pay);

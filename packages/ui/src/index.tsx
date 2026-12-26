@@ -4,6 +4,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
 } from 'react';
 import type { ModuleIconName } from '../../sdk/src/module.js';
 import { formatMoney, formatWholeNumber } from './whole-number.js';
@@ -20,6 +21,8 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: '' | 'primary' | 'danger' | 'ghost';
+  // React 19 passes `ref` as a prop: focus moves here after a removal.
+  ref?: Ref<HTMLButtonElement> | undefined;
 }) {
   return (
     <button type="button" className={`btn ${tone} ${className}`} {...props} />
@@ -209,8 +212,13 @@ export function StateIcon({
   );
 }
 
-// K01 document line icons (components/K01.md §1, Lucide `trash-2`, `circle-alert`).
-export function LineIcon({ kind }: { kind: 'trash-2' | 'circle-alert' }) {
+// K01 document line icons (components/K01.md §1, §8; Lucide `trash-2`,
+// `circle-alert`, `info`).
+export function LineIcon({
+  kind,
+}: {
+  kind: 'trash-2' | 'circle-alert' | 'info';
+}) {
   return (
     <svg
       className="action-icon"
@@ -230,6 +238,12 @@ export function LineIcon({ kind }: { kind: 'trash-2' | 'circle-alert' }) {
           <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
           <line x1="10" x2="10" y1="11" y2="17" />
           <line x1="14" x2="14" y1="11" y2="17" />
+        </>
+      ) : kind === 'info' ? (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4" />
+          <path d="M12 8h.01" />
         </>
       ) : (
         <>

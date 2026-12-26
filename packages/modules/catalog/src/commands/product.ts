@@ -20,11 +20,19 @@ import {
   lockProduct,
   money,
   productRef,
+  renameVariants,
   saveSnapshot,
+  variantValues,
   variantChanged,
   variantColumns,
   type VariantValues,
 } from './shared.js';
+import { variantName as displayName } from '../options.js';
+
+const nameOf = (
+  productName: string,
+  variant: Parameters<typeof variantValues>[0],
+) => displayName(productName, variantValues(variant));
 
 export const createProduct = defineCommand<
   CreateProductInput,
@@ -87,6 +95,7 @@ export const createProduct = defineCommand<
         workspace_id: ctx.workspaceId,
         id: variantId,
         product_id: productId,
+        name: input.name,
         ...variantColumns(values),
         revision: 1,
         created_at: now,
@@ -177,11 +186,14 @@ export const updateProduct = defineCommand<
       { productId: product.id },
       productRef(product.id),
     );
-    if (variantChanged(variant, values)) {
+    const name = input.name ?? product.name;
+    const variantName = nameOf(name, variant);
+    if (variantChanged(variant, values) || variantName !== variant.name) {
       await ctx.db
         .updateTable('catalog.variant')
         .set({
           ...variantColumns(values),
+          name: variantName,
           revision: variant.revision + 1,
           updated_at: now,
         })
@@ -197,6 +209,8 @@ export const updateProduct = defineCommand<
           productRef(product.id),
         );
     }
+    // K01-S02: every variant shows the product name.
+    if (name !== product.name) await renameVariants(ctx, product.id, name, now);
     return { productId: product.id, snapshotId };
   },
 });

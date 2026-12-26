@@ -76,6 +76,14 @@ function targetAfterSwitch(schema: WorkspaceSchema, moduleId: string | null) {
   const view = module ? navigationViews(module)[0] : undefined;
   return view ? viewTarget(view) : ('home' as const);
 }
+/**
+ * Page of a form opened from a record: `/add/<entity>[/<key>]` for a child
+ * record (ADR-026 §6.3), `/act/<key>` for an action form with lines (§6.7).
+ */
+const formPageSuffix = (form: SchemaModule['views'][number]) =>
+  form.formMode === 'action'
+    ? `/act/${form.form?.key ?? ''}`
+    : `/add/${form.entity}${form.form?.key ? `/${form.form.key}` : ''}`;
 const t = (
   key: keyof typeof vi,
   values: Record<string, string | number> = {},
@@ -799,6 +807,9 @@ export function WorkspaceApp({
                   // ADR-026 §6.3: `<id>/add/<child entity>[/<key>]` opens a
                   // create form of a child record from its parent's page.
                   const adding = action === 'add' && !!formKey;
+                  // ADR-026 §6.7: `<id>/act/<key>` opens an action form with
+                  // lines as a page.
+                  const actingPage = action === 'act' && !!formKey;
                   // ADR-026 §6.4: `new/<key>` and `<id>/edit/<key>` open a
                   // keyed form; without a key the unkeyed form opens.
                   const creating = segment === 'new' && !formKey;
@@ -857,6 +868,9 @@ export function WorkspaceApp({
                         entry.form?.parent?.entity === entity,
                     ),
                   );
+                  const actForm = actingPage
+                    ? actionForms.find((entry) => entry.form?.key === formKey)
+                    : undefined;
                   const addForm = adding
                     ? parentForms.find(
                         (entry) =>
@@ -904,6 +918,59 @@ export function WorkspaceApp({
                         }}
                       />
                     );
+                  if (actingPage && recordId) {
+                    const idInput = actForm?.form?.idInput;
+                    if (!actForm || !idInput)
+                      return (
+                        <>
+                          <h1>{t('workspace.forbidden.title')}</h1>
+                          <p>{t('admin.denied')}</p>
+                          <Button
+                            onClick={() => {
+                              navigate(entity, recordId);
+                            }}
+                          >
+                            {t('admin.back')}
+                          </Button>
+                        </>
+                      );
+                    return (
+                      <RecordForm
+                        key={`${context.workspace.id}/${page}`}
+                        workspaceId={context.workspace.id}
+                        view={actForm}
+                        schema={schema}
+                        fixed={{ [idInput]: recordId }}
+                        {...(parentTitle.current?.id === recordId
+                          ? {
+                              source: {
+                                row: parentTitle.current.row,
+                                title: parentTitle.current.title,
+                              },
+                            }
+                          : {})}
+                        onCancel={() => {
+                          navigate(entity, recordId);
+                        }}
+                        onDenied={() => {
+                          setPage(page);
+                        }}
+                        onOpen={navigate}
+                        onSaved={({ runId }) => {
+                          stale();
+                          setSaved({
+                            workspaceId: context.workspace.id,
+                            runId,
+                            entity,
+                            id: recordId,
+                            created: false,
+                            text: t('admin.saved'),
+                          });
+                          navigate(entity, recordId);
+                        }}
+                      />
+                    );
+                  }
                   if (adding && recordId) {
                     const parentInput = addForm?.form?.parent?.input;
                     if (!addForm || !parentInput)
@@ -1084,11 +1151,7 @@ export function WorkspaceApp({
                           }}
                           onAddPage={(form, parent) => {
                             parentTitle.current = { id: recordId, ...parent };
-                            navigate(
-                              entity,
-                              recordId,
-                              `/add/${form.entity}${form.form?.key ? `/${form.form.key}` : ''}`,
-                            );
+                            navigate(entity, recordId, formPageSuffix(form));
                           }}
                           editView={editForm}
                           onEdit={() => {
@@ -1160,11 +1223,7 @@ export function WorkspaceApp({
                             search: window.location.search,
                           };
                           parentTitle.current = { id, ...parent };
-                          navigate(
-                            target,
-                            id,
-                            `/add/${form.entity}${form.form?.key ? `/${form.form.key}` : ''}`,
-                          );
+                          navigate(target, id, formPageSuffix(form));
                         }}
                       >
                         {(onQuick, changed) => (

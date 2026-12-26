@@ -10,6 +10,7 @@ import {
   Button,
   Dialog,
   formatWholeNumber,
+  LineIcon,
   parseWholeNumber,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
@@ -27,6 +28,28 @@ import {
   type LineState,
 } from './form-lines.js';
 import { actionInput, dialogHeading, prefillValues } from './form-actions.js';
+import {
+  addValue,
+  emptyValueLine,
+  enterValue,
+  listField,
+  noticeTexts,
+  removeValue,
+  typeValue,
+  valueErrorOrder,
+  valueKey,
+  valueLinesFromData,
+  valueLinesPayload,
+  valueMessages,
+  type ValueLine,
+  type ValueSent,
+} from './form-values.js';
+import {
+  addLineKey,
+  addValueKey,
+  itemKey,
+  RecordValues,
+} from './record-values.js';
 import { QuoteScheduler } from './quote-scheduler.js';
 import { QuoteValues, RecordLines, type LineQuote } from './record-lines.js';
 import { request, RequestError } from './request.js';
@@ -152,7 +175,30 @@ const quoteResult = z.object({
             }),
           ),
           issues: z.array(z.object({ code: z.string(), field: z.string() })),
+          // ADR-026 §6.7: preview sentences, copy keys of the module.
+          notices: z
+            .array(
+              z.object({
+                key: z.string(),
+                params: z
+                  .record(z.string(), z.union([z.string(), z.number()]))
+                  .optional(),
+              }),
+            )
+            .optional(),
         }),
+      }),
+      z.object({ ok: z.literal(false), code: z.string() }),
+    ]),
+  ),
+});
+// ADR-026 §6.7: the first data of value lines, a non-list query.
+const queryData = z.object({
+  results: z.array(
+    z.discriminatedUnion('ok', [
+      z.object({
+        ok: z.literal(true),
+        data: z.record(z.string(), z.unknown()),
       }),
       z.object({ ok: z.literal(false), code: z.string() }),
     ]),
@@ -166,6 +212,8 @@ interface QuoteRequest {
   input: Record<string, unknown>;
   /** Lines on screen when sent, to map results back by position. */
   uids: string[];
+  /** ADR-026 §6.7: value lines and values as sent, by index. */
+  valueMap?: ValueSent['map'] | undefined;
 }
 
 type Reference =
@@ -236,7 +284,9 @@ export function RecordForm({
   );
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const [loading, setLoading] = useState(editing);
+  // ADR-026 §6.7: value lines, first data read from their query.
+  const valueMeta = form?.valueLines;
+  const [loading, setLoading] = useState(editing || !!valueMeta);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -260,6 +310,19 @@ export function RecordForm({
     return `l${String(uidCounter.current)}`;
   };
   const [lines, setLines] = useState<LineState[]>([]);
+  const [valueLines, setValueLines] = useState<ValueLine[]>([]);
+  const [notices, setNotices] = useState<string[]>([]);
+  const [valueIssues, setValueIssues] = useState<{
+    messages: Record<string, string>;
+    invalid: string[];
+  }>({ messages: {}, invalid: [] });
+  const [invalidSaved, setInvalidSaved] = useState<string[]>([]);
+  // A rejection no line explains replaces the preview (components/K01 §8).
+  const [formError, setFormError] = useState<{ text: string }>();
+  const previewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (formError) previewRef.current?.focus();
+  }, [formError]);
   const [initialLines, setInitialLines] = useState<LineState[]>([]);
   const [quoteValues, setQuoteValues] = useState<Record<string, unknown>>();
   const [lineQuotes, setLineQuotes] = useState<Record<string, LineQuote>>({});
@@ -280,6 +343,26 @@ export function RecordForm({
 
   function applyQuote(data: QuoteData, sent: QuoteRequest) {
     setQuoteFailed(false);
+    if (valueMeta) {
+      setNotices(
+        noticeTexts(
+          data.notices ?? [],
+          view.entity.split('.')[0] ?? '',
+          copy,
+          formatWholeNumber,
+        ),
+      );
+      setValueIssues(
+        valueMessages(
+          data.issues.flatMap((issue) => {
+            const text = rejectionCopy(issue.code);
+            return text ? [{ path: issue.field, text }] : [];
+          }),
+          valueMeta.input,
+          sent.valueMap ?? [],
+        ),
+      );
+    }
     setQuoteValues(data.values);
     setLineQuotes(
       Object.fromEntries(
@@ -389,16 +472,23 @@ export function RecordForm({
       input[linesMeta.input] = lines.map((line) =>
         lineElement(line, linesMeta, toWire),
       );
-    return { input, uids: lines.map((line) => line.uid) };
+    let valueMap: ValueSent['map'] | undefined;
+    if (valueMeta && accepted.has(valueMeta.input)) {
+      const sent = valueLinesPayload(valueLines, valueMeta);
+      input[valueMeta.input] = sent.elements;
+      valueMap = sent.map;
+    }
+    return { input, uids: lines.map((line) => line.uid), valueMap };
   }
   const quoteSignature = useMemo(
-    () => JSON.stringify(quoteRequest() ?? null),
-    [values, lines],
+    () => JSON.stringify(quoteRequest()?.input ?? null),
+    [values, lines, valueLines],
   );
   useEffect(() => {
     if (!quoteMeta || loading) return;
-    // A new form has nothing to price until the first change.
-    if (!editing && !quoteStarted.current) {
+    // A new form has nothing to price until the first change; value lines
+    // show their preview from the start (ADR-026 §6.7).
+    if (!editing && !valueMeta && !quoteStarted.current) {
       quoteStarted.current = true;
       return;
     }
@@ -408,9 +498,62 @@ export function RecordForm({
   useEffect(() => {
     const key = focusAfter.current;
     if (key === undefined) return;
+    // Value lines load before the form shows: wait for the element.
+    const element = inputs.current.get(key);
+    if (!element) return;
     focusAfter.current = undefined;
-    inputs.current.get(key)?.focus();
-  }, [lines]);
+    element.focus();
+  }, [lines, valueLines, loading]);
+
+  // ADR-026 §6.7: value lines read their query with the record id.
+  const valueInput = valueMeta ? form.idInput : undefined;
+  const valueId = valueInput ? fixed[valueInput] : undefined;
+  useEffect(() => {
+    if (!valueMeta || !valueInput || !valueId) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(false);
+    void (async () => {
+      const result = queryData.parse(
+        await request(`/api/w/${workspaceId}/queries`, {
+          method: 'POST',
+          signal: controller.signal,
+          body: JSON.stringify({
+            queries: [
+              {
+                name: valueMeta.query,
+                input: { [valueInput]: valueId },
+              },
+            ],
+          }),
+        }),
+      ).results[0];
+      if (controller.signal.aborted) return;
+      if (!result?.ok) throw new Error('form.load_failed');
+      const loaded = result.data[valueMeta.input];
+      const next = valueLinesFromData(loaded, valueMeta, nextUid);
+      // KF10: nothing saved yet, the cursor starts in the first text field.
+      const text = valueMeta.fields.find((field) => field.kind === 'text');
+      const first = next[0];
+      if (
+        (!Array.isArray(loaded) || !loaded.length) &&
+        first &&
+        text &&
+        !dialog
+      )
+        focusAfter.current = valueKey(first.uid, text.input);
+      setValueLines(next);
+    })()
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [workspaceId, valueMeta?.query, valueId, reload]);
 
   useEffect(() => {
     if (!editing || !id || !view.query) return;
@@ -517,9 +660,35 @@ export function RecordForm({
     };
   }, [workspaceId, id, view.query, reload]);
 
+  /** Value line edit: drops the error of what changed and the form error. */
+  function editValues(
+    uid: string,
+    cleared: string | undefined,
+    change: (line: ValueLine) => ValueLine,
+  ) {
+    setFormError(undefined);
+    if (cleared !== undefined) {
+      setErrors((current) => {
+        if (current[cleared] === undefined) return current;
+        return Object.fromEntries(
+          Object.entries(current).filter(([key]) => key !== cleared),
+        );
+      });
+      setInvalidSaved([]);
+    }
+    setValueLines((current) =>
+      current.map((line) => (line.uid === uid ? change(line) : line)),
+    );
+  }
+  const listKey = (uid: string) => {
+    const list = valueMeta ? listField(valueMeta) : undefined;
+    return list ? valueKey(uid, list.input) : valueKey(uid);
+  };
+
   /** Error keys in screen order: lines block first, then header fields. */
   function errorOrder(): string[] {
     return [
+      ...(valueMeta ? valueErrorOrder(valueLines, valueMeta) : []),
       ...(linesMeta
         ? [
             linesMeta.input,
@@ -588,7 +757,16 @@ export function RecordForm({
   }
 
   function payload(): Record<string, unknown> | undefined {
-    if (acting) return actionInput(fields, values, toWire, fixed);
+    if (acting)
+      return {
+        ...actionInput(fields, values, toWire, fixed),
+        ...(valueMeta
+          ? {
+              [valueMeta.input]: valueLinesPayload(valueLines, valueMeta)
+                .elements,
+            }
+          : {}),
+      };
     const input: Record<string, unknown> = { ...fixed };
     for (const field of fields) {
       const raw = values[field.input] ?? '';
@@ -692,6 +870,11 @@ export function RecordForm({
     const body = JSON.stringify({ name: view.command, input });
     // Line paths in a rejection index the array that was sent (ADR-026 §6.5).
     const sentUids = lines.map((line) => line.uid);
+    const valueMap = valueMeta
+      ? valueLinesPayload(valueLines, valueMeta).map
+      : [];
+    setFormError(undefined);
+    setInvalidSaved([]);
     // Keep the key while the outcome is unknown; new content gets a new key (C03).
     if (
       !attempt.current ||
@@ -854,10 +1037,43 @@ export function RecordForm({
           if (text) next[key] = text;
         }
       }
+      let whole: string | undefined;
+      if (valueMeta) {
+        // ADR-026 §6.7: paths index the array sent; `fieldCodes` stop at
+        // `<input>.<i>.<field>`, so a value path takes its field's code.
+        const codes = result.details?.fieldCodes ?? {};
+        const paths = [
+          ...(result.details?.field ? [result.details.field] : []),
+          ...(result.details?.paths ?? []),
+          ...Object.keys(codes),
+        ];
+        const found = valueMessages(
+          paths.flatMap((path) => {
+            const text =
+              known ??
+              rejectionCopy(codes[path]) ??
+              rejectionCopy(codes[path.split('.').slice(0, 3).join('.')]);
+            return text ? [{ path, text }] : [];
+          }),
+          valueMeta.input,
+          valueMap,
+        );
+        for (const [key, text] of Object.entries(found.messages))
+          if (key === valueMeta.input) whole = text;
+          else next[key] ??= text;
+        setInvalidSaved(found.invalid);
+      }
       setErrors(next);
       if (!Object.keys(next).length) {
         // The record may have moved on since the button was shown.
         const moved = await dialog?.conflict?.().catch(() => undefined);
+        if (valueMeta) {
+          // Shown where the preview was, and focused (components/K01 §8).
+          setFormError({
+            text: moved ?? whole ?? known ?? vi['admin.save_error'],
+          });
+          return;
+        }
         setBannerText(moved ?? known ?? vi['admin.save_error']);
         setBanner('rejected');
         return;
@@ -987,6 +1203,112 @@ export function RecordForm({
             );
           }}
         />
+      )}
+      {valueMeta && (
+        <RecordValues
+          meta={valueMeta}
+          lines={valueLines}
+          messages={{ ...valueIssues.messages, ...errors }}
+          invalid={new Set([...valueIssues.invalid, ...invalidSaved])}
+          busy={busy}
+          register={register}
+          onText={(uid, input, value) => {
+            editValues(uid, valueKey(uid, input), (line) => ({
+              ...line,
+              texts: { ...line.texts, [input]: value },
+            }));
+          }}
+          onType={(uid, item, value) => {
+            editValues(uid, listKey(uid), (line) => {
+              const typed = typeValue(line, item, value, nextUid);
+              if (typed.focus) focusAfter.current = itemKey(typed.focus);
+              return typed.line;
+            });
+          }}
+          onEnter={(uid, item) => {
+            const line = valueLines.find((entry) => entry.uid === uid);
+            if (!line) return;
+            const entered = enterValue(line, item, nextUid);
+            if (!entered.focus) return;
+            if (entered.line === line)
+              inputs.current.get(itemKey(entered.focus))?.focus();
+            else {
+              focusAfter.current = itemKey(entered.focus);
+              editValues(uid, undefined, () => entered.line);
+            }
+          }}
+          onAddValue={(uid) => {
+            editValues(uid, undefined, (line) => {
+              const added = addValue(line, nextUid);
+              focusAfter.current = itemKey(added.focus);
+              return added.line;
+            });
+          }}
+          onRemoveValue={(uid, item) => {
+            focusAfter.current = addValueKey(uid);
+            editValues(uid, listKey(uid), (line) =>
+              removeValue(line, item, nextUid),
+            );
+          }}
+          onAddLine={() => {
+            const line = emptyValueLine(valueMeta, nextUid);
+            const text = valueMeta.fields.find(
+              (field) => field.kind === 'text',
+            );
+            if (text) focusAfter.current = valueKey(line.uid, text.input);
+            setFormError(undefined);
+            setValueLines((current) => [...current, line]);
+          }}
+          onRemoveLine={(uid) => {
+            focusAfter.current = addLineKey(valueMeta.input);
+            setFormError(undefined);
+            setErrors((current) =>
+              Object.fromEntries(
+                Object.entries(current).filter(
+                  ([key]) =>
+                    key !== valueKey(uid) &&
+                    !key.startsWith(`${valueKey(uid)}:`),
+                ),
+              ),
+            );
+            setValueLines((current) =>
+              current.filter((line) => line.uid !== uid),
+            );
+          }}
+        />
+      )}
+      {valueMeta && (
+        <div
+          ref={previewRef}
+          tabIndex={-1}
+          className={`record-preview${formError || valueIssues.messages[valueMeta.input] ? ' record-preview-error' : ''}`}
+          role={formError ? 'alert' : undefined}
+          aria-live={formError ? undefined : 'polite'}
+          hidden={
+            !formError &&
+            !valueIssues.messages[valueMeta.input] &&
+            !notices.length
+          }
+        >
+          {formError || valueIssues.messages[valueMeta.input] ? (
+            <p>
+              <LineIcon kind="circle-alert" />
+              <span>
+                {formError?.text ?? valueIssues.messages[valueMeta.input]}
+              </span>
+            </p>
+          ) : (
+            notices.map((text, index) => (
+              <p
+                key={index}
+                className={index ? 'record-preview-more' : undefined}
+              >
+                {index === 0 && <LineIcon kind="info" />}
+                <span>{text}</span>
+              </p>
+            ))
+          )}
+        </div>
       )}
       {fields.map((field) => {
         const htmlId = `record-field-${field.input}`;
@@ -1168,7 +1490,7 @@ export function RecordForm({
           </div>
         );
       })}
-      {quoteMeta && (
+      {quoteMeta && !valueMeta && (
         <div className="record-quote">
           <div aria-live="polite">
             <QuoteValues
@@ -1193,7 +1515,13 @@ export function RecordForm({
           type="submit"
           disabled={busy}
         >
-          {busy ? vi['admin.saving'] : (dialog?.submit ?? vi['admin.save'])}
+          {busy
+            ? vi['admin.saving']
+            : (dialog?.submit ??
+              // ADR-026 §6.7 (#310): an action page saves with its label.
+              (acting && form.labelKey
+                ? adminLabel(form.labelKey)
+                : vi['admin.save']))}
         </Button>
         <Button onClick={onCancel}>
           {dialog ? vi['common.close'] : vi['admin.cancel']}
@@ -1211,11 +1539,18 @@ export function RecordForm({
         {body}
       </Dialog>
     );
+  const heading = source
+    ? dialogHeading(form, adminLabel, source.title)
+    : undefined;
   return (
     <section className="collection-page record-form-page">
+      {/* ADR-026 §6.7: an action page names its record above the title. */}
+      {acting && heading?.subtitle && (
+        <p className="record-page-subtitle">{heading.subtitle}</p>
+      )}
       <h1>
-        {form.titleKey && source
-          ? dialogHeading(form, adminLabel, source.title).title
+        {form.titleKey && heading
+          ? heading.title
           : form.labelKey
             ? adminLabel(form.labelKey)
             : vi[editing ? 'admin.edit' : 'admin.create']}

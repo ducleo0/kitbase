@@ -4,6 +4,7 @@
 > **10 story:** 7 `size:core` (S01–S04 lõi, S05a `id` trường + truy vấn trường, S06 tiền, S07 Relation), 3 `size:routine` (S05, S08, S09). Không cần UX hay ADR thêm: thiết kế và chữ đã duyệt ở PR #234, kỹ thuật ở ADR-021, ADR-025.
 > **Issue (24/12/2026):** S01 #265, S02 #266, S03 #267, S04 #268, S05 #269, S06 #270, S07 #271, S08 #272, S09 #273. S01 `status:ready`, còn lại `status:draft` tới khi story đứng trước merge.
 > **25/12/2026:** thêm S05a #328, tách từ S05 theo quyết định Tech Lead trên #269 (làm rõ ADR-021, PR #329). S05 AC3, AC6 và S09 phụ thuộc S05a.
+> **25/12/2026 (sau soát trước S06–S09):** theo quyết định người dùng nhóm D ([comment trên PR #334](https://github.com/ducleo0/kitbase/pull/334)): S06 phụ thuộc thêm S05a (Tạo lựa chọn cần `id` của trường, #270); S08 ca 5 viết lại theo luật URL của ADR-025 §4 (làm rõ 25/12/2026, áp ADR-024 §5): chữ gõ tay không lên URL (C2).
 
 ## Thứ tự (ADR-025 §5)
 
@@ -14,7 +15,7 @@ flowchart LR
   S02 & S03 --> S04["S04 · Relation (lõi)"]
   S01 --> S05a["S05a · id trường, truy vấn trường"]
   S03 & S05a --> S05["S05 · Thêm cột, form trường"]
-  S03 --> S06["S06 · Hiện và sửa trên ô 13 kiểu"]
+  S03 & S05a --> S06["S06 · Hiện và sửa trên ô 13 kiểu"]
   S04 & S06 --> S07["S07 · Relation trên admin"]
   S06 --> S08["S08 · Lọc, sắp trên admin"]
   S05 & S05a --> S09["S09 · Trang Trường dữ liệu, điện thoại"]
@@ -157,7 +158,7 @@ Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/
 
 **Agent:** không thêm.
 **Ngoài phạm vi:** Relation (S07).
-**Phụ thuộc:** S03, C05-S18; flow C05 vòng 2–4. **Size:** core (tiền).
+**Phụ thuộc:** S03, **S05a** (#328: "Tạo lựa chọn" ở ca 2 gọi `platform.update_custom_field`, cần `id` của trường), C05-S18; flow C05 vòng 2–4. **Size:** core (tiền).
 
 ---
 
@@ -190,7 +191,7 @@ Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/
 2. Given chọn Trống, When chọn thêm mục khác, Then Trống bị bỏ và ngược lại.
 3. Given chip lọc, When hiện, Then "{tên trường}: {giá trị nối bằng dấu phẩy}"; bỏ chip là bỏ điều kiện.
 4. Given **Sắp xếp** và menu tiêu đề cột, When mở, Then có mọi trường tự thêm trừ Long text, Multi-select, Relation (và Phone, Email, Link theo ADR-025 §7); thứ tự đúng T30, ô trống cuối.
-5. Given lọc, sắp theo trường tự thêm, When chép URL, Then mở lại đúng điều kiện; giá trị lọc của trường đánh dấu dữ liệu cá nhân không nằm trên URL.
+5. Given lọc, sắp theo trường tự thêm không đánh dấu dữ liệu cá nhân, When chép URL rồi mở lại, Then đúng thứ tự sắp và đúng các điều kiện lọc theo giá trị lựa chọn (Select, Multi-select), Relation, số (Number, Currency, Rating), Boolean, Trống và Có giá trị. Given điều kiện "Bằng…" gõ tay của Text, Phone, Email, hoặc bất kỳ điều kiện nào của trường đánh dấu dữ liệu cá nhân, When xem URL, Then không có giá trị đó trên URL (chỉ giữ trong phiên của màn, như từ khoá tìm); mở URL đã chép thì không có điều kiện đó, không báo lỗi. URL chỉ chứa `key` của trường, không chứa nhãn; khoá của trường đã lưu trữ hoặc không còn bị bỏ qua (ADR-025 §4, ADR-024 §5).
 
 **Agent:** không thêm.
 **Phụ thuộc:** S06, C05-S16; flow C05 T29, T30. **Size:** routine.

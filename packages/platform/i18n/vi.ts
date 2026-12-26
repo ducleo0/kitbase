@@ -675,6 +675,7 @@ export const vi = {
   'admin.invalid_long': 'Không được quá {max} ký tự.',
   'admin.kit_group': 'bộ {kit}',
   'admin.option_search': 'Tìm lựa chọn',
+  'admin.multi_max': 'Chọn tối đa {max} mục.',
   'admin.field_moved': 'Đã chuyển trường {name} tới vị trí {n}',
   'admin.field_move_error':
     'Chưa chuyển được trường {name}. Kiểm tra kết nối rồi thử lại.',
@@ -842,6 +843,8 @@ export const vi = {
   'orders.address_hint':
     'Ghi đủ số nhà, đường, phường hoặc xã, tỉnh. Tối đa 500 ký tự.',
   'orders.create_contact': 'Lưu người nhận thành liên hệ mới',
+  'orders.create_contact_hint':
+    'Số đã là của một liên hệ thì đơn gắn vào liên hệ đó, không tạo thêm.',
   'orders.contact_exists':
     'Số này đang là của liên hệ {name}. Đơn sẽ gắn với liên hệ đó.',
   'orders.block.lines': 'Hàng',
@@ -936,10 +939,12 @@ export const vi = {
   'orders.done.bounced': 'Đơn {code} hoàn về. Hàng đã về kho.',
   'orders.done.reship': 'Đã giao lại đơn {code}',
   'orders.done.collect': 'Đã thu {amount} cho đơn {code}',
+  'orders.done.collect_saved': 'Đã ghi khoản thu cho đơn {code}',
   'orders.done.cancel': 'Đã huỷ đơn {code}',
   'orders.done.cancel_paid':
     'Đơn đã thu {amount}. Chủ hoàn tiền cho khách bằng Hoàn tiền trên đơn.',
   'orders.done.refund': 'Đã hoàn {amount} cho đơn {code}',
+  'orders.done.refund_saved': 'Đã ghi khoản hoàn tiền cho đơn {code}',
   'orders.ship.title': 'Giao đơn {code}',
   'orders.field.carrier': 'Hãng giao',
   'orders.carrier.self': 'Tự giao',
@@ -960,6 +965,8 @@ export const vi = {
   'orders.cancel.title': 'Huỷ đơn {code}?',
   'orders.cancel.body':
     'Đơn chuyển sang Đã huỷ và không mở lại được. Hàng đang giữ được nhả cho đơn khác.',
+  'orders.cancel.body_paid':
+    'Đơn chuyển sang Đã huỷ và không mở lại được. Hàng đang giữ được nhả cho đơn khác. Đơn đã thu tiền nên sau khi huỷ, Chủ hoàn tiền cho khách bằng Hoàn tiền trên đơn.',
   'orders.field.cancel_reason': 'Lý do huỷ',
   'orders.cancel_reason.customer': 'Khách huỷ',
   'orders.cancel_reason.out_of_stock': 'Hết hàng',
@@ -1015,14 +1022,14 @@ export const vi = {
   'orders.error.price': 'Đơn giá không được âm.',
   'orders.error.stopped':
     'Món này đã ngừng bán. Bỏ món này hoặc chọn món khác.',
-  'orders.error.discount_over':
-    'Giảm giá không được lớn hơn tiền hàng {amount}.',
+  'orders.error.discount_over': 'Giảm giá không được lớn hơn tiền hàng.',
   'orders.error.percent': 'Nhập phần trăm từ 0 đến 100.',
   'orders.error.fee': 'Phí giao không được âm.',
   'orders.error.address_long': 'Địa chỉ không được quá 500 ký tự.',
   'orders.error.ship_missing':
-    'Điền {fields} trước khi giao đi. Hoặc chọn Tự giao, Khách nhận tại chỗ nếu khách lấy ở shop.',
-  'orders.error.pay_over': 'Số tiền vượt số còn phải thu {amount}.',
+    'Đơn còn thiếu người nhận, số điện thoại hoặc địa chỉ. Sửa đơn để điền, hoặc chọn Khách nhận tại chỗ nếu khách lấy ở shop.',
+  'orders.error.pay_over':
+    'Số tiền vượt số còn phải thu của đơn. Xem Còn phải thu ở khối Tiền.',
   'orders.error.amount': 'Nhập số tiền lớn hơn 0, theo đồng.',
   'orders.error.future_date': 'Ngày không được sau hôm nay.',
   'orders.error.reason_note': 'Ghi rõ lý do khi chọn Khác.',
@@ -1083,6 +1090,13 @@ export const vi = {
   'inventory.adjust.done': 'Đã điều chỉnh {name}: {change}, tồn thực còn {n}',
   'inventory.adjust.error_count': 'Nhập số nguyên từ 0 trở lên.',
   'inventory.adjust.error_delta': 'Nhập số nguyên khác 0, ví dụ −2 hoặc 3.',
+  'inventory.count': 'Kiểm kho',
+  'inventory.count.title': 'Kiểm kho {name}',
+  'inventory.count.submit': 'Lưu số đếm',
+  'inventory.count.done': 'Đã lưu số đếm {name}',
+  'inventory.delta.title': 'Cộng hoặc trừ tồn {name}',
+  'inventory.delta.done': 'Đã ghi thay đổi tồn {name}',
+  'inventory.opening.done_saved': 'Đã nhập tồn đầu {name}',
   'inventory.empty': 'Chưa có hàng nào theo dõi tồn',
   'inventory.empty_body':
     'Thêm sản phẩm ở Sản phẩm, tồn của từng biến thể sẽ hiện ở đây.',
@@ -1358,7 +1372,7 @@ export const vi = {
   'inventory.opening': 'Nhập tồn đầu',
   'inventory.opening.title': 'Nhập tồn đầu {name}',
   'inventory.opening.hint':
-    'Chỉ nhập một lần. Lần sau dùng Điều chỉnh tồn để đặt lại theo số đếm.',
+    'Chỉ nhập một lần. Lần sau dùng Kiểm kho để đặt lại theo số đếm.',
   'inventory.opening.field': 'Số lượng tồn đầu',
   'inventory.opening.submit': 'Lưu tồn đầu',
   'inventory.opening.done': 'Đã nhập tồn đầu {name}: {n}',
@@ -1373,7 +1387,7 @@ export const vi = {
   'inventory.ledger_note':
     'Sổ chỉ ghi thêm, không sửa hay xoá được. Ghi sai thì điều chỉnh bằng một dòng mới.',
   'inventory.error.opening_exists':
-    'Biến thể này đã có tồn đầu. Dùng Điều chỉnh tồn để đặt lại theo số đếm.',
+    'Biến thể này đã có tồn đầu. Dùng Kiểm kho để đặt lại theo số đếm.',
   'inventory.error.untracked':
     'Biến thể này đang không theo dõi tồn. Bật Theo dõi tồn ở sản phẩm trước.',
   'inventory.untracked_note':
@@ -1390,10 +1404,10 @@ export const vi = {
     'Bạn chưa có quyền tạo liên hệ. Bỏ chọn Lưu người nhận thành liên hệ mới, đơn vẫn lưu được.',
   'orders.done.contact': 'Đã tạo liên hệ mới cùng đơn.',
   'orders.error.status_locked':
-    'Đơn {code} đang ở trạng thái {status} nên không sửa dòng được.',
+    'Đơn đã giao đi, hoàn thành hoặc đã huỷ nên không sửa dòng được.',
   'orders.error.cancelled_final':
     'Đơn đã huỷ không chuyển sang trạng thái khác được.',
-  'orders.error.cod': 'Tiền thu hộ phải từ 0 ₫ đến {max}.',
+  'orders.error.cod': 'Tiền thu hộ phải từ 0 ₫ đến tổng tiền đơn.',
   'orders.error.cod_locked':
     'Đơn đã hoàn thành nên không sửa tiền thu hộ được.',
   'orders.cmd.edit_shipping': 'Sửa thông tin giao',

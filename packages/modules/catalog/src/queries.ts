@@ -1,15 +1,32 @@
-import { defineCollectionQuery } from '@kitbase/sdk';
-import { catalogPermissions, catalogQueryNames } from './contract.js';
+import {
+  defineCollectionQuery,
+  defineQuery,
+  type CommandContext,
+} from '@kitbase/sdk';
+import {
+  catalogPermissions,
+  catalogQueryNames,
+  getProductOptionsInput,
+  getProductOptionsOutput,
+  quoteProductOptionsInput,
+  quoteProductOptionsOutput,
+} from './contract.js';
+import type { DB } from './database.js';
+import { characterCount, NAME_MAX, normalizeText } from './fields.js';
+import { currentOptions, quoteOptions } from './options.js';
 
 const productFields = [
   'name',
   'category_id',
   'status',
+  // ADR-026 §6.7: picks "Thêm thuộc tính" or "Sửa thuộc tính".
+  'option_mode',
   'sku',
   'barcode',
   'price',
   'track_stock',
   'allow_backorder',
+  'variant_count',
   'created_at',
   'updated_at',
 ] as const;
@@ -46,4 +63,118 @@ export const searchCategories = defineCollectionQuery({
   sorts: ['name', 'updated_at'],
   defaultSort: { field: 'name', dir: 'asc' },
   search: true,
+});
+
+// K01-S02: variants, read with and without cost like products (ADR-026 §1).
+const variantFields = [
+  'product_id',
+  'name',
+  'option1',
+  'option2',
+  'position',
+  'status',
+  'sku',
+  'barcode',
+  'price',
+  'track_stock',
+  'allow_backorder',
+  'created_at',
+  'updated_at',
+] as const;
+const variantList = {
+  entity: 'catalog.variant',
+  filters: ['product_id', 'status'],
+  sorts: ['name', 'price', 'updated_at'],
+  defaultSort: { field: 'name', dir: 'asc' },
+  // The display name holds product name and option values (AC6).
+  search: true,
+} as const;
+
+export const searchVariants = defineCollectionQuery({
+  ...variantList,
+  name: catalogQueryNames.searchVariants,
+  permission: catalogPermissions.view,
+  fields: variantFields,
+});
+
+export const searchVariantsWithCost = defineCollectionQuery({
+  ...variantList,
+  name: catalogQueryNames.searchVariantsWithCost,
+  permission: catalogPermissions.viewCost,
+  fields: [...variantFields, 'cost'],
+});
+
+type ReadContext = Pick<CommandContext<DB>, 'actor' | 'db' | 'workspaceId'>;
+
+/** A product with its options and variants as they are now; no lock. */
+async function readOptions(ctx: ReadContext, productId: string) {
+  const product = await ctx.db
+    .selectFrom('catalog.product')
+    .select(['name', 'option1_name', 'option2_name'])
+    .where('workspace_id', '=', ctx.workspaceId)
+    .where('id', '=', productId)
+    .executeTakeFirst();
+  if (!product) return undefined;
+  const variants = (
+    await ctx.db
+      .selectFrom('catalog.variant')
+      .select(['id', 'option1', 'option2', 'position'])
+      .where('workspace_id', '=', ctx.workspaceId)
+      .where('product_id', '=', productId)
+      .orderBy('position')
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute()
+  ).map((variant) => ({
+    id: variant.id,
+    values: [variant.option1, variant.option2] as const,
+    position: variant.position,
+  }));
+  return {
+    name: product.name,
+    variants,
+    options: currentOptions(
+      [product.option1_name, product.option2_name],
+      variants,
+    ),
+  };
+}
+
+/**
+ * ADR-026 §6.7: the options of a product in the shape the command takes; the
+ * Thuộc tính form reads it first. Same key as the form (edit products).
+ */
+export const getProductOptions = defineQuery({
+  name: catalogQueryNames.getProductOptions,
+  permission: catalogPermissions.edit,
+  input: getProductOptionsInput,
+  output: getProductOptionsOutput,
+  async handler(ctx: ReadContext, input) {
+    const found = await readOptions(ctx, input.productId);
+    return { options: found?.options ?? [] };
+  },
+});
+
+/**
+ * ADR-026 §6.2, §6.7: the preview of `set_product_options`, from the same
+ * `planOptions` the command runs. Reads only; no cost, no lock.
+ */
+export const quoteProductOptions = defineQuery({
+  name: catalogQueryNames.quoteProductOptions,
+  permission: catalogPermissions.edit,
+  input: quoteProductOptionsInput,
+  output: quoteProductOptionsOutput,
+  async handler(ctx: ReadContext, input) {
+    const found = await readOptions(ctx, input.productId);
+    const { issues, notices } = found
+      ? quoteOptions(found.name, found.options, found.variants, input.options, {
+          clean: normalizeText,
+          tooLong: (value) => characterCount(value) > NAME_MAX,
+        })
+      : {
+          issues: [{ code: 'catalog.product_not_found', field: 'productId' }],
+          notices: [],
+        };
+    return { values: {}, lines: [], issues, notices };
+  },
 });
