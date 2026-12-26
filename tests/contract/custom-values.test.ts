@@ -564,6 +564,53 @@ describe('wrong values (AC2)', () => {
   });
 });
 
+describe('oversized values report invalid_<kind> (#307)', () => {
+  it.each([
+    ['nhom', Array.from({ length: 101 }, () => 'vip'), 'multi_select', 'vip'],
+    ['ghi_chu_rieng', `Bí mật ${'x'.repeat(19_994)}`, 'longtext', 'Bí mật'],
+    ['ma_noi_bo', `Bí mật ${'x'.repeat(19_994)}`, 'text', 'Bí mật'],
+  ] as const)(
+    'refuses %s beyond its kind limit with invalid_%s and echoes no value',
+    async (key, value, kind, secret) => {
+      const id = await workspace();
+      await defineAll(id, 'contacts.contact');
+      const created = await createContact(id, input);
+      const before = await contact(id, created.id);
+      const expected = {
+        status: 'rejected',
+        code: 'command.invalid_input',
+        details: {
+          paths: [`custom.${key}`],
+          fieldCodes: {
+            [`custom.${key}`]: `platform.custom_field.invalid_${kind}`,
+          },
+        },
+      };
+      const update = await run(id, 'contacts.update_contact', {
+        contactId: created.id,
+        custom: { [key]: value },
+      });
+      expect(update).toEqual(expected);
+      expect(JSON.stringify(update)).not.toContain(secret);
+      expect(await contact(id, created.id)).toEqual(before);
+      const create = await run(id, 'contacts.create_contact', {
+        name: 'Khác',
+        custom: { [key]: value },
+      });
+      expect(create).toEqual(expected);
+      expect(JSON.stringify(create)).not.toContain(secret);
+      const n = (
+        await sql<{
+          n: string;
+        }>`select count(*) as n from contacts.contact where workspace_id=${id}`.execute(
+          admin,
+        )
+      ).rows[0]?.n;
+      expect(n).toBe('1');
+    },
+  );
+});
+
 describe('clearing (AC3)', () => {
   it('removes keys for empty, null, empty array and Boolean false', async () => {
     const id = await workspace();

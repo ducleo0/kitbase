@@ -33,3 +33,7 @@ Bản phát hành chỉ build từ tag `v<phiên bản>` trên cây sạch. Gói
 ```sh
 KITBASE_ALLOW_UNTAGGED=1 infra/selfhost/build-release.sh 0.5.0-rc1 /tmp/kitbase-release
 ```
+
+## Ghi chú cho người phát triển
+
+Trên macOS không có `flock`, script dùng thư mục khoá (`mkdir`) và lấy lại khoá ngay khi tiến trình giữ khoá đã chết; hành vi "đợi một phút" chỉ có trên máy chủ Linux. Chỉ ảnh hưởng máy dev.

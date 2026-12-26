@@ -17,8 +17,10 @@ import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema
 import { adminLabel } from './collection-list.js';
 import { RecordPicker, type Choice } from './record-picker.js';
 import {
+  addPicked,
   applyDefaults,
   editLine,
+  headerDefaults,
   emptyLine,
   lineElement,
   lineKey,
@@ -174,6 +176,8 @@ const quoteResult = z.object({
               defaults: z.record(z.string(), z.unknown()).optional(),
             }),
           ),
+          // ADR-026 §6.8 B (K01-P6): first values of header inputs.
+          defaults: z.record(z.string(), z.unknown()).optional(),
           issues: z.array(z.object({ code: z.string(), field: z.string() })),
           // ADR-026 §6.7: preview sentences, copy keys of the module.
           notices: z
@@ -282,6 +286,12 @@ export function RecordForm({
   const [values, setValues] = useState<Values>(() =>
     prefillValues(fields, form?.prefill, source?.row, toInput),
   );
+  // ADR-026 §6.8 B: header inputs filled by the quote's `defaults`, and those
+  // the user typed in; a `prefill` value counts as typed.
+  const header = useRef<{ auto: readonly string[]; edited: readonly string[] }>(
+    undefined,
+  );
+  header.current ??= { auto: [], edited: Object.keys(values) };
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   // ADR-026 §6.7: value lines, first data read from their query.
@@ -364,6 +374,30 @@ export function RecordForm({
       );
     }
     setQuoteValues(data.values);
+    if (view.formMode === 'create') {
+      // Shown header inputs only: not the parent id, fixed inputs or lines;
+      // a ref or member input would need a title the quote does not give.
+      const hidden = new Set([
+        ...Object.keys(fixed),
+        ...(form?.idInput ? [form.idInput] : []),
+        ...(form?.parent ? [form.parent.input] : []),
+        ...(linesMeta ? [linesMeta.input] : []),
+      ]);
+      const shown = fields.filter(
+        (field) => !hidden.has(field.input) && !picked(field),
+      );
+      setValues((current) => {
+        const state = header.current ?? { auto: [], edited: [] };
+        const next = headerDefaults(
+          { values: current, auto: state.auto, edited: state.edited },
+          data.defaults,
+          shown,
+          toInput,
+        );
+        header.current = { auto: next.auto, edited: state.edited };
+        return next.values;
+      });
+    }
     setLineQuotes(
       Object.fromEntries(
         sent.uids.flatMap((uid, index) => {
@@ -396,6 +430,7 @@ export function RecordForm({
           line,
           index < 0 ? undefined : data.lines[index]?.defaults,
           linesMeta,
+          toInput,
         );
         for (const field of linesMeta.fields)
           if (next.values[field.input] !== line.values[field.input])
@@ -417,6 +452,7 @@ export function RecordForm({
             line,
             index < 0 ? undefined : data.lines[index]?.defaults,
             linesMeta,
+            toInput,
           );
         });
         return next.some((line, index) => line !== current[index])
@@ -1185,6 +1221,28 @@ export function RecordForm({
               ),
             );
           }}
+          onPicked={(picked) => {
+            const picker = linesMeta.picker;
+            if (!picker) return false;
+            const quantity = linesMeta.fields.find(
+              (field) => field.input === picker.quantityInput,
+            );
+            const added = addPicked(lines, picked, linesMeta, picker, nextUid, {
+              parse: (text) => {
+                if (!quantity) return undefined;
+                const parsed = wholeNumber(quantity, text);
+                return parsed.ok ? (parsed.value ?? undefined) : undefined;
+              },
+              format: formatWholeNumber,
+            });
+            if (!added.ok) return false;
+            setLines(added.lines);
+            setErrors((current) => {
+              const { [linesMeta.input]: _count, ...rest } = current;
+              return _count === undefined ? current : rest;
+            });
+            return true;
+          }}
           onPick={(uid, input, choice) => {
             setLines((current) =>
               current.map((line) => {
@@ -1334,6 +1392,13 @@ export function RecordForm({
           className: 'input record-input',
         } as const;
         const change = (value: string) => {
+          // ADR-026 §6.8 B: typed (even cleared) is never refilled.
+          const state = header.current;
+          if (state && !state.edited.includes(field.input))
+            header.current = {
+              auto: state.auto.filter((name) => name !== field.input),
+              edited: [...state.edited, field.input],
+            };
           setValues((current) => ({ ...current, [field.input]: value }));
         };
         return (

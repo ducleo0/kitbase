@@ -212,12 +212,12 @@ export function StateIcon({
   );
 }
 
-// K01 document line icons (components/K01.md §1, §8; Lucide `trash-2`,
-// `circle-alert`, `info`).
+// K01 document line icons (components/K01.md §1, §2, §8; Lucide `trash-2`,
+// `circle-alert`, `info`, `clock`, `minus`, `plus`).
 export function LineIcon({
   kind,
 }: {
-  kind: 'trash-2' | 'circle-alert' | 'info';
+  kind: 'trash-2' | 'circle-alert' | 'info' | 'clock' | 'minus' | 'plus';
 }) {
   return (
     <svg
@@ -244,6 +244,18 @@ export function LineIcon({
           <circle cx="12" cy="12" r="10" />
           <path d="M12 16v-4" />
           <path d="M12 8h.01" />
+        </>
+      ) : kind === 'clock' ? (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </>
+      ) : kind === 'minus' ? (
+        <path d="M5 12h14" />
+      ) : kind === 'plus' ? (
+        <>
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
         </>
       ) : (
         <>

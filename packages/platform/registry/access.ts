@@ -2,6 +2,7 @@ import { sql, type Transaction } from 'kysely';
 import { z } from 'zod';
 import pino from 'pino';
 import { collectionLookup } from '../query/collection.js';
+import { nestedQuery } from '../query/nested.js';
 import type { CollectionContext } from '../../sdk/src/query.js';
 import type { CommandActor } from '../../sdk/src/command.js';
 import type { ModuleManifest, ModuleQuery } from '../../sdk/src/module.js';
@@ -18,6 +19,7 @@ import {
 import {
   isCoreListQuery,
   type CollectionListInput,
+  type NestedQuery,
 } from '../../sdk/src/query.js';
 import { workspaceSchemaQuery } from './schema.js';
 
@@ -104,18 +106,21 @@ export function createWorkspaceModuleAccess(
                 actor: Awaited<ReturnType<typeof recoveryActor>>;
               }
             | undefined;
+          const collection = collectionLookup(
+            db,
+            workspaceId,
+            actor,
+            modules,
+            readClock,
+          );
           const context = {
             actor,
             db,
             workspaceId,
             modules,
-            collection: collectionLookup(
-              db,
-              workspaceId,
-              actor,
-              modules,
-              readClock,
-            ),
+            collection,
+            // ADR-026 §6.8 A: a module's own query reads queries of others.
+            query: nestedQuery({ actor, db, workspaceId, modules, collection }),
           };
           const results: (
             | { ok: true; data: unknown }
@@ -206,9 +211,13 @@ export function createWorkspaceModuleAccess(
                   results.push({ ok: false, code: 'query.invalid_input' });
                 else if (
                   error instanceof Error &&
-                  ['query.cursor_expired', 'query.invalid_input'].includes(
-                    error.message,
-                  )
+                  [
+                    'query.cursor_expired',
+                    'query.invalid_input',
+                    // A nested read (ADR-026 §6.8 A) the handler let through.
+                    'query.unavailable',
+                    'workspace.forbidden',
+                  ].includes(error.message)
                 ) {
                   // C16-S03: a refused custom field names its input path.
                   const paths =
@@ -360,6 +369,7 @@ export function createWorkspaceModuleAccess(
             db: Transaction<Database>;
             workspaceId: string;
             collection: CollectionContext['collection'];
+            query: NestedQuery;
           },
           input: Input,
         ): Promise<Output>;
@@ -399,12 +409,20 @@ export function createWorkspaceModuleAccess(
               ),
             ) as Output;
           }
+          const collection = collectionLookup(db, workspaceId, actor, modules);
           return query.execute(
             {
               actor,
               db,
               workspaceId,
-              collection: collectionLookup(db, workspaceId, actor, modules),
+              collection,
+              query: nestedQuery({
+                actor,
+                db,
+                workspaceId,
+                modules,
+                collection,
+              }),
             },
             input,
           );

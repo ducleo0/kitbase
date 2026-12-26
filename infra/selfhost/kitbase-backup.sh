@@ -198,7 +198,7 @@ cmd_backup() {
       fail_run ops.busy "another backup was still running after $LOCK_WAIT_SECONDS s; this scheduled backup did not run"
     fi
   else
-    flock -n 9 || stop ops.busy "another backup is running"
+    flock -n 9 || stop ops.busy "another backup is running; if a previous command was just interrupted, wait about a minute and run it again"
   fi
   HAVE_LOCK=1
   # Left over by a run that was killed: never valid, we hold the lock.

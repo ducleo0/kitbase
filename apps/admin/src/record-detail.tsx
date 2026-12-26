@@ -1,23 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
 import {
   arrangeActions,
+  availableFor,
   detailActions,
   dialogHeading,
+  doneMessage,
+  runsNow,
+  withMenuEdit,
   type DetailAction,
 } from './form-actions.js';
-import { RecordForm } from './record-form.js';
+import { RecordForm, rejectionCopy } from './record-form.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
-import { cellEditing } from './cell-edit.js';
+import { cellEditing, rowFields } from './cell-edit.js';
 import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
 import { SavedToast } from './saved-toast.js';
 
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+const copyTable = vi as Readonly<Partial<Record<string, string>>>;
+const applied = z.object({ status: z.literal('applied'), runId: z.string() });
+const rejected = z.object({ status: z.literal('rejected'), code: z.string() });
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 const rows = z.object({
@@ -89,6 +96,11 @@ export function RecordDetail({
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [paging, setPaging] = useState<number>();
+  // ADR-026 §6.8 E: a form that runs at once; its key while it runs, and the
+  // banner of a rejection.
+  const [running, setRunning] = useState<DetailAction>();
+  const [refused, setRefused] = useState<string[]>();
+  const runLock = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -241,14 +253,113 @@ export function RecordDetail({
       : view.titleField
         ? formatAdminValue({ field: view.titleField, kind: 'text' }, row)
         : vi['admin.detail'];
-  const offered = record ? detailActions(record, actions, parents) : [];
+  /** `{code}`/`{name}` of a done sentence: the title, never a stand-in. */
+  const doneTitle = (row: Record<string, unknown>) =>
+    view.titleField ? titleOf(row) : undefined;
+  // ADR-026 §6.8 D: an edit form with `placement: 'menu'` sits in "…".
+  const editInMenu = editView?.form?.placement === 'menu';
+  const order = schema?.modules.flatMap((module) => module.views) ?? [];
+  const offered = record
+    ? detailActions(
+        record,
+        withMenuEdit(actions, editInMenu ? editView : undefined, order),
+        parents,
+      )
+    : [];
+  const editLink =
+    editView !== undefined &&
+    !editInMenu &&
+    record !== undefined &&
+    availableFor(editView.form, record);
   // K01-P5: a danger form is never primary; it closes the "…" menu.
   const { primary, more: others, danger } = arrangeActions(offered);
   const menu = [...others, ...danger];
   const label = (action: DetailAction) =>
-    adminLabel(action.view.form?.labelKey);
+    action.view.formMode === 'edit' && !action.view.form?.labelKey
+      ? vi['admin.edit']
+      : adminLabel(action.view.form?.labelKey);
+  const keyOf = (action: DetailAction) =>
+    `${action.view.entity}:${action.view.formMode ?? ''}:${action.view.form?.key ?? ''}`;
+  /**
+   * ADR-026 §6.8 E: no field, no lines, no sentence, no tone: the command
+   * runs at once with the fixed inputs. A second press sends nothing.
+   */
+  async function runNow(action: DetailAction, shown: Record<string, unknown>) {
+    const command = action.view.command;
+    if (runLock.current || !command) return;
+    runLock.current = true;
+    setRunning(action);
+    setRefused(undefined);
+    try {
+      let body: unknown;
+      try {
+        const response = await fetch(`/api/w/${workspaceId}/commands`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            commands: [{ name: command, input: action.fixed }],
+            idempotencyKey: crypto.randomUUID(),
+          }),
+        });
+        body = response.status === 401 ? null : await response.json();
+        if (response.status === 401) {
+          setProblem({ kind: 'session' });
+          return;
+        }
+      } catch {
+        setRefused([vi['admin.save_error']]);
+        return;
+      }
+      const done = applied.safeParse(body);
+      if (done.success) {
+        window.dispatchEvent(
+          new CustomEvent('workspace-metadata-invalidated', {
+            detail: { workspaceId },
+          }),
+        );
+        onActed?.({
+          runId: done.data.runId,
+          text:
+            doneMessage(
+              action.view.form?.doneKey,
+              doneTitle(shown),
+              copyTable,
+            ) ?? vi['admin.saved'],
+        });
+        return;
+      }
+      const refusal = rejected.safeParse(body);
+      if (!refusal.success) {
+        setRefused([vi['admin.save_error']]);
+        return;
+      }
+      if (refusal.data.code === 'workspace.forbidden')
+        window.dispatchEvent(
+          new CustomEvent('workspace-metadata-invalidated', {
+            detail: { workspaceId },
+          }),
+        );
+      const said =
+        refusal.data.code === 'workspace.forbidden'
+          ? vi['admin.action_denied']
+          : (rejectionCopy(refusal.data.code) ?? vi['admin.save_error']);
+      const moved = await conflict(action, shown).catch(() => undefined);
+      setRefused(moved ? [said, moved] : [said]);
+    } finally {
+      runLock.current = false;
+      setRunning(undefined);
+    }
+  }
   function start(action: DetailAction) {
     setMenuOpen(false);
+    if (action.view.formMode === 'edit') {
+      onEdit?.();
+      return;
+    }
+    if (runsNow(action.view)) {
+      if (record) void runNow(action, record);
+      return;
+    }
     // ADR-026 §6.3, §6.7: a parent or action form with lines is a page.
     const form = action.view.form;
     if (
@@ -315,6 +426,13 @@ export function RecordDetail({
           )}
         </div>
       )}
+      {refused && (
+        <div className="record-banner" role="alert">
+          {refused.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
       {busy ? (
         <p role="status">{vi['common.loading']}</p>
       ) : denied ? (
@@ -341,27 +459,33 @@ export function RecordDetail({
                 {primary && (
                   <Button
                     tone="primary"
+                    aria-disabled={running ? true : undefined}
                     onClick={() => {
-                      start(primary);
+                      if (!running) start(primary);
                     }}
                   >
-                    {label(primary)}
+                    {running && keyOf(running) === keyOf(primary)
+                      ? vi['admin.saving']
+                      : label(primary)}
                   </Button>
                 )}
                 {menu.length > 0 && (
                   <Button
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
+                    aria-disabled={running ? true : undefined}
                     onClick={() => {
-                      setMenuOpen(true);
+                      if (!running) setMenuOpen(true);
                     }}
                   >
-                    {vi['admin.page_more']}
+                    {running && (!primary || keyOf(running) !== keyOf(primary))
+                      ? vi['admin.saving']
+                      : vi['admin.page_more']}
                   </Button>
                 )}
               </div>
             )}
-            {editView && (
+            {editLink && (
               <a
                 className="record-edit"
                 href={`/w/${workspaceId}/collections/${view.entity}/${encodeURIComponent(id)}/edit`}
@@ -406,7 +530,8 @@ export function RecordDetail({
                   <span>{text}</span>
                 </span>
               );
-              const field = editing?.fields.get(column.field);
+              // ADR-026 §6.8 D: outside `availableWhen` the values are read-only.
+              const field = rowFields(editing, record)?.get(column.field);
               const show = (row: Record<string, unknown>) => {
                 const shown = formatAdminValue(column, row);
                 return (column.kind === 'ref' || column.kind === 'member') &&
@@ -566,7 +691,7 @@ export function RecordDetail({
         >
           {others.map((action) => (
             <Button
-              key={`${action.view.entity}:${action.view.form?.key ?? ''}`}
+              key={keyOf(action)}
               role="menuitem"
               onClick={() => {
                 start(action);
@@ -580,7 +705,7 @@ export function RecordDetail({
           )}
           {danger.map((action) => (
             <Button
-              key={`${action.view.entity}:${action.view.form?.key ?? ''}`}
+              key={keyOf(action)}
               role="menuitem"
               className="menu-danger"
               onClick={() => {
@@ -620,11 +745,18 @@ export function RecordDetail({
             setActing(undefined);
             onActed?.({
               runId,
-              text: parent
-                ? fill(vi['admin.parent_done'], {
-                    parent: titleOf(acting.record),
-                  })
-                : vi['admin.saved'],
+              // ADR-026 §6.8 C: the form's own sentence with the source title.
+              text:
+                doneMessage(
+                  acting.view.form?.doneKey,
+                  doneTitle(acting.record),
+                  copyTable,
+                ) ??
+                (parent
+                  ? fill(vi['admin.parent_done'], {
+                      parent: titleOf(acting.record),
+                    })
+                  : vi['admin.saved']),
             });
           }}
         />

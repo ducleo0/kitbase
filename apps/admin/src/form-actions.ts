@@ -10,6 +10,34 @@ type Edge = Pick<
   'idInput' | 'toInput' | 'expectedFromInput'
 >;
 
+/**
+ * ADR-026 §6.8 C (K01-P6): an admin-only field on a board/list edge, kept
+ * when its form runs at once. `withRunNowEdges` drops `form` and remembers
+ * that form's `doneKey` here so the caller can still say the right sentence.
+ * Not part of the platform metadata: the zod schema keeps `form` as declared.
+ */
+export type RunNowEdge = Board['transitions'][number] & {
+  doneKey?: string | undefined;
+};
+
+/** A board whose transitions may carry the admin-only `doneKey`. */
+type RunNowBoard = Omit<Board, 'transitions'> & {
+  transitions: RunNowEdge[];
+};
+type RunNowView = Omit<
+  WorkspaceSchema['modules'][number]['views'][number],
+  'board'
+> & {
+  board?: RunNowBoard | undefined;
+};
+
+/** Workspace schema whose edges may carry the admin-only `doneKey`. */
+export type RunNowSchema = Omit<WorkspaceSchema, 'modules'> & {
+  modules: (Omit<WorkspaceSchema['modules'][number], 'views'> & {
+    views: RunNowView[];
+  })[];
+};
+
 export interface DetailAction {
   view: FormView;
   /** Inputs sent as they are, never shown: id, target, source, parent id. */
@@ -38,8 +66,9 @@ function action(
   if (!form?.idInput) return undefined;
   const state = (field: string) =>
     typeof record[field] === 'string' ? record[field] : undefined;
-  const when = form.availableWhen;
-  if (when && !when.in.includes(state(when.field) ?? '')) return undefined;
+  if (!availableFor(form, record)) return undefined;
+  // ADR-026 §6.8 D: an edit form in "…" opens its route; nothing is fixed.
+  if (view.formMode === 'edit') return {};
   if (!form.transitions) return { [form.idInput]: id };
   // An edge form: the record's state picks the edge; none leaves it, no button.
   const edge = form.transitions.find(
@@ -166,4 +195,123 @@ export function prefillValues<F extends { input: string }>(
     if (text !== '') values[field.input] = text;
   }
   return values;
+}
+
+/**
+ * ADR-026 §6.8 E (K01-P6): an action form with no field, no lines, no
+ * consequence sentence and no tone runs at once: no dialog. Read from the
+ * form itself; the metadata has no flag.
+ */
+export function runsNow(view: FormView | undefined): boolean {
+  const form = view?.form;
+  return (
+    view?.formMode === 'action' &&
+    !!form &&
+    form.fields.length === 0 &&
+    form.lines === undefined &&
+    form.valueLines === undefined &&
+    form.bodyKey === undefined &&
+    form.tone === undefined
+  );
+}
+
+/**
+ * ADR-026 §6.8 E: an edge whose form runs at once moves like an edge
+ * without form (same command, idInput, target and source, ADR-026 §6.3), on
+ * the board and in the status cell. The metadata keeps `form` as declared;
+ * the admin drops it once, where it reads the metadata, and keeps the form's
+ * `doneKey` on the edge for the toast (ADR-026 §6.8 C).
+ */
+export function withRunNowEdges(schema: WorkspaceSchema): RunNowSchema {
+  const views = schema.modules.flatMap((module) => module.views);
+  const runNowForm = (entity: string, key: string): FormView | undefined =>
+    views.find(
+      (view) =>
+        view.kind === 'form' &&
+        view.entity === entity &&
+        view.formMode === 'action' &&
+        view.form?.key === key &&
+        runsNow(view),
+    );
+  return {
+    ...schema,
+    modules: schema.modules.map((module) => ({
+      ...module,
+      views: module.views.map((view) =>
+        view.board?.transitions.some(
+          (edge) =>
+            edge.form !== undefined && runNowForm(view.entity, edge.form),
+        )
+          ? {
+              ...view,
+              board: {
+                ...view.board,
+                transitions: view.board.transitions.map((edge): RunNowEdge => {
+                  if (edge.form === undefined) return edge;
+                  const form = runNowForm(view.entity, edge.form);
+                  if (!form) return edge;
+                  const moved: RunNowEdge = {
+                    ...edge,
+                    doneKey: form.form?.doneKey,
+                  };
+                  delete moved.form;
+                  return moved;
+                }),
+              },
+            }
+          : view,
+      ),
+    })),
+  };
+}
+
+/**
+ * ADR-026 §6.8 C (K01-P6): the toast after a form's command ran. `{code}` and
+ * `{name}` are both the title of the source record (action form, form with
+ * `parent`) or of the saved record (create without parent, edit). Without a
+ * `doneKey`, its copy or a title: undefined, the caller keeps its generic
+ * toast. A raw placeholder is never shown.
+ */
+export function doneMessage(
+  doneKey: string | undefined,
+  title: string | undefined,
+  copy: Readonly<Partial<Record<string, string>>>,
+): string | undefined {
+  const text = doneKey === undefined ? undefined : copy[doneKey];
+  // '—' is how the admin shows an empty value: no title yet.
+  if (text === undefined || !title?.trim() || title.trim() === '—')
+    return undefined;
+  // The copy check allows only {code} and {name}; any other stays generic.
+  if (/\{(?!(?:code|name)\})[^{}]*\}/.test(text)) return undefined;
+  // A function replacer: a code holding `$&` stays as typed.
+  return text.replace(/\{(code|name)\}/g, () => title);
+}
+
+/**
+ * ADR-026 §6.3, §6.8 D: whether the record's state lets the form be offered.
+ * `availableWhen` only tidies the page; the command still decides.
+ */
+export function availableFor(
+  form: Pick<NonNullable<FormView['form']>, 'availableWhen'> | undefined,
+  record: Readonly<Record<string, unknown>>,
+): boolean {
+  const when = form?.availableWhen;
+  if (!when) return true;
+  const value = record[when.field];
+  return typeof value === 'string' && when.in.includes(value);
+}
+
+/**
+ * ADR-026 §6.8 D: an edit form with `placement: 'menu'` joins the "…" menu
+ * with the action forms, in the order of `admin.views`, when the record's
+ * state allows it; the caller opens the edit route for it.
+ */
+export function withMenuEdit(
+  actions: readonly FormView[],
+  edit: FormView | undefined,
+  order: readonly FormView[],
+): FormView[] {
+  if (edit?.form?.placement !== 'menu') return [...actions];
+  const at = (view: FormView) => order.indexOf(view);
+  return [...actions, edit].sort((a, b) => at(a) - at(b));
 }

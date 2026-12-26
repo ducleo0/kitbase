@@ -1,6 +1,7 @@
 import { journalFields } from './journal.js';
 import { collectionLookup } from '../query/collection.js';
-import type { CollectionContext } from '../../sdk/src/query.js';
+import type { CollectionContext, NestedQuery } from '../../sdk/src/query.js';
+import { nestedQuery } from '../query/nested.js';
 import {
   type ActorNameResolver,
   parseHistoryInput,
@@ -1196,7 +1197,7 @@ export class CommandBus<Database> {
                                 CommandContext<Database>,
                                 'actor' | 'db' | 'workspaceId'
                               > &
-                                CollectionContext,
+                                CollectionContext & { query: NestedQuery },
                               input: unknown,
                             ): Promise<unknown>;
                           })
@@ -1226,17 +1227,28 @@ export class CommandBus<Database> {
                             queries.push(candidate);
                         if (queries.length) active.push({ ...module, queries });
                       }
+                      const collection = collectionLookup(
+                        tx,
+                        batch.workspaceId,
+                        batch.actor,
+                        active,
+                      );
                       return await query.execute(
                         {
                           actor: batch.actor,
                           db: tx,
                           workspaceId: batch.workspaceId,
-                          collection: collectionLookup(
-                            tx,
-                            batch.workspaceId,
-                            batch.actor,
-                            active,
-                          ),
+                          collection,
+                          // ADR-026 §6.8 A: the read may read further queries,
+                          // same transaction and permissions.
+                          query: nestedQuery({
+                            actor: batch.actor,
+                            db: tx,
+                            workspaceId: batch.workspaceId,
+                            modules: active,
+                            collection,
+                            depth: 1,
+                          }),
                         },
                         input,
                       );

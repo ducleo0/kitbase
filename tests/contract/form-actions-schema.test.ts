@@ -98,7 +98,7 @@ describe('action and parent forms validator (AC1, AC2, AC3)', () => {
       (views: View[]) => {
         formAt(views, PAY).availableWhen = { field: 'state', in: ['open'] };
       },
-      /pay\.availableWhen: requires an action form/,
+      /pay\.availableWhen: requires an action or edit form/,
     ],
     [
       'availableWhen with an unknown state',

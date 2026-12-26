@@ -299,12 +299,13 @@ Lệnh sao lưu toàn bộ database (mọi doanh nghiệp trên bản cài) vào
 
 Lỗi thì in `backup: <mã>: <lý do>`:
 
-| Mã                      | Nghĩa                                                             | Cách sửa                                                                          |
-| ----------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `backup.db_unreachable` | Không kết nối được database                                       | Chạy `./kitbase status`; Kitbase chưa chạy thì `./kitbase up` rồi sao lưu lại     |
-| `backup.disk_low`       | Ổ chứa thư mục sao lưu gần đầy; lệnh dừng, không xoá file nào     | Giải phóng chỗ trống hoặc đặt `KITBASE_BACKUP_DIR` sang ổ khác rồi `./kitbase up` |
-| `backup.dump_failed`    | Đọc database không thành công                                     | Xem `./kitbase logs postgres --tail 100`, gửi cho đội hỗ trợ                      |
-| `backup.verify_failed`  | Bản sao lưu không đọc lại được, thiếu file `.json` hoặc đã bị đổi | Không dùng bản đó; sao lưu lại bằng `./kitbase backup`                            |
+| Mã                      | Nghĩa                                                                                        | Cách sửa                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `backup.db_unreachable` | Không kết nối được database                                                                  | Chạy `./kitbase status`; Kitbase chưa chạy thì `./kitbase up` rồi sao lưu lại     |
+| `backup.disk_low`       | Ổ chứa thư mục sao lưu gần đầy; lệnh dừng, không xoá file nào                                | Giải phóng chỗ trống hoặc đặt `KITBASE_BACKUP_DIR` sang ổ khác rồi `./kitbase up` |
+| `backup.dump_failed`    | Đọc database không thành công                                                                | Xem `./kitbase logs postgres --tail 100`, gửi cho đội hỗ trợ                      |
+| `backup.usage`          | Lệnh sao lưu gọi sai (loại sao lưu không hợp lệ); thường chỉ gặp khi tự gọi script bên trong | Dùng `./kitbase backup` hoặc `./kitbase backup verify <file>`                     |
+| `backup.verify_failed`  | Bản sao lưu không đọc lại được, thiếu file `.json` hoặc đã bị đổi                            | Không dùng bản đó; sao lưu lại bằng `./kitbase backup`                            |
 
 ### Sao lưu tự động
 
@@ -314,12 +315,12 @@ Kitbase tự sao lưu mỗi ngày lúc 03:00 giờ Việt Nam, không cần ai c
 - Ổ gần đầy thì vẫn thử sao lưu nhưng dừng khi ổ còn dưới 1 GB trống, để database không bị đầy ổ.
 - Máy chủ hoặc Kitbase tắt đúng giờ sao lưu (kể cả lúc đang khôi phục, mục "Khôi phục") thì khi chạy lại **không sao lưu bù**; lần kế tiếp chạy đúng giờ, nhật ký ghi `backup.missed` (đã lỡ một lần). Muốn có bản ngay thì chạy `./kitbase backup`.
 
-| Mã                      | Nghĩa                                                       | Cách sửa                                                      |
-| ----------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
-| `backup.missed`         | Đã lỡ giờ sao lưu vì máy chủ hoặc Kitbase không chạy lúc đó | Chạy `./kitbase backup` nếu cần bản ngay                      |
-| `ops.busy`              | Đang có một lần sao lưu khác chạy                           | Đợi lần đó xong rồi chạy lại                                  |
-| `backup.config`         | `KITBASE_BACKUP_HOURS` hoặc `KITBASE_BACKUP_KEEP` sai dạng  | Sửa theo ví dụ ở mục 5, `./kitbase check` rồi `./kitbase up`  |
-| `backup.dir_unwritable` | Không ghi được vào thư mục sao lưu                          | Kiểm `KITBASE_BACKUP_DIR` có tồn tại và thuộc người chạy lệnh |
+| Mã                      | Nghĩa                                                                  | Cách sửa                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `backup.missed`         | Đã lỡ giờ sao lưu vì máy chủ hoặc Kitbase không chạy lúc đó            | Chạy `./kitbase backup` nếu cần bản ngay                                                                                  |
+| `ops.busy`              | Đang có một thao tác khác chạy (sao lưu, khôi phục, nâng cấp, dọn dẹp) | Đợi thao tác đó xong rồi chạy lại. Nếu lệnh trước vừa bị ngắt (mất SSH, Ctrl+C, `kill`), đợi khoảng một phút rồi chạy lại |
+| `backup.config`         | `KITBASE_BACKUP_HOURS` hoặc `KITBASE_BACKUP_KEEP` sai dạng             | Sửa theo ví dụ ở mục 5, `./kitbase check` rồi `./kitbase up`                                                              |
+| `backup.dir_unwritable` | Không ghi được vào thư mục sao lưu                                     | Kiểm `KITBASE_BACKUP_DIR` có tồn tại và thuộc người chạy lệnh                                                             |
 
 Chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản cũng thuộc giai đoạn M2, không làm tay.
 
@@ -351,19 +352,19 @@ Sau khi khôi phục **mọi người đăng nhập lại bằng email**; liên 
 
 Lỗi thì in `restore: <mã>: <lý do>` hoặc `kitbase: <mã>: <lý do>`:
 
-| Mã                              | Nghĩa                                                                               | Cách sửa                                                                                                      |
-| ------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `restore.not_found`             | Không thấy file hoặc người chạy lệnh không đọc được                                 | Kiểm đường dẫn; chạy bằng đúng người quản trị máy chủ                                                         |
-| `restore.not_kitbase`           | Thiếu file `.json` đi kèm, file `.json` sai dạng, hoặc không phải database Kitbase  | Chép cả file `.json` cùng tên; dùng file do `./kitbase backup` tạo                                            |
-| `restore.checksum`              | File bị cắt cụt hoặc bị sửa                                                         | Dùng bản sao lưu khác, hoặc chép lại từ nơi lưu ngoài máy chủ                                                 |
-| `restore.backup_newer`          | Bản sao lưu của Kitbase mới hơn bản đang cài                                        | Cài (nâng) Kitbase lên phiên bản lệnh in ra rồi khôi phục lại                                                 |
-| `restore.backup_too_old`        | Bản sao lưu quá cũ so với bản đang cài                                              | Cài đúng phiên bản lệnh in ra, khôi phục ở đó, rồi nâng lần lượt                                              |
-| `restore.not_confirmed`         | Không gõ đúng tên miền; không đổi gì                                                | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                           |
-| `restore.current_backup_failed` | Không sao lưu được dữ liệu hiện tại; không đổi gì, Kitbase chạy lại                 | Xem mục "Sao lưu". Database hiện tại hỏng hẳn thì chạy lại với `--skip-current-backup` (mất dữ liệu hiện tại) |
-| `restore.failed`                | Khôi phục lỗi trước khi đổi database; dữ liệu hiện tại giữ nguyên, Kitbase chạy lại | Gửi cho đội hỗ trợ các dòng lệnh in ra (không có dữ liệu khách)                                               |
-| `restore.unhealthy`             | Đã đổi sang dữ liệu khôi phục nhưng Kitbase không khởi động; chưa ai vào được       | Chạy lại `./kitbase restore`, hoặc khôi phục bản `pre-restore`                                                |
-| `restore.interrupted`           | Bị ngắt (Ctrl-C) trước khi đổi database; dữ liệu hiện tại giữ nguyên                | Chạy lại lệnh                                                                                                 |
-| `ops.busy`                      | Đang có một lần khôi phục (hoặc thao tác vận hành khác) chạy                        | Chờ lần kia xong                                                                                              |
+| Mã                              | Nghĩa                                                                               | Cách sửa                                                                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `restore.not_found`             | Không thấy file hoặc người chạy lệnh không đọc được                                 | Kiểm đường dẫn; chạy bằng đúng người quản trị máy chủ                                                                     |
+| `restore.not_kitbase`           | Thiếu file `.json` đi kèm, file `.json` sai dạng, hoặc không phải database Kitbase  | Chép cả file `.json` cùng tên; dùng file do `./kitbase backup` tạo                                                        |
+| `restore.checksum`              | File bị cắt cụt hoặc bị sửa                                                         | Dùng bản sao lưu khác, hoặc chép lại từ nơi lưu ngoài máy chủ                                                             |
+| `restore.backup_newer`          | Bản sao lưu của Kitbase mới hơn bản đang cài                                        | Cài (nâng) Kitbase lên phiên bản lệnh in ra rồi khôi phục lại                                                             |
+| `restore.backup_too_old`        | Bản sao lưu quá cũ so với bản đang cài                                              | Cài đúng phiên bản lệnh in ra, khôi phục ở đó, rồi nâng lần lượt                                                          |
+| `restore.not_confirmed`         | Không gõ đúng tên miền; không đổi gì                                                | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                                       |
+| `restore.current_backup_failed` | Không sao lưu được dữ liệu hiện tại; không đổi gì, Kitbase chạy lại                 | Xem mục "Sao lưu". Database hiện tại hỏng hẳn thì chạy lại với `--skip-current-backup` (mất dữ liệu hiện tại)             |
+| `restore.failed`                | Khôi phục lỗi trước khi đổi database; dữ liệu hiện tại giữ nguyên, Kitbase chạy lại | Gửi cho đội hỗ trợ các dòng lệnh in ra (không có dữ liệu khách)                                                           |
+| `restore.unhealthy`             | Đã đổi sang dữ liệu khôi phục nhưng Kitbase không khởi động; chưa ai vào được       | Chạy lại `./kitbase restore`, hoặc khôi phục bản `pre-restore`                                                            |
+| `restore.interrupted`           | Bị ngắt (Ctrl-C) trước khi đổi database; dữ liệu hiện tại giữ nguyên                | Chạy lại lệnh                                                                                                             |
+| `ops.busy`                      | Đang có một lần khôi phục (hoặc thao tác vận hành khác) chạy                        | Đợi thao tác đó xong rồi chạy lại. Nếu lệnh trước vừa bị ngắt (mất SSH, Ctrl+C, `kill`), đợi khoảng một phút rồi chạy lại |
 
 Lệnh bị dừng giữa chừng (mất SSH, máy tắt) thì Kitbase có thể đang dừng nhưng dữ liệu hiện tại vẫn nguyên: chạy lại `./kitbase restore <file>` (hoặc `./kitbase up` để chạy tiếp trên dữ liệu cũ).
 

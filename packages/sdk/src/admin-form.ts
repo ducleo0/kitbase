@@ -148,6 +148,43 @@ export interface AdminValueLineKeys {
   removeValue?: string | undefined;
   savedHint?: string | undefined;
 }
+/** ADR-026 §6.8 A: kinds of a pick column (`code` is mono text). */
+export const pickColumnKinds = ['text', 'code', 'int', 'money'] as const;
+export type PickColumnKind = (typeof pickColumnKinds)[number];
+/** ADR-026 §6.8 A: tones of a pick status label. */
+export const pickStatusTones = ['warning', 'danger'] as const;
+export type PickStatusTone = (typeof pickStatusTones)[number];
+/** Largest number of pick columns (ADR-026 §6.8 A). */
+export const pickColumnsLimit = 3;
+/**
+ * ADR-026 §6.8 A (K01-P6): the multi-pick of table lines. `query` is a pick
+ * query of the module owning the form, with the fixed shape
+ * `{ q?, cursor?, limit? } → { items: { id, title, values }[], nextCursor }`.
+ */
+export interface AdminLinePicker {
+  input: string;
+  quantityInput: string;
+  query: string;
+  columns: readonly {
+    field: string;
+    kind: string;
+    labelKey?: string | undefined;
+  }[];
+  status?:
+    | {
+        field: string;
+        values: Readonly<Record<string, { key: string; tone: string }>>;
+      }
+    | undefined;
+  keys: {
+    title?: string | undefined;
+    hint?: string | undefined;
+    picked?: string | undefined;
+    submit?: string | undefined;
+    empty?: string | undefined;
+    emptyBody?: string | undefined;
+  };
+}
 /**
  * ADR-026 §6.1: child lines edited inside a document form. Without `entity`
  * they are value lines (§6.7): no child table, positions instead of line ids,
@@ -166,6 +203,7 @@ export interface AdminFormLines {
   keys?: AdminValueLineKeys | undefined;
   min: number;
   max: number;
+  picker?: AdminLinePicker | undefined;
 }
 /** ADR-026 §6.7: lines without a child table. */
 export const isValueLines = (lines: AdminFormLines) =>
@@ -184,6 +222,7 @@ export interface AdminFormDefinition {
         bodyKey?: string | undefined;
         tone?: 'danger' | undefined;
         placement?: 'menu' | undefined;
+        doneKey?: string | undefined;
         prefill?: Readonly<Record<string, string>> | undefined;
         parent?: { input: string; entity: string } | undefined;
         availableWhen?: { field: string; in: readonly string[] } | undefined;
@@ -224,16 +263,18 @@ export function adminFormProblems(
   const parentInput = form.parent?.input;
   const unbound = (name: string) =>
     name === linesInput || name === parentInput || filled.has(name);
-  // ADR-026 §6.7: a value lines form may have no header field.
+  // ADR-026 §6.7, §6.8 E: only an action form may have no header field (a
+  // value lines page, or a command that runs at once); create and edit
+  // forms always have fields.
   const valueLines = form.lines !== undefined && isValueLines(form.lines);
-  if (!fields.length && !valueLines)
-    problems.push([`${base}.fields`, 'form requires fields']);
   if (valueLines && form.mode !== 'action')
     problems.push([`${base}.lines`, 'value lines require action form']);
-  // ADR-026 §6.7: kept in the "…" menu; danger forms already close it.
+  if (!fields.length && form.mode !== 'action')
+    problems.push([`${base}.fields`, 'form requires fields']);
+  // ADR-026 §6.7, §6.8 D: kept in the "…" menu; danger forms already close it.
   if (form.placement !== undefined) {
-    if (form.mode !== 'action')
-      problems.push([`${base}.placement`, 'requires action form']);
+    if (form.mode !== 'action' && form.mode !== 'edit')
+      problems.push([`${base}.placement`, 'requires action or edit form']);
     else if (form.tone !== undefined)
       problems.push([`${base}.placement`, 'not with tone']);
   }
@@ -308,8 +349,13 @@ export function adminFormProblems(
     else if (!hiddenId(form.parent.input))
       problems.push([`${base}.parent.input`, 'requires top-level uuid input']);
   }
-  if (form.availableWhen !== undefined && form.mode !== 'action')
-    problems.push([`${base}.availableWhen`, 'requires an action form']);
+  // ADR-026 §6.8 D: an edit form hides its way in outside these states too.
+  if (
+    form.availableWhen !== undefined &&
+    form.mode !== 'action' &&
+    form.mode !== 'edit'
+  )
+    problems.push([`${base}.availableWhen`, 'requires an action or edit form']);
   if (form.mode === 'create') {
     for (const required of input.required)
       if (!fields.includes(required) && !unbound(required))
@@ -685,6 +731,168 @@ export function adminLinesProblems(
   return problems;
 }
 
+/** Whether a JSON Schema node is a plain (non-nullable unless allowed) string. */
+const stringNode = (value: unknown, nullable: boolean) => {
+  const property = describeJsonProperty(value);
+  return (
+    property.types.size === 1 &&
+    property.types.has('string') &&
+    (nullable || !property.nullable)
+  );
+};
+const pickInputShape = 'input must be { q?, cursor?, limit? }';
+const pickOutputShape =
+  'output must be { items: { id, title, values }[], nextCursor }';
+
+/**
+ * ADR-026 §6.8 A, `module-manifest.md` §3.9: `lines.picker`. Table lines only;
+ * `input` and `quantityInput` are a `ref` and an `int` field of the line; the
+ * pick query is a non-list query of the module under the view permission with
+ * the fixed shape. Copy keys are checked against `copy/vi.md` outside the SDK.
+ */
+export function adminPickerProblems(
+  view: AdminFormDefinition & { permission: string },
+  command: { input: z.ZodType },
+  context: {
+    /** Columns of `lines.entity`, undefined when not a table of the module. */
+    columns: Readonly<Record<string, AdminFormColumn>> | undefined;
+    query:
+      | {
+          permission: string;
+          input: z.ZodType;
+          output: z.ZodType;
+          collection?: unknown;
+        }
+      | undefined;
+  },
+): [string, string][] {
+  const problems: [string, string][] = [];
+  const lines = view.form?.lines;
+  const picker = lines?.picker;
+  if (!lines || !picker) return problems;
+  const linesPath = `${adminFormPath(view)}.lines`;
+  if (isValueLines(lines)) {
+    problems.push([`${linesPath}.picker`, 'requires table lines']);
+    return problems;
+  }
+  const base = `${linesPath}.picker`;
+  const items = arrayItemShape(
+    jsonObjectShape(command.input, 'input').properties[lines.input],
+  );
+  const column = (field: string) => {
+    const name = lines.bindings?.[field];
+    return name === undefined ? undefined : context.columns?.[name];
+  };
+  if (
+    !lines.fields.includes(picker.input) ||
+    column(picker.input)?.kind !== 'ref'
+  )
+    problems.push([`${base}.input`, 'requires a ref field of the line']);
+  const quantity = items?.properties[picker.quantityInput];
+  const quantityType = describeJsonProperty(quantity).types;
+  if (
+    !lines.fields.includes(picker.quantityInput) ||
+    picker.quantityInput === picker.input ||
+    quantity === undefined ||
+    quantityType.size !== 1 ||
+    !quantityType.has('integer') ||
+    column(picker.quantityInput)?.kind !== 'int'
+  )
+    problems.push([
+      `${base}.quantityInput`,
+      'requires an int field of the line',
+    ]);
+  const query = context.query;
+  if (!query || query.collection !== undefined)
+    problems.push([`${base}.query`, 'requires a query of the module']);
+  else {
+    if (query.permission !== view.permission)
+      problems.push([
+        `${base}.query`,
+        `requires permission ${view.permission}`,
+      ]);
+    const input = jsonObjectShape(query.input, 'input');
+    const allowed: Record<string, (value: unknown) => boolean> = {
+      q: (value) => stringNode(value, false),
+      cursor: (value) => stringNode(value, true),
+      limit: (value) => {
+        const types = describeJsonProperty(value).types;
+        return types.size === 1 && types.has('integer');
+      },
+    };
+    if (
+      input.required.size > 0 ||
+      Object.entries(input.properties).some(
+        ([name, value]) => !allowed[name]?.(value),
+      )
+    )
+      problems.push([`${base}.query`, pickInputShape]);
+    const output = jsonObjectShape(query.output, 'output');
+    const item = output.required.has('items')
+      ? arrayItemShape(output.properties.items)
+      : undefined;
+    const values = item ? record(item.properties.values) : undefined;
+    const id = item ? describeJsonProperty(item.properties.id) : undefined;
+    if (
+      !item ||
+      !id ||
+      !uuid(id) ||
+      id.nullable ||
+      !['id', 'title', 'values'].every((key) => item.required.has(key)) ||
+      !stringNode(item.properties.title, false) ||
+      values?.type !== 'object' ||
+      !output.required.has('nextCursor') ||
+      !stringNode(output.properties.nextCursor, true)
+    )
+      problems.push([`${base}.query`, pickOutputShape]);
+    else {
+      // Values declaring named properties must carry every shown field.
+      const declared = record(values.properties);
+      const lacks = (field: string) =>
+        !!declared &&
+        Object.keys(declared).length > 0 &&
+        !Object.hasOwn(declared, field);
+      for (const entry of picker.columns)
+        if (lacks(entry.field))
+          problems.push([
+            `${base}.columns.${entry.field}`,
+            `output values lack ${entry.field}`,
+          ]);
+      if (picker.status && lacks(picker.status.field))
+        problems.push([
+          `${base}.status.field`,
+          `output values lack ${picker.status.field}`,
+        ]);
+    }
+  }
+  if (picker.columns.length > pickColumnsLimit)
+    problems.push([`${base}.columns`, `at most ${String(pickColumnsLimit)}`]);
+  const seen = new Set<string>();
+  for (const entry of picker.columns) {
+    const path = `${base}.columns.${entry.field}`;
+    if (seen.has(entry.field)) problems.push([path, 'duplicate field']);
+    seen.add(entry.field);
+    if (!(pickColumnKinds as readonly string[]).includes(entry.kind))
+      problems.push([path, `unknown kind ${entry.kind}`]);
+  }
+  if (picker.status) {
+    const values = Object.entries(picker.status.values);
+    if (!values.length) problems.push([`${base}.status.values`, 'required']);
+    for (const [value, label] of values)
+      if (!(pickStatusTones as readonly string[]).includes(label.tone))
+        problems.push([
+          `${base}.status.values.${value}`,
+          `unknown tone ${label.tone}`,
+        ]);
+  }
+  for (const key of ['title', 'hint', 'picked', 'submit'] as const)
+    if (picker.keys[key] === undefined)
+      problems.push([`${base}.keys.${key}`, 'required']);
+  if (picker.keys.emptyBody !== undefined && picker.keys.empty === undefined)
+    problems.push([`${base}.keys.emptyBody`, 'requires empty']);
+  return problems;
+}
+
 /** ADR-026 §6.7: the two field kinds of a value line. */
 export type AdminValueFieldKind = 'text' | 'text_list';
 /**
@@ -881,6 +1089,7 @@ const objectProperties = (value: unknown) => {
  */
 export function adminQuoteProblems(
   view: AdminFormDefinition & { permission: string },
+  command: { input: z.ZodType },
   quote:
     | {
         name: string;
@@ -947,6 +1156,44 @@ export function adminQuoteProblems(
               `${path}.lines.defaults.${field}`,
               'unknown line field',
             ]);
+    }
+  }
+  // ADR-026 §6.8 B: header values suggested to a create form. Edit and
+  // action forms ignore them, so one quote serves both.
+  const headerDefaults = record(output.properties.defaults);
+  if (headerDefaults !== undefined) {
+    const declared = objectProperties(headerDefaults);
+    if (!declared) problems.push([path, 'output defaults must be an object']);
+    else if (form.mode === 'create') {
+      const shown = new Set(
+        (view.fields ?? []).filter(
+          (field) =>
+            field !== form.parent?.input && field !== form.lines?.input,
+        ),
+      );
+      const commandInput = jsonObjectShape(command.input, 'input');
+      for (const [field, value] of Object.entries(declared)) {
+        if (!shown.has(field)) {
+          problems.push([`${path}.defaults.${field}`, 'unknown field']);
+          continue;
+        }
+        const target = describeJsonProperty(commandInput.properties[field]);
+        const suggested = describeJsonProperty(value);
+        if (
+          target.types.size !== suggested.types.size ||
+          [...suggested.types].some((type) => !target.types.has(type)) ||
+          target.format !== suggested.format ||
+          (target.enumValues !== undefined &&
+            suggested.enumValues === undefined) ||
+          (suggested.enumValues ?? []).some(
+            (option) => !(target.enumValues ?? []).includes(option),
+          )
+        )
+          problems.push([
+            `${path}.defaults.${field}`,
+            'type differs from command',
+          ]);
+      }
     }
   }
   const issue = record(record(output.properties.issues)?.items);

@@ -5,6 +5,9 @@
 // ADR-026 §6.7 (module-manifest.md §3.8): every `labels`, `hints` and `keys`
 // key of value lines exists; only `keys.line`, `keys.remove` and `keys.value`
 // take `{n}`, only `keys.removeValue` takes `{value}`, the rest take none.
+// ADR-026 §6.8 (module-manifest.md §3.9): `doneKey` exists and has only
+// `{code}`/`{name}`; picker keys, column and status labels exist, only
+// `keys.picked` and `keys.submit` take `{n}`.
 import { adminFormPath } from '../../sdk/src/admin-form.js';
 import type { ModuleManifest } from '../../sdk/src/module.js';
 
@@ -56,7 +59,71 @@ export function formCopyProblems(
             `placeholder {${slot}} not allowed`,
           ]);
     }
+    // ADR-026 §6.8 C: the toast fills only {code} and {name}.
+    if (form.doneKey !== undefined) {
+      const done = text(form.doneKey);
+      if (done === undefined)
+        problems.push([`${base}.doneKey`, `unknown copy key ${form.doneKey}`]);
+      else
+        for (const slot of slots(done))
+          if (!titleSlots.has(slot))
+            problems.push([
+              `${base}.doneKey`,
+              `placeholder {${slot}} is not {code} or {name}`,
+            ]);
+    }
     const lines = form.lines;
+    // ADR-026 §6.8 A: `picked` and `submit` take only {n}; every other key of
+    // the picker, column label and status label takes none.
+    const picker = lines?.picker;
+    if (picker) {
+      const pickPath = `${base}.lines.picker`;
+      const keys: [string, string, string | undefined][] = [
+        ...Object.entries(picker.keys).flatMap(
+          ([name, key]): [string, string, string | undefined][] =>
+            key === undefined
+              ? []
+              : [
+                  [
+                    `keys.${name}`,
+                    key,
+                    name === 'picked' || name === 'submit' ? 'n' : undefined,
+                  ],
+                ],
+        ),
+        ...picker.columns.flatMap((column): [string, string, undefined][] =>
+          column.labelKey === undefined
+            ? []
+            : [
+                [
+                  `columns.${column.field}.labelKey`,
+                  column.labelKey,
+                  undefined,
+                ],
+              ],
+        ),
+        ...Object.entries(picker.status?.values ?? {}).map(
+          ([value, label]): [string, string, undefined] => [
+            `status.values.${value}.key`,
+            label.key,
+            undefined,
+          ],
+        ),
+      ];
+      for (const [path, key, allowed] of keys) {
+        const value = text(key);
+        if (value === undefined) {
+          problems.push([`${pickPath}.${path}`, `unknown copy key ${key}`]);
+          continue;
+        }
+        for (const slot of slots(value))
+          if (slot !== allowed)
+            problems.push([
+              `${pickPath}.${path}`,
+              `placeholder {${slot}} not allowed`,
+            ]);
+      }
+    }
     if (!lines || lines.entity !== undefined) continue;
     const declared: [string, string, string | undefined][] = [
       ...Object.entries(lines.labels ?? {}).map(

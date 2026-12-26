@@ -45,12 +45,13 @@ import {
   cellEditing,
   outOfOrder,
   rowMoves,
+  rowFields,
   rowQueries,
   type RowMove,
 } from './cell-edit.js';
 import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
 import { StatusCell } from './status-cell.js';
-import { edgeInput } from './form-actions.js';
+import { doneMessage, edgeInput } from './form-actions.js';
 import { SavedToast } from './saved-toast.js';
 import {
   customColumn,
@@ -1545,18 +1546,32 @@ export function CollectionList({
                       onOpenPage={() => {
                         openRow(row);
                       }}
-                      onSaved={async (runId, column, shown) => {
+                      onSaved={async (runId, column, shown, doneKey) => {
                         const id = typeof row.id === 'string' ? row.id : '';
                         setProblem(undefined);
                         await rereadRow(id, shown);
+                        const name = title
+                          ? formatAdminValue(title, shown)
+                          : '—';
                         setCellToast({
                           runId,
                           id,
-                          text: fill(vi['admin.cell_saved'], {
-                            field: columnName(column),
-                            name: title ? formatAdminValue(title, shown) : '—',
-                          }),
-                          name: title ? formatAdminValue(title, shown) : '—',
+                          // ADR-026 §6.8 C: a run-now status edge says its
+                          // form's `doneKey`; a plain cell edit keeps the
+                          // generic sentence.
+                          text:
+                            doneMessage(
+                              doneKey,
+                              title
+                                ? formatAdminValue(title, shown)
+                                : undefined,
+                              vi,
+                            ) ??
+                            fill(vi['admin.cell_saved'], {
+                              field: columnName(column),
+                              name,
+                            }),
+                          name,
                         });
                       }}
                       onProblem={setProblem}
@@ -1688,10 +1703,17 @@ export function CollectionList({
               setCellToast({
                 runId,
                 id,
-                text: fill(vi['admin.cell_saved'], {
-                  field: adminLabel(status?.labelKey),
-                  name,
-                }),
+                // ADR-026 §6.8 C: the edge's form may have its own sentence.
+                text:
+                  doneMessage(
+                    action.form.form?.doneKey,
+                    title ? formatAdminValue(title, shown) : undefined,
+                    vi,
+                  ) ??
+                  fill(vi['admin.cell_saved'], {
+                    field: adminLabel(status?.labelKey),
+                    name,
+                  }),
                 name,
               });
             });
@@ -1790,7 +1812,12 @@ function CellRow({
   onActivate: () => void;
   /** A click on the row outside its cells opens the full page (C05-S17). */
   onOpenPage: () => void;
-  onSaved: (runId: string, column: Column, shown: Row) => Promise<void>;
+  onSaved: (
+    runId: string,
+    column: Column,
+    shown: Row,
+    doneKey?: string,
+  ) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
   onForm: (move: RowMove, from: string, to: string) => void;
   onOpen: (entity: string, id: string) => void;
@@ -1812,7 +1839,8 @@ function CellRow({
       }}
     >
       {columns.map((column) => {
-        const field = editing?.fields.get(column.field);
+        // ADR-026 §6.8 D: a row outside `availableWhen` stays read-only.
+        const field = rowFields(editing, row)?.get(column.field);
         const isTitle = column === title;
         const cls = isTitle
           ? 'collection-title'
@@ -1834,7 +1862,9 @@ function CellRow({
               enumLabels={column.enumLabels ?? {}}
               className={cls}
               render={(shown) => <AdminValue column={column} row={shown} />}
-              onSaved={(runId, shown) => onSaved(runId, column, shown)}
+              onSaved={(runId, shown, doneKey) =>
+                onSaved(runId, column, shown, doneKey)
+              }
               onProblem={onProblem}
               onForm={onForm}
             />

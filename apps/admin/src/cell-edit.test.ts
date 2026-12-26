@@ -11,6 +11,7 @@ import {
   movesFrom,
   nextAttempt,
   outOfOrder,
+  rowFields,
   rowMoves,
   rowQueries,
   type CellField,
@@ -391,5 +392,64 @@ describe('status cell on a list (C05-S19, ADR-024 §2)', () => {
       ),
     ).toBe(false);
     expect(moveDenied({ code: 'workspace.forbidden' }, move)).toBe(false);
+  });
+});
+
+// K01-P6: grid cells of a row outside the edit form's `availableWhen` are
+// read-only (ADR-026 §6.8 D); the command still decides.
+const p6List: View = {
+  entity: 'sample.doc',
+  kind: 'list',
+  labelKey: 'sample.doc',
+  query: 'sample.docs',
+  columns: [
+    { field: 'title', kind: 'text', labelKey: 'sample.title' },
+    { field: 'state', kind: 'enum', labelKey: 'sample.state', readOnly: true },
+  ],
+};
+const p6Edit = (extra: Partial<NonNullable<View['form']>>): View => ({
+  entity: 'sample.doc',
+  kind: 'form',
+  labelKey: 'sample.doc',
+  query: 'sample.docs',
+  command: 'sample.update',
+  formMode: 'edit',
+  form: {
+    idInput: 'docId',
+    idOutput: 'docId',
+    undoable: true,
+    fields: [
+      {
+        input: 'title',
+        field: 'title',
+        kind: 'text',
+        required: true,
+        nullable: false,
+      },
+    ],
+    ...extra,
+  },
+});
+
+describe('rowFields (K01-P6, ADR-026 §6.8 D)', () => {
+  it('keeps the bound fields of a row in the states of availableWhen', () => {
+    const editing = cellEditing(
+      p6List,
+      p6List.columns ?? [],
+      p6Edit({ availableWhen: { field: 'state', in: ['open'] } }),
+      true,
+    );
+    expect(editing?.availableWhen).toEqual({ field: 'state', in: ['open'] });
+    expect([...(rowFields(editing, { state: 'open' })?.keys() ?? [])]).toEqual([
+      'title',
+    ]);
+    expect(rowFields(editing, { state: 'locked' })).toBeUndefined();
+    expect(rowFields(editing, {})).toBeUndefined();
+  });
+  it('keeps every row editable without availableWhen, none without editing', () => {
+    const editing = cellEditing(p6List, p6List.columns ?? [], p6Edit({}), true);
+    expect(editing?.availableWhen).toBeUndefined();
+    expect(rowFields(editing, { state: 'locked' })?.has('title')).toBe(true);
+    expect(rowFields(undefined, { state: 'open' })).toBeUndefined();
   });
 });

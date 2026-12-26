@@ -23,7 +23,7 @@ import {
   type RowMoves,
 } from './cell-edit.js';
 import type { CellProblem } from './cell-editor.js';
-import { edgeInput } from './form-actions.js';
+import { edgeInput, type RunNowEdge } from './form-actions.js';
 import { vi } from './i18n/vi.js';
 
 type Row = Record<string, unknown>;
@@ -74,7 +74,7 @@ export function StatusCell({
   render: (row: Row) => ReactNode;
   className?: string;
   /** Applied: the parent re-reads the row; `shown` is the optimistic row. */
-  onSaved: (runId: string, shown: Row) => Promise<void>;
+  onSaved: (runId: string, shown: Row, doneKey?: string) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
   /** ADR-026 §6.3: the edge needs more input; the parent opens its form. */
   onForm: (move: RowMove, from: string, to: string) => void;
@@ -217,7 +217,8 @@ export function StatusCell({
       const result = parsed.data;
       if (result.status === 'applied') {
         attempt.current = undefined;
-        await onSaved(result.runId, next);
+        // ADR-026 §6.8 C: a run-now edge carries its form's `doneKey`.
+        await onSaved(result.runId, next, (move as RunNowEdge).doneKey);
         setShown(undefined);
         setUnsaved(false);
         setTarget(undefined);

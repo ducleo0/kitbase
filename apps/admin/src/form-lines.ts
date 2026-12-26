@@ -145,12 +145,16 @@ export function applyDefaults(
   line: LineState,
   defaults: Readonly<Record<string, unknown>> | undefined,
   meta: LinesMeta,
+  /** K01-P6: a number default (unit price in đồng) shown as the form shows it. */
+  toInput?: (field: LineField, value: unknown) => string,
 ): LineState {
   if (!defaults) return line;
   let values = line.values;
   const auto = new Set(line.auto);
   for (const field of meta.fields) {
-    const value = defaults[field.input];
+    const raw = defaults[field.input];
+    const value =
+      typeof raw === 'number' && toInput ? toInput(field, raw) : raw;
     if (typeof value !== 'string' || line.edited.includes(field.input))
       continue;
     const current = line.values[field.input] ?? '';
@@ -174,4 +178,121 @@ export function editLine(
     edited: line.edited.includes(input) ? line.edited : [...line.edited, input],
     auto: line.auto.filter((name) => name !== input),
   };
+}
+
+/** K01-P6: the multi-pick of a lines block (ADR-026 §6.8 A). */
+export type PickerMeta = NonNullable<LinesMeta['picker']>;
+/** One picked item: its title as the pick query returned it, and how many. */
+export interface PickedItem {
+  id: string;
+  title: string;
+  count: number;
+}
+/**
+ * ADR-026 §6.8 A: adds the picked items in the order they were first tapped.
+ * An item already on a line adds its count to the quantity of the first such
+ * line; a new item gets a line with only the item and its count, the other
+ * inputs left for the quote defaults. Nothing is added when the result would
+ * pass `max` (`over`).
+ */
+export function addPicked(
+  lines: readonly LineState[],
+  picked: readonly PickedItem[],
+  meta: LinesMeta,
+  picker: PickerMeta,
+  uid: () => string,
+  quantity: {
+    parse: (text: string) => number | undefined;
+    format: (value: number) => string;
+  },
+): { ok: true; lines: LineState[] } | { ok: false } {
+  let next = [...lines];
+  for (const item of picked) {
+    if (item.count < 1) continue;
+    const index = next.findIndex(
+      (line) => line.values[picker.input] === item.id,
+    );
+    const line = index < 0 ? undefined : next[index];
+    if (line) {
+      const current = quantity.parse(line.values[picker.quantityInput] ?? '');
+      next = next.map((entry, at) =>
+        at === index
+          ? editLine(
+              entry,
+              picker.quantityInput,
+              quantity.format((current ?? 0) + item.count),
+            )
+          : entry,
+      );
+      continue;
+    }
+    next.push({
+      ...emptyLine(uid()),
+      values: {
+        [picker.input]: item.id,
+        [picker.quantityInput]: quantity.format(item.count),
+      },
+      choices: { [picker.input]: { id: item.id, label: item.title } },
+    });
+  }
+  if (next.length > meta.max) return { ok: false };
+  return { ok: true, lines: next };
+}
+
+/** ADR-026 §6.8 A: one tap on a pick row adds one; the first tap sets the order. */
+export function tapPicked(
+  picked: readonly PickedItem[],
+  item: { id: string; title: string },
+): PickedItem[] {
+  return picked.some((entry) => entry.id === item.id)
+    ? picked.map((entry) =>
+        entry.id === item.id ? { ...entry, count: entry.count + 1 } : entry,
+      )
+    : [...picked, { id: item.id, title: item.title, count: 1 }];
+}
+
+/** K01-P6: header inputs as the quote's `defaults` left them (ADR-026 §6.8 B). */
+export interface HeaderState {
+  values: Record<string, string>;
+  /** Inputs last filled from `defaults`, untouched since. */
+  auto: readonly string[];
+  /** Inputs the user typed in (even cleared) or `prefill` filled. */
+  edited: readonly string[];
+}
+/**
+ * ADR-026 §6.8 B: a new quote output fills an empty input or one `defaults`
+ * filled before; a key gone from `defaults` empties the input it had filled;
+ * an input the user typed in is never changed. Only shown inputs take a
+ * value (`fields`: the caller leaves out id, parent and lines inputs). A
+ * missing `defaults` is an empty one.
+ */
+export function headerDefaults<F extends { input: string }>(
+  state: HeaderState,
+  defaults: Readonly<Record<string, unknown>> | undefined,
+  fields: readonly F[],
+  toInput: (field: F, value: unknown) => string,
+): HeaderState {
+  let values = state.values;
+  const auto = new Set(state.auto);
+  for (const field of fields) {
+    if (state.edited.includes(field.input)) continue;
+    const current = values[field.input] ?? '';
+    if (current !== '' && !auto.has(field.input)) continue;
+    const raw = defaults?.[field.input];
+    const next = raw === undefined || raw === null ? '' : toInput(field, raw);
+    if (next === '') {
+      if (!auto.has(field.input)) continue;
+      auto.delete(field.input);
+      if (current !== '') values = { ...values, [field.input]: '' };
+      continue;
+    }
+    auto.add(field.input);
+    if (current !== next) values = { ...values, [field.input]: next };
+  }
+  const sameAuto =
+    auto.size === state.auto.length &&
+    state.auto.every((name) => auto.has(name));
+  return values === state.values && sameAuto
+    ? state
+    : { ...state, values, auto: [...auto] };
 }
