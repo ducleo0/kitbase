@@ -150,6 +150,13 @@ export interface CollectionOutput {
   counts?:
     { value: string | null; count: number; capped: boolean }[] | undefined;
 }
+/**
+ * ADR-018 A3, ADR-026 §6.8 A (K01-P6): reads a public query of an active
+ * module from inside a module's own query, in the same read transaction,
+ * under the viewer's permissions. Throws `workspace.forbidden` when the
+ * viewer may not run it and `query.unavailable` when no active module has it.
+ */
+export type NestedQuery = (name: string, input: unknown) => Promise<unknown>;
 export interface CollectionContext {
   actor: CommandActor;
   collection: (

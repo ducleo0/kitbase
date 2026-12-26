@@ -183,6 +183,33 @@ function withoutCustomInput(input: Json | undefined): {
   };
 }
 
+/** A quote query declaration without the optional header `defaults` output. */
+function withoutQuoteDefaults(declaration: JsonObject): JsonObject {
+  const output = declaration.output;
+  if (
+    !isObject(output) ||
+    !isObject(output.properties) ||
+    !Object.hasOwn(output.properties, 'defaults') ||
+    stringSet(output.required)?.has('defaults')
+  )
+    return declaration;
+  return {
+    ...declaration,
+    output: {
+      ...output,
+      properties: without(output.properties, 'defaults'),
+    },
+  };
+}
+
+/** The `defaults` output schema stripped by `withoutQuoteDefaults`, if any. */
+const declaredDefaults = (declared: JsonObject, stripped: JsonObject) =>
+  declared === stripped ||
+  !isObject(declared.output) ||
+  !isObject(declared.output.properties)
+    ? undefined
+    : declared.output.properties.defaults;
+
 /** Command/query declaration: exact policy, additive collection and schemas. */
 function operationChange(before: JsonObject, after: JsonObject): Change {
   const policy = ['input', 'output', 'collection', 'labelKey'];
@@ -327,8 +354,9 @@ function linesBreak(before: Json | undefined, after: Json | undefined) {
   if (!isObject(before) || !isObject(after)) return true;
   if (before.entity === undefined) return valueLinesBreak(before, after);
   const target = (lines: JsonObject) =>
-    without(lines, 'fields', 'bindings', 'max');
+    without(lines, 'fields', 'bindings', 'max', 'picker');
   if (!same(target(before), target(after))) return true;
+  if (pickerBreaks(before.picker, after.picker)) return true;
   if (
     typeof before.max !== 'number' ||
     typeof after.max !== 'number' ||
@@ -336,6 +364,19 @@ function linesBreak(before: Json | undefined, after: Json | undefined) {
   )
     return true;
   return fieldsBreak(before, after);
+}
+
+/**
+ * ADR-026 §6.6 "Chọn hàng": adding a picker and changing its columns, status
+ * or keys (display) are additions; removing it or changing `input`,
+ * `quantityInput` or `query` breaks.
+ */
+function pickerBreaks(before: Json | undefined, after: Json | undefined) {
+  if (before === undefined) return false;
+  if (!isObject(before) || !isObject(after)) return true;
+  return ['input', 'quantityInput', 'query'].some(
+    (key) => !same(before[key], after[key]),
+  );
 }
 
 /**
@@ -404,14 +445,31 @@ function formBreaks(
       'prefill',
       // ADR-026 §6.7: where the button sits is display only.
       'placement',
+      // ADR-026 §6.8 C: the toast sentence is display only.
+      'doneKey',
     );
   if (!same(target(before), target(after))) return true;
   // ADR-026 §6.6: adding `quote` or `availableWhen` is minor; changing or
-  // removing one that was there breaks.
+  // removing one that was there breaks. §6.8 D: on an edit form
+  // `availableWhen` only tidies the page, so any change is minor.
   for (const key of ['quote', 'availableWhen'])
-    if (before[key] !== undefined && !same(before[key], after[key]))
+    if (
+      before[key] !== undefined &&
+      !(key === 'availableWhen' && before.mode === 'edit') &&
+      !same(before[key], after[key])
+    )
       return true;
   if (linesBreak(before.lines, after.lines)) return true;
+  // ADR-026 §6.6, §6.8 E: an action form without lines that drops every
+  // field runs at once instead of opening a dialog; the command is unchanged.
+  if (
+    before.mode === 'action' &&
+    before.lines === undefined &&
+    after.lines === undefined &&
+    Array.isArray(after.fields) &&
+    after.fields.length === 0
+  )
+    return false;
   return fieldsBreak(before, after);
 }
 
@@ -500,6 +558,14 @@ export function contractChange(
     return 'major';
   if (previous.contractHash === current.contractHash) return 'none';
   let change: Change = 'none';
+  // ADR-026 §6.6, §6.8 B: adding or removing the header `defaults` of a
+  // form's quote output is minor; the rest of the quote is compared as usual.
+  const previousForms = adminContract(previous.manifest).forms;
+  const quotes = new Set(
+    (Array.isArray(previousForms) ? previousForms : []).flatMap((form) =>
+      isObject(form) && typeof form.quote === 'string' ? [form.quote] : [],
+    ),
+  );
   for (const key of collections) {
     const entries = (snapshot: ManifestSnapshot) => {
       const value = snapshot.manifest[key];
@@ -518,9 +584,22 @@ export function contractChange(
       after = entries(current);
     if ([...after.keys()].some((name) => !before.has(name)))
       change = highest(change, 'minor');
-    for (const [name, declaration] of before) {
-      const replacement = after.get(name);
-      if (!replacement) return 'major';
+    for (const [name, declared] of before) {
+      const replaced = after.get(name);
+      if (!replaced) return 'major';
+      const quote = key === 'queries' && quotes.has(name);
+      const declaration = quote ? withoutQuoteDefaults(declared) : declared;
+      const replacement = quote ? withoutQuoteDefaults(replaced) : replaced;
+      // Added, removed or reshaped `defaults`: suggestions only, minor.
+      if (
+        quote &&
+        (!same(declaration, declared) || !same(replacement, replaced)) &&
+        !same(
+          declaredDefaults(declared, declaration),
+          declaredDefaults(replaced, replacement),
+        )
+      )
+        change = highest(change, 'minor');
       change = highest(
         change,
         operations.has(key)
