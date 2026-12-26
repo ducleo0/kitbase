@@ -1,5 +1,9 @@
 # SDK
 
+## #307 · giá trị `custom` quá dài trả `invalid_<kind>`
+
+- `customValuesInput` bỏ giới hạn độ dài trên từng giá trị (chuỗi và phần tử mảng) và số mục mảng; vẫn giữ khoá ≤ 64 ký tự và tối đa 100 khoá. `validateCustomPatch` đã kiểm từng kiểu (`TEXT_MAX`, `LONGTEXT_MAX`, `MULTI_SELECT_MAX`, lựa chọn có trong enum) và trả `platform.custom_field.invalid_<kind>` tại `custom.<key>`; `CUSTOM_BYTES_MAX` và giới hạn body HTTP vẫn chặn kích thước.
+
 ## C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
 
 - Manifest 1.3: `TableMeta.relationTarget?: { resolve }` (ADR-025 §3.1). Validator đòi `titleField`, truy vấn danh sách của bảng chứa `titleField`, và `resolve` là truy vấn của chính module nhận `{ ids }`, trả `{ items: { id }[] }` không trường nào khác.

@@ -32,7 +32,7 @@ const editable = {
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.8.0',
+  version: '1.9.0',
   labelKey: 'contacts.module.label',
   dependsOn: {},
   permissions: [

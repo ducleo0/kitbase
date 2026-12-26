@@ -152,15 +152,20 @@ export type ChangeSetApplyResult =
  * ADR-021 §4, ADR-025 §2: the static `custom` input of a create/update command
  * on a table declaring `custom`. Keys are field keys; `null`, `''`, `[]` and
  * Boolean `false` remove the value; keys not sent stay as they are.
+ *
+ * Values are not length-limited here: `validateCustomPatch` checks each kind
+ * (`TEXT_MAX`, `LONGTEXT_MAX`, `MULTI_SELECT_MAX`, enum membership) and rejects
+ * with `platform.custom_field.invalid_<kind>` at `custom.<key>` (#307).
+ * `CUSTOM_BYTES_MAX` and the HTTP body limit still cap the payload size.
  */
 export const customValuesInput = z
   .record(
     z.string().max(64),
     z.union([
-      z.string().max(20_000),
+      z.string(),
       z.number(),
       z.boolean(),
-      z.array(z.string().max(64)).max(100),
+      z.array(z.string()),
       z.null(),
     ]),
   )
