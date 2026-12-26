@@ -194,21 +194,21 @@ describe('where a refusal shows', () => {
 
 describe('list columns', () => {
   it('names the column by the owner label, read-only, under custom.<key>', () => {
-    expect(
-      customColumn({
-        id: '0198a000-0000-7000-8000-000000000001',
-        key: 'hang',
-        kind: 'enum',
-        label: 'Hạng',
-        pii: false,
-        position: 0,
-        sortable: true,
-      }),
-    ).toEqual({
+    const field = {
+      id: '0198a000-0000-7000-8000-000000000001',
+      key: 'hang',
+      kind: 'enum',
+      label: 'Hạng',
+      pii: false,
+      position: 0,
+      sortable: true,
+    };
+    expect(customColumn(field)).toEqual({
       field: 'custom.hang',
       kind: 'enum',
       label: 'Hạng',
       readOnly: true,
+      custom: field,
     });
   });
   it('offers modules with a titled list as Relation targets', () => {

@@ -55,6 +55,23 @@ describe('flattenCustom', () => {
       custom: null,
     });
   });
+
+  it('feeds each custom column path with its display text', () => {
+    const row = flattenCustom({
+      id: '1',
+      custom: { f: 'b', n: 4, u: 'https://www.mocan.vn/a' },
+    });
+    expect(formatCustom(enumMeta, row['custom.f'])).toBe('Cũ (đã ẩn)');
+    expect(formatCustom(meta({ kind: 'rating' }), row['custom.n'])).toBe(
+      '4/5 sao',
+    );
+    expect(formatCustom(meta({ kind: 'url' }), row['custom.u'])).toBe(
+      'mocan.vn',
+    );
+    expect(formatCustom(meta({ kind: 'text' }), row['custom.missing'])).toBe(
+      '—',
+    );
+  });
 });
 
 describe('formatCustom', () => {

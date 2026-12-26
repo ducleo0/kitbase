@@ -59,11 +59,13 @@ import {
   type CustomFieldMeta,
 } from './custom-field.js';
 import { CustomFieldTools, type FieldUi } from './custom-field-form.js';
+import { CustomValue } from './custom-value.js';
+import { flattenCustom, formatCustom } from './custom-values.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type SchemaColumn = NonNullable<View['columns']>[number];
 /** C16-S05: a custom field column names itself (`label`), not by a copy key. */
-type Column = SchemaColumn & { label?: string };
+type Column = SchemaColumn & { label?: string; custom?: CustomFieldMeta };
 type Row = Record<string, unknown>;
 type Filter = NonNullable<View['filters']>[number];
 // Operators the admin sends (ADR-009 §6, ADR-026 §7 for int, money, bool).
@@ -100,6 +102,7 @@ export const isNumberKind = (kind: string) =>
   kind === 'int' || kind === 'money';
 export function formatAdminValue(column: Column, row: Row): string {
   const value = row[column.field];
+  if (column.custom) return formatCustom(column.custom, value);
   if (value === null || value === undefined || value === '') return '—';
   if (isNumberKind(column.kind))
     return typeof value === 'number' && Number.isSafeInteger(value)
@@ -157,11 +160,15 @@ export function formatAdminValue(column: Column, row: Row): string {
 export function AdminValue({
   column,
   row,
+  panel = false,
 }: {
   column: Column;
   row: Row;
+  panel?: boolean;
 }): ReactNode {
   const value = row[column.field];
+  if (column.custom)
+    return <CustomValue panel={panel} meta={column.custom} value={value} />;
   if (column.kind === 'bool' && typeof value === 'boolean')
     return (
       <BoolValue
@@ -555,6 +562,7 @@ export function CollectionList({
                   include: {
                     total: true,
                     refs: true,
+                    ...(customFields.length ? { custom: true } : {}),
                     ...(Object.keys(view.namedFilters ?? {}).length
                       ? { matches: true }
                       : {}),
@@ -575,8 +583,8 @@ export function CollectionList({
         namedFilter,
         ...(sort ? { sort } : {}),
         rows: append
-          ? [...state.current.rows, ...result.data.items]
-          : result.data.items,
+          ? [...state.current.rows, ...result.data.items.map(flattenCustom)]
+          : result.data.items.map(flattenCustom),
         cursor: result.data.nextCursor,
         ...(result.data.total ? { total: result.data.total } : {}),
         scroll: state.current.scroll,
@@ -599,22 +607,37 @@ export function CollectionList({
     const { filter, namedFilter, sort } = criteria.current;
     let fresh = shown;
     let inside = true;
+    const built = rowQueries(view, id, {
+      q: state.current.search,
+      filter,
+      namedFilter,
+    });
+    const queries = customFields.length
+      ? built.map((query, index) =>
+          index === 0
+            ? {
+                ...query,
+                input: {
+                  ...query.input,
+                  include: {
+                    ...(query.input.include as Record<string, unknown>),
+                    custom: true,
+                  },
+                },
+              }
+            : query,
+        )
+      : built;
     try {
       const body = output.parse(
         await request(`/api/w/${workspaceId}/queries`, {
           method: 'POST',
-          body: JSON.stringify({
-            queries: rowQueries(view, id, {
-              q: state.current.search,
-              filter,
-              namedFilter,
-            }),
-          }),
+          body: JSON.stringify({ queries }),
         }),
       );
       const first = body.results[0];
       const item = first?.ok ? first.data.items[0] : undefined;
-      if (item) fresh = item;
+      if (item) fresh = flattenCustom(item);
       const second = body.results[1];
       if (second?.ok) inside = second.data.items.length > 0;
     } catch {
@@ -852,7 +875,7 @@ export function CollectionList({
             <div key={column.field}>
               <dt>{columnName(column)}</dt>
               <dd>
-                <AdminValue column={column} row={selected} />
+                <AdminValue column={column} row={selected} panel />
               </dd>
             </div>
           ))}

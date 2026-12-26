@@ -28,6 +28,7 @@ export const customColumn = (field: CustomFieldMeta) => ({
   kind: field.kind,
   label: field.label,
   readOnly: true as const,
+  custom: field,
 });
 
 /** T20: this order, English names (copy `admin.kind.*`). */
