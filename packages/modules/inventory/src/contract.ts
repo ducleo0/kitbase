@@ -64,3 +64,59 @@ export const stockChangedPayload = z.strictObject({
   reason: z.enum(stockReasons),
   source: docRefSchema.nullable(),
 });
+
+export const movementLineInput = z.strictObject({
+  variantId: z.uuid(),
+  onHandDelta: z.number().int(),
+  reservedDelta: z.number().int(),
+});
+export type MovementLineInput = z.output<typeof movementLineInput>;
+
+export const moveStockInput = z.strictObject({
+  reason: z.enum(stockReasons),
+  source: docRefSchema.nullable(),
+  check: z.enum(['available', 'none']),
+  lines: z.array(movementLineInput).min(1).max(100),
+});
+export type MoveStockInput = z.output<typeof moveStockInput>;
+
+export const stockMovementOutput = z.strictObject({
+  variantId: z.uuid(),
+  movementId: z.uuid(),
+  onHand: z.number().int(),
+  reserved: z.number().int(),
+  available: z.number().int(),
+});
+export type StockMovementOutput = z.output<typeof stockMovementOutput>;
+
+export const moveStockOutput = z.strictObject({
+  movements: z.array(stockMovementOutput),
+  skipped: z.array(z.uuid()),
+  negative: z.array(z.uuid()),
+});
+export type MoveStockOutput = z.output<typeof moveStockOutput>;
+
+export const setOpeningStockInput = z.strictObject({
+  variantId: z.uuid(),
+  quantity: z.number().int().min(1).max(1_000_000),
+});
+export type SetOpeningStockInput = z.output<typeof setOpeningStockInput>;
+
+export const setOpeningStockOutput = stockMovementOutput;
+export type SetOpeningStockOutput = z.output<typeof setOpeningStockOutput>;
+
+export const reverseMovementsInput = z.strictObject({
+  movementIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(100)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'inventory.movement_ids_duplicate',
+    }),
+});
+export type ReverseMovementsInput = z.output<typeof reverseMovementsInput>;
+
+export const reverseMovementsOutput = z.strictObject({
+  movements: z.array(stockMovementOutput),
+});
+export type ReverseMovementsOutput = z.output<typeof reverseMovementsOutput>;

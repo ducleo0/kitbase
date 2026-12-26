@@ -2,12 +2,14 @@ import { defineModule } from '@kitbase/sdk';
 import type { z } from 'zod';
 import {
   DEFAULT_LOW_THRESHOLD,
+  inventoryCommandNames,
   inventoryEventNames,
   inventoryPermissions,
   stockChangedPayload,
   stockLevelAggregateType,
   stockReasons,
 } from './contract.js';
+import { moveStock, reverseMovements, setOpeningStock } from './commands.js';
 
 const stamps = {
   revision: { kind: 'int', readOnly: true },
@@ -30,8 +32,8 @@ const aggregateEvents = (
     payload,
   }));
 
-/** No business command yet (K01-S04 tasks T03–T04 add them). */
-export const inventoryCommands = [] as const;
+/** K01-S04-T03: stock write commands; sync_variant arrives with K01-S04-T04. */
+export const inventoryCommands = [moveStock, setOpeningStock, reverseMovements];
 
 export const inventoryManifest = defineModule({
   id: 'inventory',
@@ -182,6 +184,9 @@ export const inventoryManifest = defineModule({
   admin: {
     icon: 'warehouse',
     views: [],
+  },
+  agent: {
+    tools: [{ use: inventoryCommandNames.setOpeningStock }],
   },
 });
 
