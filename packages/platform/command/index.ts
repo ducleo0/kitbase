@@ -12,8 +12,18 @@ import { Rejection } from './rejection.js';
 import { checkUndo, loadUndo, UndoRejection, type UndoItem } from './undo.js';
 import { runCommandHandler } from '../effects/index.js';
 import { readModuleConfigs } from '../registry/configuration.js';
-import { readActiveCustomFields } from '../fields/commands.js';
-import { applyCustomPatch, validateCustomPatch } from '../fields/values.js';
+import {
+  readActiveCustomFields,
+  readRelationCustomFields,
+} from '../fields/commands.js';
+import {
+  applyCustomPatch,
+  customValueCodes,
+  restoredRelationAttachments,
+  validateCustomPatch,
+  type RelationAttachment,
+} from '../fields/values.js';
+import { relationTargetOf } from '../fields/relation.js';
 import { createHash, randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sql, type Transaction } from 'kysely';
@@ -1269,15 +1279,48 @@ export class CommandBus<Database> {
                       : undefined;
                     if (!table?.custom)
                       abort(new Rejection('command.invalid_custom_entity'));
+                    const modules = this.options.registry?.list() ?? [];
+                    // ADR-025 §3.2: a Relation target is usable while the
+                    // module declaring it is on for the workspace, which is
+                    // when its reference check may run.
+                    const targets = new Map<
+                      string,
+                      ReturnType<typeof relationTargetOf> | null
+                    >();
+                    const targetOf = async (target: string | undefined) => {
+                      if (!target) return undefined;
+                      if (!targets.has(target)) {
+                        const found = relationTargetOf(modules, target);
+                        targets.set(
+                          target,
+                          found &&
+                            this.options.queryAccess &&
+                            (await this.options.queryAccess(
+                              tx,
+                              batch.workspaceId,
+                              found.resolve,
+                            ))
+                            ? found
+                            : null,
+                        );
+                      }
+                      return targets.get(target) ?? undefined;
+                    };
                     let fields: Awaited<
                       ReturnType<typeof readActiveCustomFields>
                     >;
                     try {
-                      fields = await readActiveCustomFields(
+                      fields = [];
+                      for (const field of await readActiveCustomFields(
                         tx,
                         batch.workspaceId,
                         entity,
-                      );
+                      ))
+                        if (
+                          field.kind !== 'relation' ||
+                          (await targetOf(field.target))
+                        )
+                          fields.push(field);
                     } catch (error) {
                       return abort(error);
                     }
@@ -1287,14 +1330,122 @@ export class CommandBus<Database> {
                       !Array.isArray(value)
                         ? (value as Record<string, unknown>)
                         : {};
-                    const validatePatch = (patch: unknown, current?: unknown) =>
-                      validateCustomPatch(fields, patch, stored(current));
+                    /**
+                     * ADR-025 §3.3: lock the target rows (FOR KEY SHARE), then
+                     * ask the target's reference check as the actor. Keys
+                     * with an id missing from either are refused, with one
+                     * code whatever the reason; no id is ever repeated.
+                     */
+                    const unavailableKeys = async (
+                      attachments: readonly RelationAttachment[],
+                    ): Promise<string[]> => {
+                      const byTarget = new Map<string, Set<string>>();
+                      for (const { target, ids } of attachments) {
+                        const set = byTarget.get(target) ?? new Set<string>();
+                        for (const id of ids) set.add(id);
+                        byTarget.set(target, set);
+                      }
+                      const usable = new Set<string>();
+                      for (const [target, idSet] of byTarget) {
+                        const found = await targetOf(target);
+                        if (!found) continue;
+                        const ids = [...idSet];
+                        const locked = (
+                          await sql<{
+                            ids: string[];
+                          }>`select platform.lock_relation_targets(${target}::regclass, ${ids}::uuid[])::text[] as ids`.execute(
+                            tx,
+                          )
+                        ).rows[0]?.ids;
+                        const lockedIds = new Set(locked ?? []);
+                        const permitted =
+                          batch.actor.kind === 'system' ||
+                          (batch.actor.kind === 'user' &&
+                            batch.actor.permissions.has(
+                              found.resolve.permission,
+                            ));
+                        if (!permitted) continue;
+                        const resolve = found.resolve as ModuleQuery & {
+                          execute(
+                            context: Pick<
+                              CommandContext<Database>,
+                              'actor' | 'db' | 'workspaceId'
+                            > &
+                              CollectionContext,
+                            input: unknown,
+                          ): Promise<unknown>;
+                        };
+                        for (let start = 0; start < ids.length; start += 100) {
+                          const output = z
+                            .object({
+                              items: z.array(z.object({ id: z.string() })),
+                            })
+                            .parse(
+                              await resolve.execute(
+                                {
+                                  actor: batch.actor,
+                                  db: tx,
+                                  workspaceId: batch.workspaceId,
+                                  // A reference check reads its own table only.
+                                  collection: collectionLookup(
+                                    tx,
+                                    batch.workspaceId,
+                                    batch.actor,
+                                    [],
+                                  ),
+                                },
+                                { ids: ids.slice(start, start + 100) },
+                              ),
+                            );
+                          for (const { id } of output.items)
+                            if (lockedIds.has(id.toLowerCase()))
+                              usable.add(`${target}/${id.toLowerCase()}`);
+                        }
+                      }
+                      return attachments
+                        .filter(({ target, ids }) =>
+                          ids.some((id) => !usable.has(`${target}/${id}`)),
+                        )
+                        .map(({ key }) => key);
+                    };
+                    const validatePatch = async (
+                      patch: unknown,
+                      current?: unknown,
+                    ) => {
+                      assertHealthy();
+                      const result = validateCustomPatch(
+                        fields,
+                        patch,
+                        stored(current),
+                      );
+                      if (!result.ok || !result.attachments.length)
+                        return result;
+                      let refused: string[];
+                      try {
+                        refused = await unavailableKeys(result.attachments);
+                      } catch (error) {
+                        return abort(error);
+                      }
+                      if (!refused.length) return result;
+                      return {
+                        ok: false as const,
+                        details: {
+                          paths: refused.map((key) => `custom.${key}`),
+                          fieldCodes: Object.fromEntries(
+                            refused.map((key) => [
+                              `custom.${key}`,
+                              customValueCodes.relationUnavailable,
+                            ]),
+                          ),
+                        },
+                      };
+                    };
                     return {
                       keys: fields.map((field) => field.key),
                       validatePatch,
                       apply: applyCustomPatch,
-                      write: (current, patch) => {
-                        const result = validatePatch(patch, current);
+                      write: async (current, patch) => {
+                        const result = await validatePatch(patch, current);
                         if (!result.ok)
                           return abort(
                             new Rejection(
@@ -1309,6 +1460,36 @@ export class CommandBus<Database> {
                             ),
                           );
                         return applyCustomPatch(stored(current), result.patch);
+                      },
+                      validateRestore: async (current, snapshot) => {
+                        assertHealthy();
+                        let refused: string[];
+                        try {
+                          const restored = stored(snapshot);
+                          const relations = Object.keys(restored).length
+                            ? await readRelationCustomFields(
+                                tx,
+                                batch.workspaceId,
+                                entity,
+                              )
+                            : [];
+                          refused = await unavailableKeys(
+                            restoredRelationAttachments(
+                              relations,
+                              stored(current),
+                              restored,
+                            ),
+                          );
+                        } catch (error) {
+                          return abort(error);
+                        }
+                        if (refused.length)
+                          abort(
+                            new Rejection(
+                              customValueCodes.relationUnavailable,
+                              refused.map((key) => `custom.${key}`),
+                            ),
+                          );
                       },
                     };
                   },
@@ -1586,9 +1767,11 @@ export class CommandBus<Database> {
               );
               return response;
             },
-            batch.source.kind === 'undo'
-              ? { isolationLevel: 'serializable' }
-              : undefined,
+            // ADR-002 §3, §8: every batch, undo included, runs at READ
+            // COMMITTED. `checkUndo` and `loadUndo` lock rows FOR UPDATE and
+            // read the latest committed state, so a Relation link committed
+            // meanwhile is seen by `ctx.references` and the delete guard
+            // (ADR-025 §3.4).
           );
         } catch (error) {
           if (

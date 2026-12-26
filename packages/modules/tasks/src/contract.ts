@@ -27,7 +27,18 @@ export const tasksRejections = {
   invalidTransition: 'tasks.transition_not_allowed',
   assigneeUnavailable: 'tasks.assignee_unavailable',
   contactUnavailable: 'tasks.contact_unavailable',
+  taskInUse: 'tasks.task_in_use',
 } as const;
+export const tasksQueryNames = {
+  resolve: 'tasks.resolve_tasks',
+} as const;
+/** ADR-018 §2 reference check: ids of tasks in this workspace, nothing else. */
+export const resolveTasksInput = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(100),
+});
+export const resolveTasksOutput = z.strictObject({
+  items: z.array(z.strictObject({ id: z.uuid() })),
+});
 export const taskAggregateType = 'task';
 /** Table accepting workspace custom fields (ADR-021 §3). */
 export const taskEntity = 'tasks.task';

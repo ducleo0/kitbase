@@ -1,5 +1,12 @@
 # SDK
 
+## C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
+
+- Manifest 1.3: `TableMeta.relationTarget?: { resolve }` (ADR-025 §3.1). Validator đòi `titleField`, truy vấn danh sách của bảng chứa `titleField`, và `resolve` là truy vấn của chính module nhận `{ ids }`, trả `{ items: { id }[] }` không trường nào khác.
+- `CustomFieldsHelper`: `validatePatch` và `write` thành **async** (kiểm id Relation mới gắn); thêm `validateRestore(current, snapshot)` cho hoàn tác từ snapshot. Module gọi phải `await`.
+- Query: `customRelationRef` (`{ id, title, hidden, missing? }`, `title` mang `pii`) và `customRelationRefs` (một ref hoặc mảng). Danh sách trên bảng khai `custom` nhận thêm `refs['custom.<key>']`.
+- `workspaceSchemaOutput`: `modules[].relationTargets?: { entity, labelKey }[]` (ADR-025 §3.2, làm rõ 25/12/2026): bảng khai `relationTarget` của module đang bật, nhãn là `TableMeta.labelKey`. Cộng thêm; có cho mọi người đọc được metadata, vào `schemaHash` (workspace có module `contacts` hoặc `tasks` đổi `schemaHash` một lần khi nâng cấp).
+
 ## K01-S02 · dòng giá trị, ô `text_list`, `quote.notices`, `placement`
 
 - Khối `form.lines` (manifest 1.4, ADR-026 §6.7, `module-manifest.md` §3.8): không khai `entity` là **dòng giá trị**, không có bảng con. `entity`, `parentColumn`, `lineIdInput`, `bindings` thành tuỳ chọn trong schema; dòng bảng (có `entity`) vẫn bắt buộc ba khoá còn lại (`<lines>.<khoá>: required`) và không nhận `labels`, `hints`, `keys` (`not allowed on table lines`). Dòng giá trị nhận `labels` (đủ mọi ô), `hints`, `keys { line, add, remove, value?, addValue?, removeValue?, savedHint? }`; `query` là truy vấn không phải danh sách của module, cùng khoá quyền với view, input có `idInput`, output có `[input]` cùng hình. Ô là `text` (chuỗi trơn) hoặc tối đa một `text_list` (mảng chuỗi trơn).

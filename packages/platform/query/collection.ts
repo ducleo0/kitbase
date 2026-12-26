@@ -13,6 +13,8 @@ import { collectionList } from './list.js';
 import { memberDisplayName } from '../identity/member-names.js';
 import { readQueryCustomFields } from '../fields/commands.js';
 import { customFieldKey, type QueryField } from '../fields/query.js';
+import { relationTargetOf, visibleCustomFields } from '../fields/relation.js';
+import { relationIds } from '../fields/values.js';
 
 /** Identifiers come exclusively from validated, active module metadata. */
 export function collectionLookup<Database>(
@@ -26,6 +28,75 @@ export function collectionLookup<Database>(
   const allowed = (permission: string) =>
     actor.kind === 'system' ||
     (actor.kind === 'user' && actor.permissions.has(permission));
+  /**
+   * ADR-025 §3.5: `refs['custom.<key>']` of each active Relation field, one
+   * read of the title per target table for the whole page, under RLS. The
+   * reader's permission follows the target's list query; a target module that
+   * is off or a list the reader may not see gives `hidden: true` and no title.
+   * An id not found despite the permission is `missing: true` (defensive).
+   */
+  const customRelationRefs = async (
+    items: Record<string, unknown>[],
+    fields: readonly { key: string; target: string }[],
+  ) => {
+    const values = (item: Record<string, unknown>) =>
+      item.custom !== null && typeof item.custom === 'object'
+        ? (item.custom as Record<string, unknown>)
+        : {};
+    const titles = new Map<string, Map<string, unknown>>();
+    for (const target of new Set(fields.map((field) => field.target))) {
+      const found = relationTargetOf(modules, target);
+      const readable =
+        found &&
+        found.module.queries.some(
+          (query) =>
+            query.collection !== undefined &&
+            query.collection.entity === target &&
+            isListCollection(query.collection) &&
+            query.collection.fields.includes(found.titleField) &&
+            allowed(query.permission),
+        );
+      if (!found || !readable) continue;
+      const ids = [
+        ...new Set(
+          items.flatMap((item) =>
+            fields
+              .filter((field) => field.target === target)
+              .flatMap((field) => relationIds(values(item)[field.key])),
+          ),
+        ),
+      ];
+      const byId = new Map<string, unknown>();
+      titles.set(target, byId);
+      for (let start = 0; start < ids.length; start += 1000) {
+        const rows = await sql<{
+          id: string;
+          title: unknown;
+        }>`select id, ${sql.ref(found.titleField)} as title from ${sql.table(target)} where workspace_id=${workspaceId} and id = any(${ids.slice(start, start + 1000)}::uuid[])`.execute(
+          db,
+        );
+        for (const row of rows.rows) byId.set(row.id, row.title);
+      }
+    }
+    for (const item of items) {
+      const stored = values(item);
+      for (const field of fields) {
+        const value = stored[field.key];
+        if (typeof value !== 'string' && !Array.isArray(value)) continue;
+        const byId = titles.get(field.target);
+        const ref = (id: string) =>
+          !byId
+            ? { id, title: null, hidden: true }
+            : byId.has(id)
+              ? { id, title: byId.get(id) ?? null, hidden: false }
+              : { id, title: null, hidden: false, missing: true };
+        const refs = (item.refs ??= {}) as Record<string, unknown>;
+        refs[`custom.${field.key}`] = Array.isArray(value)
+          ? relationIds(value).map(ref)
+          : ref(value);
+      }
+    }
+  };
   return async (
     definition: CollectionDefinition,
     request: CollectionLookupInput | CollectionListInput,
@@ -56,6 +127,7 @@ export function collectionLookup<Database>(
         ]
       : [];
     let result: CollectionOutput;
+    const relationFields: { key: string; target: string }[] = [];
     if (isListCollection(definition)) {
       const listInput = input as CollectionListInput;
       const filter: Record<string, Record<string, unknown>> = {};
@@ -107,19 +179,25 @@ export function collectionLookup<Database>(
           namedFilters[key] = await resolve(named.filter);
       // ADR-021 §5: definitions are read once, only when the input names a
       // custom field, under the same RLS transaction as the rows.
+      // ADR-025 §3.2: a Relation field whose target module is off is hidden
+      // like an archived one. §3.5: `include.refs` reads the values of the
+      // active Relation fields to name their targets.
       const customFields = new Map<string, QueryField>();
       if (
         table.custom &&
         (listInput.include?.custom ||
+          listInput.include?.refs ||
           customFieldKey(listInput.sort?.field ?? '') !== undefined ||
           Object.keys(filter).some((key) => customFieldKey(key) !== undefined))
       )
-        for (const field of await readQueryCustomFields(
-          db,
-          workspaceId,
-          definition.entity,
-        ))
+        for (const field of visibleCustomFields(
+          await readQueryCustomFields(db, workspaceId, definition.entity),
+          modules,
+        )) {
           customFields.set(field.key, field);
+          if (field.kind === 'relation' && field.target)
+            relationFields.push({ key: field.key, target: field.target });
+        }
       result = await collectionList(
         db,
         workspaceId,
@@ -132,7 +210,16 @@ export function collectionLookup<Database>(
             : {}),
           filter,
           include: listInput.include
-            ? { ...listInput.include, refs: undefined, ext: undefined }
+            ? {
+                ...listInput.include,
+                // Relation titles need the stored ids even when the caller
+                // did not ask for `custom`; dropped again below.
+                ...(listInput.include.refs && relationFields.length
+                  ? { custom: true }
+                  : {}),
+                refs: undefined,
+                ext: undefined,
+              }
             : undefined,
         },
         namedFilters,
@@ -290,6 +377,14 @@ export function collectionLookup<Database>(
         }
       }
     }
+    if (input.include?.refs && relationFields.length)
+      await customRelationRefs(items, relationFields);
+    if (
+      relationFields.length &&
+      input.include?.refs &&
+      !(input.include as { custom?: boolean }).custom
+    )
+      for (const item of items) Reflect.deleteProperty(item, 'custom');
     if (
       isListCollection(definition) &&
       input.include &&

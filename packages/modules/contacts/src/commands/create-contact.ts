@@ -43,7 +43,7 @@ export const createContact = defineCommand<
     const custom =
       input.custom === undefined
         ? {}
-        : (await ctx.customFields(contactEntity)).write({}, input.custom);
+        : await (await ctx.customFields(contactEntity)).write({}, input.custom);
     const now = ctx.now();
     await ctx.db
       .insertInto('contacts.contact')

@@ -1,3 +1,4 @@
+import { visibleCustomFields } from '../fields/relation.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -333,6 +334,8 @@ function customFieldsMetadata(
   module: ModuleManifest,
   allowed: (permission: string) => boolean,
   definitions: ReadonlyMap<string, readonly CustomFieldDefinition[]>,
+  // ADR-025 §3.2: a Relation field whose target module is off is hidden.
+  modules: readonly ModuleManifest[],
 ) {
   const entries = customEntities(module)
     .filter((entity) =>
@@ -347,10 +350,29 @@ function customFieldsMetadata(
       (entity) =>
         [
           entity,
-          (definitions.get(entity) ?? []).map(customFieldMetadataItem),
+          visibleCustomFields(definitions.get(entity) ?? [], modules).map(
+            customFieldMetadataItem,
+          ),
         ] as const,
     );
   return entries.length ? { customFields: Object.fromEntries(entries) } : {};
+}
+
+/**
+ * ADR-025 §3.2 (làm rõ 25/12/2026): the tables of an active module that
+ * declare `relationTarget`, with their label, for the admin's target picker
+ * and the label of an existing field's target. Structure only, no data, so
+ * not filtered by permission; `define_custom_field` stays the gate.
+ */
+function relationTargetsMetadata(module: ModuleManifest) {
+  const targets = Object.entries(module.tables)
+    .filter(([, table]) => table.relationTarget)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([table, meta]) => ({
+      entity: `${module.id}.${table}`,
+      labelKey: meta.labelKey,
+    }));
+  return targets.length ? { relationTargets: targets } : {};
 }
 
 /** Only active manifests supplied by the workspace gate may reach this projector. */
@@ -617,8 +639,9 @@ export function workspaceSchema(
       .filter((screen) => allowed(screen.permission))
       .map(({ id, labelKey }) => ({ id, labelKey })),
     ...(customFields
-      ? customFieldsMetadata(module, allowed, customFields)
+      ? customFieldsMetadata(module, allowed, customFields, modules)
       : {}),
+    ...relationTargetsMetadata(module),
     ...(() => {
       const references = Object.entries(
         module.admin?.referenceQueries ?? {},

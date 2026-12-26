@@ -19,6 +19,7 @@ import {
   updateOptions,
   type StoredOption,
 } from './definition.js';
+import { relationTargetOf } from './relation.js';
 
 export const customFieldPermission = 'platform.manage_custom_fields';
 export const customFieldAggregateType = 'custom_field';
@@ -229,11 +230,8 @@ export function createCustomFieldCommands(activeModules: ActiveModules) {
         input.entity,
         'entity',
       );
-      // ADR-025 §3.2. S04 narrows this to tables declaring `relationTarget`.
-      if (
-        input.kind === 'relation' &&
-        (!input.target || !table(modules, input.target)?.titleField)
-      )
+      // ADR-025 §3.2: a table declaring `relationTarget` of a module active now.
+      if (input.kind === 'relation' && !relationTargetOf(modules, input.target))
         ctx.reject(customFieldCodes.targetUnavailable, ['target']);
       await lockEntity(ctx, input.entity);
       const existing = await sql<{
@@ -537,6 +535,28 @@ export async function readCustomFieldsByEntity<Database>(
     if (knownKinds.has(row.kind))
       result.get(row.entity)?.push(toDefinition(row));
   return result;
+}
+
+/**
+ * Relation fields of one entity in every status (ADR-025 §3.6): an undo
+ * restores the values of archived fields too, so their ids are checked again.
+ */
+export async function readRelationCustomFields<Database>(
+  db: Transaction<Database>,
+  workspaceId: string,
+  entity: string,
+): Promise<{ key: string; kind: 'relation'; target: string }[]> {
+  const rows = await sql<{
+    key: string;
+    target: string;
+  }>`select key,target from platform.custom_field where workspace_id=${workspaceId} and entity=${entity} and kind='relation' order by key`.execute(
+    db,
+  );
+  return rows.rows.map((row) => ({
+    key: row.key,
+    kind: 'relation' as const,
+    target: row.target,
+  }));
 }
 
 /**

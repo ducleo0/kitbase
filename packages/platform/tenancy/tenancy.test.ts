@@ -182,11 +182,16 @@ describe('foundation migrations', () => {
     expect(functions.rows.map((row) => row.proname).sort()).toEqual([
       'capture_change',
       'current_workspace_id',
+      // C16-S04 (ADR-025 §3.3, §3.4): Relation integrity, all invoker.
+      'guard_relation_target',
       'immutable_snapshot',
+      'lock_relation_targets',
       'notify_outbox_event',
       'referencing_entities',
       'register_business_table',
+      'register_relation_target',
       'register_tenant_table',
+      'relation_referencing_entities',
       'require_command',
       'vn_fold',
       'vn_phone',
