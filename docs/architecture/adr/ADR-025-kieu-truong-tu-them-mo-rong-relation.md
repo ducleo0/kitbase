@@ -185,7 +185,7 @@ Bước 1–4 không phụ thuộc Relation; bước 6 làm được các kiểu
 - Trường `archived` và trường của module nguồn đang tắt vẫn chặn xoá đích; liên kết tới chính mình không chặn xoá chính nó.
 - Hoàn tác sửa bị từ chối khi đích trong snapshot đã bị xoá hoặc không còn quyền; hoàn tác khi chỉ bỏ liên kết thì qua.
 - Module đích tắt: trường ẩn, ghi bị từ chối, bật lại thấy nguyên giá trị.
-- `referencing_entities` p95 < 50 ms với 30 trường Relation trỏ tới cùng bảng trên fixture ADR-009, đo bằng vai `kitbase_app` (làm rõ 25/12/2026: bỏ yêu cầu `EXPLAIN` dùng GIN, dưới RLS không đạt được; nhánh dò ngược gộp mọi trường Relation của một bảng nguồn vào **một** câu `EXISTS … (custom @> … OR …)` để quét dòng của workspace một lần, không một câu mỗi trường). Đo thô trước S04 (Postgres local, máy đang tải): 1 trường ~15 ms, 30 trường gộp ~100 ms ở 50.000 dòng, tức dự kiến **vượt 50 ms**; S04 đo thật rồi theo "Khi nào xem lại": Tech Lead quyết hướng trước khi S04 merge.
+- `referencing_entities` p95 < 150 ms với 30 trường Relation trỏ tới cùng bảng trên fixture ADR-009 (người dùng duyệt 26/12/2026, thay 50 ms: dưới RLS không dùng được index cho `custom` nên mọi cách viết đều quét dòng của workspace; S04 đo trên CI p95 37–80 ms; mỗi lần xoá đích kiểm hai lượt nên tổng ≤ 300 ms, đúng ngân sách ADR-021 §5; vẫn bắt được lỗi lùi về một câu mỗi trường, khoảng 450 ms), đo bằng vai `kitbase_app` (làm rõ 25/12/2026: bỏ yêu cầu `EXPLAIN` dùng GIN, dưới RLS không đạt được; nhánh dò ngược gộp mọi trường Relation của một bảng nguồn vào **một** câu `EXISTS … (custom @> … OR …)` để quét dòng của workspace một lần, không một câu mỗi trường). Đo thô trước S04 (Postgres local, máy đang tải): 1 trường ~15 ms, 30 trường gộp ~100 ms ở 50.000 dòng, tức dự kiến **vượt 50 ms**; S04 đo thật rồi theo "Khi nào xem lại": Tech Lead quyết hướng trước khi S04 merge.
 
 ### 7. Sắp xếp theo trường tự thêm (Q6; thay "chưa sắp" của ADR-021 §5)
 
@@ -257,7 +257,7 @@ Product owner duyệt Q1–Q5 theo đề xuất (in đậm) và thêm Q6.
 
 - p95 lọc hoặc sắp theo trường tự thêm > 300 ms trên fixture §7.3, hoặc một bảng > 50.000 dòng mỗi workspace có người sắp theo trường tự thêm thường xuyên, hoặc một bảng có `custom` > 200.000 dòng mỗi workspace (làm rõ 25/12/2026); hoặc cần lọc khoảng theo Number/Currency/Rating/Date/Date and Time: chuyển ADR-021 A4 (index btree theo kiểu), giữ hợp đồng.
 - Cần sắp theo Relation hoặc Multi-select: ADR mới.
-- `platform.referencing_entities` p95 > 50 ms, hoặc một bảng bị > 30 trường Relation trỏ tới: thêm bảng chỉ mục ngược do lõi duy trì, hoặc chuyển A4 có khoá ngoại.
+- `platform.referencing_entities` p95 > 150 ms, hoặc bảng nguồn > 200.000 dòng mỗi workspace, hoặc C13 cần xoá hàng loạt, hoặc một bảng bị > 30 trường Relation trỏ tới: thêm bảng chỉ mục ngược do lõi duy trì, hoặc chuyển A4 có khoá ngoại.
 - Module của bên thứ ba (N26): xem lại việc lõi khoá dòng và gắn trigger trên bảng của module ngoài.
 - C13 xoá theo yêu cầu cho bản ghi đang được liên kết: cần lệnh gỡ liên kết trước khi làm sạch.
 - Cần Files, Address hoặc nhiều email/SĐT: ADR riêng.
