@@ -9,7 +9,10 @@ import {
   validateModuleManifest,
 } from '../../packages/sdk/src/module.js';
 import { snapshotModule } from '../../packages/platform/registry/snapshot.js';
-import { contractChange } from '../../packages/platform/registry/contract-check.js';
+import {
+  contractChange,
+  customInputFragments,
+} from '../../packages/platform/registry/contract-check.js';
 import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
 import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
 
@@ -189,5 +192,46 @@ describe('release classification (contract-check)', () => {
       z.toJSONSchema(listOf(fixture({})).input, { io: 'input' }),
     );
     expect(input).not.toContain('custom');
+  });
+});
+
+describe('generated custom fragments', () => {
+  const pinnedFilter =
+    '{"additionalProperties":false,"pii":true,"properties":{"eq":{"type":["string","number","boolean"]},"in":{"items":{"type":["string","number"]},"maxItems":20,"minItems":1,"type":"array"},"isNull":{"type":"boolean"}},"type":"object"}';
+  const pinnedSort =
+    '{"pattern":"^custom\\\\.[a-z][a-z0-9_]{0,39}$","type":"string"}';
+
+  it('pins the exact filter and sort fragments (ADR-021 §5)', () => {
+    // Đổi mảnh này là đổi hợp đồng mọi bảng có custom: cập nhật contract-check để vẫn nhận dạng mảnh cũ (ADR-021 §5) trước khi sửa snapshot.
+    expect(customInputFragments.filter).toBe(pinnedFilter);
+    expect(customInputFragments.sort).toBe(pinnedSort);
+  });
+
+  it('a manifest carrying the pinned fragments stays compatible', () => {
+    const current = snapshotModule(fixture({ custom: true }));
+    const pinned = structuredClone(current);
+    const queries = pinned.manifest.queries as unknown as Array<{
+      input: {
+        properties: {
+          filter: { additionalProperties: unknown };
+          sort: { properties: { field: { anyOf: unknown[] } } };
+        };
+      };
+    }>;
+    const [query] = queries;
+    if (!query) throw new Error('missing query');
+    query.input.properties.filter.additionalProperties = JSON.parse(
+      pinnedFilter,
+    ) as unknown;
+    query.input.properties.sort.properties.field.anyOf[1] = JSON.parse(
+      pinnedSort,
+    ) as unknown;
+    expect(contractChange(pinned, current)).not.toBe('major');
+    expect(
+      contractChange(
+        pinned,
+        snapshotModule(fixture({ custom: true, sorts: ['title', 'stage'] })),
+      ),
+    ).toBe('minor');
   });
 });
