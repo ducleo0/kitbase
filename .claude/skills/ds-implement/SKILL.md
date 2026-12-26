@@ -1,6 +1,6 @@
 ---
 name: ds-implement
-description: Hiện thực story với DeepSeek V4.1 Flash (OpenCode) làm Dev chính. Claude chia story thành phiếu task nhỏ, giao DeepSeek, soát diff, push/PR; QA bằng DeepSeek qua OpenCode (agent kb-qa), không chạy được thì Sonnet.
+description: Hiện thực story với DeepSeek V4.1 Flash (OpenCode) làm Dev chính. Claude chia story thành phiếu task nhỏ, giao DeepSeek, soát diff, push/PR; QA bằng GPT-6 Luna qua OpenCode (agent kb-qa), không chạy được thì Sonnet.
 argument-hint: <mã story hoặc số issue>
 disable-model-invocation: true
 ---
@@ -12,9 +12,13 @@ Chat chính (Claude Code, chạy trong VS Code hoặc app) là **điều phối 
 | Vai | Ai | Chạy bằng |
 |---|---|---|
 | Điều phối, chia task, soát diff, push, PR, báo cáo | Claude chat chính (Sonnet; story core hoặc khó chia dùng Opus) | Claude Code |
-| Dev | DeepSeek V4.1 Flash, mặc định `opencode/deepseek-v4.1-flash-free` (bản miễn phí của tài khoản OpenCode); đổi bằng biến `KB_OC_MODEL`, ví dụ `opencode-go/deepseek-v4.1-flash` khi có gói Go hoặc `opencode/deepseek-v4-pro` khi có số dư | `scripts/ds-run.sh` → `opencode run --agent kb-dev` |
-| QA lần 1 | DeepSeek V4.1 Flash, agent `kb-qa` (story core thêm `--variant high`), phiên riêng, không dùng chung phiên Dev | `scripts/ds-review.sh` → `opencode run --agent kb-qa` |
+| Dev, story `size:routine` | `opencode-go/deepseek-v4.1-flash` (mặc định của `kb-dev`) | `scripts/ds-run.sh` → `opencode run --agent kb-dev` |
+| Dev, story `size:core` | `opencode-go/deepseek-v4-pro` | `KB_OC_MODEL=opencode-go/deepseek-v4-pro scripts/ds-run.sh …` |
+| QA lần 1, mọi story | `opencode-go/gpt-6-luna` (mặc định của `kb-qa`), khác họ với Dev để soát độc lập | `scripts/ds-review.sh` → `opencode run --agent kb-qa` |
+| QA lần 2 (story core, Luna báo nghi vấn lớn hoặc kết luận khó tin) | `opencode-go/deepseek-v4-pro` | `KB_OC_MODEL=opencode-go/deepseek-v4-pro scripts/ds-review.sh …` |
 | QA dự phòng | Claude Sonnet | Agent `qa-lite` (routine) hoặc `qa` với `model: sonnet` (core) |
+
+Model chạy qua gói OpenCode Go (một hạn mức chung, 20% mỗi 5 giờ). Lỗi hết hạn mức thì script trả exit 75: QA chuyển Sonnet, Dev báo người dùng. Bảng chọn ngày 26/12/2026; xem lại sau một tuần theo số lỗi QA bắt được và số lần model dừng giữa chừng. Mọi file đưa cho agent OpenCode phải nằm trong worktree (đường dẫn ngoài bị từ chối và model thường dừng luôn).
 
 Cổng duyệt, vùng ghi, luật kiến trúc và định nghĩa xong vẫn theo `CLAUDE.md`. Thứ tự Dev → CI xanh → QA của `.claude/skills/orchestrate/SKILL.md` mục 5 vẫn áp dụng.
 
@@ -88,16 +92,16 @@ Story: <mã> · issue #<số> · Gói story: <đường dẫn pack>
 
 Hết task: Claude (không phải DeepSeek) push nhánh và mở PR theo `/implement` bước 5: mô tả tiếng Việt, tiêu chí → bằng chứng, lệnh chạy thử cho người dùng, ghi "Dev: DeepSeek V4.1 Flash qua OpenCode, điều phối Claude". Chờ CI một lần bằng `pnpm ci:result` (orchestrate mục 5). CI đỏ: tạo phiếu sửa từ đoạn lỗi, giao DeepSeek, quay lại bước 4.
 
-## 6. QA: DeepSeek (kb-qa) trước, Sonnet dự phòng
+## 6. QA: OpenCode (kb-qa) trước, Sonnet dự phòng
 
 Chỉ khi CI đầy đủ xanh trên SHA cuối.
 
 1. Chọn vai: `qa-lite` cho routine không đụng phần nhạy cảm; còn lại `qa`.
-2. Worktree phải đang ở đúng SHA của PR. Chạy nền: `scripts/ds-review.sh <worktree> <qa|qa-lite> <mã> <số PR> <sha> <đường dẫn bằng chứng CI>`; story core thêm `--variant high` ở cuối.
+2. Worktree phải đang ở đúng SHA của PR. Chạy nền: `scripts/ds-review.sh <worktree> <qa|qa-lite> <mã> <số PR> <sha> <đường dẫn bằng chứng CI>`.
 3. Exit `0`: đọc dòng đầu báo cáo, đăng báo cáo lên PR bằng `gh pr comment <số> --repo ducleo0/kitbase --body-file <báo cáo>`.
 4. Exit `75` (OpenCode/DeepSeek không có, hết số dư, lỗi đăng nhập, không ra báo cáo): gọi agent Claude `qa-lite` (routine) hoặc `qa` với `model: "sonnet"` (core) theo mẫu lời giao ở orchestrate mục 4. Ghi trong PR là QA dự phòng và lý do.
-5. QA FAIL: mỗi lỗi thành một phiếu sửa cho DeepSeek (bước 3–5), rồi gửi SHA mới cho **cùng** người QA: DeepSeek thì chạy lại `ds-review.sh` với SHA mới và ghi "SHA đã review trước: <sha>" trong tham số CI; Sonnet thì `SendMessage` cho agent cũ. Sau 2 vòng FAIL cùng lỗi: dừng, báo người dùng.
+5. QA FAIL: mỗi lỗi thành một phiếu sửa cho DeepSeek (bước 3–5), rồi gửi SHA mới cho **cùng** người QA: OpenCode thì chạy lại `ds-review.sh` với SHA mới và ghi "SHA đã review trước: <sha>" trong tham số CI; Sonnet thì `SendMessage` cho agent cũ. Sau 2 vòng FAIL cùng lỗi: dừng, báo người dùng.
 
 ## 7. Bàn giao
 
-PASS: issue sang `status:needs-approval`, báo người dùng ≤10 dòng: PR, SHA, CI, QA (DeepSeek hay Sonnet), lệnh test trên máy. Merge chỉ khi người dùng nói "merge".
+PASS: issue sang `status:needs-approval`, báo người dùng ≤10 dòng: PR, SHA, CI, QA (model OpenCode nào, hay Sonnet), lệnh test trên máy. Merge chỉ khi người dùng nói "merge".
