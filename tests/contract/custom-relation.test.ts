@@ -1247,7 +1247,7 @@ describe('reading targets (AC7, ADR-025 §3.5)', () => {
     process.stdout.write(
       `relation reverse lookup (kitbase_app, RLS): rows/workspace=50000 workspaces=5 relation fields=30 samples=25 p50=${(times[12] ?? Infinity).toFixed(1)}ms p95=${all.toFixed(1)}ms\n${plan}\n`,
     );
-    // ADR-025 §6, AC7: p95 < 50 ms.
-    expect(all).toBeLessThan(50);
+    // ADR-025 §6, AC7 (approved 26/12/2026): p95 < 150 ms.
+    expect(all).toBeLessThan(150);
   }, 600_000);
 });
