@@ -1127,6 +1127,8 @@ pass "file names, versions, counts and codes only"
 # lives in fresh.jar; point a.jar at it so the shared helpers (session_ok,
 # command_a) work on this install too.
 cp "$work/fresh.jar" "$work/a.jar"
+# listing() reads $backups: the backups folder of the install being upgraded.
+backups="$install/backups"
 upgrade_dir="$work/upgrade"
 mkdir -p "$upgrade_dir"
 : >"$work/upgrade-output.log"
