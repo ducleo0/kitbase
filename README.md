@@ -59,7 +59,7 @@ Cấu hình Codex cấp dự án (chỉ có hiệu lực khi project đã đư�
 
 ### Làm việc với DeepSeek qua OpenCode
 
-Claude điều phối, DeepSeek V4.1 Flash (`deepseek/deepseek-flash`) code và QA trong hai phiên riêng (Sonnet dự phòng QA). Quy trình đầy đủ: [.claude/skills/ds-implement/SKILL.md](.claude/skills/ds-implement/SKILL.md).
+Claude điều phối, DeepSeek V4.1 Flash (mặc định `opencode/deepseek-v4.1-flash-free` (bản miễn phí của tài khoản OpenCode); đổi bằng biến `KB_OC_MODEL`, ví dụ `opencode-go/deepseek-v4.1-flash` khi có gói Go hoặc `opencode/deepseek-v4-pro` khi có số dư) code và QA trong hai phiên riêng (Sonnet dự phòng QA). Quy trình đầy đủ: [.claude/skills/ds-implement/SKILL.md](.claude/skills/ds-implement/SKILL.md).
 
 | Việc                                                         | Ai                                                                      | File                                                                                                                           |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -67,7 +67,7 @@ Claude điều phối, DeepSeek V4.1 Flash (`deepseek/deepseek-flash`) code và 
 | Code từng phiếu, commit, không push                          | DeepSeek trong OpenCode                                                 | [opencode.json](opencode.json), [.opencode/agent/kb-dev.md](.opencode/agent/kb-dev.md), [scripts/ds-run.sh](scripts/ds-run.sh) |
 | QA độc lập, chỉ ghi báo cáo                                  | DeepSeek trong OpenCode, agent `kb-qa`; lỗi/hết số dư thì Claude Sonnet | [.opencode/agent/kb-qa.md](.opencode/agent/kb-qa.md), [scripts/ds-review.sh](scripts/ds-review.sh)                             |
 
-Cài một lần: `npm i -g --prefix ~/.local opencode-ai`, rồi tự chạy `opencode auth login` và chọn DeepSeek để nhập API key (agent không nhập key). Muốn xem DeepSeek làm gì: mở terminal VS Code trong worktree story và chạy `opencode` (TUI, agent `kb-dev`); phiên do script tạo nằm trong danh sách phiên. Quyền OpenCode chặn `git push`, `gh`, đọc `.env`; push/PR/merge vẫn do Claude và người dùng.
+Cài một lần: `npm i -g --prefix ~/.local opencode-ai`, rồi tự chạy `opencode auth login` (tài khoản OpenCode, hoặc DeepSeek kèm API key; agent không nhập key). Script dừng với lỗi gói hết hạn hoặc hết số dư thì nạp lại trên trang OpenCode, hoặc dùng model miễn phí mặc định. Muốn xem DeepSeek làm gì: mở terminal VS Code trong worktree story và chạy `opencode` (TUI, agent `kb-dev`); phiên do script tạo nằm trong danh sách phiên. Quyền OpenCode chặn `git push`, `gh`, đọc `.env`; push/PR/merge vẫn do Claude và người dùng.
 
 Hook và quyền trong `.claude/settings.json` chỉ chạy ở Claude. Codex tuân thủ hướng dẫn vùng ghi, bí mật và merge trong `AGENTS.md`, nhưng chưa có cơ chế chặn file theo vai tương đương hook Claude. Hai công cụ dùng chung issue/PR; nếu chạy đồng thời phải dùng worktree riêng.
 

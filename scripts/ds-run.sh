@@ -14,8 +14,10 @@ CARD=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 shift 2
 command -v opencode >/dev/null || { echo "opencode not installed (npm i -g --prefix ~/.local opencode-ai)" >&2; exit 69; }
 [ -f "$CARD" ] || { echo "task card not found: $CARD" >&2; exit 66; }
-if [ -z "${DEEPSEEK_API_KEY:-}" ] && ! opencode auth list 2>/dev/null | grep -qi deepseek; then
-  echo "no DeepSeek credential: user must run 'opencode auth login' and pick DeepSeek" >&2
+# Model: KB_OC_MODEL overrides the agent default (opencode.json / .opencode/agent/*.md).
+MODEL_ARGS=(); [ -n "${KB_OC_MODEL:-}" ] && MODEL_ARGS=(-m "$KB_OC_MODEL")
+if [ -z "${DEEPSEEK_API_KEY:-}" ] && ! opencode auth list 2>/dev/null | grep -qiE 'deepseek|opencode'; then
+  echo "no OpenCode/DeepSeek credential: user runs 'opencode auth login'" >&2
   exit 77
 fi
 
@@ -29,7 +31,7 @@ BEFORE=$(git -C "$WT" rev-parse HEAD)
 export OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1
 
 set +e
-opencode run --dir "$WT" --agent kb-dev --title "$TASK_ID" "$@" \
+opencode run --dir "$WT" --agent kb-dev --title "$TASK_ID" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} "$@" \
   "Làm phiếu task $TASK_ID tại: $CARD . Đọc phiếu trước, làm đúng quy trình của agent kb-dev, kết thúc bằng mẫu trả lời cuối." \
   >"$LOG" 2>&1
 CODE=$?

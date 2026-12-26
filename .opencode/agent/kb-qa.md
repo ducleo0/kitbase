@@ -1,7 +1,7 @@
 ---
 description: QA độc lập của Kitbase chạy DeepSeek qua OpenCode. Nghiệm thu một PR theo tiêu chí chấp nhận, ghi báo cáo; không sửa code sản phẩm, không commit, không push.
 mode: primary
-model: deepseek/deepseek-flash
+model: opencode/deepseek-v4.1-flash-free
 temperature: 0.1
 permission:
   bash:

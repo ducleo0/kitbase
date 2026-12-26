@@ -12,7 +12,7 @@ Chat chính (Claude Code, chạy trong VS Code hoặc app) là **điều phối 
 | Vai | Ai | Chạy bằng |
 |---|---|---|
 | Điều phối, chia task, soát diff, push, PR, báo cáo | Claude chat chính (Sonnet; story core hoặc khó chia dùng Opus) | Claude Code |
-| Dev | DeepSeek V4.1 Flash (`deepseek/deepseek-flash`) | `scripts/ds-run.sh` → `opencode run --agent kb-dev` |
+| Dev | DeepSeek V4.1 Flash, mặc định `opencode/deepseek-v4.1-flash-free` (bản miễn phí của tài khoản OpenCode); đổi bằng biến `KB_OC_MODEL`, ví dụ `opencode-go/deepseek-v4.1-flash` khi có gói Go hoặc `opencode/deepseek-v4-pro` khi có số dư | `scripts/ds-run.sh` → `opencode run --agent kb-dev` |
 | QA lần 1 | DeepSeek V4.1 Flash, agent `kb-qa` (story core thêm `--variant high`), phiên riêng, không dùng chung phiên Dev | `scripts/ds-review.sh` → `opencode run --agent kb-qa` |
 | QA dự phòng | Claude Sonnet | Agent `qa-lite` (routine) hoặc `qa` với `model: sonnet` (core) |
 

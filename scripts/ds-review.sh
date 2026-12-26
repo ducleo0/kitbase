@@ -20,8 +20,10 @@ case "$ROLE" in
 esac
 
 command -v opencode >/dev/null || { echo "opencode not installed -> fallback Sonnet"; exit 75; }
-if [ -z "${DEEPSEEK_API_KEY:-}" ] && ! opencode auth list 2>/dev/null | grep -qi deepseek; then
-  echo "no DeepSeek credential -> fallback Sonnet (user runs 'opencode auth login')"
+# Model: KB_OC_MODEL overrides the agent default (opencode.json / .opencode/agent/*.md).
+MODEL_ARGS=(); [ -n "${KB_OC_MODEL:-}" ] && MODEL_ARGS=(-m "$KB_OC_MODEL")
+if [ -z "${DEEPSEEK_API_KEY:-}" ] && ! opencode auth list 2>/dev/null | grep -qiE 'deepseek|opencode'; then
+  echo "no OpenCode/DeepSeek credential: user runs 'opencode auth login'" >&2
   exit 75
 fi
 
@@ -37,12 +39,12 @@ Gói story: .workflow-results/pack-$STORY.md (thiếu thì chạy pnpm story:pac
 CI: $CI
 Ghi báo cáo theo quy trình agent kb-qa vào $REPORT, dòng đầu đúng dạng: 'KẾT LUẬN: PASS|FAIL|BLOCKED · $STORY · ${SHA:0:7}'."
 
-opencode run --dir "$WT" --agent kb-qa --title "qa-$STORY-${SHA:0:7}" "$@" "$PROMPT" >"$LOG" 2>&1
+opencode run --dir "$WT" --agent kb-qa --title "qa-$STORY-${SHA:0:7}" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} "$@" "$PROMPT" >"$LOG" 2>&1
 CODE=$?
 
 if [ $CODE -ne 0 ] || [ ! -s "$REPORT" ]; then
   echo "opencode: exit $CODE, report missing -> fallback Sonnet. log: $LOG"
-  grep -i -m3 -E 'error|limit|quota|unauthor|balance' "$LOG"
+  grep -i -m3 -E 'error|limit|quota|unauthor|balance|subscription' "$LOG"
   exit 75
 fi
 echo "report: $REPORT"
