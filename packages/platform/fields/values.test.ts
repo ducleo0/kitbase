@@ -6,6 +6,9 @@ import {
   checkCustomValue,
   CUSTOM_BYTES_MAX,
   jsonbTextBytes,
+  RELATION_MAX,
+  addedRelationIds,
+  restoredRelationAttachments,
   validateCustomPatch,
   type ValueField,
 } from './values.js';
@@ -34,6 +37,12 @@ const fields = {
     key: 'nguoi_gioi_thieu',
     kind: 'relation',
     multiple: false,
+  },
+  relations: {
+    key: 'viec_lien_quan',
+    kind: 'relation',
+    multiple: true,
+    target: 'tasks.task',
   },
 } satisfies Record<string, ValueField>;
 const check = (field: ValueField, raw: unknown, previous?: unknown) =>
@@ -153,6 +162,7 @@ describe('patch', () => {
     expect(result).toEqual({
       ok: true,
       patch: { ma_noi_bo: 'A1', da_goi: null, nhom: null },
+      attachments: [],
     });
     if (!result.ok) throw new Error('unexpected');
     expect(
@@ -170,7 +180,8 @@ describe('patch', () => {
       trang: `ftp://${secret}`,
       khong_co: secret,
       'Sai Khoa': 1,
-      nguoi_gioi_thieu: crypto.randomUUID(),
+      // C16-S04: a Relation value is one UUID; anything else is malformed.
+      nguoi_gioi_thieu: secret,
     });
     expect(result).toEqual({
       ok: false,
@@ -185,8 +196,7 @@ describe('patch', () => {
         fieldCodes: {
           'custom.danh_gia': 'platform.custom_field.invalid_rating',
           'custom.trang': 'platform.custom_field.invalid_url',
-          'custom.nguoi_gioi_thieu':
-            'platform.custom_field.relation_unavailable',
+          'custom.nguoi_gioi_thieu': 'platform.custom_field.invalid_relation',
         },
       },
     });
@@ -234,5 +244,96 @@ describe('patch', () => {
     );
     expect(jsonbTextBytes({ a: 'ễ' })).toBe(12);
     expect(CUSTOM_BYTES_MAX).toBe(16_384);
+  });
+});
+
+// C16-S04 (ADR-025 §2, §3.3, §3.6): Relation values are checked for shape
+// here; availability of the targets is checked by the command layer.
+describe('Relation values (C16-S04)', () => {
+  const a = '0193f3c1-0000-7000-8000-00000000000a';
+  const b = '0193f3c1-0000-7000-8000-00000000000b';
+  const c = '0193f3c1-0000-7000-8000-00000000000c';
+  const one = { ...fields.relation, target: 'contacts.contact' };
+
+  it('stores one lower-case UUID, or 1-20 distinct UUIDs in the order given', () => {
+    expect(check(one, a.toUpperCase())).toEqual(stored(a));
+    expect(check(fields.relations, [b, a.toUpperCase()])).toEqual(
+      stored([b, a]),
+    );
+    const max = Array.from(
+      { length: RELATION_MAX },
+      (_, i) => `0193f3c1-0000-7000-8000-${String(i).padStart(12, '0')}`,
+    );
+    expect(check(fields.relations, max)).toEqual(stored(max));
+  });
+
+  it.each([
+    [one, [a]],
+    [one, 'not-a-uuid'],
+    [one, 42],
+    [fields.relations, a],
+    [fields.relations, [a, a.toUpperCase()]],
+    [fields.relations, [a, 'x']],
+    [
+      fields.relations,
+      Array.from(
+        { length: RELATION_MAX + 1 },
+        (_, i) => `0193f3c1-0000-7000-8000-${String(i).padStart(12, '0')}`,
+      ),
+    ],
+  ])('refuses a malformed value %#', (field, raw) => {
+    expect(check(field, raw)).toEqual(refused);
+  });
+
+  it('removes the key for empty, null and the empty array', () => {
+    expect(check(one, '')).toEqual(stored(null));
+    expect(check(one, null)).toEqual(stored(null));
+    expect(check(fields.relations, [])).toEqual(stored(null));
+  });
+
+  it('reports only ids newly attached, per key and target (ADR-018 §2)', () => {
+    const result = validateCustomPatch(
+      [one, fields.relations],
+      { nguoi_gioi_thieu: b, viec_lien_quan: [a, c] },
+      { nguoi_gioi_thieu: a, viec_lien_quan: [a] },
+    );
+    expect(result).toEqual({
+      ok: true,
+      patch: { nguoi_gioi_thieu: b, viec_lien_quan: [a, c] },
+      attachments: [
+        { key: 'nguoi_gioi_thieu', target: 'contacts.contact', ids: [b] },
+        { key: 'viec_lien_quan', target: 'tasks.task', ids: [c] },
+      ],
+    });
+    // Unlinking and keeping ids attach nothing.
+    expect(
+      validateCustomPatch(
+        [one, fields.relations],
+        { nguoi_gioi_thieu: null, viec_lien_quan: [a] },
+        { nguoi_gioi_thieu: a, viec_lien_quan: [a, c] },
+      ),
+    ).toMatchObject({ ok: true, attachments: [] });
+  });
+
+  it('finds the ids an undo would link again, archived fields included', () => {
+    expect(addedRelationIds([a, b], a)).toEqual([b]);
+    expect(addedRelationIds(a, [a, b])).toEqual([]);
+    expect(
+      restoredRelationAttachments(
+        [
+          {
+            key: 'nguoi_gioi_thieu',
+            kind: 'relation',
+            target: 'contacts.contact',
+          },
+          { key: 'viec_lien_quan', kind: 'relation', target: 'tasks.task' },
+          { key: 'ghi_chu', kind: 'text' },
+        ],
+        { nguoi_gioi_thieu: a, viec_lien_quan: [a, b] },
+        { nguoi_gioi_thieu: c, viec_lien_quan: [a], ghi_chu: b },
+      ),
+    ).toEqual([
+      { key: 'nguoi_gioi_thieu', target: 'contacts.contact', ids: [c] },
+    ]);
   });
 });

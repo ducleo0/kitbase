@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
+import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
 import { jsonHeaders, loginByUI, newEmail } from './auth-helpers.js';
 
 async function createWorkspace(page: Page) {
@@ -249,7 +250,8 @@ test('C06-S08 keeps draft on network failure, requires review after drift and ex
       commands: [
         {
           name: 'platform.install_module',
-          input: { moduleId: 'contacts', version: '1.7.0' },
+          // The released contacts version, so a version bump does not break it.
+          input: { moduleId: 'contacts', version: contactsManifest.version },
         },
       ],
       idempotencyKey: crypto.randomUUID(),
