@@ -41,6 +41,7 @@ import { catalogPermissions } from '../../packages/modules/catalog/src/contract.
 import {
   inventoryCommandNames,
   inventoryPermissions,
+  inventoryQueryNames,
   inventoryRejections,
   moveStockInput,
   moveStockOutput,
@@ -761,6 +762,9 @@ describe('inventory stock commands', () => {
     ]);
     expect(inventoryManifest.agent.tools.map((tool) => tool.use)).toEqual([
       inventoryCommandNames.setOpeningStock,
+      inventoryQueryNames.searchStock,
+      inventoryQueryNames.getStock,
+      inventoryQueryNames.listMovements,
     ]);
     const id = await workspace();
     const product = await createProduct(id);

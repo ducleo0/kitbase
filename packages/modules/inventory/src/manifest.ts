@@ -6,6 +6,7 @@ import {
   inventoryCommandNames,
   inventoryEventNames,
   inventoryPermissions,
+  inventoryQueryNames,
   stockChangedPayload,
   stockLevelAggregateType,
   stockReasons,
@@ -16,6 +17,7 @@ import {
   setOpeningStock,
   syncVariant,
 } from './commands.js';
+import { getStock, listMovements, searchStock } from './queries.js';
 
 const stamps = {
   revision: { kind: 'int', readOnly: true },
@@ -61,7 +63,7 @@ export const inventoryManifest = defineModule({
   ],
   tables: {
     stock_level: {
-      labelKey: 'inventory.field.variant',
+      labelKey: 'inventory.module.label',
       titleField: 'display_name',
       aggregateRoot: true,
       columns: {
@@ -73,7 +75,12 @@ export const inventoryManifest = defineModule({
           labelKey: 'inventory.field.variant',
         },
         product_id: { kind: 'id', readOnly: true },
-        display_name: { kind: 'text', searchable: true, readOnly: true },
+        display_name: {
+          kind: 'text',
+          labelKey: 'inventory.field.variant',
+          searchable: true,
+          readOnly: true,
+        },
         sku: {
           kind: 'text',
           labelKey: 'catalog.field.sku',
@@ -114,7 +121,9 @@ export const inventoryManifest = defineModule({
           derived: true,
           readOnly: true,
         },
-        low_threshold: { kind: 'int' },
+        // Bound to the opening form's quantity input (ADR-019 §3); the only
+        // writable whole-number column of the row.
+        low_threshold: { kind: 'int', labelKey: 'inventory.opening.field' },
         stock_status: {
           kind: 'enum',
           enumValues: ['ok', 'low', 'out'],
@@ -126,6 +135,7 @@ export const inventoryManifest = defineModule({
     },
     stock_movement: {
       labelKey: 'inventory.ledger',
+      titleField: 'reason',
       columns: {
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },
@@ -177,7 +187,7 @@ export const inventoryManifest = defineModule({
     },
   },
   commands: [...inventoryCommands],
-  queries: [],
+  queries: [searchStock, getStock, listMovements],
   events: aggregateEvents(stockLevelAggregateType, [
     [inventoryEventNames.stockChanged, stockChangedPayload],
   ]),
@@ -216,10 +226,100 @@ export const inventoryManifest = defineModule({
   migrations: '../migrations',
   admin: {
     icon: 'warehouse',
-    views: [],
+    // Generated screens only (ADR-019, ADR-026 §2.5, §5, §6.3): the stock
+    // list with the named low/out views, the stock detail with its ledger,
+    // and the opening form opened from the catalog variant page.
+    views: [
+      {
+        entity: 'inventory.stock_level',
+        kind: 'list',
+        permission: inventoryPermissions.view,
+        query: inventoryQueryNames.searchStock,
+        columns: [
+          'display_name',
+          'sku',
+          'on_hand',
+          'reserved',
+          'available',
+          'stock_status',
+        ],
+        filters: ['stock_status', 'available'],
+        namedFilters: ['low', 'out'],
+        defaultSort: { display_name: 'asc' },
+      },
+      {
+        entity: 'inventory.stock_level',
+        kind: 'detail',
+        permission: inventoryPermissions.view,
+        query: inventoryQueryNames.searchStock,
+        columns: [
+          'display_name',
+          'sku',
+          'on_hand',
+          'reserved',
+          'available',
+          'low_threshold',
+          'stock_status',
+        ],
+        related: ['stock_movement'],
+      },
+      {
+        entity: 'inventory.stock_movement',
+        kind: 'list',
+        permission: inventoryPermissions.view,
+        query: inventoryQueryNames.listMovements,
+        columns: [
+          'created_at',
+          'reason',
+          'on_hand_delta',
+          'reserved_delta',
+          'on_hand_after',
+          'reserved_after',
+          'actor_member_id',
+        ],
+        filters: ['stock_level_id', 'variant_id'],
+      },
+      {
+        entity: 'inventory.stock_movement',
+        kind: 'detail',
+        permission: inventoryPermissions.view,
+        query: inventoryQueryNames.listMovements,
+        columns: [
+          'created_at',
+          'reason',
+          'on_hand_delta',
+          'reserved_delta',
+          'on_hand_after',
+          'reserved_after',
+          'actor_member_id',
+        ],
+      },
+      {
+        entity: 'inventory.stock_level',
+        kind: 'form',
+        permission: inventoryPermissions.adjust,
+        command: inventoryCommandNames.setOpeningStock,
+        fields: ['quantity'],
+        form: {
+          mode: 'create',
+          key: 'opening',
+          labelKey: 'inventory.opening',
+          titleKey: 'inventory.opening.title',
+          bodyKey: 'inventory.opening.hint',
+          parent: { input: 'variantId', entity: 'catalog.variant' },
+          bindings: { quantity: 'low_threshold' },
+          idOutput: 'variantId',
+        },
+      },
+    ],
   },
   agent: {
-    tools: [{ use: inventoryCommandNames.setOpeningStock }],
+    tools: [
+      { use: inventoryCommandNames.setOpeningStock },
+      { use: inventoryQueryNames.searchStock },
+      { use: inventoryQueryNames.getStock },
+      { use: inventoryQueryNames.listMovements },
+    ],
   },
 });
 

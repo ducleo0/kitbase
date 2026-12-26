@@ -16,7 +16,8 @@ export const inventoryCommandNames = {
 
 export const inventoryQueryNames = {
   searchStock: 'inventory.search_stock',
-  searchMovements: 'inventory.search_movements',
+  listMovements: 'inventory.list_movements',
+  getStock: 'inventory.get_stock',
 } as const;
 
 export const inventoryEventNames = {
@@ -137,3 +138,31 @@ export const reverseMovementsOutput = z.strictObject({
   movements: z.array(stockMovementOutput),
 });
 export type ReverseMovementsOutput = z.output<typeof reverseMovementsOutput>;
+
+// ADR-026 §2.5: agent read tool; three numbers and status, no cost or PII.
+export const getStockInput = z
+  .strictObject({
+    variantIds: z.array(z.uuid()).min(1).max(100).optional(),
+    q: z.string().min(2).max(100).optional(),
+  })
+  .refine((value) => value.variantIds !== undefined || value.q !== undefined, {
+    message: 'inventory.get_stock.filter_required',
+  });
+export type GetStockInput = z.output<typeof getStockInput>;
+
+export const getStockItem = z.strictObject({
+  variantId: z.uuid(),
+  displayName: z.string(),
+  sku: z.string().nullable(),
+  barcode: z.string().nullable(),
+  onHand: z.number().int(),
+  reserved: z.number().int(),
+  available: z.number().int(),
+  stockStatus: z.enum(['ok', 'low', 'out']),
+});
+export type GetStockItem = z.output<typeof getStockItem>;
+
+export const getStockOutput = z.strictObject({
+  items: z.array(getStockItem),
+});
+export type GetStockOutput = z.output<typeof getStockOutput>;
