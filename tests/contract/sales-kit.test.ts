@@ -11,6 +11,8 @@ import { salesKit } from '../../packages/kits/sales/manifest.js';
 import { starterKit } from '../../packages/kits/starter/manifest.js';
 import { catalogManifest } from '../../packages/modules/catalog/src/manifest.js';
 import { catalogPermissions } from '../../packages/modules/catalog/src/contract.js';
+import { inventoryManifest } from '../../packages/modules/inventory/src/manifest.js';
+import { inventoryPermissions } from '../../packages/modules/inventory/src/contract.js';
 import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
 import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
 import { createApplicationsReader } from '../../packages/platform/registry/applications.js';
@@ -31,6 +33,7 @@ import {
   moduleLifecycleEvents,
 } from '../../packages/platform/registry/install.js';
 import { createWorkspaceModuleAccess } from '../../packages/platform/registry/access.js';
+import { readModuleConfigs } from '../../packages/platform/registry/configuration.js';
 import {
   createTenancy,
   type Tenancy,
@@ -274,15 +277,25 @@ it('contains every merged product module with brief staff grants (AC3, AC5)', ()
   expect(Object.keys(salesKit.modules).sort()).toEqual(
     registry
       .list()
-      // K01-S04-T02 registers inventory before the kit gains it in a later task.
-      .filter((module) => !module.core && module.id !== 'inventory')
+      .filter((module) => !module.core)
       .map((module) => module.id)
       .sort(),
   );
   for (const [id, range] of Object.entries(salesKit.modules))
     expect(registry.get(id)?.version, `${id} ${range}`).toBeDefined();
+  // Sidebar order follows flows/K01.md: Sản phẩm, Kho, Liên hệ, Công việc.
+  expect(Object.keys(salesKit.modules)).toEqual([
+    'catalog',
+    'inventory',
+    'contacts',
+    'tasks',
+  ]);
+  // K01-S04: inventory resolves variants with catalog.resolve_variants (1.2.0).
+  expect(salesKit.modules.catalog).toBe('^1.2.0');
+  expect(salesKit.modules.inventory).toBe('^1.0.0');
   expect(salesKit.roles.staff).toEqual([
     'catalog.view_products',
+    'inventory.view',
     'contacts.view_contacts',
     'contacts.edit_contacts',
     'tasks.view_tasks',
@@ -290,13 +303,16 @@ it('contains every merged product module with brief staff grants (AC3, AC5)', ()
   ]);
   expect(salesKit.roles.staff).not.toContain(catalogPermissions.edit);
   expect(salesKit.roles.staff).not.toContain(catalogPermissions.viewCost);
+  expect(salesKit.roles.staff).toContain(inventoryPermissions.view);
+  expect(salesKit.roles.staff).not.toContain(inventoryPermissions.adjust);
   // Contacts and tasks exactly as in the starter kit.
   expect(
-    salesKit.roles.staff.filter((key) => !key.startsWith('catalog.')),
+    salesKit.roles.staff.filter(
+      (key) => !key.startsWith('catalog.') && !key.startsWith('inventory.'),
+    ),
   ).toEqual(starterKit.roles.staff);
-  // AC4: configuration belongs to modules not merged yet (orders, purchasing,
-  // cashbook, inventory); none of the merged modules takes kit configuration.
-  expect(salesKit).not.toHaveProperty('config');
+  // AC4: low-stock threshold from the K01 brief; later modules add their own.
+  expect(salesKit.config).toEqual({ inventory: { lowThreshold: 3 } });
 });
 
 it('previews modules, configuration and staff grants, then enables all in one run on approval (AC1)', async () => {
@@ -325,16 +341,28 @@ it('previews modules, configuration and staff grants, then enables all in one ru
                 changed: true,
               },
               {
+                moduleId: 'inventory',
+                version: inventoryManifest.version,
+                changed: true,
+              },
+              {
                 moduleId: 'tasks',
                 version: tasksManifest.version,
                 changed: true,
               },
             ],
-            configuration: [],
+            configuration: [
+              {
+                moduleId: 'inventory',
+                before: { lowThreshold: 3 },
+                after: { lowThreshold: 3 },
+              },
+            ],
             staffGrants: [
               'catalog.view_products',
               'contacts.edit_contacts',
               'contacts.view_contacts',
+              'inventory.view',
               'tasks.edit_tasks',
               'tasks.view_tasks',
             ],
@@ -360,9 +388,14 @@ it('previews modules, configuration and staff grants, then enables all in one ru
       version: contactsManifest.version,
       status: 'active',
     },
+    {
+      module_id: 'inventory',
+      version: inventoryManifest.version,
+      status: 'active',
+    },
     { module_id: 'tasks', version: tasksManifest.version, status: 'active' },
   ]);
-  expect(after.kits).toEqual([{ kit_id: 'sales', version: '1.0.0' }]);
+  expect(after.kits).toEqual([{ kit_id: 'sales', version: '1.1.0' }]);
   // One approval, one run: every lifecycle event carries the same run.
   const runs = (
     await sql<{
@@ -406,6 +439,14 @@ it('previews modules, configuration and staff grants, then enables all in one ru
             'permissions.contacts.edit',
             'permissions.contacts.view',
           ],
+        },
+        {
+          id: 'inventory',
+          labelKey: 'inventory.module.label',
+          summaryKey: 'inventory.module.summary',
+          status: 'active',
+          // Staff view stock only: no nhập tồn đầu / điều chỉnh tồn.
+          staffPermissionKeys: ['permissions.inventory.view'],
         },
         {
           id: 'tasks',
@@ -481,6 +522,14 @@ it('gives staff product view without edit or cost, and contacts and tasks as the
   expect(hoa.permissions.has(catalogPermissions.view)).toBe(true);
   expect(hoa.permissions.has(catalogPermissions.edit)).toBe(false);
   expect(hoa.permissions.has(catalogPermissions.viewCost)).toBe(false);
+  // K01-S04: staff see stock, never open or adjust it; threshold from the kit.
+  expect(hoa.permissions.has(inventoryPermissions.view)).toBe(true);
+  expect(hoa.permissions.has(inventoryPermissions.adjust)).toBe(false);
+  expect((await read(id, 'inventory.search_stock', hoa))?.ok).toBe(true);
+  const configs = await tenancy.withWorkspace(id, await actor(id), (db) =>
+    readModuleConfigs(db, id),
+  );
+  expect(configs.get('inventory')).toEqual({ lowThreshold: 3 });
 
   const listed = await read(id, 'catalog.search_products', hoa);
   if (!listed?.ok) throw new Error('Staff product list failed');
@@ -558,21 +607,22 @@ it('enables a module of the kit again with the module command, without reinstall
   expect(await bus.applyDirect(batch(id, await actor(id)))).toMatchObject({
     status: 'applied',
   });
+  // Since K01-S04 catalog is a dependency of inventory; tasks has none.
   expect(
-    await run(id, 'platform.uninstall_module', { moduleId: 'catalog' }),
+    await run(id, 'platform.uninstall_module', { moduleId: 'tasks' }),
   ).toMatchObject({ status: 'applied' });
   expect(
     await run(id, 'platform.install_module', {
-      moduleId: 'catalog',
-      version: catalogManifest.version,
+      moduleId: 'tasks',
+      version: tasksManifest.version,
     }),
   ).toMatchObject({ status: 'applied' });
   expect((await state(id)).kits).toEqual([
-    { kit_id: 'sales', version: '1.0.0' },
+    { kit_id: 'sales', version: '1.1.0' },
   ]);
   // A later kit version is not a reinstall path (ADR-016 §3).
   expect(
-    await run(id, 'platform.install_kit', { kitId: 'sales', version: '1.1.0' }),
+    await run(id, 'platform.install_kit', { kitId: 'sales', version: '1.2.0' }),
   ).toMatchObject({
     status: 'rejected',
     code: 'platform.kit_change_unsupported',

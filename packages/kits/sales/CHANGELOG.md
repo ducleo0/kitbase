@@ -8,6 +8,13 @@ Kit chỉ có dữ liệu (C02, ADR-005, ADR-016). Mỗi story K01 sau khi merge
 
 `tests/contract/sales-kit.test.ts` đòi mọi module sản phẩm không phải lõi nằm trong kit, nên quên thêm module là test đỏ.
 
+## 1.1.0 · K01-S04
+
+- Module: thêm `inventory` `^1.0.0` (Kho), sau `catalog` trên thanh bên (flows/K01.md: Sản phẩm, Kho, Liên hệ, Công việc).
+- `catalog` nâng phạm vi lên `^1.2.0` vì `inventory` đọc biến thể qua `catalog.resolve_variants`.
+- Quyền Nhân viên: thêm `inventory.view` (xem tồn kho, có thể bán); không cấp `inventory.adjust` (không nhập tồn đầu, không điều chỉnh tồn).
+- Cấu hình: `inventory.lowThreshold: 3` (ngưỡng sắp hết mặc định theo brief K01).
+
 ## 1.0.0 · K01-S03
 
 - Kit mới `sales` (`@kitbase/kit-sales`), tên `kits.sales.name`, mô tả `kits.sales.summary`.
