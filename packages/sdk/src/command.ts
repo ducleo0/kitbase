@@ -176,14 +176,17 @@ export interface CustomFieldsHelper {
   /**
    * Checks `patch` against the active fields. `current` is the record's stored
    * `custom` value (an option hidden since it was chosen may stay; anything but
-   * an object counts as empty). Never repeats a value.
+   * an object counts as empty). Never repeats a value. Relation ids newly
+   * attached are locked and checked with the target's `resolve` query under
+   * the actor's permissions (ADR-025 §3.3).
    */
   validatePatch(
     patch: unknown,
     current?: unknown,
-  ):
+  ): Promise<
     | { ok: true; patch: CustomPatch }
-    | { ok: false; details: Pick<RejectionDetails, 'paths' | 'fieldCodes'> };
+    | { ok: false; details: Pick<RejectionDetails, 'paths' | 'fieldCodes'> }
+  >;
   /** Keys not in the patch, including values of archived fields, stay. */
   apply(
     current: Readonly<Record<string, unknown>>,
@@ -192,9 +195,17 @@ export interface CustomFieldsHelper {
   /**
    * `validatePatch` then `apply`; a refused patch rejects the command with
    * `command.invalid_input`, paths `custom.<key>` and `fieldCodes`
-   * `platform.custom_field.invalid_<kind>` (ADR-021 §4).
+   * `platform.custom_field.invalid_<kind>` or `relation_unavailable` (ADR-021
+   * §4, ADR-025 §3.3).
    */
-  write(current: unknown, patch: unknown): Record<string, unknown>;
+  write(current: unknown, patch: unknown): Promise<Record<string, unknown>>;
+  /**
+   * ADR-025 §3.6: before an undo writes `snapshot` (the restored `custom`) over
+   * `current`, Relation ids in the snapshot but not in `current` are locked
+   * and checked again; any that can no longer be used rejects the command with
+   * `platform.custom_field.relation_unavailable`. Unlinking needs no check.
+   */
+  validateRestore(current: unknown, snapshot: unknown): Promise<void>;
 }
 export interface CommandContext<Database> {
   readonly workspaceId: string;
@@ -223,7 +234,9 @@ export interface CommandContext<Database> {
   /**
    * ADR-021 §4: active custom field definitions of `<module>.<table>` (a table
    * of this command's module declaring `custom`), read once in this
-   * transaction under RLS. Call it once per command, only when `custom` is sent.
+   * transaction under RLS. Call it once per command, only when `custom` is
+   * sent or restored. Relation fields whose target module is off are hidden
+   * like archived ones (ADR-025 §3.2).
    */
   customFields(entity: string): Promise<CustomFieldsHelper>;
   newId(): string;

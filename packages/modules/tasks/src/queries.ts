@@ -1,5 +1,15 @@
-import { defineCollectionQuery } from '@kitbase/sdk';
-import { tasksPermissions } from './contract.js';
+import {
+  defineCollectionQuery,
+  defineQuery,
+  type CommandContext,
+} from '@kitbase/sdk';
+import type { DB } from './database.js';
+import {
+  resolveTasksInput,
+  resolveTasksOutput,
+  tasksPermissions,
+  tasksQueryNames,
+} from './contract.js';
 
 export const listTasks = defineCollectionQuery({
   name: 'tasks.list_tasks',
@@ -48,4 +58,26 @@ export const listContactTasks = defineCollectionQuery({
     'contact_id',
   ],
   filters: ['contact_id', 'status'],
+});
+
+/** ADR-025 §3.1: reference check of `tasks.task` as a Relation target (ADR-018 §2). */
+export const resolveTasks = defineQuery({
+  name: tasksQueryNames.resolve,
+  permission: tasksPermissions.view,
+  input: resolveTasksInput,
+  output: resolveTasksOutput,
+  async handler(
+    ctx: Pick<CommandContext<DB>, 'actor' | 'db' | 'workspaceId'>,
+    input,
+  ) {
+    return {
+      items: await ctx.db
+        .selectFrom('tasks.task')
+        .select('id')
+        .where('workspace_id', '=', ctx.workspaceId)
+        .where('id', 'in', input.ids)
+        .orderBy('id')
+        .execute(),
+    };
+  },
 });

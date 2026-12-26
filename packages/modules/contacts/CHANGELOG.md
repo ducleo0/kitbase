@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.8.0 · C16-S04
+
+- Bảng `contacts.contact` khai `relationTarget: { resolve: 'contacts.resolve_contacts' }` (ADR-025 §3.1): trường Relation trỏ được tới Liên hệ. Migration `1008_contact_relation_target.sql` chỉ gọi `platform.register_relation_target('contacts.contact'::regclass)`, gắn trigger chặn xoá liên hệ còn được liên kết.
+- `contacts.revert_contact_creation` không đổi chữ ký: liên hệ còn được trường Relation trỏ tới (kể cả trường lưu trữ, module nguồn đang tắt) → `contacts.contact_in_use` với `referencedBy` (ví dụ `['tasks.task']`); liên kết tới chính mình không chặn.
+- `contacts.restore_contact` kiểm lại id Relation sẽ gắn lại (`validateRestore`). `contacts.search_contacts` nhận `include.refs` cho trường Relation (`refs['custom.<key>']`). Thêm khai báo và output tuỳ chọn: minor.
+
 ## 1.7.0 · C16-S03
 
 - `contacts.search_contacts` (bảng `contacts.contact` khai `custom`) sinh thêm hợp đồng đọc trường tự thêm (ADR-021 §5, ADR-025 §2, §7): `include.custom` trả `custom: { [key]: giá trị }` của trường active; `filter['custom.<key>']` nhận `eq`, `in` (tối đa 20), `isNull` theo kiểu; `sort.field` nhận `custom.<key>` với kiểu sắp được. Không đổi lệnh, sự kiện; không migration (dùng index GIN của 1.6.0). Thêm input/output tuỳ chọn: minor.

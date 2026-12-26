@@ -11,6 +11,8 @@ export interface ValueField {
   enumValues?: readonly StoredOption[];
   scale?: number;
   multiple?: boolean;
+  /** `relation` only: `<module>.<table>` the ids point at (ADR-025 §1). */
+  target?: string;
 }
 export type StoredValue = string | number | boolean | string[];
 /** Normalized patch: `null` removes the key, absent keys stay as they are. */
@@ -19,14 +21,23 @@ export interface CustomPatchFailure {
   paths: string[];
   fieldCodes: Record<string, string>;
 }
+/** Ids a Relation key of the patch newly attaches (ADR-025 §3.3). */
+export interface RelationAttachment {
+  key: string;
+  target: string;
+  ids: string[];
+}
 export type CustomPatchResult =
-  { ok: true; patch: CustomPatch } | { ok: false; details: CustomPatchFailure };
+  | { ok: true; patch: CustomPatch; attachments: RelationAttachment[] }
+  | { ok: false; details: CustomPatchFailure };
 
 export const TEXT_MAX = 500;
 export const LONGTEXT_MAX = 5_000;
 export const EMAIL_MAX = 254;
 export const URL_MAX = 2_048;
 export const MULTI_SELECT_MAX = 20;
+/** ADR-025 §2, product decision Q4: ids of one multiple Relation cell. */
+export const RELATION_MAX = 20;
 export const NUMBER_DIGITS_MAX = 15;
 export const MONEY_MAX = 999_999_999_999_999;
 /** ADR-021 §3: `octet_length(custom::text)` of the stored object. */
@@ -45,6 +56,7 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME =
   /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 const MOBILE = /^0\d{9}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LANDLINE = /^02\d{9}$/;
 
 /** Code points, the unit of the documented limits (same as `char_length`). */
@@ -162,6 +174,46 @@ function checkUrl(raw: string): Check {
 }
 
 /**
+ * ADR-025 §2: one UUID, or 1–20 distinct UUIDs in the order given. Stored in
+ * lower case, the text form PostgreSQL prints for `uuid`, so reverse lookups
+ * compare the same string.
+ */
+function checkRelation(raw: unknown, multiple: boolean | undefined): Check {
+  if (!multiple) {
+    if (raw === '') return remove;
+    return typeof raw === 'string' && UUID.test(raw)
+      ? keep(raw.toLowerCase())
+      : fail;
+  }
+  if (!Array.isArray(raw) || raw.length > RELATION_MAX) return fail;
+  const ids: string[] = [];
+  for (const id of raw as unknown[]) {
+    if (typeof id !== 'string' || !UUID.test(id)) return fail;
+    const value = id.toLowerCase();
+    if (ids.includes(value)) return fail;
+    ids.push(value);
+  }
+  return keep(ids);
+}
+
+/** Ids of a stored Relation value: one string or an array of strings. */
+export function relationIds(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string')
+    : [];
+}
+
+/**
+ * Ids of `next` not in `previous` (ADR-018 §2, ADR-025 §3.3): only attaching
+ * is checked, unlinking never is.
+ */
+export function addedRelationIds(next: unknown, previous: unknown): string[] {
+  const kept = new Set(relationIds(previous));
+  return relationIds(next).filter((id) => !kept.has(id));
+}
+
+/**
  * One value against its definition. `previous` is the record's stored value:
  * an option hidden since then may stay, but may not be newly chosen.
  */
@@ -172,6 +224,7 @@ export function checkCustomValue(
 ): Check {
   if (raw === null) return remove;
   if (Array.isArray(raw) && raw.length === 0) return remove;
+  if (field.kind === 'relation') return checkRelation(raw, field.multiple);
   if (field.kind === 'bool') {
     if (raw === true) return keep(true);
     return raw === false ? remove : fail;
@@ -261,17 +314,12 @@ export function validateCustomPatch(
     return { ok: false, details: { paths: ['custom'], fieldCodes } };
   const byKey = new Map(fields.map((field) => [field.key, field]));
   const next: Record<string, StoredValue | null> = {};
+  const attachments: RelationAttachment[] = [];
   for (const [key, raw] of Object.entries(patch)) {
     const path = KEY.test(key) ? `custom.${key}` : 'custom';
     const field = byKey.get(key);
     if (!field) {
       if (!paths.includes(path)) paths.push(path);
-      continue;
-    }
-    if (field.kind === 'relation') {
-      // ADR-025 §3: attaching records arrives with C16-S04.
-      paths.push(path);
-      fieldCodes[path] = customValueCodes.relationUnavailable;
       continue;
     }
     const checked = checkCustomValue(field, raw, current[key]);
@@ -281,6 +329,10 @@ export function validateCustomPatch(
       continue;
     }
     next[key] = checked.value;
+    if (field.kind === 'relation' && field.target) {
+      const ids = addedRelationIds(checked.value, current[key]);
+      if (ids.length) attachments.push({ key, target: field.target, ids });
+    }
   }
   if (paths.length) return { ok: false, details: { paths, fieldCodes } };
   const applied = applyCustomPatch(current, next);
@@ -292,7 +344,7 @@ export function validateCustomPatch(
         fieldCodes: { custom: customValueCodes.tooLarge },
       },
     };
-  return { ok: true, patch: next };
+  return { ok: true, patch: next, attachments };
 }
 
 /** Keys not in the patch, including values of archived fields, stay. */
@@ -323,4 +375,21 @@ export function jsonbTextBytes(value: unknown): number {
     return JSON.stringify(item);
   };
   return Buffer.byteLength(text(value), 'utf8');
+}
+
+/**
+ * ADR-025 §3.6: Relation ids an undo would bring back (in `snapshot`, not in
+ * `current`), for every Relation field of the entity, archived included: the
+ * restored object keeps their values too.
+ */
+export function restoredRelationAttachments(
+  fields: readonly Pick<ValueField, 'key' | 'kind' | 'target'>[],
+  current: Readonly<Record<string, unknown>>,
+  snapshot: Readonly<Record<string, unknown>>,
+): RelationAttachment[] {
+  return fields.flatMap((field) => {
+    if (field.kind !== 'relation' || !field.target) return [];
+    const ids = addedRelationIds(snapshot[field.key], current[field.key]);
+    return ids.length ? [{ key: field.key, target: field.target, ids }] : [];
+  });
 }

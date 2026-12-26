@@ -2,6 +2,7 @@
 
 Trạng thái: đã duyệt (23/10/2026); bổ sung bởi ADR-014, ADR-015, ADR-026
 Sửa cho khớp code (24/12/2026, #281, PR #292): §3, §4, §8, §11, §12 và Hệ quả ghi lại phần ADR-026 §3–§5 đã duyệt và đã hiện thực ở K01-P2. Không đổi lõi; thêm quy ước bắt buộc cho module viết lệnh lồng (§8).
+Làm rõ 25/12/2026 (PR #333, C16-S04): §8 lô hoàn tác chạy READ COMMITTED như mọi lô (§3 bước 3, D1). Code của C03-S05 (#51) chạy lô hoàn tác SERIALIZABLE, lệch §3; sửa trong PR #333. Không đổi quyết định.
 Ngày: 2026-10-23
 Liên quan: ADR-001 (stack), ADR-003 (workspace, quyền), ADR-004 (outbox), ADR-005 (manifest) · `overview.md` §2.5, §2.11, §4 · `prd-mvp.md` §6–8 · `CLAUDE.md` luật 1, 3, 5
 
@@ -277,6 +278,14 @@ Hoàn tác của hoàn tác chính là làm lại, không cần cơ chế riêng
 5. Gọi lồng lệnh kiểu `command` và để lõi tự đảo chỉ đúng khi dữ liệu của cha không phụ thuộc vào thứ con tạo, và lệnh ngược của cha không cần thứ đó còn tồn tại (vì con được đảo trước).
 6. Lệnh `caller` phải khai trong `audit.input`/`audit.output` đủ trường vô hướng mà cha cần để dựng lệnh đảo (ví dụ id biến thể, số chênh). Thứ không nằm được trong trường vô hướng thì dựng từ `changes`.
 7. Test tích hợp của lệnh cha phải hoàn tác thật trên Postgres và kiểm số cuối (không trừ hai lần) và thứ tự khoá ngoại.
+
+#### Mức cô lập của lô hoàn tác (làm rõ 25/12/2026, PR #333)
+
+Lô hoàn tác (`source: undo`) chạy **READ COMMITTED** như mọi lô (mục 3 bước 3, phương án D1). Không chạy SERIALIZABLE.
+
+- Kiểm xung đột (bước 3) đủ an toàn ở READ COMMITTED: lõi khoá từng dòng trong `audit_change` bằng `SELECT … FOR UPDATE` theo thứ tự ổn định, rồi so giá trị. Ở READ COMMITTED, câu khoá chờ giao dịch đang sửa dòng đó rồi trả **bản mới nhất đã commit**, và giữ khoá tới hết lô, nên không ai sửa được dòng giữa lúc kiểm và lúc ghi. Hai lần duyệt cùng một lần hoàn tác: lần sau chờ khoá dòng `command_run`, thấy `undone_by_run_id` rồi trả kết quả cũ.
+- SERIALIZABLE làm hỏng các chốt chặn không phải khoá ngoại. Giao dịch SERIALIZABLE đọc theo ảnh chụp lấy từ đầu giao dịch, nên `ctx.references` và trigger chặn xoá của ADR-025 §3.4 không thấy liên kết do giao dịch khác vừa commit; khoá chỉ-khoá (`FOR KEY SHARE`) của giao dịch đó cũng không gây lỗi tuần tự hoá. Kết quả đã tái hiện trên Postgres thật (PR #333): hoàn tác tạo Liên hệ X đúng lúc một lệnh khác gắn Y → X, X bị xoá còn Y vẫn trỏ X. Khoá ngoại thật không bị lỗi này vì Postgres kiểm khoá ngoại bằng ảnh chụp riêng.
+- Quy ước: không lệnh, lô hay luật nào tự nâng mức cô lập. Cần mức khác thì viết ADR.
 
 **Agent đề xuất hoàn tác được** ("hoàn tác thay đổi giá lúc nãy"). Kết quả là một bản nháp như mọi bản nháp khác.
 

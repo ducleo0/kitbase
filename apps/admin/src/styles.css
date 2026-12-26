@@ -2184,3 +2184,117 @@ span.board-title {
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
+
+/* C16-S05 · Thêm cột, form trường (flow C05 T13 đến T16, T20, T21) */
+.collection-add-column {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.collection-add-column > .btn {
+  min-width: var(--kb-touch);
+  min-height: var(--kb-touch);
+  padding: 0;
+}
+.field-kinds {
+  list-style: none;
+  margin: var(--kb-space-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--kb-space-1);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.field-kinds .btn {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--kb-space-2);
+}
+.field-form-dialog {
+  max-width: min(560px, calc(100vw - var(--kb-space-6)));
+}
+.field-form {
+  display: grid;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.field-form fieldset {
+  display: grid;
+  gap: var(--kb-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field-form small,
+.field-form p {
+  overflow-wrap: anywhere;
+}
+.field-kind-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-2);
+  margin: 0;
+}
+.field-radio {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+  min-height: var(--kb-space-8);
+}
+.field-example {
+  font-variant-numeric: tabular-nums;
+}
+.field-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--kb-space-2);
+}
+.field-swatches {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-space-1);
+}
+.field-dot {
+  display: inline-block;
+  width: var(--kb-space-3);
+  height: var(--kb-space-3);
+  border-radius: var(--kb-radius-full);
+  border: 1px solid var(--kb-line-strong);
+}
+.field-dot-1 {
+  background: var(--kb-tag-1);
+  border-color: var(--kb-tag-1);
+}
+.field-dot-2 {
+  background: var(--kb-tag-2);
+  border-color: var(--kb-tag-2);
+}
+.field-dot-3 {
+  background: var(--kb-tag-3);
+  border-color: var(--kb-tag-3);
+}
+.field-dot-4 {
+  background: var(--kb-tag-4);
+  border-color: var(--kb-tag-4);
+}
+.field-dot-5 {
+  background: var(--kb-tag-5);
+  border-color: var(--kb-tag-5);
+}
+.field-dot-6 {
+  background: var(--kb-tag-6);
+  border-color: var(--kb-tag-6);
+}
+.field-swatch[aria-pressed='true'] {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+}
+.field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--kb-space-2);
+}

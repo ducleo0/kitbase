@@ -67,6 +67,8 @@ const write = defineCommand({
   inverse,
   handler,
 });
+// Isolation level seen by each run of the inverse (ADR-002 §8).
+const inverseIsolation: string[] = [];
 const restore = defineCommand({
   name: 'undo.restore',
   input: schema,
@@ -79,7 +81,15 @@ const restore = defineCommand({
   emits: ['undo.changed'],
   audit: { input: ['id', 'value'], output: ['id'] },
   inverse,
-  handler,
+  async handler(ctx: CommandContext<unknown>, input: z.infer<typeof schema>) {
+    const { rows } = await sql<{
+      level: string;
+    }>`select current_setting('transaction_isolation') as level`.execute(
+      ctx.db,
+    );
+    inverseIsolation.push(rows[0]?.level ?? '');
+    return handler(ctx, input);
+  },
 });
 const create = defineCommand({
   ...write,
@@ -260,6 +270,19 @@ it('S05-1/2/6 builds reversed nested commands, requires human approval, emits an
   );
   expect(rows[0]?.count).toBe(2);
 });
+it('runs the inverse at read committed like every batch (ADR-002 §8, ADR-025 §3.4)', async () => {
+  const id = await seed();
+  const original = await apply(id, 2);
+  const undo = await draft(original.runId);
+  inverseIsolation.length = 0;
+  expect(await bus().applyChangeSet(workspaceId, actor, undo.id)).toMatchObject(
+    { status: 'applied' },
+  );
+  expect(inverseIsolation.length).toBeGreaterThan(0);
+  expect([...new Set(inverseIsolation)]).toEqual(['read committed']);
+  expect(await value(id)).toBe(1);
+});
+
 it('S05-3 rejects drift both at proposal and between review and approval without overwriting', async () => {
   const id = await seed();
   const original = await apply(id, 2);

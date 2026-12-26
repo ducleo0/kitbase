@@ -3,6 +3,7 @@
 import { defineCommand } from '@kitbase/sdk';
 import type { DB } from '../database.js';
 import {
+  contactEntity,
   contactsCommandNames,
   contactsEventNames,
   contactsPermissions,
@@ -74,6 +75,11 @@ export const restoreContact = defineCommand<
     const current = await lockContact(ctx, input.contactId);
     if (snapshot.phone && snapshot.phone !== current?.phone)
       await assertPhoneAvailable(ctx, snapshot.phone, input.contactId);
+    // ADR-025 §3.6: Relation ids the undo would link again are checked again.
+    if (Object.keys(snapshot.custom ?? {}).length)
+      await (
+        await ctx.customFields(contactEntity)
+      ).validateRestore(current?.custom ?? {}, snapshot.custom);
     const values = {
       name: snapshot.name,
       phone: snapshot.phone,

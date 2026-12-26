@@ -14,6 +14,7 @@ import {
 import { workspaceSchema } from '../../packages/platform/registry/schema.js';
 import { snapshotModule } from '../../packages/platform/registry/snapshot.js';
 import { contractChange } from '../../packages/platform/registry/contract-check.js';
+import { compareVersions } from '../../packages/platform/registry/semver.js';
 import { createModuleRegistry } from '../../packages/platform/registry/index.js';
 import { workspaceSchemaOutput } from '../../packages/sdk/src/workspace-schema.js';
 import { tasksManifest } from '../../packages/modules/tasks/src/manifest.js';
@@ -290,7 +291,11 @@ describe('list moveWith contract (ADR-024 §2, AC5; #198)', () => {
         ),
       },
     };
-    expect(tasksManifest.version).toBe('4.6.0');
+    // 4.6.0 introduced the list `moveWith`; later minors (4.7.0, C16-S04)
+    // keep it, so pin the floor rather than the exact release.
+    expect(
+      compareVersions(tasksManifest.version, '4.6.0'),
+    ).toBeGreaterThanOrEqual(0);
     expect(change(before, tasksManifest)).toBe('minor');
   });
 });

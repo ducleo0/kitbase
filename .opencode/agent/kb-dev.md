@@ -1,7 +1,7 @@
 ---
 description: Dev Kitbase chạy DeepSeek V4.1 Flash. Chỉ làm đúng một phiếu task do Claude điều phối viết; commit trên nhánh hiện tại, không push.
 mode: primary
-model: opencode/deepseek-v4.1-flash-free
+model: opencode-go/deepseek-v4.1-flash
 temperature: 0.1
 ---
 

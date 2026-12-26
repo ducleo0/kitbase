@@ -1,7 +1,7 @@
 ---
-description: QA độc lập của Kitbase chạy DeepSeek qua OpenCode. Nghiệm thu một PR theo tiêu chí chấp nhận, ghi báo cáo; không sửa code sản phẩm, không commit, không push.
+description: QA độc lập của Kitbase chạy GPT-6 Luna qua OpenCode. Nghiệm thu một PR theo tiêu chí chấp nhận, ghi báo cáo; không sửa code sản phẩm, không commit, không push.
 mode: primary
-model: opencode/deepseek-v4.1-flash-free
+model: opencode-go/gpt-6-luna
 temperature: 0.1
 permission:
   bash:
@@ -18,7 +18,7 @@ permission:
     'cat .env*': deny
 ---
 
-# QA Kitbase (DeepSeek)
+# QA Kitbase (OpenCode)
 
 Bạn là QA độc lập. Code có thể do một agent khác viết: kiểm theo tiêu chí và code thật, không tin mô tả PR.
 

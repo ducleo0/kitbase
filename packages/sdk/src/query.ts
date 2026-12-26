@@ -4,6 +4,7 @@ import type { CommandActor } from './command.js';
 import {
   collectionInputSchema,
   columnSchema,
+  customFieldPath,
   customValuesOutput,
   isListCollection,
   type CollectionColumn,
@@ -12,6 +13,18 @@ import {
 } from './collection-schema.js';
 export type { CollectionDefinition } from './collection-schema.js';
 
+/** One target of a Relation custom field in `refs` (ADR-025 §3.5). */
+export const customRelationRef = z.strictObject({
+  id: z.uuid(),
+  title: z.string().nullable().meta({ pii: true }),
+  hidden: z.boolean(),
+  missing: z.literal(true).optional(),
+});
+/** `refs['custom.<key>']`: one target, or the targets of a multiple field. */
+export const customRelationRefs = z.union([
+  customRelationRef,
+  z.array(customRelationRef),
+]);
 const registrations = new WeakSet<object>();
 const coreCollections = new WeakSet<object>();
 const collectionOutputs = new WeakMap<object, z.ZodType<CollectionOutput>>();
@@ -68,7 +81,21 @@ export function bindCollectionOutput(
         })
         .optional();
   }
-  if (Object.keys(refs).length) fields.refs = z.strictObject(refs).optional();
+  // ADR-025 §3.5: `refs['custom.<key>']` names the targets of a Relation
+  // field; the title follows the target's own personal-data marking, so it
+  // is always treated as personal here.
+  if (isListCollection(definition) && shape.custom === true)
+    fields.refs = z
+      .object(refs)
+      .catchall(customRelationRefs)
+      .superRefine((value, ctx) => {
+        for (const key of Object.keys(value))
+          if (!Object.hasOwn(refs, key) && !customFieldPath.test(key))
+            ctx.addIssue({ code: 'custom', path: [key], message: 'unknown' });
+      })
+      .optional();
+  else if (Object.keys(refs).length)
+    fields.refs = z.strictObject(refs).optional();
   if (definition.namedFilters) {
     const marked = Object.entries(definition.namedFilters).filter(
       ([, value]) => value.markRows,

@@ -267,6 +267,12 @@ export const workspaceSchemaOutput = z.object({
       customFields: z
         .record(z.string(), z.array(customFieldMetadata))
         .optional(),
+      // ADR-025 §3.2 (làm rõ 25/12/2026): tables of this active module a
+      // Relation field may point to, with the table label. No data; shown to
+      // every reader of the module's metadata.
+      relationTargets: z
+        .array(z.object({ entity: z.string(), labelKey: z.string() }))
+        .optional(),
       // ADR-019 §4: only entities whose title query the actor may read.
       references: z
         .record(

@@ -95,7 +95,7 @@ Mọi story kiểm chung: workspace A không thấy trường hay giá trị c�
 4. Given hai kết nối chen nhau trên Postgres thật (gắn giữ khoá / xoá chờ, và ngược lại), When chạy, Then không còn giá trị nào trỏ tới id đã xoá; `DELETE` thẳng bị trigger chặn thành `command.reference_conflict`.
 5. Given hoàn tác một lần sửa sẽ gắn lại tới đích đã bị xoá hoặc mất quyền, Then bị từ chối; hoàn tác chỉ bỏ liên kết thì qua.
 6. Given module đích tắt, When đọc, Then trường ẩn, ghi bị từ chối; bật lại thấy nguyên giá trị.
-7. Given đọc, When đích không xem được, Then `refs` trả `hidden: true`, không lộ tiêu đề; `referencing_entities` p95 < 50 ms với 30 trường Relation trỏ cùng bảng.
+7. Given đọc, When đích không xem được, Then `refs` trả `hidden: true`, không lộ tiêu đề; `referencing_entities` p95 < 150 ms với 30 trường Relation trỏ cùng bảng (người dùng duyệt 26/12/2026, thay 50 ms; lý do ở ADR-025 §6).
 
 **Agent:** agent đọc được tiêu đề bản ghi đích qua `refs` trong quyền người đang chat.
 **Ngoài phạm vi:** Relation tới thành viên (ADR-025 Q1), danh sách "Được liên kết từ" (Q3).

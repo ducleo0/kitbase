@@ -6,6 +6,7 @@ import {
   contactsCommandNames,
   contactsEventNames,
   contactsPermissions,
+  contactsQueryNames,
 } from './contract.js';
 import { createContact } from './commands/create-contact.js';
 import { updateContact } from './commands/update-contact.js';
@@ -31,7 +32,7 @@ const editable = {
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.7.0',
+  version: '1.8.0',
   labelKey: 'contacts.module.label',
   dependsOn: {},
   permissions: [
@@ -51,6 +52,8 @@ export const contactsManifest = defineModule({
       aggregateRoot: true,
       // ADR-021 §3: workspaces may add their own fields (C16).
       custom: true,
+      // ADR-025 §3.1: Relation fields may link to a contact (C16-S04).
+      relationTarget: { resolve: contactsQueryNames.resolve },
       columns: {
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },

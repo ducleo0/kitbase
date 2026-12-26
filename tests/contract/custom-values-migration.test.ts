@@ -29,14 +29,19 @@ const migrations = {
   ),
 };
 
-/** The same manifest before C16-S02: no table declares `custom`. */
+/**
+ * The same manifest before C16-S02: no table declares `custom`, nor the
+ * later `relationTarget` (C16-S04).
+ */
 const withoutCustom = (manifest: ModuleManifest): ModuleManifest => ({
   ...manifest,
   tables: Object.fromEntries(
     Object.entries(manifest.tables).map(([name, table]) => [
       name,
       Object.fromEntries(
-        Object.entries(table).filter(([key]) => key !== 'custom'),
+        Object.entries(table).filter(
+          ([key]) => key !== 'custom' && key !== 'relationTarget',
+        ),
       ) as typeof table,
     ]),
   ),
@@ -109,12 +114,15 @@ afterAll(async () => {
     await rm(directory, { recursive: true, force: true });
 });
 
-/** The release before C16-S02: same migrations without the new files. */
+/**
+ * The release before C16-S02: the same migrations without its file and
+ * without any later one (names sort in release order).
+ */
 async function previousRelease(directory: URL, skip: string) {
   const copy = await mkdtemp(join(tmpdir(), 'kitbase-c16-s02-'));
   directories.push(copy);
   for (const file of await readdir(directory))
-    if (file.endsWith('.sql') && file !== skip)
+    if (file.endsWith('.sql') && file < skip)
       await copyFile(new URL(file, directory), join(copy, file));
   return pathToFileURL(`${copy}/`);
 }

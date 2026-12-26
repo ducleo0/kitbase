@@ -53,10 +53,9 @@ export const updateContact = defineCommand<
     const custom =
       input.custom === undefined
         ? current.custom
-        : (await ctx.customFields(contactEntity)).write(
-            current.custom,
-            input.custom,
-          );
+        : await (
+            await ctx.customFields(contactEntity)
+          ).write(current.custom, input.custom);
     const snapshotId = await saveSnapshot(ctx, current);
     await ctx.db
       .updateTable('contacts.contact')
