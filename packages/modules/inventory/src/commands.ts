@@ -14,6 +14,8 @@ import {
   moveStockOutput,
   setOpeningStockInput,
   setOpeningStockOutput,
+  syncVariantInput,
+  syncVariantOutput,
   type ReverseMovementsInput,
   type ReverseMovementsOutput,
   type MoveStockInput,
@@ -21,6 +23,8 @@ import {
   type SetOpeningStockInput,
   type SetOpeningStockOutput,
   type StockMovementOutput,
+  type SyncVariantInput,
+  type SyncVariantOutput,
   type StockReason,
 } from './contract.js';
 import type { DB } from './database.js';
@@ -32,6 +36,7 @@ import {
   resolveStockVariants,
   type InventoryContext,
 } from './stock.js';
+import { syncVariantCopy } from './sync.js';
 
 export const moveStock = defineCommand<MoveStockInput, MoveStockOutput, DB>({
   name: inventoryCommandNames.moveStock,
@@ -132,6 +137,31 @@ export const setOpeningStock = defineCommand<
       reserved: movement.reserved,
       available: movement.available,
     };
+  },
+});
+
+// ADR-026 §2.5: subscription-driven copy sync (system source only). The
+// command never creates a stock row; a variant with no movement has none.
+export const syncVariant = defineCommand<
+  SyncVariantInput,
+  SyncVariantOutput,
+  DB
+>({
+  name: inventoryCommandNames.syncVariant,
+  permission: inventoryPermissions.adjust,
+  input: syncVariantInput,
+  output: syncVariantOutput,
+  sources: ['system'],
+  // Subscriber commands run as top-level system batches (ADR-017); sources
+  // keeps it unreachable from admin, agent and other modules.
+  visibility: 'public',
+  risk: 'write',
+  agent: 'forbidden',
+  emits: [],
+  audit: { input: ['variantIds'] },
+  inverse: { kind: 'none', reason: 'inventory.sync_variant' },
+  async handler(ctx: InventoryContext, input: SyncVariantInput) {
+    return syncVariantCopy(ctx, input.variantIds);
   },
 });
 

@@ -5,7 +5,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { Kysely, PostgresDialect, sql } from 'kysely';
+import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   productCommands,
@@ -42,15 +42,48 @@ import {
   inventoryCommandNames,
   inventoryPermissions,
   inventoryRejections,
+  moveStockInput,
+  moveStockOutput,
+  type MoveStockInput,
+  type MoveStockOutput,
   type StockMovementOutput,
 } from '../../packages/modules/inventory/src/contract.js';
 import { inventoryManifest } from '../../packages/modules/inventory/src/manifest.js';
+import type { DB as InventoryDB } from '../../packages/modules/inventory/src/database.js';
 import {
+  defineCommand,
   defineKit,
   type ApplyResult,
   type CommandBatch,
   type UserActor,
 } from '../../packages/sdk/src/index.js';
+
+// ADR-026 §2.2: move_stock is internal and only runs nested. This fixture
+// command is its legitimate caller; its module prefix is not catalog, so the
+// same fixture also proves a module cannot forge another module's docref.
+const callMoveStock = defineCommand<
+  MoveStockInput,
+  MoveStockOutput,
+  InventoryDB
+>({
+  name: 'inventory_test.call_move_stock',
+  permission: inventoryPermissions.adjust,
+  input: moveStockInput,
+  output: moveStockOutput,
+  sources: ['admin'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'forbidden',
+  emits: [],
+  audit: { input: ['reason', 'check'] },
+  inverse: { kind: 'none', reason: 'test fixture' },
+  async handler(ctx, input) {
+    return (await ctx.execute({
+      name: inventoryCommandNames.moveStock,
+      input,
+    })) as MoveStockOutput;
+  },
+});
 
 const shopKit = defineKit({
   id: 'inventory_shop',
@@ -71,6 +104,7 @@ let container: StartedPostgreSqlContainer;
 let admin: Kysely<unknown>;
 let tenancy: Tenancy<unknown>;
 let bus: CommandBus<unknown>;
+let fixtureBus: CommandBus<unknown>;
 
 beforeAll(async () => {
   container = await new PostgreSqlContainer('postgres:18').start();
@@ -117,6 +151,14 @@ beforeAll(async () => {
       ...kitLifecycleEvents,
       ...productEvents,
     ],
+  });
+  fixtureBus = new CommandBus({
+    tenancy,
+    registry,
+    queryAccess: access.queryGate,
+    aggregates: workspaceAggregates,
+    commands: () => [...productCommands, callMoveStock],
+    events: productEvents,
   });
   for (const id of [ownerId, staffId])
     await sql`insert into auth."user"(id,name,email,"emailVerified") values (${id},'Test',${`${id}@example.test`},true)`.execute(
@@ -168,6 +210,17 @@ async function run(
 ): Promise<ApplyResult> {
   return bus.applyDirect(
     batch(workspaceId, who ?? (await actor(workspaceId)), [{ name, input }]),
+  );
+}
+async function runMoveStock(
+  workspaceId: string,
+  input: MoveStockInput,
+  who?: UserActor,
+): Promise<ApplyResult> {
+  return fixtureBus.applyDirect(
+    batch(workspaceId, who ?? (await actor(workspaceId)), [
+      { name: callMoveStock.name, input },
+    ]),
   );
 }
 async function applied(result: Promise<ApplyResult>) {
@@ -336,6 +389,30 @@ async function ledgerEvents(workspaceId: string, runId: string) {
       order by type`.execute(admin)
   ).rows;
 }
+// An active command run so kitbase_app writes pass platform.require_command.
+async function appTransaction(
+  workspaceId: string,
+  body: (tx: Transaction<unknown>) => Promise<void>,
+) {
+  await admin.transaction().execute(async (tx) => {
+    const runId = crypto.randomUUID();
+    const itemId = crypto.randomUUID();
+    await sql`insert into platform.command_run(workspace_id,id,source,actor,idempotency_key_hash,status,started_at)
+      values (${workspaceId},${runId},'{"kind":"admin"}','{"kind":"admin"}'::jsonb,${`test-${runId}`},'applied',now())`.execute(
+      tx,
+    );
+    await sql`insert into platform.command_run_item(workspace_id,id,command_run_id,ordinal,depth,name,status)
+      values (${workspaceId},${itemId},${runId},0,0,'inventory.test','applied')`.execute(
+      tx,
+    );
+    await sql`select set_config('app.workspace_id',${workspaceId},true),
+      set_config('app.command_run_id',${runId},true),
+      set_config('app.command_run_item_id',${itemId},true)`.execute(tx);
+    await sql`set local role kitbase_app`.execute(tx);
+    await body(tx);
+  });
+}
+
 async function assertLedgerInvariant(workspaceId: string) {
   const rows = (
     await sql<{
@@ -358,6 +435,32 @@ async function assertLedgerInvariant(workspaceId: string) {
     expect(row.on_hand, `on_hand of ${row.variant_id}`).toBe(row.on_hand_sum);
     expect(row.reserved, `reserved of ${row.variant_id}`).toBe(
       row.reserved_sum,
+    );
+  }
+}
+
+async function assertLatestMovementMatches(workspaceId: string) {
+  const rows = (
+    await sql<{
+      variant_id: string;
+      on_hand: number;
+      reserved: number;
+      on_hand_after: number;
+      reserved_after: number;
+    }>`select distinct on (s.variant_id) s.variant_id, s.on_hand, s.reserved,
+        m.on_hand_after, m.reserved_after
+      from inventory.stock_level s
+      join inventory.stock_movement m
+        on m.workspace_id = s.workspace_id and m.variant_id = s.variant_id
+      where s.workspace_id = ${workspaceId}
+      order by s.variant_id, m.created_at desc, m.id desc`.execute(admin)
+  ).rows;
+  for (const row of rows) {
+    expect(row.on_hand_after, `on_hand_after of ${row.variant_id}`).toBe(
+      row.on_hand,
+    );
+    expect(row.reserved_after, `reserved_after of ${row.variant_id}`).toBe(
+      row.reserved,
     );
   }
 }
@@ -600,6 +703,7 @@ describe('inventory stock commands', () => {
     const id = await workspace();
     // No movements: undoing product creation is not blocked by inventory.
     const fresh = await createProduct(id);
+    expect(await stockLevel(id, fresh.output.variantId)).toBeUndefined();
     expect(await undo(id, fresh.runId)).toMatchObject({ status: 'applied' });
     expect(
       (
@@ -623,6 +727,7 @@ describe('inventory stock commands', () => {
     await applied(
       run(id, 'catalog.remove_variant', { variantId: untouchedVariant }),
     );
+    expect(await stockLevel(id, untouchedVariant)).toBeUndefined();
 
     await applied(
       run(id, inventoryCommandNames.setOpeningStock, {
@@ -652,6 +757,7 @@ describe('inventory stock commands', () => {
       inventoryCommandNames.moveStock,
       inventoryCommandNames.setOpeningStock,
       inventoryCommandNames.reverseMovements,
+      inventoryCommandNames.syncVariant,
     ]);
     expect(inventoryManifest.agent.tools.map((tool) => tool.use)).toEqual([
       inventoryCommandNames.setOpeningStock,
@@ -695,5 +801,299 @@ describe('inventory stock commands', () => {
       available: 4,
     });
     await assertLedgerInvariant(id);
+  });
+
+  it('rejects UPDATE and DELETE on stock_movement as kitbase_app (AC8)', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const variantId = product.output.variantId;
+    const opened = await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId,
+        quantity: 5,
+      }),
+    );
+    const movementId = (opened.output as StockMovementOutput).movementId;
+    const updateError: unknown = await appTransaction(id, async (tx) => {
+      await sql`update inventory.stock_movement set note = 'sửa'
+        where workspace_id=${id} and id=${movementId}`.execute(tx);
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(updateError).toMatchObject({ code: '42501' });
+    expect((updateError as Error | null)?.message).toContain('append_only');
+    const deleteError: unknown = await appTransaction(id, async (tx) => {
+      await sql`delete from inventory.stock_movement
+        where workspace_id=${id} and id=${movementId}`.execute(tx);
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(deleteError).toMatchObject({ code: '42501' });
+    expect((deleteError as Error | null)?.message).toContain('append_only');
+    expect(await ledger(id)).toHaveLength(1);
+    // No command in the manifest edits or removes ledger rows.
+    expect(
+      inventoryManifest.commands.map((command) => command.name).sort(),
+    ).toEqual(
+      [
+        inventoryCommandNames.moveStock,
+        inventoryCommandNames.setOpeningStock,
+        inventoryCommandNames.reverseMovements,
+        inventoryCommandNames.syncVariant,
+      ].sort(),
+    );
+  });
+
+  it('lets only one of two concurrent holds win on the same variant (AC7)', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const variantId = product.output.variantId;
+    await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId,
+        quantity: 1,
+      }),
+    );
+    const owner = await actor(id);
+    const hold: MoveStockInput = {
+      reason: 'reserve',
+      source: null,
+      check: 'available',
+      lines: [{ variantId, onHandDelta: 0, reservedDelta: 1 }],
+    };
+    const results = await Promise.all([
+      runMoveStock(id, hold, owner),
+      runMoveStock(id, hold, owner),
+    ]);
+    expect(
+      results.filter((result) => result.status === 'applied'),
+    ).toHaveLength(1);
+    const rejected = results.filter((result) => result.status === 'rejected');
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({
+      code: inventoryRejections.insufficientStock,
+    });
+    expect(await stockLevel(id, variantId)).toMatchObject({
+      on_hand: 1,
+      reserved: 1,
+      available: 0,
+    });
+    await assertLedgerInvariant(id);
+  });
+
+  it('does not deadlock two batches locking the same variants in reverse order (ADR-026 §2.4)', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const options = await setOptions(id, product.output.productId, [
+      { name: 'Màu', values: ['Trắng', 'Đen'] },
+    ]);
+    const [a, b] = options.variantIds;
+    if (!a || !b) throw new Error('Missing variants');
+    await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId: a,
+        quantity: 5,
+      }),
+    );
+    await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId: b,
+        quantity: 7,
+      }),
+    );
+    const owner = await actor(id);
+    const first: MoveStockInput = {
+      reason: 'receipt',
+      source: null,
+      check: 'none',
+      lines: [
+        { variantId: a, onHandDelta: 10, reservedDelta: 0 },
+        { variantId: b, onHandDelta: 20, reservedDelta: 0 },
+      ],
+    };
+    const second: MoveStockInput = {
+      reason: 'receipt',
+      source: null,
+      check: 'none',
+      lines: [
+        { variantId: b, onHandDelta: 30, reservedDelta: 0 },
+        { variantId: a, onHandDelta: 40, reservedDelta: 0 },
+      ],
+    };
+    const results = await Promise.all([
+      runMoveStock(id, first, owner),
+      runMoveStock(id, second, owner),
+    ]);
+    for (const result of results)
+      expect(result, JSON.stringify(result)).toMatchObject({
+        status: 'applied',
+      });
+    expect(await stockLevel(id, a)).toMatchObject({
+      on_hand: 55,
+      reserved: 0,
+    });
+    expect(await stockLevel(id, b)).toMatchObject({
+      on_hand: 57,
+      reserved: 0,
+    });
+    await assertLedgerInvariant(id);
+    await assertLatestMovementMatches(id);
+  });
+
+  it('keeps balances equal to ledger sums across random commands (fixed seed)', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const options = await setOptions(id, product.output.productId, [
+      { name: 'Màu', values: ['Trắng', 'Đen', 'Xám'] },
+    ]);
+    const variants = options.variantIds.slice(0, 3);
+    if (variants.length !== 3) throw new Error('Missing variants');
+    const owner = await actor(id);
+    for (const variantId of variants)
+      await applied(
+        run(
+          id,
+          'catalog.update_variant',
+          { variantId, allowBackorder: true },
+          owner,
+        ),
+      );
+    let seed = 0x5eed1234;
+    const next = (max: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 0x1_0000_0000) * max);
+    };
+    const state = new Map<string, { onHand: number; reserved: number }>(
+      variants.map((variantId) => [variantId, { onHand: 0, reserved: 0 }]),
+    );
+    for (const variantId of variants) {
+      const quantity = 5 + next(10);
+      await applied(
+        run(
+          id,
+          inventoryCommandNames.setOpeningStock,
+          { variantId, quantity },
+          owner,
+        ),
+      );
+      const opened = state.get(variantId);
+      if (!opened) throw new Error('Missing variant state');
+      opened.onHand += quantity;
+      await assertLedgerInvariant(id);
+      await assertLatestMovementMatches(id);
+    }
+    for (let step = 0; step < 27; step++) {
+      const variantId = variants[next(variants.length)];
+      if (!variantId) throw new Error('Missing variant');
+      const current = state.get(variantId);
+      if (!current) throw new Error('Missing variant state');
+      const operation = next(4);
+      if (operation === 0) {
+        const quantity = 1 + next(5);
+        await applied(
+          runMoveStock(
+            id,
+            {
+              reason: 'receipt',
+              source: null,
+              check: 'none',
+              lines: [{ variantId, onHandDelta: quantity, reservedDelta: 0 }],
+            },
+            owner,
+          ),
+        );
+        current.onHand += quantity;
+      } else if (operation === 1) {
+        const quantity = 1 + next(4);
+        await applied(
+          runMoveStock(
+            id,
+            {
+              reason: 'ship',
+              source: null,
+              check: 'none',
+              lines: [{ variantId, onHandDelta: -quantity, reservedDelta: 0 }],
+            },
+            owner,
+          ),
+        );
+        current.onHand -= quantity;
+      } else if (operation === 2) {
+        const quantity = 1 + next(3);
+        await applied(
+          runMoveStock(
+            id,
+            {
+              reason: 'reserve',
+              source: null,
+              check: 'available',
+              lines: [{ variantId, onHandDelta: 0, reservedDelta: quantity }],
+            },
+            owner,
+          ),
+        );
+        current.reserved += quantity;
+      } else if (current.reserved === 0) {
+        const quantity = 1 + next(5);
+        await applied(
+          runMoveStock(
+            id,
+            {
+              reason: 'receipt',
+              source: null,
+              check: 'none',
+              lines: [{ variantId, onHandDelta: quantity, reservedDelta: 0 }],
+            },
+            owner,
+          ),
+        );
+        current.onHand += quantity;
+      } else {
+        const quantity = 1 + next(Math.min(3, current.reserved));
+        await applied(
+          runMoveStock(
+            id,
+            {
+              reason: 'release',
+              source: null,
+              check: 'none',
+              lines: [{ variantId, onHandDelta: 0, reservedDelta: -quantity }],
+            },
+            owner,
+          ),
+        );
+        current.reserved -= quantity;
+      }
+      await assertLedgerInvariant(id);
+      await assertLatestMovementMatches(id);
+    }
+    for (const variantId of variants) {
+      const current = state.get(variantId);
+      if (!current) throw new Error('Missing variant state');
+      expect(await stockLevel(id, variantId)).toMatchObject({
+        on_hand: current.onHand,
+        reserved: current.reserved,
+      });
+    }
+  });
+
+  it('rejects a forged docref from another module and writes nothing (ADR-026 §5)', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const variantId = product.output.variantId;
+    const result = await runMoveStock(id, {
+      reason: 'receipt',
+      source: { entity: 'catalog.variant', id: variantId },
+      check: 'none',
+      lines: [{ variantId, onHandDelta: 5, reservedDelta: 0 }],
+    });
+    expect(result).toMatchObject({
+      status: 'rejected',
+      code: 'command.invalid_source',
+    });
+    expect(await stockLevel(id, variantId)).toBeUndefined();
+    expect(await ledger(id)).toEqual([]);
   });
 });

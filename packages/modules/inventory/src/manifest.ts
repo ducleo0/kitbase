@@ -1,5 +1,6 @@
-import { defineModule } from '@kitbase/sdk';
+import { defineModule, type SubscriberContext } from '@kitbase/sdk';
 import type { z } from 'zod';
+import { catalogEventNames } from '../../catalog/src/contract.js';
 import {
   DEFAULT_LOW_THRESHOLD,
   inventoryCommandNames,
@@ -9,7 +10,12 @@ import {
   stockLevelAggregateType,
   stockReasons,
 } from './contract.js';
-import { moveStock, reverseMovements, setOpeningStock } from './commands.js';
+import {
+  moveStock,
+  reverseMovements,
+  setOpeningStock,
+  syncVariant,
+} from './commands.js';
 
 const stamps = {
   revision: { kind: 'int', readOnly: true },
@@ -32,8 +38,13 @@ const aggregateEvents = (
     payload,
   }));
 
-/** K01-S04-T03: stock write commands; sync_variant arrives with K01-S04-T04. */
-export const inventoryCommands = [moveStock, setOpeningStock, reverseMovements];
+/** K01-S04-T03/T04: stock write commands and the system copy sync. */
+export const inventoryCommands = [
+  moveStock,
+  setOpeningStock,
+  reverseMovements,
+  syncVariant,
+];
 
 export const inventoryManifest = defineModule({
   id: 'inventory',
@@ -170,6 +181,28 @@ export const inventoryManifest = defineModule({
   events: aggregateEvents(stockLevelAggregateType, [
     [inventoryEventNames.stockChanged, stockChangedPayload],
   ]),
+  subscriptions: [
+    {
+      id: 'inventory.sync_variant_copy',
+      on: [
+        catalogEventNames.variantCreated,
+        catalogEventNames.variantUpdated,
+        catalogEventNames.variantTrackingChanged,
+      ],
+      kind: 'internal',
+      ordered: false,
+      retry: 'internal',
+      async handler(ctx: SubscriberContext) {
+        const { variantId } = ctx.event.payload as { variantId: string };
+        await ctx.execute([
+          {
+            name: inventoryCommandNames.syncVariant,
+            input: { variantIds: [variantId] },
+          },
+        ]);
+      },
+    },
+  ],
   extends: [
     {
       entity: 'catalog.variant',

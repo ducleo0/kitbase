@@ -105,6 +105,23 @@ export type SetOpeningStockInput = z.output<typeof setOpeningStockInput>;
 export const setOpeningStockOutput = stockMovementOutput;
 export type SetOpeningStockOutput = z.output<typeof setOpeningStockOutput>;
 
+// ADR-026 §2.5: system copy sync; only identifiers, no display data on the wire.
+export const syncVariantInput = z.strictObject({
+  variantIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(100)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'inventory.sync_variant.duplicate_ids',
+    }),
+});
+export type SyncVariantInput = z.output<typeof syncVariantInput>;
+
+export const syncVariantOutput = z.strictObject({
+  updated: z.number().int().min(0),
+});
+export type SyncVariantOutput = z.output<typeof syncVariantOutput>;
+
 export const reverseMovementsInput = z.strictObject({
   movementIds: z
     .array(z.uuid())
