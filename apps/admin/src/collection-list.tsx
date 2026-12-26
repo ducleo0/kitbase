@@ -52,9 +52,17 @@ import { EditableCell, useWide, type CellProblem } from './cell-editor.js';
 import { StatusCell } from './status-cell.js';
 import { edgeInput } from './form-actions.js';
 import { SavedToast } from './saved-toast.js';
+import {
+  customColumn,
+  customFieldPath,
+  type CustomFieldMeta,
+} from './custom-field.js';
+import { CustomFieldTools, type FieldUi } from './custom-field-form.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
-type Column = NonNullable<View['columns']>[number];
+type SchemaColumn = NonNullable<View['columns']>[number];
+/** C16-S05: a custom field column names itself (`label`), not by a copy key. */
+type Column = SchemaColumn & { label?: string };
 type Row = Record<string, unknown>;
 type Filter = NonNullable<View['filters']>[number];
 // Operators the admin sends (ADR-009 §6, ADR-026 §7 for int, money, bool).
@@ -82,6 +90,8 @@ export type ListMemory = {
 export const adminLabel = (key: string | undefined) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key ?? ''] ??
   vi['admin.list'];
+const columnName = (column: Column) =>
+  column.label ?? adminLabel(column.labelKey);
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 /** Whole-number kinds shown right-aligned with tabular digits (ADR-026 §7). */
@@ -315,6 +325,7 @@ export function CollectionList({
   editForm,
   onOpenRecord,
   changed,
+  canManageFields,
   renderAction,
 }: {
   workspaceId: string;
@@ -337,6 +348,8 @@ export function CollectionList({
   onOpenRecord?: ((entity: string, id: string) => void) | undefined;
   /** C05-S18: a cell saved or undone in the quick view; re-read that row. */
   changed?: { id: string; n: number } | undefined;
+  /** C16-S05: holds `platform.manage_custom_fields` (the Chủ). */
+  canManageFields?: boolean | undefined;
   /** C05-S19: renders the action form of a status edge (ADR-026 §6.3). */
   renderAction?: ((action: RowAction) => ReactNode) | undefined;
 }) {
@@ -412,8 +425,33 @@ export function CollectionList({
         vi[value.dir === 'asc' ? 'admin.sort_asc' : 'admin.sort_desc'],
       );
   const controller = useRef<AbortController | null>(null);
-  const resolved = resolveColumns(
-    view.columns ?? [],
+  // C16-S05: custom fields follow the declared columns (AC2: at the end).
+  const customFields = useMemo(
+    () =>
+      schema?.modules.flatMap(
+        (item) => item.customFields?.[view.entity] ?? [],
+      ) ?? [],
+    [schema, view.entity],
+  );
+  const manage = canManageFields === true && schema !== undefined;
+  const [fieldUi, setFieldUi] = useState<FieldUi>();
+  const focusNew = useRef(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!focusNew.current) return;
+    const last = customFields.at(-1);
+    const target =
+      last &&
+      document.querySelector<HTMLElement>(
+        `[data-field-head="${CSS.escape(customFieldPath(last.key))}"]`,
+      );
+    if (target) {
+      focusNew.current = false;
+      target.focus();
+    }
+  }, [customFields]);
+  const resolved = resolveColumns<Column>(
+    [...(view.columns ?? []), ...customFields.map(customColumn)],
     extraColumns ?? [],
     view.titleField,
     prefs,
@@ -463,7 +501,7 @@ export function CollectionList({
     const column = resolved.all.find((item) => item.field === field);
     setAnnounce(
       fill(vi['admin.column_moved'], {
-        name: adminLabel(column?.labelKey),
+        name: column ? columnName(column) : adminLabel(undefined),
         n: String(next.indexOf(field) + 1),
       }),
     );
@@ -485,6 +523,7 @@ export function CollectionList({
   const gridStyle = {
     '--grid-cols': columns
       .map((column) => `${String(widthOf(column))}px`)
+      .concat(manage ? ['var(--kb-touch)'] : [])
       .join(' '),
   } as CSSProperties;
   async function load(term: string, append = false) {
@@ -810,7 +849,7 @@ export function CollectionList({
         <dl>
           {columns.map((column) => (
             <div key={column.field}>
-              <dt>{adminLabel(column.labelKey)}</dt>
+              <dt>{columnName(column)}</dt>
               <dd>
                 <AdminValue column={column} row={selected} />
               </dd>
@@ -926,7 +965,7 @@ export function CollectionList({
           <p>{vi['admin.columns_hint']}</p>
           <ul className="column-menu">
             {resolved.all.map((column, index) => {
-              const name = adminLabel(column.labelKey);
+              const name = columnName(column);
               return (
                 <li
                   key={column.field}
@@ -996,6 +1035,16 @@ export function CollectionList({
           <p className="visually-hidden" role="status" aria-live="polite">
             {announce}
           </p>
+          {manage && (
+            <Button
+              onClick={() => {
+                setColumnMenu(false);
+                setFieldUi({ step: 'kind' });
+              }}
+            >
+              {vi['admin.add_field']}
+            </Button>
+          )}
           <Button
             onClick={() => {
               changePrefs(emptyPrefs());
@@ -1240,6 +1289,35 @@ export function CollectionList({
             ))}
         </Dialog>
       )}
+      {manage && (
+        <CustomFieldTools
+          workspaceId={workspaceId}
+          entity={view.entity}
+          schema={schema}
+          fields={customFields}
+          ui={fieldUi}
+          onUi={setFieldUi}
+          onCreated={() => {
+            focusNew.current = true;
+          }}
+          onArchived={(key) => {
+            // AC6: a filter or sort on the archived field goes; the list reloads.
+            const path = customFieldPath(key);
+            const had =
+              path in criteria.current.filter ||
+              criteria.current.sort?.field === path;
+            if (!had) return;
+            setFilter(
+              Object.fromEntries(
+                Object.entries(criteria.current.filter).filter(
+                  ([field]) => field !== path,
+                ),
+              ),
+            );
+            if (criteria.current.sort?.field === path) setSort(undefined);
+          }}
+        />
+      )}
       <div className="collection-results" aria-busy={busy}>
         {busy && memory.loaded && (
           <div
@@ -1314,7 +1392,16 @@ export function CollectionList({
         {!!memory.rows.length && (
           <>
             <div className="collection-grid" style={gridStyle}>
-              <div className="collection-table-head">
+              <div
+                className="collection-table-head"
+                onKeyDown={(event) => {
+                  // T14: End on the header row goes to the "+" cell.
+                  if (event.key === 'End' && addButton.current) {
+                    event.preventDefault();
+                    addButton.current.focus();
+                  }
+                }}
+              >
                 {columns.map((column) => (
                   <span
                     key={column.field}
@@ -1325,7 +1412,18 @@ export function CollectionList({
                     }
                   >
                     <FieldKindIcon kind={column.kind} />
-                    {sorts.some((item) => item.field === column.field) ? (
+                    {column.field.startsWith('custom.') ? (
+                      <CustomHead
+                        column={column}
+                        field={customFields.find(
+                          (item) => customFieldPath(item.key) === column.field,
+                        )}
+                        manage={manage}
+                        onMenu={(field, fieldId) => {
+                          setFieldUi({ step: 'menu', field, fieldId });
+                        }}
+                      />
+                    ) : sorts.some((item) => item.field === column.field) ? (
                       // T14: only `sorts` columns open the sort menu.
                       <button
                         type="button"
@@ -1335,19 +1433,17 @@ export function CollectionList({
                           setSortPicker(column.field);
                         }}
                       >
-                        {adminLabel(column.labelKey)}
+                        {columnName(column)}
                       </button>
                     ) : (
-                      <span aria-hidden="true">
-                        {adminLabel(column.labelKey)}
-                      </span>
+                      <span aria-hidden="true">{columnName(column)}</span>
                     )}
                     <span
                       className="column-resize"
                       role="separator"
                       aria-orientation="vertical"
                       aria-label={fill(vi['admin.resize_column'], {
-                        field: adminLabel(column.labelKey),
+                        field: columnName(column),
                       })}
                       aria-valuenow={widthOf(column)}
                       aria-valuemin={80}
@@ -1404,6 +1500,22 @@ export function CollectionList({
                     />
                   </span>
                 ))}
+                {manage && (
+                  <div className="collection-add-column">
+                    <button
+                      type="button"
+                      ref={addButton}
+                      className="btn ghost"
+                      aria-haspopup="dialog"
+                      aria-label={vi['admin.add_field']}
+                      onClick={() => {
+                        setFieldUi({ step: 'kind' });
+                      }}
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="collection-rows">
                 {memory.rows.map((row, index) =>
@@ -1441,7 +1553,7 @@ export function CollectionList({
                           runId,
                           id,
                           text: fill(vi['admin.cell_saved'], {
-                            field: adminLabel(column.labelKey),
+                            field: columnName(column),
                             name: title ? formatAdminValue(title, shown) : '—',
                           }),
                           name: title ? formatAdminValue(title, shown) : '—',
@@ -1609,6 +1721,43 @@ export function CollectionList({
   );
 }
 
+/**
+ * Title of a custom field column. With an `id` and the right to manage, it
+ * opens the Sửa trường / Lưu trữ trường menu (T14); without, it is plain text.
+ */
+function CustomHead({
+  column,
+  field,
+  manage,
+  onMenu,
+}: {
+  column: Column;
+  field: CustomFieldMeta | undefined;
+  manage: boolean;
+  onMenu: (field: CustomFieldMeta, fieldId: string) => void;
+}) {
+  const name = columnName(column);
+  if (manage && field)
+    return (
+      <button
+        type="button"
+        className="collection-head-button"
+        aria-haspopup="menu"
+        data-field-head={column.field}
+        onClick={() => {
+          onMenu(field, field.id);
+        }}
+      >
+        {name}
+      </button>
+    );
+  return (
+    <span tabIndex={-1} data-field-head={column.field}>
+      {name}
+    </span>
+  );
+}
+
 /** One grid row whose cells edit in place (C05-S18, T5–T8; C05-S19). */
 function CellRow({
   workspaceId,
@@ -1699,7 +1848,7 @@ function CellRow({
               editing={editing}
               field={field}
               row={row}
-              label={adminLabel(column.labelKey)}
+              label={columnName(column)}
               text={formatAdminValue(column, row)}
               className={cls}
               render={(shown) => <AdminValue column={column} row={shown} />}
