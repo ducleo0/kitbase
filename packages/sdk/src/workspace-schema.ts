@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { adminFieldKinds } from './admin-form.js';
+import {
+  adminFieldKinds,
+  pickColumnKinds,
+  pickStatusTones,
+} from './admin-form.js';
 import { moduleIconNames } from './module.js';
 
 const formField = z.object({
@@ -87,8 +91,12 @@ export const workspaceSchemaOutput = z.object({
               titleKey: z.string().optional(),
               bodyKey: z.string().optional(),
               tone: z.literal('danger').optional(),
-              // ADR-026 §6.7: never the primary action, kept in "…".
+              // ADR-026 §6.7, §6.8 D: action or edit form never primary,
+              // kept in "…".
               placement: z.literal('menu').optional(),
+              // ADR-026 §6.8 C (K01-P6): toast after the command ran,
+              // {code}/{name} from the source or saved record.
+              doneKey: z.string().optional(),
               prefill: z.record(z.string(), z.string()).optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
@@ -100,7 +108,8 @@ export const workspaceSchemaOutput = z.object({
               parent: z
                 .object({ input: z.string(), entity: z.string() })
                 .optional(),
-              // ADR-026 §6.3, action only: states that show the button.
+              // ADR-026 §6.3, §6.8 D: action or edit form; states that show
+              // the button (edit: the way in and editable grid cells).
               availableWhen: z
                 .object({ field: z.string(), in: z.array(z.string()) })
                 .optional(),
@@ -129,6 +138,41 @@ export const workspaceSchemaOutput = z.object({
                   min: z.number().int().nonnegative(),
                   max: z.number().int().positive(),
                   fields: z.array(formField),
+                  // ADR-026 §6.8 A (K01-P6): multi-pick of items, as declared.
+                  picker: z
+                    .object({
+                      input: z.string(),
+                      quantityInput: z.string(),
+                      query: z.string(),
+                      columns: z.array(
+                        z.object({
+                          field: z.string(),
+                          kind: z.enum(pickColumnKinds),
+                          labelKey: z.string().optional(),
+                        }),
+                      ),
+                      status: z
+                        .object({
+                          field: z.string(),
+                          values: z.record(
+                            z.string(),
+                            z.object({
+                              key: z.string(),
+                              tone: z.enum(pickStatusTones),
+                            }),
+                          ),
+                        })
+                        .optional(),
+                      keys: z.object({
+                        title: z.string(),
+                        hint: z.string(),
+                        picked: z.string(),
+                        submit: z.string(),
+                        empty: z.string().optional(),
+                        emptyBody: z.string().optional(),
+                      }),
+                    })
+                    .optional(),
                 })
                 .optional(),
               // ADR-026 §6.7: lines without a child table; first data from

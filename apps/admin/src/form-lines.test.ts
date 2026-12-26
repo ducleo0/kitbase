@@ -1,9 +1,12 @@
 // K01-P3: pure line state of the generated form (ADR-026 §6.1, §6.2, §6.5).
 import { describe, expect, it } from 'vitest';
 import {
+  addPicked,
   applyDefaults,
   editLine,
   emptyLine,
+  headerDefaults,
+  tapPicked,
   lineElement,
   linesChanged,
   linesFromRows,
@@ -142,5 +145,146 @@ describe('document lines state', () => {
     expect(applyDefaults(saved, { quantity: '1' }, meta)).toBe(saved);
     // The line field set bounds what defaults may touch.
     expect(applyDefaults(saved, { cost: '1' }, meta)).toBe(saved);
+  });
+});
+
+describe('pick helpers (K01-P6, ADR-026 §6.8 A)', () => {
+  const picker = {
+    input: 'itemId',
+    quantityInput: 'quantity',
+    query: 'sample.pick_items',
+    columns: [],
+    keys: {
+      title: 'sample.pick',
+      hint: 'sample.hint',
+      picked: 'sample.picked',
+      submit: 'sample.submit',
+    },
+  };
+  const quantity = {
+    parse: (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined),
+    format: String,
+  };
+  let n = 0;
+  const uid = () => `p${String((n += 1))}`;
+  const a = { id: 'a', title: 'Áo' };
+  const b = { id: 'b', title: 'Mũ' };
+  it('counts taps and keeps the order of the first tap', () => {
+    const picked = tapPicked(tapPicked(tapPicked([], a), b), a);
+    expect(picked).toEqual([
+      { id: 'a', title: 'Áo', count: 2 },
+      { id: 'b', title: 'Mũ', count: 1 },
+    ]);
+  });
+  it('adds one line per new item, only item and count, with its title', () => {
+    const picked = tapPicked(tapPicked(tapPicked([], a), a), b);
+    const result = addPicked([], picked, meta, picker, uid, quantity);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.lines.map((line) => line.values)).toEqual([
+      { itemId: 'a', quantity: '2' },
+      { itemId: 'b', quantity: '1' },
+    ]);
+    expect(result.lines[0]?.choices.itemId).toEqual({ id: 'a', label: 'Áo' });
+    // The other inputs are left for the quote defaults (unit price).
+    expect(result.lines[0]?.edited).toEqual([]);
+  });
+  it('adds the count to the first line of an item already on the form', () => {
+    const saved = {
+      ...emptyLine('s1'),
+      id: 'line-1',
+      values: { itemId: 'a', quantity: '3', note: 'x' },
+    };
+    const result = addPicked(
+      [saved],
+      tapPicked([], a),
+      meta,
+      picker,
+      uid,
+      quantity,
+    );
+    expect(result.ok && result.lines.map((line) => line.values)).toEqual([
+      { itemId: 'a', quantity: '4', note: 'x' },
+    ]);
+  });
+  it('adds nothing when the lines would pass max', () => {
+    const lines = [emptyLine('x1'), emptyLine('x2')];
+    const picked = tapPicked(tapPicked([], a), b);
+    expect(addPicked(lines, picked, meta, picker, uid, quantity)).toEqual({
+      ok: false,
+    });
+  });
+});
+
+describe('headerDefaults (K01-P6, ADR-026 §6.8 B)', () => {
+  const fields = [{ input: 'channel' }, { input: 'buyer' }, { input: 'phone' }];
+  const text = (_field: unknown, value: unknown) =>
+    typeof value === 'string' ? value : '';
+  const start = { values: {}, auto: [], edited: [] };
+  it('fills empty inputs and refills the ones defaults filled', () => {
+    const first = headerDefaults(
+      start,
+      { channel: 'shop', buyer: 'An' },
+      fields,
+      text,
+    );
+    expect(first.values).toEqual({ channel: 'shop', buyer: 'An' });
+    expect(first.auto).toEqual(['channel', 'buyer']);
+    const next = headerDefaults(
+      first,
+      { channel: 'web', buyer: 'Bình' },
+      fields,
+      text,
+    );
+    expect(next.values).toEqual({ channel: 'web', buyer: 'Bình' });
+  });
+  it('empties an input whose key left defaults; a missing defaults is empty', () => {
+    const first = headerDefaults(
+      start,
+      { channel: 'shop', buyer: 'An' },
+      fields,
+      text,
+    );
+    const next = headerDefaults(first, { channel: 'shop' }, fields, text);
+    expect(next.values).toEqual({ channel: 'shop', buyer: '' });
+    expect(next.auto).toEqual(['channel']);
+    expect(headerDefaults(next, undefined, fields, text).values).toEqual({
+      channel: '',
+      buyer: '',
+    });
+  });
+  it('never changes an input the user typed in, even cleared, or prefill filled', () => {
+    const state = {
+      values: { channel: '', buyer: 'Chị Lan' },
+      auto: [],
+      edited: ['channel', 'buyer'],
+    };
+    expect(
+      headerDefaults(state, { channel: 'shop', buyer: 'An' }, fields, text),
+    ).toBe(state);
+  });
+  it('keeps a value nobody filled from defaults', () => {
+    const state = { values: { phone: '0901' }, auto: [], edited: [] };
+    expect(headerDefaults(state, { phone: '0902' }, fields, text)).toBe(state);
+  });
+  it('shows numbers as the form shows them', () => {
+    const next = headerDefaults(
+      start,
+      { phone: 1200 },
+      fields,
+      (_field, value) => (typeof value === 'number' ? `n${String(value)}` : ''),
+    );
+    expect(next.values).toEqual({ phone: 'n1200' });
+  });
+});
+
+describe('applyDefaults with numbers (K01-P6)', () => {
+  it('fills a number default through toInput', () => {
+    const line = { ...emptyLine('u1'), values: { itemId: id, quantity: '' } };
+    const next = applyDefaults(line, { quantity: 2 }, meta, (_field, value) =>
+      typeof value === 'number' ? String(value) : '',
+    );
+    expect(next.values.quantity).toBe('2');
+    expect(applyDefaults(line, { quantity: 2 }, meta)).toBe(line);
   });
 });

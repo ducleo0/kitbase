@@ -4,12 +4,18 @@ import { describe, expect, it } from 'vitest';
 import {
   actionInput,
   arrangeActions,
+  availableFor,
   detailActions,
   dialogHeading,
+  doneMessage,
   edgeInput,
   prefillValues,
+  runsNow,
+  withMenuEdit,
+  withRunNowEdges,
   type FormView,
 } from './form-actions.js';
+import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { toInput } from './record-form.js';
 
 const id = '00000000-0000-4000-8000-0000000000a1';
@@ -278,5 +284,159 @@ describe('prefillValues (K01-P5, #310)', () => {
     expect(
       prefillValues(fields, { refund: 'paid' }, undefined, toInput),
     ).toEqual({});
+  });
+});
+
+describe('runsNow (K01-P6, ADR-026 §6.8 E)', () => {
+  it('runs an action form with no field, lines, sentence or tone at once', () => {
+    expect(runsNow(form({}))).toBe(true);
+  });
+  it('opens a dialog when the form has a field, lines, a sentence or a tone', () => {
+    const line = {
+      input: 'lines',
+      entity: 'sample.line',
+      labelKey: 'sample.lines',
+      query: 'sample.lines',
+      parentColumn: 'doc_id',
+      lineIdInput: 'lineId',
+      min: 0,
+      max: 5,
+      fields: [],
+    };
+    expect(
+      runsNow(
+        form({
+          fields: [
+            {
+              input: 'note',
+              field: 'note',
+              kind: 'text',
+              required: false,
+              nullable: true,
+            },
+          ],
+        }),
+      ),
+    ).toBe(false);
+    expect(runsNow(form({ lines: line }))).toBe(false);
+    expect(runsNow(form({ bodyKey: 'sample.body' }))).toBe(false);
+    expect(runsNow(form({ tone: 'danger' }))).toBe(false);
+  });
+  it('never runs a create or edit form at once', () => {
+    expect(runsNow(form({}, { formMode: 'edit' }))).toBe(false);
+    expect(runsNow(form({}, { formMode: 'create' }))).toBe(false);
+    expect(runsNow(undefined)).toBe(false);
+  });
+});
+
+describe('withRunNowEdges (K01-P6, ADR-026 §6.8 E)', () => {
+  const edge = (to: string, key?: string) => ({
+    from: 'open',
+    to,
+    command: 'sample.move',
+    idInput: 'docId',
+    toInput: 'to',
+    expectedFromInput: 'from',
+    ...(key ? { form: key } : {}),
+  });
+  const schema = (views: FormView[]): WorkspaceSchema => ({
+    schemaHash: 'h',
+    modules: [{ id: 'sample', labelKey: 'sample.title', views, screens: [] }],
+  });
+  const board: FormView = {
+    entity: 'sample.doc',
+    kind: 'kanban',
+    labelKey: 'sample.doc',
+    board: {
+      field: 'state',
+      columns: [],
+      transitions: [edge('locked', 'lock'), edge('void', 'void'), edge('done')],
+    },
+  };
+  it('drops `form` from an edge whose form runs at once, keeps the others', () => {
+    const lock = form({ key: 'lock', doneKey: 'sample.done' });
+    const voided = form({ key: 'void', tone: 'danger' });
+    const next = withRunNowEdges(schema([board, lock, voided]));
+    expect(next.modules[0]?.views[0]?.board?.transitions).toEqual([
+      { ...edge('locked'), doneKey: 'sample.done' },
+      edge('void', 'void'),
+      edge('done'),
+    ]);
+    expect(next.modules[0]?.views.slice(1)).toEqual([lock, voided]);
+  });
+  it('leaves `doneKey` undefined when the run-now form declares none', () => {
+    const lock = form({ key: 'lock' });
+    const next = withRunNowEdges(schema([board, lock]));
+    const transitions = next.modules[0]?.views[0]?.board?.transitions;
+    expect(transitions?.[0]?.doneKey).toBeUndefined();
+    expect(transitions?.[0]).not.toHaveProperty('form');
+  });
+  it('returns the views unchanged when no edge form runs at once', () => {
+    const views = [board, form({ key: 'lock', bodyKey: 'sample.body' })];
+    expect(withRunNowEdges(schema(views)).modules[0]?.views).toEqual(views);
+  });
+});
+
+describe('doneMessage (K01-P6, ADR-026 §6.8 C)', () => {
+  const copy = {
+    'sample.done': 'Đã khoá {code}',
+    'sample.named': 'Đã lưu {name}, mã {code}',
+    'sample.other': 'Đã thu {amount}',
+  };
+  it('fills {code} and {name} with the title', () => {
+    expect(doneMessage('sample.done', 'DH-001', copy)).toBe('Đã khoá DH-001');
+    expect(doneMessage('sample.named', 'A', copy)).toBe('Đã lưu A, mã A');
+  });
+  it('keeps a title holding replacement patterns as typed', () => {
+    expect(doneMessage('sample.done', '$&-1', copy)).toBe('Đã khoá $&-1');
+  });
+  it('gives the generic toast without key, copy, title, or with another placeholder', () => {
+    expect(doneMessage(undefined, 'DH-001', copy)).toBeUndefined();
+    expect(doneMessage('sample.missing', 'DH-001', copy)).toBeUndefined();
+    expect(doneMessage('sample.done', undefined, copy)).toBeUndefined();
+    expect(doneMessage('sample.done', '  ', copy)).toBeUndefined();
+    expect(doneMessage('sample.done', '—', copy)).toBeUndefined();
+    expect(doneMessage('sample.other', 'DH-001', copy)).toBeUndefined();
+  });
+});
+
+describe('edit form by state (K01-P6, ADR-026 §6.8 D)', () => {
+  const edit = form(
+    {
+      key: 'edit',
+      placement: 'menu',
+      availableWhen: { field: 'state', in: ['open'] },
+    },
+    { formMode: 'edit', command: 'sample.update' },
+  );
+  it('offers the edit form only in the states of availableWhen', () => {
+    expect(availableFor(edit.form, { state: 'open' })).toBe(true);
+    expect(availableFor(edit.form, { state: 'locked' })).toBe(false);
+    expect(availableFor(edit.form, {})).toBe(false);
+    expect(availableFor(form({}).form, { state: 'locked' })).toBe(true);
+    expect(detailActions({ id, state: 'open' }, [edit], [])).toEqual([
+      { view: edit, fixed: {} },
+    ]);
+    expect(detailActions({ id, state: 'locked' }, [edit], [])).toEqual([]);
+  });
+  it('puts a menu edit form among the actions in admin.views order, before danger', () => {
+    const lock = form({ key: 'lock' });
+    const voided = form({ key: 'void', tone: 'danger' });
+    const order = [edit, lock, voided];
+    const views = withMenuEdit([lock, voided], edit, order);
+    expect(views).toEqual([edit, lock, voided]);
+    const arranged = arrangeActions(
+      detailActions({ id, state: 'open' }, views, []),
+    );
+    expect(arranged.primary?.view).toBe(lock);
+    expect(arranged.more.map((a) => a.view)).toEqual([edit]);
+    expect(arranged.danger.map((a) => a.view)).toEqual([voided]);
+  });
+  it('keeps an edit form without placement out of the menu', () => {
+    const plain = form({}, { formMode: 'edit' });
+    expect(withMenuEdit([form({ key: 'lock' })], plain, [plain])).toHaveLength(
+      1,
+    );
+    expect(withMenuEdit([], undefined, [])).toEqual([]);
   });
 });

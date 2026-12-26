@@ -1,5 +1,14 @@
 # SDK
 
+## K01-P6 · chọn hàng, giá trị đầu, toast riêng, sửa theo trạng thái, lệnh chạy ngay
+
+- Khối `form.lines.picker` (ADR-026 §6.8 A, `module-manifest.md` §3.9, tuỳ chọn, minor): `input` (ô `ref` của phần tử dòng), `quantityInput` (ô số nguyên của phần tử dòng), `query` (truy vấn chọn của chính module, không phải danh sách, cùng khoá quyền với view; input `{ q?, cursor?, limit? }`, output `{ items: { id, title, values }[], nextCursor }`), `columns` (0–3, `kind` `text` | `code` | `int` | `money`, `labelKey?`), `status?` (`field`, `values: { [giá trị]: { key, tone: 'warning' | 'danger' } }`), `keys { title, hint, picked, submit, empty?, emptyBody? }`. Validator `adminPickerProblems` trả đúng chuỗi lỗi của §3.9 (`requires table lines`, `requires a ref field of the line`, `requires an int field of the line`, `requires a query of the module`, `input must be { q?, cursor?, limit? }`, `output must be { items: { id, title, values }[], nextCursor }`, `at most 3`, `duplicate field`, `unknown kind`, `output values lack`, `unknown tone`, `required`, `requires empty`).
+- `quote` output nhận `defaults?` cấp đầu (§6.8 B): với form `create`, khoá phải là ô hiện trong form (`unknown field`), kiểu như input lệnh (`type differs from command`); form `edit`, `action` bỏ qua nên một `quote` dùng chung cho tạo và sửa vẫn hợp lệ. `adminQuoteProblems` nay nhận thêm `command`.
+- `form.doneKey` (§6.8 C, mọi mode, tuỳ chọn): toast sau khi lệnh chạy xong. Chữ kiểm ở nền tảng.
+- Form `edit` nhận `availableWhen` và `placement: 'menu'` (§6.8 D): chuỗi lỗi đổi thành `requires an action or edit form` / `requires action or edit form`; thêm luật `query` của form sửa phải đọc cột của `availableWhen` (`edit query lacks <cột>`).
+- Form `action` được `fields: []` (§6.8 E); form `create`, `edit` vẫn `form requires fields`.
+- `workspaceSchemaOutput`: `form.doneKey`, `form.lines.picker` như khai. `NestedQuery` (kiểu của `query(name, input)` trong bối cảnh truy vấn tự viết, ADR-018 A3).
+
 ## C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
 
 - Manifest 1.3: `TableMeta.relationTarget?: { resolve }` (ADR-025 §3.1). Validator đòi `titleField`, truy vấn danh sách của bảng chứa `titleField`, và `resolve` là truy vấn của chính module nhận `{ ids }`, trả `{ items: { id }[] }` không trường nào khác.
