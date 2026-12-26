@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-S04 · cột sinh và trigger append-only cho kho
+
+- Migration `0026_append_only.sql`: hàm `platform.reject_row_change()` (`BEFORE UPDATE OR DELETE`, vai `kitbase_app` thì `RAISE EXCEPTION 'append_only'` mã `42501`, vai khác trả `OLD`/`NEW`; migration và mọi vai khác không bị chặn).
+- Kiểm migration module nhận thêm ba mẫu đóng (ADR-026 §2.1): cột int sinh là hiệu hai cột int cùng bảng (`a - b`), cột enum text sinh theo ngưỡng (`CASE WHEN <int> <= <int32/col> THEN '<thành viên>' … ELSE … END`, 1–5 nhánh, `<=`/`<`), và trigger `CREATE TRIGGER … BEFORE UPDATE OR DELETE ON <owner>.<table> FOR EACH ROW EXECUTE FUNCTION platform.reject_row_change()` chỉ trên bảng đã khai. Mọi mẫu cũ giữ nguyên hành vi.
+
 ## C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
 
 - Manifest chuẩn 1.3: `TableMeta.relationTarget?: { resolve }` (ADR-025 §3.1). Validator đòi bảng có `titleField`, có truy vấn danh sách của bảng chứa `titleField`, và `resolve` là truy vấn kiểm tham chiếu của chính module (`{ ids }` → `{ items: { id }[] }`, không trường nào khác). `relationTarget` vào `contract_hash` (`relationTargets`): thêm là minor, bỏ hoặc đổi `resolve` là major. `inspectModuleContract` kiểm hai chiều: khai `relationTarget` thì bảng có trigger `relation_target_guard`, có trigger thì phải khai.
