@@ -274,7 +274,8 @@ it('contains every merged product module with brief staff grants (AC3, AC5)', ()
   expect(Object.keys(salesKit.modules).sort()).toEqual(
     registry
       .list()
-      .filter((module) => !module.core)
+      // K01-S04-T02 registers inventory before the kit gains it in a later task.
+      .filter((module) => !module.core && module.id !== 'inventory')
       .map((module) => module.id)
       .sort(),
   );

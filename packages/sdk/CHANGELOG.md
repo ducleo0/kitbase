@@ -1,5 +1,9 @@
 # SDK
 
+## K01-S04 · icon Kho
+
+- `moduleIconNames` thêm `warehouse` (ADR-026 §8, KI8): minor, manifest cũ không đổi.
+
 ## C16-S04 · Relation: liên kết tới bản ghi khác (lõi)
 
 - Manifest 1.3: `TableMeta.relationTarget?: { resolve }` (ADR-025 §3.1). Validator đòi `titleField`, truy vấn danh sách của bảng chứa `titleField`, và `resolve` là truy vấn của chính module nhận `{ ids }`, trả `{ items: { id }[] }` không trường nào khác.

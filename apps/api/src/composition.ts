@@ -23,29 +23,39 @@ import {
   catalogManifest,
   catalogMigrations,
 } from '../../../packages/modules/catalog/src/manifest.js';
+import {
+  inventoryCommands,
+  inventoryEvents,
+  inventoryManifest,
+  inventoryMigrations,
+} from '../../../packages/modules/inventory/src/manifest.js';
 
 export const productModules = [
   contactsManifest,
   tasksManifest,
   catalogManifest,
+  inventoryManifest,
 ] as const;
 
 export const productModuleMigrations = [
   { manifest: contactsManifest, directory: contactsMigrations },
   { manifest: tasksManifest, directory: tasksMigrations },
   { manifest: catalogManifest, directory: catalogMigrations },
+  { manifest: inventoryManifest, directory: inventoryMigrations },
 ];
 
 export const productCommands = [
   ...contactsCommands,
   ...tasksCommands,
   ...catalogCommands,
+  ...inventoryCommands,
 ];
 
 export const productEvents = [
   ...contactsEvents,
   ...tasksEvents,
   ...catalogEvents,
+  ...inventoryEvents,
 ];
 
 // Existing snapshots retain their original label keys. Resolve their approved
