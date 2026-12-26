@@ -411,6 +411,7 @@ function FieldForm({
                   <span className="field-example">
                     {decimalExample(scale)}
                   </span>,
+                  String(scale),
                 ),
               )}
             </fieldset>
