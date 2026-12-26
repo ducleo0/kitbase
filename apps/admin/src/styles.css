@@ -2192,8 +2192,8 @@ span.board-title {
   justify-content: center;
 }
 .collection-add-column > .btn {
-  min-width: var(--kb-space-8);
-  min-height: var(--kb-space-8);
+  min-width: var(--kb-touch);
+  min-height: var(--kb-touch);
   padding: 0;
 }
 .field-kinds {

@@ -523,7 +523,7 @@ export function CollectionList({
   const gridStyle = {
     '--grid-cols': columns
       .map((column) => `${String(widthOf(column))}px`)
-      .concat(manage ? ['var(--kb-space-8)'] : [])
+      .concat(manage ? ['var(--kb-touch)'] : [])
       .join(' '),
   } as CSSProperties;
   async function load(term: string, append = false) {

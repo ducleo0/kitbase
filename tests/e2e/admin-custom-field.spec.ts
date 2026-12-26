@@ -403,3 +403,55 @@ test('C16-S05 AC3: edit and archive a field from the column menu', async ({
   await page.getByRole('button', { name: vi['admin.undo'] }).click();
   await expect(head(page, 'Điểm thưởng')).toBeVisible();
 });
+
+test('C16-S05 AC3: hide then show a saved option in Sửa trường (T15)', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Ô + chỉ từ 768px');
+  const workspaceId = await setup(page);
+  const response = await page.request.post(`/api/w/${workspaceId}/commands`, {
+    headers: jsonHeaders,
+    data: {
+      idempotencyKey: crypto.randomUUID(),
+      commands: [
+        {
+          name: 'platform.define_custom_field',
+          input: {
+            entity: 'contacts.contact',
+            kind: 'enum',
+            label: 'Hạng',
+            pii: false,
+            enumValues: [
+              { label: 'Vàng', color: 1 },
+              { label: 'Bạc', color: 0 },
+            ],
+          },
+        },
+      ],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto(listUrl(workspaceId));
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  await head(page, 'Hạng').click();
+  await page
+    .getByRole('menuitem', { name: vi['admin.field_edit'], exact: true })
+    .click();
+  const form = page.getByRole('dialog', { name: vi['admin.field_edit'] });
+  const hide = vi['admin.option_archive'].replace('{n}', '1');
+  const show = vi['admin.option_restore'].replace('{n}', '1');
+  await form.getByRole('button', { name: hide, exact: true }).click();
+  await expect(
+    form.getByRole('button', { name: show, exact: true }),
+  ).toHaveText(show);
+  await expect(
+    form.getByRole('textbox', {
+      name: vi['admin.option_label'].replace('{n}', '1'),
+      exact: true,
+    }),
+  ).not.toBeEditable();
+  await form.getByRole('button', { name: show, exact: true }).click();
+  await expect(
+    form.getByRole('button', { name: hide, exact: true }),
+  ).toHaveText(hide);
+});

@@ -286,9 +286,12 @@ function FieldForm({
               setOption(item.id, { archived: !item.archived });
             }}
           >
-            {item.archived
-              ? fill(vi['admin.option_archived'], { name: item.label })
-              : vi['admin.field_archive']}
+            {fill(
+              vi[
+                item.archived ? 'admin.option_restore' : 'admin.option_archive'
+              ],
+              { n },
+            )}
           </Button>
         ) : (
           <Button
@@ -337,8 +340,9 @@ function FieldForm({
     checked: boolean,
     onChange: () => void,
     children: ReactNode,
+    id?: string,
   ) => (
-    <label className="field-radio">
+    <label className="field-radio" key={id}>
       <input type="radio" name={name} checked={checked} onChange={onChange} />
       {children}
     </label>
@@ -434,6 +438,7 @@ function FieldForm({
                       patch({ target: target.entity });
                     },
                     targetLabel(target.entity),
+                    target.entity,
                   ),
                 )}
               </fieldset>
