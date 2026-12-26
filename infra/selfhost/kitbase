@@ -1083,7 +1083,7 @@ upgrade_apply() {
   restore_step drop kitbase_pre_upgrade >/dev/null 2>&1 ||
     say "kitbase: warning: could not remove the database kitbase_pre_upgrade" >&2
   local stale db
-  stale="$(compose exec -T postgres psql -U postgres -d postgres -tAc "select datname from pg_database where datname like 'kitbase\\_failed\\_%' order by 1" 2>/dev/null || true)"
+  stale="$(compose exec -T postgres psql -U postgres -d postgres -tAc "select datname from pg_database where datname like 'kitbase\\_failed\\_%' order by 1" </dev/null 2>/dev/null || true)"
   for db in $stale; do
     [[ "$db" =~ ^kitbase_failed_[0-9]{8}_[0-9]{6}$ ]] || continue
     restore_step drop "$db" >/dev/null 2>&1 || say "kitbase: warning: could not remove $db" >&2
@@ -1269,7 +1269,7 @@ cmd_upgrade() {
 
   # Space for the database clone, the pre-upgrade backup, the image and 1 GB.
   local db_bytes=""
-  db_bytes="$(compose exec -T postgres psql -U postgres -d postgres -tAc "select pg_database_size('kitbase')" 2>/dev/null | tr -d '[:space:]')" || true
+  db_bytes="$(compose exec -T postgres psql -U postgres -d postgres -tAc "select pg_database_size('kitbase')" </dev/null 2>/dev/null | tr -d '[:space:]')" || true
   if [[ ! "$db_bytes" =~ ^[0-9]+$ ]]; then
     fail "upgrade.plan_failed: cannot read the database size; nothing was changed"
   fi
