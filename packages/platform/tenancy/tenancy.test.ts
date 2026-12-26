@@ -191,6 +191,8 @@ describe('foundation migrations', () => {
       'register_business_table',
       'register_relation_target',
       'register_tenant_table',
+      // K01-S04 (ADR-026 §2.1): append-only ledger trigger, invoker.
+      'reject_row_change',
       'relation_referencing_entities',
       'require_command',
       'vn_fold',

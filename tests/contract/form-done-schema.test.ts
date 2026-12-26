@@ -26,7 +26,7 @@ import {
 import { contractChange } from '../../packages/platform/registry/contract-check.js';
 import { formCopyProblems } from '../../packages/platform/i18n/form-copy.js';
 import { workspaceSchemaOutput } from '../../packages/sdk/src/workspace-schema.js';
-import { productModules } from '../../apps/api/src/composition.js';
+import { productModules as allProductModules } from '../../apps/api/src/composition.js';
 import {
   auxModule,
   cartModule,
@@ -291,6 +291,12 @@ describe('action form that runs at once (ca 10, §6.8 E)', () => {
   });
 });
 
+// inventory (K01-S04) declares `form.doneKey` on its opening form, so it is not
+// one of the modules "declaring none of the new keys" checked in ca 13.
+const productModules = allProductModules.filter(
+  (module) => module.id !== 'inventory',
+);
+
 const actor = (permissions: string[]) => ({
   kind: 'user' as const,
   accountId: '00000000-0000-4000-8000-000000000001',
@@ -474,6 +480,8 @@ describe('contract-check of the new keys (ca 11, ADR-026 §6.6)', () => {
 
 describe('modules declaring none of the new keys (ca 13)', () => {
   // Read on origin/main 5f1e5e8 (after C16-S04 relationTarget), before K01-P6.
+  // catalog 1.2.0: K01-S04 added `catalog.resolve_variants` (ADR-026 §2.6), a
+  // change of its own, not a K01-P6 key.
   // contacts 1.9.0 and tasks 4.8.0: #307 widened `customValuesInput` (minor),
   // a change of their own, not a K01-P6 key.
   const before: Record<string, string> = {
@@ -488,7 +496,7 @@ describe('modules declaring none of the new keys (ca 13)', () => {
     contacts:
       'cb954c8211ce3e3885212ae69fee690db04737e424ce7fbab2a617463d56cca5',
     tasks: '72b4fa27709a30eef4db2f3f7a9eecd027e05de6aea68eb262430386646a0857',
-    catalog: 'cb116df51b1b7f0702cd3bede7e2dc11293f6c8624032e2085dfc534e8a0f969',
+    catalog: '19fbf45a504b6ea9ee09f69b514d0834307b2e6af83cd651e34ab23cc10d19e5',
   };
 
   it('keep their contract hash', () => {
