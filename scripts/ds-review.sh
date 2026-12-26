@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Independent QA/review with DeepSeek through OpenCode (agent kb-qa).
+# Independent QA/review through OpenCode (agent kb-qa, default model in .opencode/agent/kb-qa.md).
 # Usage: scripts/ds-review.sh <worktree> <qa|qa-lite> <story> <pr> <sha> [ci-evidence-path] [--variant high]
 # Writes the report to .workflow-results/qa/<story>-<sha7>.md and prints its verdict line.
 # Exit 0 = report written (PASS/FAIL/BLOCKED inside); exit 75 = OpenCode/DeepSeek unavailable -> use the Sonnet fallback.
