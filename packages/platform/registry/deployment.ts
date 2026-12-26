@@ -93,16 +93,29 @@ export async function registerDeployment(
   };
 }
 
+export interface UnsupportedInstalledModule {
+  moduleId: string;
+  version: string;
+  installs: string;
+  code?: string;
+}
+
 /**
- * ADR-023 §5, §7 step 7: before a restored (or upgraded) database is opened,
- * every module version a workspace installed has code of the same major and
- * not older. Reads counts per (module, version) only, never a workspace; the
- * caller passes a connection that is not subject to RLS (migration login).
+ * ADR-023 §5, §7 step 7: every module version a workspace installed must have
+ * code of the same major and not older. Returns the unsupported installs; a
+ * database without `platform.module_install` (not migrated yet) has none.
+ * Reads counts per (module, version) only, never a workspace.
  */
-export async function assertInstalledModulesSupported(
+export async function unsupportedInstalledModules(
   db: Kysely<unknown>,
   snapshots: readonly ManifestSnapshot[],
-) {
+): Promise<UnsupportedInstalledModule[]> {
+  const table = await sql<{
+    present: string | null;
+  }>`select to_regclass('platform.module_install')::text as present`.execute(
+    db,
+  );
+  if (!table.rows[0]?.present) return [];
   const rows = await sql<{
     module_id: string;
     version: string;
@@ -110,19 +123,33 @@ export async function assertInstalledModulesSupported(
   }>`select module_id, version, count(*)::text as installs from platform.module_install group by module_id, version order by module_id, version`.execute(
     db,
   );
-  for (const row of rows.rows) {
+  return rows.rows.flatMap((row) => {
     const code = snapshots.find(
       (s) => s.kind === 'module' && s.id === row.module_id,
     );
-    if (
-      !code ||
+    return !code ||
       code.version.split('.')[0] !== row.version.split('.')[0] ||
       compareVersions(code.version, row.version) < 0
-    )
-      throw new Error(
-        `Installed module not supported: ${row.module_id}@${row.version} in ${row.installs} workspace(s), code ${code ? code.version : 'missing'}`,
-      );
-  }
+      ? [
+          {
+            moduleId: row.module_id,
+            version: row.version,
+            installs: row.installs,
+            ...(code ? { code: code.version } : {}),
+          },
+        ]
+      : [];
+  });
+}
+
+export async function assertInstalledModulesSupported(
+  db: Kysely<unknown>,
+  snapshots: readonly ManifestSnapshot[],
+) {
+  for (const row of await unsupportedInstalledModules(db, snapshots))
+    throw new Error(
+      `Installed module not supported: ${row.moduleId}@${row.version} in ${row.installs} workspace(s), code ${row.code ?? 'missing'}`,
+    );
 }
 
 /** Startup uses SELECT only and never scans private workspace state. */
