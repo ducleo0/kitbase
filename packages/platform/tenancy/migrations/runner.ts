@@ -356,10 +356,12 @@ export async function planDatabase(options: MigrationOptions): Promise<Plan> {
         ? (
             await sql<{
               name: string;
-            }>`select name from platform.kysely_migration order by name`.execute(
-              tx,
-            )
-          ).rows.map((row) => row.name)
+            }>`select name from platform.kysely_migration`.execute(tx)
+          ).rows
+            .map((row) => row.name)
+            // Same order as migrationNames (Kysely's localeCompare), not the
+            // database collation.
+            .sort((a, b) => a.localeCompare(b))
         : [];
       if (
         applied.length > names.length ||
