@@ -766,24 +766,51 @@ describe('inventory read permissions and tenant isolation (AC10)', () => {
           (view) => `${view.kind}${view.formMode ? `:${view.formMode}` : ''}`,
         ),
     ).toEqual(['list', 'detail']);
+    expect(
+      inventoryViews(clerkSchema).some((view) => view.kind === 'form'),
+    ).toBe(false);
     const opening = inventoryViews(ownerSchema).find(
       (view) => view.kind === 'form' && view.formMode === 'create',
     );
+    // The opening form creates the ledger row itself (K01-S04-T05b), not a
+    // stock_level column; quantity binds to the movement's on_hand_delta.
+    expect(opening?.entity).toBe('inventory.stock_movement');
     expect(opening?.form).toMatchObject({
       key: 'opening',
       labelKey: 'inventory.opening',
       titleKey: 'inventory.opening.title',
       bodyKey: 'inventory.opening.hint',
+      doneKey: 'inventory.opening.done_saved',
       parent: { input: 'variantId', entity: 'catalog.variant' },
+      idOutput: 'movementId',
       fields: [
         {
           input: 'quantity',
-          field: 'low_threshold',
+          field: 'on_hand_delta',
           kind: 'int',
-          labelKey: 'inventory.opening.field',
+          labelKey: 'inventory.ledger.change',
         },
       ],
     });
+    // The ledger has no edit form or edit command (append-only), so no cell
+    // on the movement list or detail becomes editable.
+    expect(
+      inventoryViews(ownerSchema).filter(
+        (view) => view.entity === 'inventory.stock_movement',
+      ),
+    ).toMatchObject([
+      { kind: 'list' },
+      { kind: 'detail' },
+      { kind: 'form', formMode: 'create' },
+    ]);
+    expect(
+      inventoryViews(ownerSchema).some((view) => view.formMode === 'edit'),
+    ).toBe(false);
+    expect(
+      inventoryManifest.commands.some((command) =>
+        command.name.includes('stock_movement'),
+      ),
+    ).toBe(false);
 
     // AC10: the API refuses the opening from staff without inventory.adjust.
     expect(

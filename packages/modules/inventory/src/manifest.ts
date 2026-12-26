@@ -121,9 +121,7 @@ export const inventoryManifest = defineModule({
           derived: true,
           readOnly: true,
         },
-        // Bound to the opening form's quantity input (ADR-019 §3); the only
-        // writable whole-number column of the row.
-        low_threshold: { kind: 'int', labelKey: 'inventory.opening.field' },
+        low_threshold: { kind: 'int' },
         stock_status: {
           kind: 'enum',
           enumValues: ['ok', 'low', 'out'],
@@ -148,7 +146,8 @@ export const inventoryManifest = defineModule({
           ref: 'catalog.variant',
           labelKey: 'inventory.field.variant',
         },
-        on_hand_delta: { kind: 'int', readOnly: true },
+        // Target of the opening form (ADR-019 §3); rows stay append-only by trigger.
+        on_hand_delta: { kind: 'int', labelKey: 'inventory.ledger.change' },
         reserved_delta: { kind: 'int', readOnly: true },
         on_hand_after: { kind: 'int', readOnly: true },
         reserved_after: { kind: 'int', readOnly: true },
@@ -295,7 +294,7 @@ export const inventoryManifest = defineModule({
         ],
       },
       {
-        entity: 'inventory.stock_level',
+        entity: 'inventory.stock_movement',
         kind: 'form',
         permission: inventoryPermissions.adjust,
         command: inventoryCommandNames.setOpeningStock,
@@ -306,9 +305,10 @@ export const inventoryManifest = defineModule({
           labelKey: 'inventory.opening',
           titleKey: 'inventory.opening.title',
           bodyKey: 'inventory.opening.hint',
+          doneKey: 'inventory.opening.done_saved',
           parent: { input: 'variantId', entity: 'catalog.variant' },
-          bindings: { quantity: 'low_threshold' },
-          idOutput: 'variantId',
+          bindings: { quantity: 'on_hand_delta' },
+          idOutput: 'movementId',
         },
       },
     ],
