@@ -64,6 +64,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   ).toBeVisible();
   for (const key of [
     'catalog.module.summary',
+    'inventory.module.summary',
     'contacts.module.summary',
     'tasks.module.summary',
   ])
@@ -102,6 +103,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   ).toBeVisible();
   for (const key of [
     'catalog.module.label',
+    'inventory.module.label',
     'contacts.module.label',
     'tasks.module.label',
   ]) {
@@ -119,9 +121,11 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   await expect(
     row(vi['apps.draft.field_staff']).getByText(
       [
+        // Grants follow module registry order, not the kit's listing.
         'permissions.catalog.view',
         'permissions.contacts.view',
         'permissions.contacts.edit',
+        'permissions.inventory.view',
         'permissions.tasks.view',
         'permissions.tasks.edit',
       ]
@@ -132,6 +136,11 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   ).toBeVisible();
   await expect(
     row(vi['apps.draft.field_staff']).getByText(vi['permissions.catalog.edit']),
+  ).toHaveCount(0);
+  await expect(
+    row(vi['apps.draft.field_staff']).getByText(
+      vi['permissions.inventory.adjust'],
+    ),
   ).toHaveCount(0);
   await expectNoOverflow(page);
   await page.screenshot({
@@ -148,7 +157,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   ).toBeVisible();
   await expect(
     page.getByText(`✓ ${vi['apps.module.enabled']}`, { exact: true }),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
   // Only the installed kit remains on the screen.
   await expect(
     page.getByRole('heading', { name: vi['kits.starter.name'], exact: true }),
