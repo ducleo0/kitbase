@@ -1579,6 +1579,133 @@ select.record-input {
 .record-lines .record-input {
   font-size: var(--kb-text-md);
 }
+/* K01-S02 · Dòng giá trị (components/K01.md §8, ADR-026 §6.7): mỗi dòng một
+   fieldset viền, mỗi giá trị một hàng ô nhập + nút bỏ; giá trị đã lưu chỉ đọc */
+.record-values {
+  display: grid;
+  gap: var(--kb-space-4);
+  min-width: 0;
+}
+.record-value-line {
+  position: relative;
+  display: grid;
+  gap: var(--kb-space-3);
+  margin: 0;
+  padding: var(--kb-space-4);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-lg);
+  background: var(--kb-surface);
+  min-width: 0;
+}
+.record-value-legend {
+  float: left;
+  width: 100%;
+  padding: 0 calc(var(--kb-touch) + var(--kb-space-2)) 0 0;
+  min-height: var(--kb-touch);
+  display: flex;
+  align-items: center;
+  font-size: var(--kb-text-md);
+  font-weight: var(--kb-weight-semibold);
+  overflow-wrap: anywhere;
+}
+.record-value-line > .record-value-remove {
+  position: absolute;
+  top: var(--kb-space-4);
+  right: var(--kb-space-4);
+}
+.record-value-remove {
+  flex: none;
+  width: var(--kb-touch);
+  height: var(--kb-touch);
+}
+.record-value-label {
+  display: block;
+  margin-bottom: var(--kb-space-2);
+}
+.record-value-items {
+  display: grid;
+  gap: var(--kb-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.record-value-items li {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-2);
+  min-width: 0;
+}
+.record-value-items .record-input {
+  flex: 1;
+  min-height: var(--kb-touch);
+}
+.record-value-saved {
+  display: flex;
+  align-items: center;
+  border-color: transparent;
+  background: var(--kb-surface-2);
+}
+.record-value-saved:focus-visible {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: var(--kb-focus-offset);
+}
+.record-value-items [aria-invalid='true'] {
+  border-color: var(--kb-danger);
+}
+.record-value-hint {
+  min-height: calc(var(--kb-text-sm) * 1.5);
+  margin-top: var(--kb-space-1);
+}
+.record-value-hint p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kb-space-1);
+}
+.record-value-add {
+  min-height: var(--kb-touch);
+  color: var(--kb-primary);
+}
+.record-values-add .btn {
+  color: var(--kb-primary);
+}
+.record-preview {
+  display: grid;
+  gap: var(--kb-space-1);
+  padding: var(--kb-space-3) var(--kb-space-4);
+  border-radius: var(--kb-radius-md);
+  background: var(--kb-surface-2);
+  overflow-wrap: anywhere;
+}
+.record-preview[hidden] {
+  display: none;
+}
+.record-preview:focus {
+  outline: none;
+}
+.record-preview:focus-visible {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: var(--kb-focus-offset);
+}
+.record-preview p {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kb-space-2);
+  margin: 0;
+}
+.record-preview-more {
+  padding-left: calc(var(--kb-icon-md) + var(--kb-space-2));
+  color: var(--kb-text-muted);
+}
+.record-preview-error {
+  background: var(--kb-danger-soft);
+  color: var(--kb-danger);
+  font-weight: var(--kb-weight-medium);
+}
+.record-page-subtitle {
+  margin: 0;
+  color: var(--kb-text-muted);
+  overflow-wrap: anywhere;
+}
 @media (min-width: 768px) {
   .record-line-fields {
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));

@@ -719,10 +719,14 @@ it('searches accents, unordered terms and normalized phones without leaking keys
   expect(first.items[0]?.amount).toBe(93);
   expect(second.items[0]?.amount).toBe(91);
   expect((await read({ q: 'lan' }, required(workspaces[1]))).items).toEqual([]);
-  for (const q of ['x', '1', 'x'.repeat(101), 'nguyen a'])
+  // ADR-009 §5 (#241): one-letter words need a longer word next to them.
+  for (const q of ['x', '1', 'x'.repeat(101), 'a b'])
     expect(await run({ q })).toMatchObject({
       results: [{ ok: false, code: 'query.invalid_input' }],
     });
+  expect(await run({ q: 'nguyen a' })).toMatchObject({
+    results: [{ ok: true }],
+  });
   for (const [record] of logger.info.mock.calls as [
     Record<string, unknown>,
   ][]) {

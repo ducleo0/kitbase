@@ -379,6 +379,7 @@ function machineBreaks(before: Json, after: Json | undefined): boolean {
 function linesBreak(before: Json | undefined, after: Json | undefined) {
   if (before === undefined) return after !== undefined;
   if (!isObject(before) || !isObject(after)) return true;
+  if (before.entity === undefined) return valueLinesBreak(before, after);
   const target = (lines: JsonObject) =>
     without(lines, 'fields', 'bindings', 'max');
   if (!same(target(before), target(after))) return true;
@@ -389,6 +390,27 @@ function linesBreak(before: Json | undefined, after: Json | undefined) {
   )
     return true;
   return fieldsBreak(before, after);
+}
+
+/**
+ * ADR-026 §6.6 "Dòng giá trị": value lines keep input, query, `min` and every
+ * field; labels, hints and keys are copy; a new field and a larger `max` are
+ * additions. A field's type lives in the command input, compared there.
+ */
+function valueLinesBreak(before: JsonObject, after: JsonObject) {
+  const target = (lines: JsonObject) =>
+    without(lines, 'fields', 'max', 'labels', 'hints', 'keys');
+  if (!same(target(before), target(after))) return true;
+  if (
+    typeof before.max !== 'number' ||
+    typeof after.max !== 'number' ||
+    after.max < before.max
+  )
+    return true;
+  const fields = stringSet(before.fields),
+    nextFields = stringSet(after.fields);
+  if (!fields || !nextFields) return !same(before.fields, after.fields);
+  return [...fields].some((field) => !nextFields.has(field));
 }
 
 /** Fields keep their bindings; a new field comes with its own binding. */
@@ -434,6 +456,8 @@ function formBreaks(
       'bodyKey',
       'tone',
       'prefill',
+      // ADR-026 §6.7: where the button sits is display only.
+      'placement',
     );
   if (!same(target(before), target(after))) return true;
   // ADR-026 §6.6: adding `quote` or `availableWhen` is minor; changing or

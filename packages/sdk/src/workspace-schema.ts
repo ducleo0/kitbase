@@ -87,6 +87,8 @@ export const workspaceSchemaOutput = z.object({
               titleKey: z.string().optional(),
               bodyKey: z.string().optional(),
               tone: z.literal('danger').optional(),
+              // ADR-026 §6.7: never the primary action, kept in "…".
+              placement: z.literal('menu').optional(),
               prefill: z.record(z.string(), z.string()).optional(),
               idInput: z.string().optional(),
               idOutput: z.string(),
@@ -127,6 +129,35 @@ export const workspaceSchemaOutput = z.object({
                   min: z.number().int().nonnegative(),
                   max: z.number().int().positive(),
                   fields: z.array(formField),
+                })
+                .optional(),
+              // ADR-026 §6.7: lines without a child table; first data from
+              // `query`, a `text_list` field holds one value per row.
+              valueLines: z
+                .object({
+                  input: z.string(),
+                  query: z.string(),
+                  min: z.number().int().nonnegative(),
+                  max: z.number().int().positive(),
+                  fields: z.array(
+                    z.object({
+                      input: z.string(),
+                      kind: z.enum(['text', 'text_list']),
+                      labelKey: z.string(),
+                      hintKey: z.string().optional(),
+                      required: z.boolean(),
+                      maxLength: z.number().int().positive().optional(),
+                    }),
+                  ),
+                  keys: z.object({
+                    line: z.string(),
+                    add: z.string(),
+                    remove: z.string(),
+                    value: z.string().optional(),
+                    addValue: z.string().optional(),
+                    removeValue: z.string().optional(),
+                    savedHint: z.string().optional(),
+                  }),
                 })
                 .optional(),
               // ADR-026 §6.2: only when the actor may run the quote query.

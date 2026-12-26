@@ -10,6 +10,7 @@ import type { ModuleManifest } from '../../sdk/src/module.js';
 import {
   adminFormFields,
   adminFormLineFields,
+  adminValueLineFields,
   adminQuoteColumns,
   adminQuoteInputs,
   type AdminFormField,
@@ -83,7 +84,13 @@ function documentFormMetadata(
   allowed: (permission: string) => boolean,
 ) {
   const form = view.form;
-  const lines = form?.lines;
+  const declared = form?.lines;
+  const lines =
+    declared?.entity !== undefined
+      ? { ...declared, entity: declared.entity }
+      : undefined;
+  const valueLines =
+    declared && declared.entity === undefined ? declared : undefined;
   const lineTable = lines
     ? module.tables[lines.entity.split('.')[1] ?? '']
     : undefined;
@@ -102,14 +109,38 @@ function documentFormMetadata(
             entity: lines.entity,
             labelKey: lineTable.labelKey,
             query: lines.query,
-            parentColumn: lines.parentColumn,
-            lineIdInput: lines.lineIdInput,
+            parentColumn: lines.parentColumn ?? '',
+            lineIdInput: lines.lineIdInput ?? '',
             min: lines.min,
             max: lines.max,
             fields: labelledFields(
               lines.entity,
               adminFormLineFields(view, lineTable.columns, command),
             ),
+          },
+        }
+      : {}),
+    ...(valueLines
+      ? {
+          valueLines: {
+            input: valueLines.input,
+            query: valueLines.query,
+            min: valueLines.min,
+            max: valueLines.max,
+            fields: adminValueLineFields(view, command),
+            keys: {
+              line: valueLines.keys?.line ?? '',
+              add: valueLines.keys?.add ?? '',
+              remove: valueLines.keys?.remove ?? '',
+              ...Object.fromEntries(
+                (
+                  ['value', 'addValue', 'removeValue', 'savedHint'] as const
+                ).flatMap((key) => {
+                  const value = valueLines.keys?.[key];
+                  return value === undefined ? [] : [[key, value]];
+                }),
+              ),
+            },
           },
         }
       : {}),
@@ -145,9 +176,10 @@ function viewVisible(
         (command) =>
           command.name === view.command && allowed(command.permission),
       )) &&
-    // An edit form with lines loads them with the line query.
-    (view.form?.mode !== 'edit' ||
-      !view.form.lines ||
+    // An edit form with lines, and value lines (ADR-026 §6.7), load them
+    // with the line query.
+    ((view.form?.mode !== 'edit' && view.form?.lines?.entity !== undefined) ||
+      !view.form?.lines ||
       module.queries.some(
         (query) =>
           query.name === view.form?.lines?.query && allowed(query.permission),
@@ -394,6 +426,9 @@ export function workspaceSchema(
                     : {}),
                   ...(view.form.bodyKey ? { bodyKey: view.form.bodyKey } : {}),
                   ...(view.form.tone ? { tone: view.form.tone } : {}),
+                  ...(view.form.placement
+                    ? { placement: view.form.placement }
+                    : {}),
                   ...(view.form.prefill
                     ? { prefill: { ...view.form.prefill } }
                     : {}),

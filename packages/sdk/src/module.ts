@@ -17,6 +17,7 @@ import {
   adminFormProblems,
   adminLinesLimit,
   adminLinesProblems,
+  adminValueLinesProblems,
   adminDialogProblems,
   adminQuoteProblems,
   isAdminFieldKind,
@@ -204,16 +205,32 @@ const view = z.strictObject({
       bindings: z.record(inputName, id),
       idInput: inputName.optional(),
       idOutput: inputName,
-      // ADR-026 §6.1: child lines edited in the same form.
+      // ADR-026 §6.7: action form never primary, kept in the "…" menu.
+      placement: z.literal('menu').optional(),
+      // ADR-026 §6.1: child lines edited in the same form. Without `entity`
+      // they are value lines (§6.7): no child table, first data from `query`.
       lines: z
         .strictObject({
           input: inputName,
-          entity: name,
-          parentColumn: id,
+          entity: name.optional(),
+          parentColumn: id.optional(),
           query: name,
-          lineIdInput: inputName,
-          fields: z.array(inputName).min(1),
-          bindings: z.record(inputName, id),
+          lineIdInput: inputName.optional(),
+          fields: z.array(inputName),
+          bindings: z.record(inputName, id).optional(),
+          labels: z.record(inputName, text).optional(),
+          hints: z.record(inputName, text).optional(),
+          keys: z
+            .strictObject({
+              line: text.optional(),
+              add: text.optional(),
+              remove: text.optional(),
+              value: text.optional(),
+              addValue: text.optional(),
+              removeValue: text.optional(),
+              savedHint: text.optional(),
+            })
+            .optional(),
           min: z.number().int().min(0),
           max: z.number().int().min(1).max(adminLinesLimit),
         })
@@ -887,12 +904,21 @@ export function validateModuleManifest(
         }))
           fail(path, detail);
         const lines = v.form.lines;
-        if (lines) {
-          tableRef(`${adminFormPath(v)}.lines.entity`, lines.entity);
+        const lineEntity = lines?.entity;
+        if (lines && lineEntity === undefined)
+          // ADR-026 §6.7: value lines, first data from a query of the module.
+          for (const [path, detail] of adminValueLinesProblems(
+            v,
+            command,
+            queries.get(lines.query),
+          ))
+            fail(path, detail);
+        else if (lines && lineEntity !== undefined) {
+          tableRef(`${adminFormPath(v)}.lines.entity`, lineEntity);
           const lineCollection = queries.get(lines.query)?.collection;
           for (const [path, detail] of adminLinesProblems(v, command, {
             columns:
-              manifest.tables[lines.entity.slice(manifest.id.length + 1)]
+              manifest.tables[lineEntity.slice(manifest.id.length + 1)]
                 ?.columns,
             query: lineCollection
               ? {
@@ -910,10 +936,11 @@ export function validateModuleManifest(
           v.form.quote ? queries.get(v.form.quote) : undefined,
           {
             form: displayedTable?.columns ?? {},
-            lines: lines
-              ? manifest.tables[lines.entity.slice(manifest.id.length + 1)]
-                  ?.columns
-              : undefined,
+            lines:
+              lineEntity !== undefined
+                ? manifest.tables[lineEntity.slice(manifest.id.length + 1)]
+                    ?.columns
+                : undefined,
           },
         ))
           fail(path, detail);

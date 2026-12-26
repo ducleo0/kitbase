@@ -1,6 +1,6 @@
 ---
 name: ds-implement
-description: Hiện thực story với DeepSeek V4.1 Flash (OpenCode) làm Dev chính. Claude chia story thành phiếu task nhỏ, giao DeepSeek, soát diff, push/PR; QA bằng Codex, Codex không chạy được thì Sonnet.
+description: Hiện thực story với DeepSeek V4.1 Flash (OpenCode) làm Dev chính. Claude chia story thành phiếu task nhỏ, giao DeepSeek, soát diff, push/PR; QA bằng DeepSeek qua OpenCode (agent kb-qa), không chạy được thì Sonnet.
 argument-hint: <mã story hoặc số issue>
 disable-model-invocation: true
 ---
@@ -12,8 +12,8 @@ Chat chính (Claude Code, chạy trong VS Code hoặc app) là **điều phối 
 | Vai | Ai | Chạy bằng |
 |---|---|---|
 | Điều phối, chia task, soát diff, push, PR, báo cáo | Claude chat chính (Sonnet; story core hoặc khó chia dùng Opus) | Claude Code |
-| Dev | DeepSeek V4.1 Flash (`deepseek/deepseek-flash`) | `scripts/ds-run.sh` → `opencode run --agent kb-dev` |
-| QA lần 1 | Codex (`qa-lite`: Luna medium, `qa`: Sol medium) | `scripts/codex-review.sh` |
+| Dev | DeepSeek V4.1 Flash, mặc định `opencode/deepseek-v4.1-flash-free` (bản miễn phí của tài khoản OpenCode); đổi bằng biến `KB_OC_MODEL`, ví dụ `opencode-go/deepseek-v4.1-flash` khi có gói Go hoặc `opencode/deepseek-v4-pro` khi có số dư | `scripts/ds-run.sh` → `opencode run --agent kb-dev` |
+| QA lần 1 | DeepSeek V4.1 Flash, agent `kb-qa` (story core thêm `--variant high`), phiên riêng, không dùng chung phiên Dev | `scripts/ds-review.sh` → `opencode run --agent kb-qa` |
 | QA dự phòng | Claude Sonnet | Agent `qa-lite` (routine) hoặc `qa` với `model: sonnet` (core) |
 
 Cổng duyệt, vùng ghi, luật kiến trúc và định nghĩa xong vẫn theo `CLAUDE.md`. Thứ tự Dev → CI xanh → QA của `.claude/skills/orchestrate/SKILL.md` mục 5 vẫn áp dụng.
@@ -88,16 +88,16 @@ Story: <mã> · issue #<số> · Gói story: <đường dẫn pack>
 
 Hết task: Claude (không phải DeepSeek) push nhánh và mở PR theo `/implement` bước 5: mô tả tiếng Việt, tiêu chí → bằng chứng, lệnh chạy thử cho người dùng, ghi "Dev: DeepSeek V4.1 Flash qua OpenCode, điều phối Claude". Chờ CI một lần bằng `pnpm ci:result` (orchestrate mục 5). CI đỏ: tạo phiếu sửa từ đoạn lỗi, giao DeepSeek, quay lại bước 4.
 
-## 6. QA: Codex trước, Sonnet dự phòng
+## 6. QA: DeepSeek (kb-qa) trước, Sonnet dự phòng
 
 Chỉ khi CI đầy đủ xanh trên SHA cuối.
 
 1. Chọn vai: `qa-lite` cho routine không đụng phần nhạy cảm; còn lại `qa`.
-2. Chạy nền: `scripts/codex-review.sh <worktree> <qa|qa-lite> <mã> <số PR> <sha> <đường dẫn bằng chứng CI>`.
+2. Worktree phải đang ở đúng SHA của PR. Chạy nền: `scripts/ds-review.sh <worktree> <qa|qa-lite> <mã> <số PR> <sha> <đường dẫn bằng chứng CI>`; story core thêm `--variant high` ở cuối.
 3. Exit `0`: đọc dòng đầu báo cáo, đăng báo cáo lên PR bằng `gh pr comment <số> --repo ducleo0/kitbase --body-file <báo cáo>`.
-4. Exit `75` (Codex không có, hết hạn mức, lỗi đăng nhập, không ra báo cáo): gọi agent Claude `qa-lite` (routine) hoặc `qa` với `model: "sonnet"` (core) theo mẫu lời giao ở orchestrate mục 4. Ghi trong PR là QA dự phòng và lý do.
-5. QA FAIL: mỗi lỗi thành một phiếu sửa cho DeepSeek (bước 3–5), rồi gửi SHA mới cho **cùng** người QA: Codex thì chạy lại `codex-review.sh` với SHA mới và ghi "SHA đã review trước: <sha>" trong tham số CI; Sonnet thì `SendMessage` cho agent cũ. Sau 2 vòng FAIL cùng lỗi: dừng, báo người dùng.
+4. Exit `75` (OpenCode/DeepSeek không có, hết số dư, lỗi đăng nhập, không ra báo cáo): gọi agent Claude `qa-lite` (routine) hoặc `qa` với `model: "sonnet"` (core) theo mẫu lời giao ở orchestrate mục 4. Ghi trong PR là QA dự phòng và lý do.
+5. QA FAIL: mỗi lỗi thành một phiếu sửa cho DeepSeek (bước 3–5), rồi gửi SHA mới cho **cùng** người QA: DeepSeek thì chạy lại `ds-review.sh` với SHA mới và ghi "SHA đã review trước: <sha>" trong tham số CI; Sonnet thì `SendMessage` cho agent cũ. Sau 2 vòng FAIL cùng lỗi: dừng, báo người dùng.
 
 ## 7. Bàn giao
 
-PASS: issue sang `status:needs-approval`, báo người dùng ≤10 dòng: PR, SHA, CI, QA (Codex hay Sonnet), lệnh test trên máy. Merge chỉ khi người dùng nói "merge".
+PASS: issue sang `status:needs-approval`, báo người dùng ≤10 dòng: PR, SHA, CI, QA (DeepSeek hay Sonnet), lệnh test trên máy. Merge chỉ khi người dùng nói "merge".

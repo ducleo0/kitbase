@@ -65,7 +65,7 @@ export function RecordDetail({
   parents?: readonly View[] | undefined;
   /** A form saved: the toast text and run to undo. */
   onActed?: ((done: { runId: string; text: string }) => void) | undefined;
-  /** A parent form with lines opens as a page (components/K01 §1). */
+  /** A parent or action form with lines opens as a page (components/K01 §1, §8). */
   onAddPage?:
     | ((
         form: View,
@@ -249,7 +249,12 @@ export function RecordDetail({
     adminLabel(action.view.form?.labelKey);
   function start(action: DetailAction) {
     setMenuOpen(false);
-    if (action.view.form?.lines && action.view.formMode === 'create')
+    // ADR-026 §6.3, §6.7: a parent or action form with lines is a page.
+    const form = action.view.form;
+    if (
+      (form?.lines || form?.valueLines) &&
+      (action.view.formMode === 'create' || action.view.formMode === 'action')
+    )
       onAddPage?.(
         action.view,
         record

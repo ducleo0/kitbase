@@ -12,6 +12,18 @@
 - Lô hoàn tác chạy READ COMMITTED như mọi lô (ADR-002 §3, §8), bỏ `SERIALIZABLE` có từ #51; vòng chạy lại 40P01/55P03/40001 giữ nguyên. Nhờ vậy liên kết Relation commit trong lúc hoàn tác chờ khoá vẫn chặn được xoá đích (ADR-025 §3.4).
 - Không đổi sự kiện. `tasks.revert_task_creation` gọi `ctx.references` (module `tasks` 4.7.0).
 
+## K01-S02 · dòng giá trị trên admin tự sinh
+
+- `platform.get_workspace_schema`: form có dòng giá trị (ADR-026 §6.7) trả `form.valueLines` thay cho `form.lines`; form `action` khai `placement` trả `form.placement`. View form có dòng giá trị chỉ hiện khi actor chạy được truy vấn dữ liệu đầu (như form sửa có dòng bảng).
+- `contract-check` (ADR-026 §6.6 hàng "Dòng giá trị"): thêm form có dòng giá trị với `key` mới, thêm ô, đổi `labels`/`hints`/`keys`, thêm hoặc bỏ `placement`, tăng `max` là minor; bỏ hoặc đổi `lines.input`, `lines.query`, bỏ ô, giảm `max` là major. Đổi kiểu ô (`text` ↔ `text_list`) nằm ở schema input của lệnh, so như lệnh. Đổi `min` của dòng (cả dòng bảng và dòng giá trị) vẫn tính là major, chặt hơn §6.6 (bảng không liệt kê `min`); giữ như vậy cho tới khi ADR nói rõ.
+- `formCopyProblems`: khoá `labels`, `hints`, `keys` của dòng giá trị phải có trong `copy/vi.md`; chỗ trống chỉ `{n}` ở `keys.line`, `keys.remove`, `keys.value`, chỉ `{value}` ở `keys.removeValue`, các khoá khác không chỗ trống.
+- Admin: form `action` có dòng (bảng hoặc giá trị) mở thành trang `<id>/act/<key>`, tiêu đề `labelKey` kèm dòng phụ tên bản ghi, nút chính là `labelKey`, lưu xong về trang chi tiết với toast chung kèm Hoàn tác. Khối dòng giá trị theo `components/K01.md` §8 (gõ hoặc dán dấu phẩy tách dòng, Enter, giá trị đã lưu chỉ đọc và chỉ bỏ được, focus sau khi bỏ). `quote` gọi khi mở và sau mỗi thay đổi; `notices` hiện trong khối xem trước (chỉ khoá của module sở hữu form có trong bảng chữ); `issues` tới từng giá trị (`<input>.<i>.<ô>.<k>`) theo mảng đã gửi. Lời từ chối không gắn dòng thay chỗ khối xem trước, nhận focus. `placement: 'menu'` không bao giờ là nút chính, nằm trong "…" trước nhóm `tone: 'danger'`.
+- `packages/ui`: `Button` nhận `ref`; `LineIcon` thêm `info`.
+
+## K01-S02 · tìm với từ 1 ký tự
+
+- Tìm `q` của truy vấn collection (ADR-009 §5, làm rõ #241): từ 1 ký tự được nhận khi câu tìm có ít nhất một từ từ 2 ký tự, và khớp ở đầu một từ (đầu chuỗi hoặc sau ký tự không phải chữ, số) trên chuỗi đã gập dấu; ký tự đặc biệt của regex khớp như chữ thường. `m`, `a b` vẫn `query.invalid_input`. Câu tìm hợp lệ trước đây giữ kết quả cũ; nhánh SĐT không đổi. Không đổi manifest, `search_text`, index hay migration.
+
 ## C16-S05a · id của trường trong metadata và truy vấn danh sách trường
 
 - `platform.get_workspace_schema`: mỗi phần tử `modules[].customFields[entity]` thêm `id` (uuid của `platform.custom_field`, là `fieldId` của bốn lệnh quản lý trường), cùng điều kiện hiện như các khoá khác (ai đọc được danh sách thực thể, kể cả Nhân viên). Chỉ thêm; vì `id` vào phần chiếu metadata nên `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp (admin và agent tải lại metadata một lần). Sau đó `schemaHash` vẫn chỉ đổi khi định nghĩa đổi. Theo "Làm rõ" 25/12/2026 ở đầu ADR-021 (#269).

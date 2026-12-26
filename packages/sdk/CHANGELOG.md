@@ -7,6 +7,14 @@
 - Query: `customRelationRef` (`{ id, title, hidden, missing? }`, `title` mang `pii`) và `customRelationRefs` (một ref hoặc mảng). Danh sách trên bảng khai `custom` nhận thêm `refs['custom.<key>']`.
 - `workspaceSchemaOutput`: `modules[].relationTargets?: { entity, labelKey }[]` (ADR-025 §3.2, làm rõ 25/12/2026): bảng khai `relationTarget` của module đang bật, nhãn là `TableMeta.labelKey`. Cộng thêm; có cho mọi người đọc được metadata, vào `schemaHash` (workspace có module `contacts` hoặc `tasks` đổi `schemaHash` một lần khi nâng cấp).
 
+## K01-S02 · dòng giá trị, ô `text_list`, `quote.notices`, `placement`
+
+- Khối `form.lines` (manifest 1.4, ADR-026 §6.7, `module-manifest.md` §3.8): không khai `entity` là **dòng giá trị**, không có bảng con. `entity`, `parentColumn`, `lineIdInput`, `bindings` thành tuỳ chọn trong schema; dòng bảng (có `entity`) vẫn bắt buộc ba khoá còn lại (`<lines>.<khoá>: required`) và không nhận `labels`, `hints`, `keys` (`not allowed on table lines`). Dòng giá trị nhận `labels` (đủ mọi ô), `hints`, `keys { line, add, remove, value?, addValue?, removeValue?, savedHint? }`; `query` là truy vấn không phải danh sách của module, cùng khoá quyền với view, input có `idInput`, output có `[input]` cùng hình. Ô là `text` (chuỗi trơn) hoặc tối đa một `text_list` (mảng chuỗi trơn).
+- Validator `adminValueLinesProblems` theo bảng §3.8; `valueFieldKind`, `adminValueLineFields`, `isValueLines` dùng chung cho nền tảng. Form `action` có dòng giá trị được `fields: []` (`form requires fields` bỏ qua cho dòng giá trị). `lines.fields` rỗng nay báo `<lines>.fields: required` từ validator thay vì lỗi schema.
+- `form.placement: 'menu'` (chỉ form `action`, không cùng `tone`): `requires action form` / `not with tone`.
+- `quote`: luật input có `idInput` nay áp cho cả form `action` (không chỉ `edit`); output nhận `notices?: { key, params? }[]` (sai hình: `output notices must be { key, params? }[]`); dòng giá trị không có cột dòng nên mọi khoá ở `lines[].values`/`defaults` của output bị từ chối như cũ.
+- `workspaceSchemaOutput`: `form.placement`; `form.valueLines { input, query, min, max, fields: [{ input, kind: 'text' | 'text_list', labelKey, hintKey?, required, maxLength? }], keys }`. Form có dòng bảng giữ `form.lines` như cũ.
+
 ## C16-S05a · id của trường tự thêm và danh sách trường
 
 - `customFieldMetadata` thêm `id` (uuid, bắt buộc): `fieldId` mà `platform.update_custom_field`, `archive_custom_field`, `restore_custom_field` nhận. Cộng thêm vào `workspaceSchemaOutput`; `schemaHash` của workspace có trường tự thêm đổi một lần khi nâng cấp.
