@@ -3,6 +3,7 @@ import {
   defineQuery,
   type CommandContext,
 } from '@kitbase/sdk';
+import { sql } from 'kysely';
 import {
   catalogPermissions,
   catalogQueryNames,
@@ -10,6 +11,8 @@ import {
   getProductOptionsOutput,
   quoteProductOptionsInput,
   quoteProductOptionsOutput,
+  resolveVariantsInput,
+  resolveVariantsOutput,
 } from './contract.js';
 import type { DB } from './database.js';
 import { characterCount, NAME_MAX, normalizeText } from './fields.js';
@@ -176,5 +179,51 @@ export const quoteProductOptions = defineQuery({
           notices: [],
         };
     return { values: {}, lines: [], issues, notices };
+  },
+});
+
+/**
+ * ADR-026 §2.6: the read contract of `inventory` for a variant: sale status of
+ * the product and variant together, stock flags, and the copied display name,
+ * SKU and barcode. No price or cost; missing, foreign or removed ids are
+ * simply not returned. One statement for the whole batch, under RLS.
+ */
+export const resolveVariants = defineQuery({
+  name: catalogQueryNames.resolveVariants,
+  permission: catalogPermissions.view,
+  input: resolveVariantsInput,
+  output: resolveVariantsOutput,
+  async handler(ctx: ReadContext, input) {
+    const result = await sql<{
+      id: string;
+      productId: string;
+      status: 'active' | 'stopped';
+      trackStock: boolean;
+      allowBackorder: boolean;
+      displayName: string;
+      sku: string | null;
+      barcode: string | null;
+    }>`
+      select
+        v.id,
+        v.product_id as "productId",
+        case
+          when p.status = 'selling' and v.status = 'selling' then 'active'
+          else 'stopped'
+        end as status,
+        v.track_stock as "trackStock",
+        v.allow_backorder as "allowBackorder",
+        -- Rows created before K01-S02 have no name yet; the product name.
+        coalesce(v.name, p.name) as "displayName",
+        v.sku,
+        v.barcode
+      from catalog.variant v
+      join catalog.product p
+        on p.workspace_id = v.workspace_id and p.id = v.product_id
+      where v.workspace_id = ${ctx.workspaceId}
+        and v.id in (${sql.join(input.ids)})
+      order by v.id
+    `.execute(ctx.db);
+    return { items: result.rows };
   },
 });

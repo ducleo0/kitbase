@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng module Sản phẩm
 
+## 1.2.0 · K01-S04
+
+- Truy vấn công khai `catalog.resolve_variants` (ADR-026 §2.6, quyền `catalog.view_products`): input `{ ids }` (1–100, không trùng), output `{ items: [{ id, productId, status, trackStock, allowBackorder, displayName, sku, barcode }] }` để Kho chép biến thể. `status` là `active` khi cả sản phẩm và biến thể đang bán, còn lại `stopped`; không trả giá, giá vốn. Id không có, khác workspace hoặc đã xoá không có trong `items`.
+
 ## 1.1.0 · K01-S02
 
 - Migration `1002_catalog_variants.sql`, chỉ thêm cột và bảng; dòng có sẵn giữ một biến thể ẩn, `position` 1, Đang bán, không có giá trị thuộc tính.

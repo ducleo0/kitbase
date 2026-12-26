@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import {
   getProductOptions,
   quoteProductOptions,
+  resolveVariants,
   searchCategories,
   searchProducts,
   searchProductsWithCost,
@@ -225,7 +226,7 @@ const aggregateEvents = (
 
 export const catalogManifest = defineModule({
   id: 'catalog',
-  version: '1.1.0',
+  version: '1.2.0',
   labelKey: 'catalog.module.label',
   dependsOn: {},
   permissions: [
@@ -396,6 +397,7 @@ export const catalogManifest = defineModule({
     searchVariants,
     getProductOptions,
     quoteProductOptions,
+    resolveVariants,
   ],
   events: [
     ...aggregateEvents(categoryAggregateType, [
