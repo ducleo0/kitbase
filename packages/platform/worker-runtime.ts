@@ -23,7 +23,11 @@ import {
 } from './identity/invitation-delivery.js';
 import { smtpMailer, type Mailer } from './mail/index.js';
 import { smtpConfig } from './mail/config.js';
-import { checkOutboxLag, cleanupInfrastructure } from './events/maintenance.js';
+import {
+  checkCustomScale,
+  checkOutboxLag,
+  cleanupInfrastructure,
+} from './events/maintenance.js';
 import { loadWorkerConfig } from './config.js';
 export { PermanentJobError } from './events/errors.js';
 export { EnvironmentError, exitOnEnvironmentError } from './env.js';
@@ -162,6 +166,7 @@ export async function startWorkerRuntime(
     'dlq.internal',
     'dlq.external',
     'platform.cleanup',
+    'platform.custom_scale',
     'platform.outbox_lag',
     '__pgboss__send-it',
     ...(options.handlers ?? []).map(({ queue }) => queue),
@@ -194,18 +199,21 @@ export async function startWorkerRuntime(
     await system.close();
     throw new Error('Subscriber workers require an app database URL');
   }
-  const tenancy =
-    subscribers.length && options.appDatabaseUrl
-      ? await createTenancy({
-          appUrl: options.appDatabaseUrl,
-          sysUrl: options.databaseUrl,
-          registrySnapshots: registry.snapshots(),
-          logger,
-        })
-      : undefined;
+  const tenancy = options.appDatabaseUrl
+    ? await createTenancy({
+        appUrl: options.appDatabaseUrl,
+        sysUrl: options.databaseUrl,
+        registrySnapshots: registry.snapshots(),
+        logger,
+      })
+    : undefined;
   const bus = tenancy ? createSubscriberBus(tenancy, registry) : undefined;
   const handlers = [
     { queue: 'platform.cleanup', handler: () => cleanupInfrastructure(system) },
+    {
+      queue: 'platform.custom_scale',
+      handler: () => checkCustomScale(tenancy ?? system, registry, logger),
+    },
     {
       queue: 'platform.outbox_lag',
       handler: () => checkOutboxLag(system, logger),
@@ -325,6 +333,12 @@ export async function startWorkerRuntime(
   await boss.schedule(
     'platform.cleanup',
     '0 20 * * *',
+    {},
+    { tz: 'UTC', missed: 'skip', ...retryPolicies.internal },
+  );
+  await boss.schedule(
+    'platform.custom_scale',
+    '30 20 * * *',
     {},
     { tz: 'UTC', missed: 'skip', ...retryPolicies.internal },
   );
