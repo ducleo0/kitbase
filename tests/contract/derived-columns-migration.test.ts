@@ -60,7 +60,7 @@ beforeAll(async () => {
     url.password = `${name}_test`;
     return url.toString();
   };
-  // Runs every platform migration, 0026_append_only included, so the
+  // Runs every platform migration, 0027_append_only included, so the
   // `platform.reject_row_change()` guard and the roles exist.
   await migrateDatabase({
     adminUrl,

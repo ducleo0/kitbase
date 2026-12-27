@@ -191,16 +191,29 @@ it('starts two restricted runtimes with UTC skip schedules and internal retries'
       }),
     );
     const schedules = await first.boss.getSchedules();
-    expect(
-      schedules.filter((s) => s.name.startsWith('platform.')),
-    ).toHaveLength(2);
-    for (const schedule of schedules.filter((s) =>
+    const platformSchedules = schedules.filter((s) =>
       s.name.startsWith('platform.'),
-    )) {
+    );
+    expect(platformSchedules.map((s) => s.name).sort()).toEqual([
+      'platform.cleanup',
+      'platform.custom_scale',
+      'platform.outbox_lag',
+    ]);
+    for (const schedule of platformSchedules) {
       expect(schedule.timezone).toBe('UTC');
       expect(schedule.options).toMatchObject({ missed: 'skip', retryLimit: 5 });
     }
     expect((await first.boss.getQueue('platform.cleanup'))?.retryLimit).toBe(5);
+    expect(
+      (await first.boss.getQueue('platform.custom_scale'))?.retryLimit,
+    ).toBe(5);
+    expect(
+      (
+        await sql<{ cron: string; timezone: string; missed: string }>`
+          select cron, timezone, options->>'missed' as missed
+          from pgboss.schedule where name='platform.custom_scale'`.execute(db)
+      ).rows,
+    ).toEqual([{ cron: '30 20 * * *', timezone: 'UTC', missed: 'skip' }]);
     expect(runtimes.every((r) => r.isReady())).toBe(true);
     // Accelerate only the cron expression; both production schedulers contend
     // for the same occurrence and pg-boss singleton slot on a real database.

@@ -2,8 +2,14 @@
 
 ## K01-S04 · cột sinh và trigger append-only cho kho
 
-- Migration `0026_append_only.sql`: hàm `platform.reject_row_change()` (`BEFORE UPDATE OR DELETE`, vai `kitbase_app` thì `RAISE EXCEPTION 'append_only'` mã `42501`, vai khác trả `OLD`/`NEW`; migration và mọi vai khác không bị chặn).
+- Migration `0027_append_only.sql`: hàm `platform.reject_row_change()` (`BEFORE UPDATE OR DELETE`, vai `kitbase_app` thì `RAISE EXCEPTION 'append_only'` mã `42501`, vai khác trả `OLD`/`NEW`; migration và mọi vai khác không bị chặn).
 - Kiểm migration module nhận thêm ba mẫu đóng (ADR-026 §2.1): cột int sinh là hiệu hai cột int cùng bảng (`a - b`), cột enum text sinh theo ngưỡng (`CASE WHEN <int> <= <int32/col> THEN '<thành viên>' … ELSE … END`, 1–5 nhánh, `<=`/`<`), và trigger `CREATE TRIGGER … BEFORE UPDATE OR DELETE ON <owner>.<table> FOR EACH ROW EXECUTE FUNCTION platform.reject_row_change()` chỉ trên bảng đã khai. Mọi mẫu cũ giữ nguyên hành vi.
+
+## #327 · Việc theo lịch `platform.custom_scale`
+
+- `platform.custom_scale` (ADR-017 §6, ADR-021 làm rõ 27/12/2026): hằng ngày 20:30 UTC (03:30 giờ Việt Nam, sau `platform.cleanup`), `missed: skip`, không chạy bù. Với mỗi bảng khai `custom` trong registry của bản build: đọc `pg_class.reltuples` (ước lượng tổng dòng mọi workspace); ước lượng từ 0 tới dưới 200.000 thì bỏ qua bảng; chưa có ước lượng (`-1`) hoặc từ 200.000 trở lên thì lấy các workspace đã cài module của bảng từ `platform.module_install` (`kitbase_sys`) rồi với từng workspace đếm có chặn trên `LIMIT 200001` trong `withWorkspace` (vai `kitbase_app`, RLS bật).
+- Có workspace đạt 200.001 dòng → mở hoặc giữ `ops_alert` key `custom.scale:<module>.<bảng>`, kind `custom.scale`, `details` `{ workspaces, threshold: 200000 }` (số workspace vượt ngưỡng). Log một dòng mức `warn` khi mở/đóng, với `alert: 'custom.scale'`, `module`, `table`, số đếm và ngưỡng; không tên workspace, trường hay giá trị dữ liệu. Không còn workspace vượt → đóng cảnh báo, log một lần; không nhắc lại theo giờ.
+- Migration `0026_custom_scale_queue.sql` thêm queue `platform.custom_scale` (cùng retry của `internal`). Không thêm bảng, quyền, lệnh, sự kiện, truy vấn hay manifest.
 
 ## C14-S04 · migrate plan (chỉ đọc) và migrate list
 
