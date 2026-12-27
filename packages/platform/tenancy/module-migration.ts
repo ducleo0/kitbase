@@ -170,28 +170,93 @@ export function validateModuleMigration(
     // Names, enum members, offsets and epoch belong to the module (ADR-018 §7–8).
     // No general SQL expression/function parser or module-specific names here.
     if (statement[8] === 'integer' && statement[9] === 'generated') {
+      // Two approved integer generated forms (ADR-026 §2.1). The ADR-018 §7–8
+      // CASE-plus-calendar-delta form wraps the whole expression in a second
+      // parenthesis; the derived difference form is `(a - b)`.
+      if (statement[13] === '(') {
+        let at = 0;
+        const take = (...expected: string[]): void => {
+          for (const token of expected)
+            if (statement[at++] !== token)
+              fail('unsupported generated integer expression');
+        };
+        const name = (): string => {
+          const value = identifier(statement[at++]);
+          if (!value)
+            return fail('generated integer requires a column identifier');
+          return value;
+        };
+        const literal = (): string => {
+          const value = statement[at++];
+          if (!value || !/^'(?:''|[^'])*'$/.test(value))
+            return fail('generated integer requires a string literal');
+          return value.slice(1, -1).replaceAll("''", "'");
+        };
+        const integer = (): void => {
+          const value = statement[at++];
+          if (!value || !/^[0-9]+$/.test(value) || Number(value) > 2147483647)
+            fail('generated integer requires an int32 literal');
+        };
+        take('alter', 'table');
+        const owner = name();
+        take('.');
+        const table = name();
+        take('add', 'column');
+        const target = name();
+        take('integer', 'generated', 'always', 'as', '(', '(', 'case', 'when');
+        const enumColumn = name();
+        take('in', '(');
+        const members = [literal()];
+        while (statement[at] === ',') {
+          take(',');
+          members.push(literal());
+        }
+        take(')', 'then');
+        integer();
+        take('else');
+        integer();
+        take('end', ')', '+', 'coalesce', '(');
+        const dateColumn = name();
+        take('-', 'date');
+        if (!z.iso.date().safeParse(literal()).success)
+          fail('generated integer requires an ISO calendar date literal');
+        take(',');
+        integer();
+        take(')', ')', 'stored');
+        if (at !== statement.length)
+          fail('unexpected tokens after generated integer expression');
+        if (owner !== manifest.id)
+          fail('generated column outside owned schema');
+        const columns = Object.hasOwn(manifest.tables ?? {}, table)
+          ? manifest.tables?.[table]?.columns
+          : undefined;
+        const column = (key: string) =>
+          columns && Object.hasOwn(columns, key) ? columns[key] : undefined;
+        if (column(target)?.kind !== 'int' || !column(target)?.readOnly)
+          fail('generated integer target must be a declared read-only int');
+        const source = column(enumColumn);
+        if (
+          source?.kind !== 'enum' ||
+          !members.every((member) => source.enumValues?.includes(member))
+        )
+          fail('generated integer CASE requires declared enum members');
+        if (column(dateColumn)?.kind !== 'date')
+          fail('generated integer delta requires a declared date column');
+        continue;
+      }
+      // Derived difference (ADR-026 §2.1): `available = on_hand - reserved`.
+      // Closed grammar: two declared int columns of the same owned table.
       let at = 0;
       const take = (...expected: string[]): void => {
         for (const token of expected)
           if (statement[at++] !== token)
-            fail('unsupported generated integer expression');
+            fail('unsupported generated difference expression');
       };
       const name = (): string => {
         const value = identifier(statement[at++]);
         if (!value)
-          return fail('generated integer requires a column identifier');
+          return fail('generated difference requires a column identifier');
         return value;
-      };
-      const literal = (): string => {
-        const value = statement[at++];
-        if (!value || !/^'(?:''|[^'])*'$/.test(value))
-          return fail('generated integer requires a string literal');
-        return value.slice(1, -1).replaceAll("''", "'");
-      };
-      const integer = (): void => {
-        const value = statement[at++];
-        if (!value || !/^[0-9]+$/.test(value) || Number(value) > 2147483647)
-          fail('generated integer requires an int32 literal');
       };
       take('alter', 'table');
       const owner = name();
@@ -199,44 +264,126 @@ export function validateModuleMigration(
       const table = name();
       take('add', 'column');
       const target = name();
-      take('integer', 'generated', 'always', 'as', '(', '(', 'case', 'when');
-      const enumColumn = name();
-      take('in', '(');
-      const members = [literal()];
-      while (statement[at] === ',') {
-        take(',');
-        members.push(literal());
-      }
-      take(')', 'then');
-      integer();
-      take('else');
-      integer();
-      take('end', ')', '+', 'coalesce', '(');
-      const dateColumn = name();
-      take('-', 'date');
-      if (!z.iso.date().safeParse(literal()).success)
-        fail('generated integer requires an ISO calendar date literal');
-      take(',');
-      integer();
-      take(')', ')', 'stored');
+      take('integer', 'generated', 'always', 'as', '(');
+      const left = name();
+      take('-');
+      const right = name();
+      take(')', 'stored');
       if (at !== statement.length)
-        fail('unexpected tokens after generated integer expression');
+        fail('unexpected tokens after generated difference expression');
       if (owner !== manifest.id) fail('generated column outside owned schema');
       const columns = Object.hasOwn(manifest.tables ?? {}, table)
         ? manifest.tables?.[table]?.columns
         : undefined;
       const column = (key: string) =>
         columns && Object.hasOwn(columns, key) ? columns[key] : undefined;
-      if (column(target)?.kind !== 'int' || !column(target)?.readOnly)
-        fail('generated integer target must be a declared read-only int');
-      const source = column(enumColumn);
       if (
-        source?.kind !== 'enum' ||
-        !members.every((member) => source.enumValues?.includes(member))
+        column(target)?.kind !== 'int' ||
+        (!column(target)?.readOnly && !column(target)?.derived)
       )
-        fail('generated integer CASE requires declared enum members');
-      if (column(dateColumn)?.kind !== 'date')
-        fail('generated integer delta requires a declared date column');
+        fail('generated difference target must be a declared read-only int');
+      if (
+        left === target ||
+        right === target ||
+        column(left)?.kind !== 'int' ||
+        column(right)?.kind !== 'int'
+      )
+        fail('generated difference requires declared int columns');
+      continue;
+    }
+    // Derived threshold enum (ADR-026 §2.1): `status` is a generated text
+    // column storing one of the module's declared enum members, chosen by
+    // comparing an int expression against ordered thresholds. Closed grammar:
+    // the left side is a declared int column or their difference, the right
+    // side a non-negative int32 literal or a declared int column, the operator
+    // is `<` or `<=`, and 1–5 WHEN branches with a mandatory ELSE are allowed.
+    if (
+      statement[8] === 'text' &&
+      statement[9] === 'generated' &&
+      statement[13] === 'case'
+    ) {
+      let at = 0;
+      const take = (...expected: string[]): void => {
+        for (const token of expected)
+          if (statement[at++] !== token)
+            fail('unsupported generated enum expression');
+      };
+      const name = (): string => {
+        const value = identifier(statement[at++]);
+        if (!value) return fail('generated enum requires a column identifier');
+        return value;
+      };
+      const literal = (): string => {
+        const value = statement[at++];
+        if (!value || !/^'(?:''|[^'])*'$/.test(value))
+          return fail('generated enum requires a string literal');
+        return value.slice(1, -1).replaceAll("''", "'");
+      };
+      const integer = (): void => {
+        const value = statement[at++];
+        if (!value || !/^[0-9]+$/.test(value) || Number(value) > 2147483647)
+          fail('generated enum requires an int32 threshold');
+      };
+      take('alter', 'table');
+      const owner = name();
+      take('.');
+      const table = name();
+      take('add', 'column');
+      const target = name();
+      take('text', 'generated', 'always', 'as', '(', 'case');
+      const intColumns = new Set<string>();
+      const members: string[] = [];
+      let branches = 0;
+      while (statement[at] === 'when') {
+        branches++;
+        if (branches > 5)
+          fail('generated enum supports at most five WHEN branches');
+        take('when');
+        const left = [name()];
+        if (statement[at] === '-') {
+          take('-');
+          left.push(name());
+        }
+        for (const source of left) intColumns.add(source);
+        if (statement[at] === '<') {
+          take('<');
+          if (statement[at] === '=') take('=');
+        } else {
+          fail('generated enum threshold requires <= or <');
+        }
+        if (/^[0-9]+$/.test(statement[at] ?? '')) {
+          integer();
+        } else {
+          intColumns.add(name());
+        }
+        take('then');
+        members.push(literal());
+      }
+      if (branches === 0)
+        fail('generated enum requires at least one WHEN branch');
+      take('else');
+      members.push(literal());
+      take('end', ')', 'stored');
+      if (at !== statement.length)
+        fail('unexpected tokens after generated enum expression');
+      if (owner !== manifest.id) fail('generated column outside owned schema');
+      const columns = Object.hasOwn(manifest.tables ?? {}, table)
+        ? manifest.tables?.[table]?.columns
+        : undefined;
+      const column = (key: string) =>
+        columns && Object.hasOwn(columns, key) ? columns[key] : undefined;
+      if (
+        column(target)?.kind !== 'enum' ||
+        (!column(target)?.readOnly && !column(target)?.derived)
+      )
+        fail('generated enum target must be a declared read-only enum');
+      for (const source of intColumns)
+        if (column(source)?.kind !== 'int')
+          fail('generated enum requires declared int columns');
+      if (
+        !members.every((member) => column(target)?.enumValues?.includes(member))
+      )
+        fail('generated enum requires declared enum members');
       continue;
     }
     // Closed grammar for the approved search document builder. No arbitrary
@@ -309,6 +456,23 @@ export function validateModuleMigration(
       if (!target.startsWith(`${manifest.id}.`))
         fail(`outside owned schema: ${target}`);
       continue;
+    }
+    // ADR-026 §2.1: the only approved trigger is the append-only guard. Every
+    // other trigger shape keeps the generic `unsupported statement` rejection.
+    if (verb === 'create' && kind === 'trigger') {
+      const appendOnlyTrigger = statement
+        .join(' ')
+        .match(
+          /^create trigger [a-z_][a-z_0-9]* before update or delete on ([a-z_][a-z_0-9]*) \. ([a-z_][a-z_0-9]*) for each row execute function platform \. reject_row_change \( \)$/,
+        );
+      if (appendOnlyTrigger) {
+        if (appendOnlyTrigger[1] !== manifest.id)
+          fail('append-only trigger outside owned schema');
+        if (!Object.hasOwn(manifest.tables ?? {}, appendOnlyTrigger[2] ?? ''))
+          fail('append-only trigger requires a declared table');
+        continue;
+      }
+      fail('unsupported statement: create trigger');
     }
     if (
       !['create', 'alter', 'drop'].includes(verb ?? '') ||

@@ -5,6 +5,8 @@ import {
 } from '../../packages/sdk/src/module.js';
 import { defineCollectionQuery } from '../../packages/sdk/src/query.js';
 import { workspaceSchema } from '../../packages/platform/registry/schema.js';
+import { catalogManifest } from '../../packages/modules/catalog/src/manifest.js';
+import { inventoryManifest } from '../../packages/modules/inventory/src/manifest.js';
 
 const fixture = (id: string) =>
   defineModule({
@@ -93,6 +95,60 @@ it.each(['address', 'json'] as const)(
     ).toThrow(`unsupported admin kind ${kind}`);
   },
 );
+
+it('projects declared extends per target entity, typed and labelled, filtered by the extension permission', () => {
+  const actorFor = (permissions: string[]) => ({
+    kind: 'user' as const,
+    accountId: crypto.randomUUID(),
+    role: 'staff' as const,
+    permissions: new Set(permissions),
+  });
+  const reader = workspaceSchema(
+    [catalogManifest, inventoryManifest],
+    actorFor(['catalog.view_products', 'inventory.view']),
+  );
+  expect(
+    reader.modules.find((module) => module.id === 'inventory')?.extends,
+  ).toEqual({
+    'catalog.variant': [
+      {
+        namespace: 'inventory',
+        table: 'stock_level',
+        fields: [
+          {
+            field: 'on_hand',
+            kind: 'int',
+            labelKey: 'inventory.field.on_hand',
+          },
+          {
+            field: 'reserved',
+            kind: 'int',
+            labelKey: 'inventory.field.reserved',
+          },
+          {
+            field: 'available',
+            kind: 'int',
+            labelKey: 'inventory.field.available',
+          },
+          {
+            field: 'stock_status',
+            kind: 'enum',
+            labelKey: 'inventory.field.stock_status',
+            enumValues: ['ok', 'low', 'out'],
+          },
+        ],
+      },
+    ],
+  });
+  const withoutInventory = workspaceSchema(
+    [catalogManifest, inventoryManifest],
+    actorFor(['catalog.view_products']),
+  );
+  expect(
+    withoutInventory.modules.find((module) => module.id === 'inventory')
+      ?.extends,
+  ).toBeUndefined();
+});
 
 it.each(['money', 'int', 'bool', 'address', 'json'] as const)(
   'accepts undisplayed %s data without expanding supported list kinds',

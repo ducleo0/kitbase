@@ -1,5 +1,14 @@
 # SDK
 
+## K01-S04 · metadata trường mở rộng
+
+- `workspaceSchemaOutput`: `modules[].extends` (ADR-009 §6, ADR-005 C3, tuỳ chọn, minor): theo entity đích, mỗi phần mở rộng có `namespace`, `table`, `fields: [{ field, kind, labelKey?, enumValues? }]`. Chỉ có khi actor có quyền đọc của module mở rộng; vào `schemaHash`; module không khai `extends` giữ nguyên metadata.
+- `adminFieldKinds` thêm `docref` (ADR-026 §5): cột `docref` hiện được trong view list/detail/kanban tự sinh (chỉ đọc); admin hiển thị tiêu đề qua `include.refs`.
+
+## K01-S04 · icon Kho
+
+- `moduleIconNames` thêm `warehouse` (ADR-026 §8, KI8): minor, manifest cũ không đổi.
+
 ## #307 · giá trị `custom` quá dài trả `invalid_<kind>`
 
 - `customValuesInput` bỏ giới hạn độ dài trên từng giá trị (chuỗi và phần tử mảng) và số mục mảng; vẫn giữ khoá ≤ 64 ký tự và tối đa 100 khoá. `validateCustomPatch` đã kiểm từng kiểu (`TEXT_MAX`, `LONGTEXT_MAX`, `MULTI_SELECT_MAX`, lựa chọn có trong enum) và trả `platform.custom_field.invalid_<kind>` tại `custom.<key>`; `CUSTOM_BYTES_MAX` và giới hạn body HTTP vẫn chặn kích thước.

@@ -35,21 +35,11 @@ import {
   type CustomFieldDefinition,
 } from '../fields/commands.js';
 import { customFieldMetadataItem } from '../fields/metadata.js';
+import { enumLabelKey } from './enum-label.js';
 
-import { vi } from '../i18n/vi.js';
+export { enumLabelKey } from './enum-label.js';
 
 type View = NonNullable<ModuleManifest['admin']>['views'][number];
-const copy = vi as Readonly<Partial<Record<string, string>>>;
-/**
- * Label key of an enum value: `<entity>.<column>.<value>`, or the module-wide
- * `<module>.<column>.<value>` when only that one is in copy/vi.md (K01:
- * `catalog.status.selling` names the status of every catalog table).
- */
-export function enumLabelKey(entity: string, field: string, value: string) {
-  const key = `${entity}.${field}.${value}`;
-  const shared = `${entity.split('.')[0] ?? ''}.${field}.${value}`;
-  return copy[key] === undefined && copy[shared] !== undefined ? shared : key;
-}
 type Table = ModuleManifest['tables'][string];
 /** Form field metadata with enum labels keyed `<entity>.<column>.<value>`. */
 const labelledFields = (entity: string, fields: readonly AdminFormField[]) =>
@@ -414,6 +404,50 @@ function relationTargetsMetadata(module: ModuleManifest) {
   return targets.length ? { relationTargets: targets } : {};
 }
 
+/**
+ * ADR-009 §6, ADR-005 C3: what this module adds to entities of other modules,
+ * keyed by the target entity. Fields carry the extension table's label key,
+ * kind and enum values so the admin can render them like its own columns.
+ * Hidden without the extension's own read permission.
+ */
+function extendsMetadata(
+  module: ModuleManifest,
+  allowed: (permission: string) => boolean,
+) {
+  const entries: Record<
+    string,
+    Array<{
+      namespace: string;
+      table: string;
+      fields: Array<{
+        field: string;
+        kind: string;
+        labelKey?: string;
+        enumValues?: string[];
+      }>;
+    }>
+  > = {};
+  for (const extension of module.extends ?? []) {
+    if (!allowed(extension.permission)) continue;
+    const columns = module.tables[extension.table]?.columns ?? {};
+    const entry = {
+      namespace: extension.namespace,
+      table: extension.table,
+      fields: extension.fields.map((field) => {
+        const column = columns[field];
+        return {
+          field,
+          kind: column?.kind ?? 'text',
+          ...(column?.labelKey ? { labelKey: column.labelKey } : {}),
+          ...(column?.enumValues ? { enumValues: [...column.enumValues] } : {}),
+        };
+      }),
+    };
+    (entries[extension.entity] ??= []).push(entry);
+  }
+  return entries;
+}
+
 /** Only active manifests supplied by the workspace gate may reach this projector. */
 export function workspaceSchema(
   modules: readonly ModuleManifest[],
@@ -676,6 +710,10 @@ export function workspaceSchema(
             })()
           : {}),
       })),
+    ...(() => {
+      const entries = extendsMetadata(module, allowed);
+      return Object.keys(entries).length ? { extends: entries } : {};
+    })(),
     screens: (module.admin?.screens ?? [])
       .filter((screen) => allowed(screen.permission))
       .map(({ id, labelKey }) => ({ id, labelKey })),

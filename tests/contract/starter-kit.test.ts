@@ -256,9 +256,9 @@ it('production catalog contains only real kits and real product modules (AC8,10)
       .filter((m) => !m.core)
       .map((m) => m.id)
       .sort(),
-    // K01-S01 adds the catalog module; the starter kit still installs only
-    // contacts and tasks (checked below).
-  ).toEqual(['catalog', 'contacts', 'tasks']);
+    // K01-S01 adds the catalog module and K01-S04-T02 adds inventory; the
+    // starter kit still installs only contacts and tasks (checked below).
+  ).toEqual(['catalog', 'contacts', 'inventory', 'tasks']);
   expect(registry.getKit('starter')).toEqual({
     id: 'starter',
     version: '1.0.0',

@@ -12,6 +12,7 @@ export const adminFieldKinds = [
   'date',
   'datetime',
   'ref',
+  'docref',
   'member',
   'int',
   'money',

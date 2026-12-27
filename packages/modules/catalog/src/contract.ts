@@ -48,6 +48,7 @@ export const catalogQueryNames = {
   searchVariantsWithCost: 'catalog.search_variants_with_cost',
   getProductOptions: 'catalog.get_product_options',
   quoteProductOptions: 'catalog.quote_product_options',
+  resolveVariants: 'catalog.resolve_variants',
 } as const;
 
 export const catalogEventNames = {
@@ -383,6 +384,36 @@ export const quoteProductOptionsOutput = z.strictObject({
 export type QuoteProductOptionsOutput = z.output<
   typeof quoteProductOptionsOutput
 >;
+
+/**
+ * ADR-026 §2.6: identifiers and sale flags of variants, plus their copied
+ * text for inventory. Not a list query: no price, no cost.
+ */
+export const resolveVariantsInput = z.strictObject({
+  ids: z
+    .array(z.uuid())
+    .min(1)
+    .max(100)
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: 'catalog.resolve_variants.duplicate_ids',
+    }),
+});
+export type ResolveVariantsInput = z.output<typeof resolveVariantsInput>;
+export const resolveVariantsOutput = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      productId: z.uuid(),
+      status: z.enum(['active', 'stopped']),
+      trackStock: z.boolean(),
+      allowBackorder: z.boolean(),
+      displayName: z.string(),
+      sku: z.string().nullable(),
+      barcode: z.string().nullable(),
+    }),
+  ),
+});
+export type ResolveVariantsOutput = z.output<typeof resolveVariantsOutput>;
 
 export const restoreProductOptionsInput = z.strictObject({
   productId: z.uuid(),

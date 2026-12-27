@@ -53,6 +53,7 @@ export const moduleIconNames = [
   'monitor-smartphone',
   'file-pen-line',
   'shopping-bag',
+  'warehouse',
 ] as const;
 export type ModuleIconName = (typeof moduleIconNames)[number];
 
