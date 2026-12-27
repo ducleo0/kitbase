@@ -15,6 +15,14 @@ import {
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
+import { CustomFormFields } from './custom-form-fields.js';
+import { permissionManageFields } from './custom-field.js';
+import {
+  customFormText,
+  customPayload,
+  customRejection,
+  parseCustom,
+} from './custom-values.js';
 import { RecordPicker, type Choice } from './record-picker.js';
 import {
   addPicked,
@@ -281,11 +289,26 @@ export function RecordForm({
   const editing = view.formMode === 'edit';
   // ADR-026 §6.3: every field is sent, required ones checked, nothing loaded.
   const acting = view.formMode === 'action';
+  // C16-S06 T05: custom fields of create/edit forms; Relation comes in S07.
+  const customFields = useMemo(
+    () =>
+      view.formMode === 'create' || view.formMode === 'edit'
+        ? schema.modules
+            .flatMap((module) => module.customFields?.[view.entity] ?? [])
+            .filter((field) => field.kind !== 'relation')
+        : [],
+    [schema, view.entity, view.formMode],
+  );
   // K01-P5: `prefill` gives first values from the source record; they are
   // the form's starting point, not an edit.
   const [values, setValues] = useState<Values>(() =>
     prefillValues(fields, form?.prefill, source?.row, toInput),
   );
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [customInitial, setCustomInitial] = useState<Record<string, string>>(
+    {},
+  );
+  const [canCreate, setCanCreate] = useState(false);
   // ADR-026 §6.8 B: header inputs filled by the quote's `defaults`, and those
   // the user typed in; a `prefill` value counts as typed.
   const header = useRef<{ auto: readonly string[]; edited: readonly string[] }>(
@@ -350,6 +373,27 @@ export function RecordForm({
   const register = (key: string, element: HTMLElement | null) => {
     inputs.current.set(key, element);
   };
+  // T22: "Tạo lựa chọn" in multi-select is for the owner only.
+  useEffect(() => {
+    if (!customFields.length) return;
+    let alive = true;
+    void request(`/api/w/${workspaceId}/me`)
+      .then((value) => {
+        const parsed = z
+          .object({ permissions: z.array(z.string()) })
+          .safeParse(value);
+        if (alive && parsed.success)
+          setCanCreate(
+            parsed.data.permissions.includes(permissionManageFields),
+          );
+      })
+      .catch(() => {
+        // "Tạo lựa chọn" stays hidden; editing still works.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceId, customFields.length]);
 
   function applyQuote(data: QuoteData, sent: QuoteRequest) {
     setQuoteFailed(false);
@@ -611,7 +655,14 @@ export function RecordForm({
                 input: {
                   ids: [id],
                   select: [...new Set(fields.map((field) => field.field))],
-                  ...(fields.some(picked) ? { include: { refs: true } } : {}),
+                  ...(fields.some(picked) || customFields.length > 0
+                    ? {
+                        include: {
+                          ...(fields.some(picked) ? { refs: true } : {}),
+                          ...(customFields.length > 0 ? { custom: true } : {}),
+                        },
+                      }
+                    : {}),
                 },
               },
               ...(linesMeta
@@ -674,6 +725,22 @@ export function RecordForm({
       );
       setInitial(snapshot);
       setValues(snapshot);
+      if (customFields.length) {
+        const stored =
+          typeof row.custom === 'object' &&
+          row.custom !== null &&
+          !Array.isArray(row.custom)
+            ? (row.custom as Record<string, unknown>)
+            : {};
+        const loaded = Object.fromEntries(
+          customFields.map((meta) => [
+            meta.key,
+            customFormText(meta, stored[meta.key]),
+          ]),
+        );
+        setCustomInitial(loaded);
+        setCustomValues(loaded);
+      }
       if (linesMeta && lineResult?.ok) {
         const loaded = linesFromRows(
           lineResult.data.items,
@@ -737,11 +804,16 @@ export function RecordForm({
           ]
         : []),
       ...fields.map((field) => field.input),
+      ...customFields.map((meta) => `custom.${meta.key}`),
     ];
   }
   function focusFirst(failed: Record<string, string>) {
     const first = errorOrder().find((key) => failed[key] !== undefined);
-    if (first !== undefined) inputs.current.get(first)?.focus();
+    if (first === undefined) return;
+    const element =
+      inputs.current.get(first) ??
+      document.getElementById(`record-field-${first}`);
+    element?.focus();
   }
   /** In an edit form unchanged lines are not sent, so not re-checked. */
   const sendsLines = () =>
@@ -767,6 +839,10 @@ export function RecordForm({
         failed[field.input] = vi['admin.invalid_email'];
       else if (numeric(field) && value && !wholeNumber(field, value).ok)
         failed[field.input] = invalidNumber(field);
+    }
+    for (const meta of customFields) {
+      const parsed = parseCustom(meta, customValues[meta.key] ?? '');
+      if (!parsed.ok) failed[`custom.${meta.key}`] = parsed.message;
     }
     if (linesMeta && sendsLines()) {
       if (lines.length < linesMeta.min)
@@ -821,6 +897,15 @@ export function RecordForm({
       input[linesMeta.input] = lines.map((line) =>
         lineElement(line, linesMeta, toWire),
       );
+    if (customFields.length) {
+      const custom = customPayload(
+        customFields,
+        customValues,
+        customInitial,
+        editing ? 'edit' : 'create',
+      );
+      if (custom) input.custom = custom;
+    }
     if (editing) {
       if (Object.keys(input).length === Object.keys(fixed).length)
         return undefined;
@@ -1026,6 +1111,20 @@ export function RecordForm({
                     : undefined);
         if (text) next[target] = text;
       }
+      // ADR-025 §3.3, §4: a refusal on a custom value sits under that field.
+      const customCodes = result.details?.fieldCodes ?? {};
+      for (const meta of customFields) {
+        const key = `custom.${meta.key}`;
+        const mine = [
+          ...(result.details?.field ? [result.details.field] : []),
+          ...(result.details?.paths ?? []),
+          ...Object.keys(customCodes),
+        ].some((path) => path === key || path.startsWith(`${key}.`));
+        if (!mine) continue;
+        const text =
+          customRejection(customCodes[key]) ?? customRejection(result.code);
+        if (text) next[key] = text;
+      }
       if (linesMeta) {
         const linePaths = [
           ...(result.details?.field ? [result.details.field] : []),
@@ -1103,14 +1202,18 @@ export function RecordForm({
       if (!Object.keys(next).length) {
         // The record may have moved on since the button was shown.
         const moved = await dialog?.conflict?.().catch(() => undefined);
+        // too_large has no single field: the banner explains it (T05).
+        const customKnown =
+          customRejection(customCodes.custom) ?? customRejection(result.code);
         if (valueMeta) {
           // Shown where the preview was, and focused (components/K01 §8).
           setFormError({
-            text: moved ?? whole ?? known ?? vi['admin.save_error'],
+            text:
+              moved ?? whole ?? known ?? customKnown ?? vi['admin.save_error'],
           });
           return;
         }
-        setBannerText(moved ?? known ?? vi['admin.save_error']);
+        setBannerText(moved ?? known ?? customKnown ?? vi['admin.save_error']);
         setBanner('rejected');
         return;
       }
@@ -1555,6 +1658,19 @@ export function RecordForm({
           </div>
         );
       })}
+      {customFields.length > 0 && (
+        <CustomFormFields
+          fields={customFields}
+          values={customValues}
+          errors={errors}
+          onChange={(key, value) => {
+            setCustomValues((current) => ({ ...current, [key]: value }));
+          }}
+          workspaceId={workspaceId}
+          entity={view.entity}
+          canCreate={canCreate}
+        />
+      )}
       {quoteMeta && !valueMeta && (
         <div className="record-quote">
           <div aria-live="polite">

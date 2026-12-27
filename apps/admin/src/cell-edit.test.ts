@@ -600,6 +600,24 @@ describe('custom field cells (C16-S06, ADR-025 §4)', () => {
     });
   });
 
+  it('clears a typed custom value to null, never an empty string (ADR-025, #327)', () => {
+    const note = customCellField(
+      meta({ key: 'k', kind: 'text', label: 'Ghi chú' }),
+    );
+    expect(cellValue(note, '   ', 'abc')).toEqual({ value: null });
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    if (!editing) throw new Error('editing');
+    expect(cellInput(editing, note, 'id-1', null)).toEqual({
+      contactId: 'id-1',
+      custom: { k: null },
+    });
+  });
+
   it('checks format locally with custom copy (AC3)', () => {
     const number = customCellField(customMeta.number);
     const url = customCellField(customMeta.url);

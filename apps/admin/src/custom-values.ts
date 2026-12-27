@@ -139,9 +139,20 @@ export function customEditText(meta: CustomFieldMeta, value: unknown): string {
   }
 }
 
+/** A stored custom value, the same shapes the API accepts (ADR-025 §4). */
+export type CustomStored = string | number | boolean | string[] | null;
 export type ParsedCustom =
-  | { ok: true; value: string | number | boolean | null }
-  | { ok: false; message: string };
+  { ok: true; value: CustomStored } | { ok: false; message: string };
+
+/**
+ * Text a form field starts from (C16-S06 T05): the edit text, or the JSON list
+ * of chosen option values for Multi-select (the same shape the cell keeps).
+ */
+export function customFormText(meta: CustomFieldMeta, value: unknown): string {
+  if (meta.kind === 'multi_select')
+    return Array.isArray(value) ? JSON.stringify(value) : '';
+  return customEditText(meta, value);
+}
 
 const numberInput = /^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/;
 
@@ -263,6 +274,20 @@ export function parseCustom(meta: CustomFieldMeta, text: string): ParsedCustom {
         ? { ok: false, message: vi['admin.save_error'] }
         : { ok: true, value: date.toISOString() };
     }
+    case 'multi_select': {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(input);
+      } catch {
+        return { ok: false, message: vi['admin.choice_gone'] };
+      }
+      if (!Array.isArray(parsed))
+        return { ok: false, message: vi['admin.choice_gone'] };
+      const list = parsed.filter(
+        (item): item is string => typeof item === 'string',
+      );
+      return { ok: true, value: list.length ? list : null };
+    }
     case 'bool':
       return { ok: true, value: input === 'true' ? true : null };
     case 'enum':
@@ -270,6 +295,36 @@ export function parseCustom(meta: CustomFieldMeta, text: string): ParsedCustom {
     default:
       return { ok: true, value: input };
   }
+}
+
+export type CustomFormMode = 'create' | 'edit';
+
+/**
+ * The `custom` input of a form save (ADR-021 §4, ADR-025 §4). Create sends
+ * each field with a value (blank keys are absent); edit sends only keys that
+ * changed, a cleared key as `null`. `undefined` = send no `custom` at all.
+ * Texts of `values` and `initial` are the same as `customFormText`.
+ */
+export function customPayload(
+  fields: readonly CustomFieldMeta[],
+  values: Readonly<Record<string, string>>,
+  initial: Readonly<Record<string, string>>,
+  mode: CustomFormMode,
+): Record<string, CustomStored> | undefined {
+  const out: Record<string, CustomStored> = {};
+  for (const meta of fields) {
+    if (meta.kind === 'relation') continue;
+    const next = parseCustom(meta, values[meta.key] ?? '');
+    if (!next.ok) continue;
+    if (mode === 'create') {
+      if (next.value !== null) out[meta.key] = next.value;
+      continue;
+    }
+    const before = parseCustom(meta, initial[meta.key] ?? '');
+    const old = before.ok ? before.value : null;
+    if (!sameCustomValue(next.value, old)) out[meta.key] = next.value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** Rejection code of the core → the copy shown at the cell (copy/vi.md). */

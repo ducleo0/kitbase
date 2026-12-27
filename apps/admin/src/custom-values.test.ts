@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CustomFieldMeta } from './custom-field.js';
 import {
   customEditText,
+  customFormText,
+  customPayload,
   customRejection,
   flattenCustom,
   formatCustom,
@@ -184,6 +186,15 @@ describe('parseCustom', () => {
     });
   });
 
+  it('clears text, phone, email and url when empty or only spaces', () => {
+    for (const kind of ['text', 'phone', 'email', 'url'])
+      for (const text of ['', '   '])
+        expect(parseCustom(meta({ kind }), text)).toEqual({
+          ok: true,
+          value: null,
+        });
+  });
+
   it('parses number with comma decimals and grouped thousands', () => {
     const one = meta({ kind: 'number', scale: 1 });
     expect(parseCustom(one, '12,5')).toEqual({ ok: true, value: 12.5 });
@@ -314,6 +325,19 @@ describe('parseCustom', () => {
     });
     expect(parseCustom(enumMeta, 'a')).toEqual({ ok: true, value: 'a' });
   });
+
+  it('reads a multi-select form value as its list, empty as null', () => {
+    expect(parseCustom(multiMeta, JSON.stringify(['a', 'b']))).toEqual({
+      ok: true,
+      value: ['a', 'b'],
+    });
+    expect(parseCustom(multiMeta, JSON.stringify([]))).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(parseCustom(multiMeta, '')).toEqual({ ok: true, value: null });
+    expect(parseCustom(multiMeta, 'not json').ok).toBe(false);
+  });
 });
 
 describe('customRejection', () => {
@@ -395,5 +419,88 @@ describe('sameCustomValue', () => {
     expect(sameCustomValue(['a', 'b'], ['a', 'b'])).toBe(true);
     expect(sameCustomValue(['a', 'b'], ['b', 'a'])).toBe(false);
     expect(sameCustomValue(['a'], 'a')).toBe(false);
+  });
+});
+
+describe('customFormText', () => {
+  it('starts from edit text, or the JSON list for multi-select', () => {
+    expect(customFormText(meta({ kind: 'text' }), 'abc')).toBe('abc');
+    expect(customFormText(meta({ kind: 'money' }), 1250000)).toBe('1.250.000');
+    expect(customFormText(multiMeta, ['a', 'b'])).toBe('["a","b"]');
+    expect(customFormText(multiMeta, null)).toBe('');
+  });
+});
+
+describe('customPayload', () => {
+  const fields = [
+    meta({ key: 'note', kind: 'text' }),
+    meta({ key: 'price', kind: 'money' }),
+    meta({ key: 'ok', kind: 'bool' }),
+    meta({ key: 'tags', kind: 'multi_select', enumValues: options }),
+  ];
+
+  it('create sends keys with a value and omits blank ones', () => {
+    expect(
+      customPayload(
+        fields,
+        { note: '  ', price: '1.250.000', ok: '', tags: '[]' },
+        {},
+        'create',
+      ),
+    ).toEqual({ price: 1250000 });
+    expect(
+      customPayload(
+        fields,
+        {
+          note: 'Ghi',
+          price: '1250000',
+          ok: 'true',
+          tags: JSON.stringify(['a', 'c']),
+        },
+        {},
+        'create',
+      ),
+    ).toEqual({ note: 'Ghi', price: 1250000, ok: true, tags: ['a', 'c'] });
+    expect(customPayload(fields, {}, {}, 'create')).toBeUndefined();
+  });
+
+  it('edit sends only changed keys and a cleared key as null', () => {
+    const initial = {
+      note: 'Ghi',
+      price: '1.250.000',
+      ok: 'true',
+      tags: JSON.stringify(['a', 'c']),
+    };
+    // The same number written differently is not an edit.
+    expect(
+      customPayload(
+        fields,
+        {
+          note: 'Ghi',
+          price: '1250000',
+          ok: 'true',
+          tags: JSON.stringify(['a', 'c']),
+        },
+        initial,
+        'edit',
+      ),
+    ).toBeUndefined();
+    expect(
+      customPayload(
+        fields,
+        {
+          note: 'Ghi mới',
+          price: '1.250.000',
+          ok: '',
+          tags: JSON.stringify(['a', 'c']),
+        },
+        initial,
+        'edit',
+      ),
+    ).toEqual({ note: 'Ghi mới', ok: null });
+    // ADR-025 "Làm rõ" (#327): clearing a typed field sends null.
+    expect(
+      customPayload(fields, { ...initial, note: '   ' }, initial, 'edit'),
+    ).toEqual({ note: null });
   });
 });
