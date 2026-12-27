@@ -29,6 +29,8 @@ domain="smoke.kitbase.test"
 # What the smoke installer types in kitbase.env (AC2: any case is accepted).
 typed_domain="Smoke.Kitbase.Test"
 image="kitbase:$KITBASE_VERSION"
+# C14-S04: the next release the smoke packages and upgrades the install to.
+new_version="0.0.1-smoke"
 work="$(mktemp -d)"
 install="$work/kitbase"
 mkdir "$install"
@@ -51,6 +53,8 @@ cleanup() {
       (cd "${entry#*|}" && COMPOSE_PROJECT_NAME="${entry%%|*}" COMPOSE_FILE="${entry#*|}/compose.yaml:${entry#*|}/compose.ci.yaml" \
         docker compose --env-file kitbase.env down --volumes --remove-orphans >/dev/null 2>&1) || true
     done
+    # C14-S04: the next release and the failing-migration image built above.
+    docker image rm "kitbase:$new_version" kitbase:0.0.9-smoke >/dev/null 2>&1 || true
     rm -rf "$work"
   fi
   exit "$code"
@@ -1116,6 +1120,326 @@ install="$first_install"
 ! secrets_in "$work/restore-output.log" || die "a secret value of the first server was printed"
 install="$work/kitbase-fresh"
 pass "file names, versions, counts and codes only"
+
+# C14-S04: upgrade with one command (ADR-023 §1, §2, §4)
+# ---------------------------------------------------------------------------
+# The C14-S02 fresh server is the running install from here on. Its session
+# lives in fresh.jar; point a.jar at it so the shared helpers (session_ok,
+# command_a) work on this install too.
+cp "$work/fresh.jar" "$work/a.jar"
+# listing() reads $backups: the backups folder of the install being upgraded.
+backups="$install/backups"
+upgrade_dir="$work/upgrade"
+mkdir -p "$upgrade_dir"
+: >"$work/upgrade-output.log"
+release_version() { json 'v.version' <"$1"; }
+
+# One release bundle like infra/selfhost/build-release.sh builds (ADR-022 §1):
+# the unpacked kitbase-<version>/ folder with release.json from `migrate list`,
+# the install archive and its line in SHA256SUMS. The smoke image is already
+# tagged kitbase:<version>, so there is no image archive to load.
+pinned_image() { sed -n "s/^[[:space:]]*image: \($1:[^[:space:]]*\)$/\1/p" "$here/compose.yaml" | head -n 1; }
+make_bundle() {
+  local parent="$1" version="$2" min_from="$3" bundle listing image_id
+  bundle="$parent/kitbase-$version"
+  rm -rf "$bundle"
+  mkdir -p "$bundle"
+  cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/HUONG-DAN-CAI.md" \
+    "$here/compose.ci.yaml" "$install/Caddyfile.ci" "$bundle/"
+  cp -R "$install/smoke-tls" "$bundle/smoke-tls"
+  install -m 755 "$here/kitbase" "$here/kitbase-backup.sh" "$here/kitbase-restore.sh" "$bundle/"
+  listing="$(docker run --rm "kitbase:$version" migrate list)"
+  image_id="$(docker image inspect --format '{{.Id}}' "kitbase:$version")"
+  RELEASE_VERSION="$version" RELEASE_BUILD="$(git -C "$root" rev-parse HEAD)" \
+  RELEASE_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" RELEASE_MIN_UPGRADE_FROM="$min_from" \
+  RELEASE_KITBASE_IMAGE="kitbase:$version@$image_id" \
+  RELEASE_POSTGRES_IMAGE="$(pinned_image postgres)" RELEASE_CADDY_IMAGE="$(pinned_image caddy)" \
+  RELEASE_LISTING="$listing" \
+  node -e '
+const listing = JSON.parse(process.env.RELEASE_LISTING);
+const release = {
+  version: process.env.RELEASE_VERSION,
+  build: process.env.RELEASE_BUILD,
+  date: process.env.RELEASE_DATE,
+  minUpgradeFrom: process.env.RELEASE_MIN_UPGRADE_FROM,
+  image: {
+    kitbase: process.env.RELEASE_KITBASE_IMAGE,
+    postgres: process.env.RELEASE_POSTGRES_IMAGE,
+    caddy: process.env.RELEASE_CADDY_IMAGE,
+  },
+  migrations: listing.migrations,
+  modules: listing.modules,
+  kits: listing.kits,
+  config: [],
+};
+process.stdout.write(`${JSON.stringify(release, null, 2)}\n`);
+' >"$bundle/release.json"
+  tar -C "$parent" -czf "$parent/kitbase-$version-install.tar.gz" "kitbase-$version"
+  (cd "$parent" && : >SHA256SUMS && for f in kitbase-*-install.tar.gz; do printf '%s  %s\n' "$(sha256_of "$f")" "$f" >>SHA256SUMS; done)
+}
+# The new package's ./kitbase, driven like `kb` on the running install. The
+# probe URL replaces https://<domain>/ so Caddy's redirect on the loopback
+# HTTP port answers without a public DNS name or certificate (ADR-023 §2).
+up_kb() {
+  local pkg="${up_kb_pkg:-$upgrade_dir/kitbase-$new_version}"
+  KITBASE_UPGRADE_PROBE_URL="http://127.0.0.1:$SMOKE_HTTP_PORT/" \
+  COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME" COMPOSE_FILE="$install/compose.yaml:$install/compose.ci.yaml" \
+    "$pkg/kitbase" upgrade --dir "$install" "$@"
+}
+
+step "C14-S04: build the next release package $new_version"
+docker tag "$image" "kitbase:$new_version"
+make_bundle "$upgrade_dir" "$new_version" "$KITBASE_VERSION"
+[[ -f "$upgrade_dir/kitbase-$new_version-install.tar.gz" && -f "$upgrade_dir/SHA256SUMS" ]] ||
+  die "release files for $new_version missing"
+[[ "$(release_version "$upgrade_dir/kitbase-$new_version/release.json")" == "$new_version" ]] ||
+  die "release.json of $new_version"
+pass "kitbase:$new_version tagged; bundle, release.json, archive and SHA256SUMS ready"
+
+step "C14 #350: two upgrade logs in the same second never overwrite each other"
+log_test="$work/upgrade-log-names"
+mkdir -p "$log_test/reports"
+printf 'keep\n' >"$log_test/reports/upgrade-20260101T000000Z.log"
+chmod 600 "$log_test/reports/upgrade-20260101T000000Z.log"
+log_names="$(bash -c '
+  script="$1"
+  dir="$2"
+  source "$script" help >/dev/null
+  INSTALL="$dir"
+  UP_OLD="0.0.0-smoke"
+  UP_NEW="0.0.1-smoke"
+  UP_STARTED_ISO="2026-01-01T00:00:00Z"
+  date() { printf "20260101T000000Z"; }
+  upgrade_log_open
+  printf "%s\n" "$UPGRADE_LOG"
+  upgrade_log_open
+  printf "%s\n" "$UPGRADE_LOG"
+' _ "$here/kitbase" "$log_test")"
+log_first="$(printf '%s\n' "$log_names" | sed -n 1p)"
+log_second="$(printf '%s\n' "$log_names" | sed -n 2p)"
+[[ "$log_first" == "$log_test/reports/upgrade-20260101T000000Z-2.log" ]] || die "first log name: $log_first"
+[[ "$log_second" == "$log_test/reports/upgrade-20260101T000000Z-3.log" ]] || die "second log name: $log_second"
+[[ "$(cat "$log_test/reports/upgrade-20260101T000000Z.log")" == keep ]] || die "existing log overwritten"
+grep -q '^version_from=0.0.0-smoke$' "$log_first" || die "log content: $(cat "$log_first")"
+[[ "$(mode_of "$log_first")" == 600 && "$(mode_of "$log_second")" == 600 ]] || die "log modes"
+[[ "$(mode_of "$log_test/reports")" == 700 ]] || die "reports mode"
+pass "same second -> -2 and -3 log files, existing log kept, folder 700, files 600"
+
+step "C14-S04 AC1: --check prints the plan and changes nothing"
+settled_counts >"$work/counts.up.check.before"
+backups_before_check="$(listing)"
+if ! up_kb --check </dev/null >"$work/up-check.log" 2>&1; then
+  cat "$work/up-check.log" >>"$work/upgrade-output.log"
+  die "upgrade --check failed: $(tail -n 10 "$work/up-check.log")"
+fi
+cat "$work/up-check.log" >>"$work/upgrade-output.log"
+grep -qF "Upgrade Kitbase $KITBASE_VERSION → $new_version" "$work/up-check.log" ||
+  die "plan does not show $KITBASE_VERSION → $new_version: $(cat "$work/up-check.log")"
+settled_counts >"$work/counts.up.check.after"
+diff "$work/counts.up.check.before" "$work/counts.up.check.after" || die "data changed by --check"
+[[ "$(listing)" == "$backups_before_check" ]] || die "--check created backup files"
+[[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "--check changed release.json"
+pass "--check shows $KITBASE_VERSION → $new_version, same rows, no pre-upgrade file, release.json kept"
+
+step "C14 #350: differing migration names with the same count -> upgrade.version_mismatch"
+cp "$install/release.json" "$work/install-release.names.saved"
+node -e '
+const fs = require("fs");
+const installed = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const bundle = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+installed.migrations = bundle.migrations.slice();
+installed.migrations[0] = "zzz_not_the_same_migration.sql";
+fs.writeFileSync(process.argv[1], JSON.stringify(installed, null, 2) + "\n");
+' "$install/release.json" "$upgrade_dir/kitbase-$new_version/release.json"
+settled_counts >"$work/counts.up.mismatch.before"
+if up_kb --check </dev/null >"$work/up-mismatch.log" 2>&1; then
+  cp "$work/install-release.names.saved" "$install/release.json"
+  cat "$work/up-mismatch.log" >>"$work/upgrade-output.log"
+  die "upgrade accepted a migration list with different names"
+fi
+cp "$work/install-release.names.saved" "$install/release.json"
+cat "$work/up-mismatch.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.version_mismatch: .*migration list' "$work/up-mismatch.log" ||
+  die "version_mismatch not reported: $(cat "$work/up-mismatch.log")"
+settled_counts >"$work/counts.up.mismatch.after"
+diff "$work/counts.up.mismatch.before" "$work/counts.up.mismatch.after" || die "data changed by a mismatched list"
+[[ "$(listing)" == "$backups_before_check" ]] || die "a mismatched list created backup files"
+[[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "release.json changed with a mismatched list"
+pass "same count, different names -> upgrade.version_mismatch, nothing changed"
+
+step "C14-S04 AC1: not confirmed, nothing changed"
+if printf 'wrong.example.test\n' | up_kb >"$work/up-decline.log" 2>&1; then
+  cat "$work/up-decline.log" >>"$work/upgrade-output.log"
+  die "upgrade ran with a wrong domain"
+fi
+cat "$work/up-decline.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.not_confirmed: not confirmed, nothing was changed$' "$work/up-decline.log" ||
+  die "not refused: $(cat "$work/up-decline.log")"
+for service in api workers backup caddy; do
+  [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" == running ]] ||
+    die "$service stopped without confirmation"
+done
+[[ "$(listing)" == "$backups_before_check" ]] || die "files created without confirmation"
+[[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "release.json changed without confirmation"
+pass "wrong domain -> upgrade.not_confirmed, services running, nothing changed"
+
+step "C14-S04 AC7: wrong checksum refused"
+tarfile="$upgrade_dir/kitbase-$new_version-install.tar.gz"
+cp "$tarfile" "$work/up-tar.bak"
+printf 'x' >>"$tarfile"
+if up_kb --check </dev/null >"$work/up-checksum.log" 2>&1; then
+  cp "$work/up-tar.bak" "$tarfile"
+  cat "$work/up-checksum.log" >>"$work/upgrade-output.log"
+  die "upgrade accepted a changed archive"
+fi
+cp "$work/up-tar.bak" "$tarfile"
+cat "$work/up-checksum.log" >>"$work/upgrade-output.log"
+grep -q "^kitbase: upgrade.checksum_mismatch: kitbase-$new_version-install.tar.gz" "$work/up-checksum.log" ||
+  die "checksum mismatch not reported: $(cat "$work/up-checksum.log")"
+grep -q 'nothing was changed' "$work/up-checksum.log" || die "no nothing-was-changed line"
+[[ "$(listing)" == "$backups_before_check" ]] || die "files created after a checksum refusal"
+pass "a changed archive -> upgrade.checksum_mismatch, nothing changed"
+
+step "C14-S04 AC6: too old refused before anything"
+too_old="$work/upgrade-too-old"
+mkdir -p "$too_old"
+cp -R "$upgrade_dir/kitbase-$new_version" "$too_old/"
+node -e 'const fs=require("fs"),p=process.argv[1];const r=JSON.parse(fs.readFileSync(p,"utf8"));r.minUpgradeFrom="0.0.1-smoke";fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n")' \
+  "$too_old/kitbase-$new_version/release.json"
+if printf '%s\n' "$confirm" | up_kb_pkg="$too_old/kitbase-$new_version" up_kb >"$work/up-too-old.log" 2>&1; then
+  cat "$work/up-too-old.log" >>"$work/upgrade-output.log"
+  die "upgrade from a too old version succeeded"
+fi
+cat "$work/up-too-old.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.too_old: upgrade to Kitbase 0.0.1-smoke first' "$work/up-too-old.log" ||
+  die "intermediate version not named: $(cat "$work/up-too-old.log")"
+[[ "$(listing)" == "$backups_before_check" ]] || die "a too-old attempt created a backup"
+pass "minUpgradeFrom=0.0.1-smoke -> upgrade.too_old naming the release needed first"
+
+step "C14-S04 AC7: older package refused"
+cp "$install/release.json" "$work/install-release.saved"
+node -e 'const fs=require("fs"),p=process.argv[1];const r=JSON.parse(fs.readFileSync(p,"utf8"));r.version="0.0.2-smoke";fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n")' "$install/release.json"
+if printf '%s\n' "$confirm" | up_kb >"$work/up-downgrade.log" 2>&1; then
+  cp "$work/install-release.saved" "$install/release.json"
+  cat "$work/up-downgrade.log" >>"$work/upgrade-output.log"
+  die "older package was accepted"
+fi
+cp "$work/install-release.saved" "$install/release.json"
+cat "$work/up-downgrade.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.downgrade: Kitbase 0.0.2-smoke is newer than this package (0.0.1-smoke)' "$work/up-downgrade.log" ||
+  die "downgrade not refused: $(cat "$work/up-downgrade.log")"
+[[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "release.json not restored"
+[[ "$(listing)" == "$backups_before_check" ]] || die "downgrade attempt created a backup"
+pass "installed 0.0.2-smoke refuses the 0.0.1-smoke package -> upgrade.downgrade, release.json restored"
+
+step "ADR-023 §2: data newer refused"
+psql_install "insert into platform.kysely_migration (name, timestamp) values ('9999_from_the_future', now())" >/dev/null
+if up_kb --check </dev/null >"$work/up-newer.log" 2>&1; then
+  psql_install "delete from platform.kysely_migration where name = '9999_from_the_future'" >/dev/null
+  cat "$work/up-newer.log" >>"$work/upgrade-output.log"
+  die "a newer database was accepted"
+fi
+psql_install "delete from platform.kysely_migration where name = '9999_from_the_future'" >/dev/null
+cat "$work/up-newer.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.data_newer: ' "$work/up-newer.log" || die "data_newer not reported: $(cat "$work/up-newer.log")"
+[[ "$(listing)" == "$backups_before_check" ]] || die "data-newer attempt created a backup"
+pass "a migration from the future -> upgrade.data_newer, the row removed again"
+
+step "C14-S04 AC5: a migration failing after the stop rolls back"
+mkdir -p "$upgrade_dir/fail-src"
+printf 'select 1/0;\n' >"$upgrade_dir/fail-src/9998_smoke_fail.sql"
+printf 'FROM %s\nCOPY 9998_smoke_fail.sql /app/packages/platform/tenancy/migrations/sql/9998_smoke_fail.sql\n' "$image" \
+  >"$upgrade_dir/fail-src/Dockerfile"
+docker build --quiet -f "$upgrade_dir/fail-src/Dockerfile" -t kitbase:0.0.9-smoke "$upgrade_dir/fail-src" >/dev/null
+make_bundle "$upgrade_dir" 0.0.9-smoke "$KITBASE_VERSION"
+[[ "$(release_version "$upgrade_dir/kitbase-0.0.9-smoke/release.json")" == 0.0.9-smoke ]] || die "0.0.9 release.json"
+backups_before_fail="$(listing)"
+settled_counts >"$work/counts.up.fail.before"
+if printf '%s\n' "$confirm" | up_kb_pkg="$upgrade_dir/kitbase-0.0.9-smoke" up_kb >"$work/up-fail.log" 2>&1; then
+  cat "$work/up-fail.log" >>"$work/upgrade-output.log"
+  die "upgrade with a failing migration succeeded"
+fi
+cat "$work/up-fail.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.migrate_failed: ' "$work/up-fail.log" || die "migrate failure not reported: $(tail -n 10 "$work/up-fail.log")"
+grep -qF "Kitbase $KITBASE_VERSION is running again on the data from before the upgrade" "$work/up-fail.log" ||
+  die "old release not put back: $(tail -n 10 "$work/up-fail.log")"
+for service in api workers backup caddy; do
+  [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" == running ]] ||
+    die "$service not running after the rolled-back upgrade"
+done
+[[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "release.json changed by the rolled-back upgrade"
+settled_counts >"$work/counts.up.fail.after"
+diff "$work/counts.up.fail.before" "$work/counts.up.fail.after" || die "data changed after the rolled-back upgrade"
+session_ok || die "session lost after the rolled-back upgrade"
+[[ "$(databases)" =~ ^kitbase,kitbase_failed_[0-9]{8}_[0-9]{6}$ ]] || die "databases after the rolled-back upgrade: $(databases)"
+failed_ops="$(psql_install "select kind || '|' || outcome || '|' || coalesce(code, '-') from platform.ops_run where kind = 'upgrade' order by finished_at desc, id desc limit 1")"
+[[ "$failed_ops" == 'upgrade|rolled_back|upgrade.migrate_failed' ]] || die "ops_run after rollback: $failed_ops"
+backups_after_fail="$(listing)"
+new_fail_files="$(comm -13 <(printf '%s\n' "$backups_before_fail") <(printf '%s\n' "$backups_after_fail"))"
+[[ "$(wc -l <<<"$new_fail_files" | tr -d ' ')" == 2 && "$(grep -c -- '-pre-upgrade' <<<"$new_fail_files")" == 2 ]] ||
+  die "expected one new pre-upgrade backup: $new_fail_files"
+pass "migrate failed after the stop, rolled back to $KITBASE_VERSION: services, data, session and ops_run checked"
+
+step "C14-S04 AC2, AC3: upgrade to the next release"
+settled_counts >"$work/counts.up.before"
+start=$SECONDS
+printf '%s\n' "$confirm" | up_kb >"$work/up-ok.log" 2>&1 || die "upgrade to $new_version: $(tail -n 20 "$work/up-ok.log")"
+upgrade_seconds=$((SECONDS - start))
+cat "$work/up-ok.log" >>"$work/upgrade-output.log"
+steps="$(grep -oE '^step [0-9]+ [a-z-]+' "$work/up-ok.log" | tr '\n' ' ')"
+[[ "$steps" == "step 2 prepare step 3 stop step 4 backup step 5 copy-database step 6 replace-files step 7 migrate step 8 start step 9 open step 10 cleanup " ]] ||
+  die "upgrade step order: $steps"
+[[ "$(grep -c '^step .* ok$' "$work/up-ok.log")" == 9 ]] || die "a step was not ok: $(grep '^step ' "$work/up-ok.log")"
+grep -qF "downtime: Kitbase $KITBASE_VERSION → $new_version." "$work/up-ok.log" || die "upgrade summary: $(tail -n 5 "$work/up-ok.log")"
+[[ "$(release_version "$install/release.json")" == "$new_version" ]] || die "release.json is not $new_version"
+for f in compose.yaml Caddyfile kitbase kitbase-backup.sh kitbase-restore.sh release.json kitbase.env.example; do
+  [[ -f "$install/previous/$KITBASE_VERSION/$f" ]] || die "previous/$KITBASE_VERSION/$f missing"
+done
+[[ "$(release_version "$install/previous/$KITBASE_VERSION/release.json")" == "$KITBASE_VERSION" ]] ||
+  die "previous release.json is not $KITBASE_VERSION"
+settled_counts >"$work/counts.up.after"
+diff "$work/counts.up.before" "$work/counts.up.after" || die "data changed by the upgrade"
+session_ok || die "session lost after the upgrade"
+[[ "$(command_a contacts.create_contact '{"name":"Upgrade probe"}' "$work/up-contact.json")" == 200 ]] ||
+  die "contact after the upgrade: $(cat "$work/up-contact.json")"
+[[ "$(databases)" == kitbase ]] || die "databases after the upgrade: $(databases)"
+ok_ops="$(psql_install "select kind || '|' || outcome || '|' || coalesce(code, '-') from platform.ops_run where kind = 'upgrade' order by finished_at desc, id desc limit 1")"
+[[ "$ok_ops" == 'upgrade|ok|-' ]] || die "ops_run after the upgrade: $ok_ops"
+for lf in "$install"/reports/upgrade-*.log; do
+  [[ -f "$lf" && "$(mode_of "$lf")" == 600 ]] || die "upgrade log mode: $lf"
+done
+[[ -d "$install/reports" && "$(mode_of "$install/reports")" == 700 ]] || die "reports folder mode"
+pre_backup="$(sed -n 's/^  Backup before the upgrade: //p' "$work/up-ok.log")"
+[[ "$pre_backup" == "$install/backups/"*"-pre-upgrade"*".dump" && -f "$pre_backup" ]] || die "pre-upgrade backup: '$pre_backup'"
+up_log="$(sed -n 's/^  Upgrade log: //p' "$work/up-ok.log")"
+[[ -f "$up_log" ]] || die "upgrade log: '$up_log'"
+# AC8 (saving while stopped) rests on existing behaviour (admin.save_error,
+# C03 idempotency); the upgrade only reuses /api/w/.../commands afterwards.
+export KITBASE_VERSION="$new_version"
+pass "upgraded to $new_version in $upgrade_seconds s: steps in order, data and session kept, contact saved, previous/ and reports/ in place"
+
+step "C14-S04 AC9: running it again changes nothing"
+backups_before_again="$(listing)"
+if ! again_out="$(up_kb </dev/null 2>&1)"; then
+  printf '%s\n' "$again_out" >>"$work/upgrade-output.log"
+  die "running the upgrade again failed: $again_out"
+fi
+printf '%s\n' "$again_out" >>"$work/upgrade-output.log"
+grep -qF "Kitbase is already at version $new_version: nothing to do." <<<"$again_out" ||
+  die "already-at-version message: $again_out"
+[[ "$(listing)" == "$backups_before_again" ]] || die "running the upgrade again created backups"
+[[ "$(release_version "$install/release.json")" == "$new_version" ]] || die "release.json changed on the second run"
+pass "same version -> already at version, exit 0, no new backup"
+
+step "C14-S04 AC10: no personal data or secret in upgrade output, log or ops_run"
+psql_install "select kind, outcome, coalesce(code, '-'), details from platform.ops_run where kind = 'upgrade' order by finished_at" \
+  >>"$work/upgrade-output.log"
+cat "$install"/reports/upgrade-*.log >>"$work/upgrade-output.log"
+for marker in "$probe_name" "$probe_mail" "$probe_phone" "smoke-a@kitbase.test" "smoke-b@kitbase.test" "Smoke a" "Smoke b" "Backup probe task" "After backup probe"; do
+  ! grep -qiF -- "$marker" "$work/upgrade-output.log" || die "'$marker' appears in upgrade output, logs or ops_run"
+done
+! secrets_in "$work/upgrade-output.log" || die "a secret value was printed by an upgrade"
+pass "versions, step names, times and codes only; no personal data, no secret"
 
 step "Memory (ADR-022 §1: record the peak on a 2 GB server)"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' \

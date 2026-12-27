@@ -55,6 +55,8 @@ const INTEGER = /^-?\d+$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATETIME =
   /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+/** ADR-025 §2: stored form `YYYY-MM-DDTHH:mm:ss.sssZ`, years 0000–9999 only. */
+const STORED_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const MOBILE = /^0\d{9}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LANDLINE = /^02\d{9}$/;
@@ -156,7 +158,11 @@ function checkDatetime(raw: string): Check {
     if (zoneHours > 23 || zoneMinutes > 59) return fail;
   }
   const time = Date.parse(raw);
-  return Number.isNaN(time) ? fail : keep(new Date(time).toISOString());
+  if (Number.isNaN(time)) return fail;
+  // A value that crosses year 0000 or 9999 in UTC gets a signed or extended
+  // year (`-000001-…`, `+010000-…`), outside the fixed stored form (#307).
+  const stored = new Date(time).toISOString();
+  return STORED_DATETIME.test(stored) ? keep(stored) : fail;
 }
 
 function checkUrl(raw: string): Check {

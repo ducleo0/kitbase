@@ -13,6 +13,8 @@
 #   ./kitbase backup verify <file>
 #   ./kitbase restore <file>    replace all data with a backup (ADR-023 §7)
 #   ./kitbase restore --drill <file>   test a backup without touching Kitbase
+#   ./kitbase upgrade [--dir <dir>]    upgrade an install to this release (ADR-023 §2)
+#   ./kitbase upgrade --check [--dir <dir>]   show the upgrade plan, changing nothing
 #
 # Run it from the install directory (for example /opt/kitbase) as a user that
 # may use Docker. It never prints kitbase.env or the container environment.
@@ -23,6 +25,16 @@ ENV_FILE="$HERE/kitbase.env"
 TEMPLATE="$HERE/kitbase.env.example"
 RELEASE="$HERE/release.json"
 SERVICES=(postgres migrate api workers backup caddy)
+
+# Upgrade state shared by the pre-checks and the apply step (ADR-023 §2):
+# NEW_DIR is the unpacked new release, INSTALL the existing install. The
+# generated-secret names (never their values) plus the temporary env file
+# holding the values for the new release's check-config stay for T03b.
+NEW_DIR=""
+INSTALL=""
+UPGRADE_TMP=""
+UPGRADE_NEW_ENV=""
+UPGRADE_NEW_SECRETS=()
 
 # One project name for every run, whatever the directory is called, so the
 # volumes (postgres-data, caddy-data) are found again (ADR-023).
@@ -48,6 +60,47 @@ version() {
   value="$(release_field version)"
   [[ -n "$value" ]] || fail "release.json has no version"
   printf '%s' "$value"
+}
+
+# Compare two release versions (a.b.c or a.b.c-suffix, ADR-023 §1) without
+# external tools; prints -1, 0 or 1. Numeric parts first; when the numbers
+# are equal, different suffixes are different releases and compare as strings.
+semver_cmp() {
+  local a="$1" b="$2" a_num b_num a_suf="" b_suf=""
+  local a1 a2 a3 b1 b2 b3
+  a_num="${a%%-*}"
+  b_num="${b%%-*}"
+  if [[ "$a" == *-* ]]; then
+    a_suf="${a#*-}"
+  fi
+  if [[ "$b" == *-* ]]; then
+    b_suf="${b#*-}"
+  fi
+  IFS=. read -r a1 a2 a3 <<<"$a_num"
+  IFS=. read -r b1 b2 b3 <<<"$b_num"
+  local -a ap=( "${a1:-0}" "${a2:-0}" "${a3:-0}" )
+  local -a bp=( "${b1:-0}" "${b2:-0}" "${b3:-0}" )
+  local i
+  for i in 0 1 2; do
+    if ((10#${ap[$i]} > 10#${bp[$i]})); then
+      printf '1'
+      return 0
+    fi
+    if ((10#${ap[$i]} < 10#${bp[$i]})); then
+      printf -- '-1'
+      return 0
+    fi
+  done
+  if [[ "$a_suf" == "$b_suf" ]]; then
+    printf '0'
+    return 0
+  fi
+  local LC_ALL=C
+  if [[ "$a_suf" < "$b_suf" ]]; then
+    printf -- '-1'
+  else
+    printf '1'
+  fi
 }
 
 require_docker() {
@@ -301,6 +354,15 @@ restore_step() {
     backup /opt/kitbase/kitbase-restore.sh "$@" </dev/null
 }
 
+# Fixed migration error lines from a private log: migration names, statuses
+# and error texts only, never a Postgres message or detail (they may quote a
+# value).
+migrate_log_errors() {
+  grep -E '^[0-9]{4}_[A-Za-z0-9_]+: [A-Za-z]+$' "$1" || true
+  grep -o -E "corrupted migrations[^'\"]*|Registry not ready: [^'\"]*|Installed module not supported: [^'\"]*|Unsafe existing role: [a-z_]+|Snapshot conflict: [^'\"]*|Module contract rejected|Migration failed|code: '[0-9A-Z]{5}'" "$1" |
+    head -n 5 || true
+}
+
 # migrate | bootstrap of this release on another database (ADR-023 §7 steps
 # 6-7). Its full output stays in a private temporary file: only migration
 # names, statuses and fixed error texts are shown, never a Postgres message
@@ -310,9 +372,7 @@ migrate_on() {
   if compose run --rm --no-deps -T migrate migrate "$operation" --database "$database" </dev/null >"$log" 2>&1; then
     return 0
   fi
-  grep -E '^[0-9]{4}_[A-Za-z0-9_]+: [A-Za-z]+$' "$log" >&2 || true
-  grep -o -E "corrupted migrations[^'\"]*|Registry not ready: [^'\"]*|Installed module not supported: [^'\"]*|Unsafe existing role: [a-z_]+|Snapshot conflict: [^'\"]*|Module contract rejected|Migration failed|code: '[0-9A-Z]{5}'" "$log" |
-    head -n 5 >&2 || true
+  migrate_log_errors "$log" >&2
   return 1
 }
 
@@ -508,8 +568,817 @@ drill_abort() {
   fail "$1: drill failed: $2; Kitbase was not touched"
 }
 
+# --- Upgrade (ADR-023 §1, §2) ------------------------------------------------
+
+# Point the existing helpers at the installed release (INSTALL/) or at the
+# new package being run (NEW_DIR/). ENV_FILE is always the installed
+# kitbase.env: the new package carries only kitbase.env.example.
+at_install() {
+  HERE="$INSTALL"
+  ENV_FILE="$INSTALL/kitbase.env"
+  TEMPLATE="$INSTALL/kitbase.env.example"
+  RELEASE="$INSTALL/release.json"
+}
+
+at_new() {
+  HERE="$NEW_DIR"
+  ENV_FILE="$INSTALL/kitbase.env"
+  TEMPLATE="$NEW_DIR/kitbase.env.example"
+  RELEASE="$NEW_DIR/release.json"
+}
+
+upgrade_exit() {
+  [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
+  [[ -n "$UPGRADE_TMP" ]] && rm -rf "$UPGRADE_TMP"
+  return 0
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{ print $1 }'
+  else
+    shasum -a 256 "$1" | awk '{ print $1 }'
+  fi
+}
+
+# SHA256SUMS sits in the unpacked package or in the folder it was downloaded
+# to (ADR-022 §1, ADR-023 §2 step 1). Every listed file present next to it is
+# checked; at least one must be checked, and an image archive in the package
+# must be listed.
+verify_release_checksums() {
+  local new="$1" sums="" dir="" line hash name actual count=0 archive base
+  local listed_names=""
+  if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+    fail "upgrade.checksum_missing: neither sha256sum nor shasum is installed; nothing was changed"
+  fi
+  if [[ -f "$NEW_DIR/SHA256SUMS" ]]; then
+    sums="$NEW_DIR/SHA256SUMS"
+  elif [[ -f "$(dirname "$NEW_DIR")/SHA256SUMS" ]]; then
+    sums="$(dirname "$NEW_DIR")/SHA256SUMS"
+  fi
+  [[ -n "$sums" ]] || fail "upgrade.checksum_missing: SHA256SUMS not found in $NEW_DIR or its parent; nothing was changed"
+  dir="$(dirname "$sums")"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ ! "$line" =~ ^([0-9a-fA-F]{64})[[:space:]]+\*?(.+)$ ]]; then
+      continue
+    fi
+    hash="$(printf '%s' "${BASH_REMATCH[1]}" | tr 'A-F' 'a-f')"
+    name="${BASH_REMATCH[2]}"
+    listed_names+="$(basename "$name")"$'\n'
+    if [[ ! -f "$dir/$name" ]]; then
+      continue
+    fi
+    if ! actual="$(sha256_file "$dir/$name")"; then
+      fail "upgrade.checksum_missing: cannot read $name; nothing was changed"
+    fi
+    actual="$(printf '%s' "$actual" | tr 'A-F' 'a-f')"
+    if [[ "$actual" != "$hash" ]]; then
+      fail "upgrade.checksum_mismatch: $name; nothing was changed"
+    fi
+    count=$((count + 1))
+  done <"$sums"
+  if ((count == 0)); then
+    fail "upgrade.checksum_missing: no file listed in $sums could be checked; nothing was changed"
+  fi
+  for archive in "$NEW_DIR"/kitbase-"$new"-image-*.tar.gz; do
+    [[ -e "$archive" ]] || continue
+    base="$(basename "$archive")"
+    if ! printf '%s' "$listed_names" | grep -Fqx -- "$base"; then
+      fail "upgrade.checksum_missing: $base is not listed in SHA256SUMS; nothing was changed"
+    fi
+  done
+}
+
+# Number of entries in a top-level array field of release.json (ADR-023 §1),
+# without needing node or jq on the server.
+release_array_count() {
+  awk -v key="\"$1\":" '
+    {
+      line = $0
+      if (!seen) {
+        pos = index(line, key)
+        if (pos) {
+          seen = 1
+          line = substr($0, pos + length(key))
+          sub(/^[[:space:]]*/, "", line)
+          if (substr(line, 1, 1) == "[") line = substr(line, 2)
+        }
+      }
+      if (seen && !done) {
+        pos = index(line, "]")
+        if (pos) {
+          buf = buf substr(line, 1, pos - 1)
+          done = 1
+        } else {
+          buf = buf line "\n"
+        }
+      }
+    }
+    END {
+      if (!seen) { print "none"; exit }
+      print gsub(/"[^"]*"/, "", buf)
+    }
+  ' "$RELEASE"
+}
+
+# Names of a top-level string array field of a JSON object on stdin, one per
+# line in their original order (ADR-023 §1, §4): release.json migrations and
+# the appliedNames field of `migrate plan`. Exits 1 if the field is not a list.
+json_array_names() {
+  awk -v key="\"$1\":" '
+    { buf = buf $0 "\n" }
+    END {
+      pos = index(buf, key)
+      if (!pos) exit 1
+      rest = substr(buf, pos + length(key))
+      sub(/^[[:space:]]+/, "", rest)
+      if (substr(rest, 1, 1) != "[") exit 1
+      rest = substr(rest, 2)
+      endpos = index(rest, "]")
+      if (!endpos) exit 1
+      body = substr(rest, 1, endpos - 1)
+      while (match(body, /"[^"]*"/)) {
+        print substr(body, RSTART + 1, RLENGTH - 2)
+        body = substr(body, RSTART + RLENGTH)
+      }
+    }
+  '
+}
+
+# True when the database's applied migration names in a `migrate plan` JSON
+# line equal the migrations list of release.json (ADR-023 §4); returns 2 when
+# either list cannot be read, which the caller treats as a mismatch.
+migration_lists_match() {
+  local plan_line="$1" release_file="$2" applied_names listed_names
+  applied_names="$(printf '%s\n' "$plan_line" | json_array_names appliedNames)" || return 2
+  listed_names="$(json_array_names migrations <"$release_file")" || return 2
+  [[ "$applied_names" == "$listed_names" ]]
+}
+
+# Free kilobytes on the filesystem holding a folder (its nearest existing
+# parent while a backup folder has not been created yet).
+free_kb_at() {
+  local dir="$1"
+  while [[ ! -d "$dir" && "$dir" != "/" ]]; do
+    dir="$(dirname "$dir")"
+  done
+  df -Pk "$dir" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+# Upgrade run state (ADR-023 §2 steps 2-10): the log file, the current step
+# (the INT/TERM handler picks its path from it) and what was moved already.
+UPGRADE_LOG=""
+UP_STEP=""
+UP_STEP_OPEN=""
+UP_OLD=""
+UP_NEW=""
+UP_APPLIED="0"
+UP_STARTED_ISO=""
+UP_START_SECONDS=0
+UP_STOP_SECONDS=0
+UP_OLD_MOVED=""
+UP_FILES_SWAPPED=""
+UP_POSTGRES_CHANGED=""
+UP_BACKUP_FILE=""
+UP_BACKUP_NAME=""
+UP_FILES=(compose.yaml Caddyfile kitbase kitbase-backup.sh kitbase-restore.sh release.json kitbase.env.example HUONG-DAN-CAI.md)
+
+# Step lines of the upgrade log and the terminal (ADR-023 §2, AC10): step
+# number, step name, time and result code only. Never a value from kitbase.env.
+up_step() {
+  local line="step $1 $2 ... "
+  UP_STEP="$1"
+  UP_STEP_OPEN=1
+  printf '%s' "$line"
+  printf '%s' "$line" >>"$UPGRADE_LOG"
+}
+
+up_step_done() {
+  UP_STEP_OPEN=""
+  printf 'ok\n'
+  printf 'ok\n' >>"$UPGRADE_LOG"
+}
+
+up_step_failed() {
+  UP_STEP_OPEN=""
+  printf 'failed %s\n' "$1"
+  printf 'failed %s\n' "$1" >>"$UPGRADE_LOG"
+}
+
+# reports/ 700 and upgrade-<UTC second>.log 600 (ADR-023 §1, §2); opens the
+# log with the two versions and the UTC start time. A second start in the
+# same second gets -2, -3, ...; an existing log is never overwritten.
+upgrade_log_open() {
+  mkdir -p "$INSTALL/reports" 2>/dev/null && chmod 700 "$INSTALL/reports" 2>/dev/null ||
+    fail "upgrade.log_unwritable: cannot prepare $INSTALL/reports; nothing was changed"
+  local ts base candidate n=1
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  base="$INSTALL/reports/upgrade-$ts"
+  candidate="$base.log"
+  # noclobber: creating the log fails instead of truncating an existing one.
+  while ! (set -C; umask 077; : >"$candidate") 2>/dev/null; do
+    n=$((n + 1))
+    ((n <= 100)) || fail "upgrade.log_unwritable: cannot write a new log in $INSTALL/reports; nothing was changed"
+    candidate="$base-$n.log"
+  done
+  UPGRADE_LOG="$candidate"
+  chmod 600 "$UPGRADE_LOG" 2>/dev/null || true
+  {
+    printf 'version_from=%s\n' "$UP_OLD"
+    printf 'version_to=%s\n' "$UP_NEW"
+    printf 'started_at=%s\n' "$UP_STARTED_ISO"
+  } >>"$UPGRADE_LOG"
+}
+
+# details of platform.ops_run: numbers, versions and the backup file name only.
+up_details() {
+  local applied="$UP_APPLIED" backup=null duration_ms
+  [[ "$applied" =~ ^[0-9]+$ ]] || applied=0
+  [[ -n "$UP_BACKUP_NAME" ]] && backup="$(json_text "$UP_BACKUP_NAME")"
+  duration_ms=$(((SECONDS - UP_START_SECONDS) * 1000))
+  ((duration_ms >= 0)) || duration_ms=0
+  printf '{"from_version":%s,"to_version":%s,"backup_file":%s,"applied":%s,"duration_ms":%s}' \
+    "$(json_text "$UP_OLD")" "$(json_text "$UP_NEW")" "$backup" "$applied" "$duration_ms"
+}
+
+# Like wait_healthy, but returns 1 instead of exiting and prints no service
+# logs: the upgrade callers decide whether to roll back.
+wait_up_healthy() {
+  local service="$1" deadline=$((SECONDS + ${KITBASE_WAIT_SECONDS:-300})) state
+  while ((SECONDS < deadline)); do
+    state="$(service_state "$service")"
+    case "$state" in
+      "running healthy "* | "running - "*) return 0 ;;
+      "exited "* | "dead "*) break ;;
+    esac
+    sleep 2
+  done
+  return 1
+}
+
+# Step 6: keep only one previous release and move the old release files into
+# previous/<old>/, then copy the new release's files into the install. Only
+# the release files move: kitbase.env, backups/, reports/, previous/ and the
+# installer's other files stay where they are.
+swap_files_to_new() {
+  local f archive
+  rm -rf "$INSTALL/previous" || return 1
+  mkdir -p "$INSTALL/previous/$UP_OLD" || return 1
+  for f in "${UP_FILES[@]}"; do
+    [[ -e "$INSTALL/$f" ]] || continue
+    mv "$INSTALL/$f" "$INSTALL/previous/$UP_OLD/$f" || return 1
+  done
+  for archive in "$INSTALL"/kitbase-"$UP_OLD"-image-*.tar.gz; do
+    [[ -e "$archive" ]] || continue
+    mv "$archive" "$INSTALL/previous/$UP_OLD/" || return 1
+  done
+  UP_OLD_MOVED=1
+  for f in "${UP_FILES[@]}"; do
+    [[ -e "$NEW_DIR/$f" ]] || continue
+    case "$f" in
+      kitbase | kitbase-backup.sh | kitbase-restore.sh) install -m 755 "$NEW_DIR/$f" "$INSTALL/$f" || return 1 ;;
+      *) install -m 644 "$NEW_DIR/$f" "$INSTALL/$f" || return 1 ;;
+    esac
+  done
+  for archive in "$NEW_DIR"/kitbase-"$UP_NEW"-image-*.tar.gz; do
+    [[ -e "$archive" ]] || continue
+    install -m 644 "$archive" "$INSTALL/$(basename "$archive")" || return 1
+  done
+  UP_FILES_SWAPPED=1
+  return 0
+}
+
+# Put the previous release files back from previous/<old>/, dropping the new
+# release's files (also used after a failure part-way through step 6).
+restore_previous_files() {
+  local src="$INSTALL/previous/$UP_OLD" f archive
+  [[ -d "$src" ]] || return 0
+  for f in "${UP_FILES[@]}"; do
+    if [[ -e "$src/$f" ]]; then
+      cp -p "$src/$f" "$INSTALL/$f" || return 1
+    elif [[ -n "$UP_OLD_MOVED" ]]; then
+      rm -f "$INSTALL/$f" || return 1
+    fi
+  done
+  if [[ -n "$UP_OLD_MOVED" ]]; then
+    for archive in "$INSTALL"/kitbase-"$UP_NEW"-image-*.tar.gz; do
+      [[ -e "$archive" ]] || continue
+      rm -f "$archive" || return 1
+    done
+    for archive in "$src"/kitbase-*-image-*.tar.gz; do
+      [[ -e "$archive" ]] || continue
+      cp -p "$archive" "$INSTALL/$(basename "$archive")" || return 1
+    done
+  fi
+  return 0
+}
+
+# The database can no longer be put back automatically: tell the operator how
+# to restore the backup made before the upgrade and stop.
+rollback_help_fail() {
+  local code="$1"
+  if [[ -n "$UP_BACKUP_FILE" ]]; then
+    fail "upgrade.rollback_failed ($code): Kitbase $UP_OLD could not be put back automatically; restore the backup made before the upgrade: ./kitbase restore $UP_BACKUP_FILE"
+  fi
+  fail "upgrade.rollback_failed ($code): Kitbase $UP_OLD could not be put back automatically; restore the backup made before the upgrade (see $UPGRADE_LOG)"
+}
+
+# Automatic rollback after a failure in step 7 or 8 (ADR-023 §2 "Quay về tự
+# động"): stop the new services, swap the databases back, return the previous
+# files, use the old Postgres image when it changed, start the old release on
+# its usual `up` path, record ops_run rolled_back and exit 1.
+upgrade_rollback() {
+  local code="$1" failed
+  trap - INT TERM
+  at_install
+  say "Going back to Kitbase $UP_OLD on the data from before the upgrade ..." >&2
+  compose stop api workers backup migrate >/dev/null 2>&1 || true
+  failed="kitbase_failed_$(date -u +%Y%m%d_%H%M%S)"
+  if ! restore_step revert "$failed" >/dev/null 2>"$UPGRADE_TMP/revert.err"; then
+    cat "$UPGRADE_TMP/revert.err" >&2 || true
+    rollback_help_fail "$code"
+  fi
+  if ! restore_previous_files; then
+    rollback_help_fail "$code"
+  fi
+  UP_OLD_MOVED=""
+  UP_FILES_SWAPPED=""
+  at_install
+  if [[ -n "$UP_POSTGRES_CHANGED" ]]; then
+    if ! compose up --detach postgres >/dev/null 2>&1 || ! wait_up_healthy postgres; then
+      rollback_help_fail "$code"
+    fi
+  fi
+  if ! (cmd_up); then
+    restore_step record upgrade rolled_back "$code" "$UP_STARTED_ISO" "$(up_details)" >/dev/null 2>&1 || true
+    fail "$code: Kitbase $UP_NEW did not start; Kitbase $UP_OLD could not be started again; restore the backup made before the upgrade: ./kitbase restore $UP_BACKUP_FILE"
+  fi
+  restore_step record upgrade rolled_back "$code" "$UP_STARTED_ISO" "$(up_details)" >/dev/null 2>&1 || true
+  fail "$code: Kitbase $UP_NEW did not start; Kitbase $UP_OLD is running again on the data from before the upgrade"
+}
+
+# INT/TERM in steps 3-8 (ADR-023 §2): up to step 6 start the old release again
+# (returning the files if they were already replaced); in steps 7-8 roll back
+# the same way as an automatic rollback.
+upgrade_interrupt() {
+  trap - INT TERM
+  local code=upgrade.interrupted step="${UP_STEP:-3}"
+  local open="$UP_STEP_OPEN"
+  if [[ -n "$open" ]]; then
+    up_step_failed "$code"
+  fi
+  if [[ "$step" =~ ^[0-9]+$ ]] && ((step >= 7)); then
+    upgrade_rollback "$code"
+  fi
+  at_install
+  if [[ -n "$UP_OLD_MOVED" || -n "$UP_FILES_SWAPPED" ]]; then
+    restore_previous_files >/dev/null 2>&1 ||
+      say "kitbase: warning: could not put every previous file back; they are in $INSTALL/previous/$UP_OLD" >&2
+    UP_OLD_MOVED=""
+    UP_FILES_SWAPPED=""
+  fi
+  restore_step drop kitbase_pre_upgrade >/dev/null 2>&1 || true
+  say "Starting Kitbase $UP_OLD again ..." >&2
+  if (cmd_up) >/dev/null 2>&1; then
+    fail "$code: interrupted; Kitbase $UP_OLD is running again and nothing was changed"
+  fi
+  fail "$code: interrupted; Kitbase $UP_OLD did not start again, run ./kitbase up"
+}
+
+# Steps 2-10 of ADR-023 §2 (C14-S04-T03b). `old`, `new` and `applied` come
+# from the pre-checks in cmd_upgrade; INSTALL is the existing install and
+# NEW_DIR the unpacked new release whose script is running.
+upgrade_apply() {
+  local old="$1" new="$2" applied="$3"
+  local old_postgres old_caddy new_postgres new_caddy ts bak name value
+  UP_OLD="$old"
+  UP_NEW="$new"
+  UP_APPLIED="$applied"
+  UP_START_SECONDS=$SECONDS
+  UP_STARTED_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+  upgrade_log_open
+
+  # Step 2: pull the images whose digest changed, add new generated secrets.
+  up_step 2 prepare
+  at_install
+  old_postgres="$(sed -n 's/^[[:space:]]*image: \(postgres:[^[:space:]]*\)$/\1/p' "$INSTALL/compose.yaml" | head -n 1)"
+  old_caddy="$(sed -n 's/^[[:space:]]*image: \(caddy:[^[:space:]]*\)$/\1/p' "$INSTALL/compose.yaml" | head -n 1)"
+  at_new
+  new_postgres="$(release_field postgres)"
+  new_caddy="$(release_field caddy)"
+  if [[ -n "$new_postgres" && "$new_postgres" != "$old_postgres" ]]; then
+    if ! docker pull "$new_postgres" >/dev/null 2>&1; then
+      up_step_failed upgrade.prepare_failed
+      fail "upgrade.prepare_failed: cannot pull $new_postgres; nothing was changed"
+    fi
+    UP_POSTGRES_CHANGED=1
+  fi
+  if [[ -n "$new_caddy" && "$new_caddy" != "$old_caddy" ]]; then
+    if ! docker pull "$new_caddy" >/dev/null 2>&1; then
+      up_step_failed upgrade.prepare_failed
+      fail "upgrade.prepare_failed: cannot pull $new_caddy; nothing was changed"
+    fi
+  fi
+  if ((${#UPGRADE_NEW_SECRETS[@]})); then
+    ts="$(date -u +%Y%m%dT%H%M%SZ)"
+    bak="$INSTALL/kitbase.env.bak-$ts"
+    if ! (umask 077 && cp "$INSTALL/kitbase.env" "$bak" && chmod 600 "$bak"); then
+      up_step_failed upgrade.prepare_failed
+      fail "upgrade.prepare_failed: cannot copy kitbase.env to $bak; nothing was changed"
+    fi
+    for name in "${UPGRADE_NEW_SECRETS[@]}"; do
+      value="$(sed -n "s/^$name=//p" "$UPGRADE_NEW_ENV" | tail -n 1)"
+      if [[ -z "$value" ]] || ! printf '%s=%s\n' "$name" "$value" >>"$INSTALL/kitbase.env"; then
+        up_step_failed upgrade.prepare_failed
+        fail "upgrade.prepare_failed: cannot add the new settings to kitbase.env; the previous file is $bak"
+      fi
+    done
+  fi
+  at_install
+  up_step_done
+
+  # Step 3: stop receiving users. From here on INT/TERM restores the old release.
+  up_step 3 stop
+  trap 'upgrade_interrupt' INT TERM
+  UP_STOP_SECONDS=$SECONDS
+  if ! compose stop caddy api workers backup >/dev/null 2>&1; then
+    up_step_failed upgrade.stop_failed
+    say "Starting Kitbase $old again ..." >&2
+    (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase $old did not start again; run ./kitbase up" >&2
+    fail "upgrade.stop_failed: the services could not be stopped cleanly; nothing was changed"
+  fi
+  up_step_done
+
+  # Step 4: back up after stopping, so the copy is exactly what was running.
+  up_step 4 backup
+  if ! compose run --rm --no-deps -T -e KITBASE_BACKUP_HOST_DIR="$(backup_dir)" backup backup pre-upgrade \
+    </dev/null >"$UPGRADE_TMP/pre-upgrade.log" 2>&1; then
+    up_step_failed upgrade.backup_failed
+    cat "$UPGRADE_TMP/pre-upgrade.log" >&2 || true
+    say "Starting Kitbase $old again ..." >&2
+    (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase $old did not start again; run ./kitbase up" >&2
+    fail "upgrade.backup_failed: the backup before the upgrade failed; Kitbase $old was started again and nothing was changed"
+  fi
+  UP_BACKUP_FILE="$(sed -n 's/^Backup created: //p' "$UPGRADE_TMP/pre-upgrade.log" | head -n 1)"
+  if [[ -z "$UP_BACKUP_FILE" ]]; then
+    up_step_failed upgrade.backup_failed
+    cat "$UPGRADE_TMP/pre-upgrade.log" >&2 || true
+    say "Starting Kitbase $old again ..." >&2
+    (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase $old did not start again; run ./kitbase up" >&2
+    fail "upgrade.backup_failed: the backup reported no file; Kitbase $old was started again and nothing was changed"
+  fi
+  UP_BACKUP_NAME="$(basename "$UP_BACKUP_FILE")"
+  up_step_done
+  cat "$UPGRADE_TMP/pre-upgrade.log"
+
+  # Step 5: copy the database before anything changes it.
+  up_step 5 copy-database
+  if ! restore_step clone >/dev/null 2>"$UPGRADE_TMP/clone.err"; then
+    up_step_failed upgrade.clone_failed
+    cat "$UPGRADE_TMP/clone.err" >&2 || true
+    say "Starting Kitbase $old again ..." >&2
+    (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase $old did not start again; run ./kitbase up" >&2
+    fail "upgrade.clone_failed: cannot copy the database; Kitbase $old was started again and nothing was changed"
+  fi
+  up_step_done
+
+  # Step 6: move the old release files to previous/<old>/ and put the new ones in.
+  up_step 6 replace-files
+  if ! swap_files_to_new; then
+    up_step_failed upgrade.files_failed
+    restore_previous_files >/dev/null 2>&1 ||
+      say "kitbase: warning: could not put every previous file back; they are in $INSTALL/previous/$old" >&2
+    UP_OLD_MOVED=""
+    UP_FILES_SWAPPED=""
+    at_install
+    say "Starting Kitbase $old again ..." >&2
+    (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase $old did not start again; run ./kitbase up" >&2
+    fail "upgrade.files_failed: cannot replace the files of Kitbase $old; Kitbase $old was started again and nothing was changed"
+  fi
+  at_install
+  up_step_done
+
+  # Step 7: restart Postgres on the new image when its digest changed, then
+  # migrate. The script in memory stays NEW_DIR/kitbase; every compose call
+  # now uses the installed (new) release files through at_install.
+  up_step 7 migrate
+  if [[ -n "$UP_POSTGRES_CHANGED" ]]; then
+    if ! compose up --detach postgres >/dev/null 2>&1 || ! wait_up_healthy postgres; then
+      up_step_failed upgrade.migrate_failed
+      upgrade_rollback upgrade.migrate_failed
+    fi
+  fi
+  if ! compose run --rm --no-deps -T migrate migrate migrate </dev/null >"$UPGRADE_TMP/migrate.log" 2>&1; then
+    up_step_failed upgrade.migrate_failed
+    migrate_log_errors "$UPGRADE_TMP/migrate.log" >&2
+    migrate_log_errors "$UPGRADE_TMP/migrate.log" >>"$UPGRADE_LOG"
+    upgrade_rollback upgrade.migrate_failed
+  fi
+  up_step_done
+
+  # Step 8: start and check the new release, without opening caddy.
+  up_step 8 start
+  if ! compose up --detach --remove-orphans postgres api workers backup >/dev/null 2>&1; then
+    up_step_failed upgrade.unhealthy
+    upgrade_rollback upgrade.unhealthy
+  fi
+  local service ready=1
+  for service in api workers backup; do
+    if ! wait_up_healthy "$service"; then
+      ready=""
+      break
+    fi
+  done
+  if [[ -z "$ready" ]]; then
+    up_step_failed upgrade.unhealthy
+    upgrade_rollback upgrade.unhealthy
+  fi
+  up_step_done
+  trap - INT TERM
+
+  # Step 9: open to users. Never rolled back: they may already write.
+  up_step 9 open
+  local domain probe="" tries=0 opened=0
+  domain="$(env_value KITBASE_DOMAIN | tr '[:upper:]' '[:lower:]')"
+  probe="${KITBASE_UPGRADE_PROBE_URL:-https://$domain/}"
+  if compose up --detach caddy >/dev/null 2>&1 && wait_up_healthy caddy; then
+    while ((tries < 15)); do
+      if curl --silent --show-error --fail --max-time 30 --output /dev/null "$probe" 2>/dev/null; then
+        opened=1
+        break
+      fi
+      tries=$((tries + 1))
+      sleep 2
+    done
+  fi
+  if ((opened == 0)); then
+    up_step_failed upgrade.proxy_failed
+    restore_step record upgrade failed upgrade.proxy_failed "$UP_STARTED_ISO" "$(up_details)" || true
+    fail "upgrade.proxy_failed: Kitbase $new is installed but not reachable at $probe; check ./kitbase logs caddy; to go back: ./kitbase restore $UP_BACKUP_FILE"
+  fi
+  up_step_done
+
+  # Step 10: drop the copy and older failed databases; keep previous/, the
+  # old image and the pre-upgrade backup; record the run and summarise.
+  up_step 10 cleanup
+  restore_step drop kitbase_pre_upgrade >/dev/null 2>&1 ||
+    say "kitbase: warning: could not remove the database kitbase_pre_upgrade" >&2
+  local stale db
+  stale="$(compose exec -T postgres psql -U postgres -d postgres -tAc "select datname from pg_database where datname like 'kitbase\\_failed\\_%' order by 1" </dev/null 2>/dev/null || true)"
+  for db in $stale; do
+    [[ "$db" =~ ^kitbase_failed_[0-9]{8}_[0-9]{6}$ ]] || continue
+    restore_step drop "$db" >/dev/null 2>&1 || say "kitbase: warning: could not remove $db" >&2
+  done
+  up_step_done
+  restore_step record upgrade ok "" "$UP_STARTED_ISO" "$(up_details)" || true
+  local downtime=$((SECONDS - UP_STOP_SECONDS))
+  say ""
+  say "Upgrade finished in $downtime s downtime: Kitbase $old → $new."
+  say "  Upgrade log: $UPGRADE_LOG"
+  say "  Backup before the upgrade: $UP_BACKUP_FILE"
+  say "  To go back: ./kitbase restore $UP_BACKUP_FILE (./kitbase rollback will come in C14-S05)"
+}
+
+cmd_upgrade() {
+  # version() prefers KITBASE_VERSION from the environment (smoke sets it).
+  # An upgrade must read each release.json instead, so never inherit it.
+  unset KITBASE_VERSION
+  NEW_DIR="$HERE"
+  local check=0 dir=""
+  while (($#)); do
+    case "$1" in
+      --check) check=1 ;;
+      --dir)
+        [[ $# -ge 2 && -n "$2" ]] || fail "upgrade.usage: usage: ./kitbase upgrade [--check] [--dir <install directory>]; nothing was changed"
+        dir="$2"
+        shift
+        ;;
+      --dir=*)
+        dir="${1#--dir=}"
+        [[ -n "$dir" ]] || fail "upgrade.usage: usage: ./kitbase upgrade [--check] [--dir <install directory>]; nothing was changed"
+        ;;
+      *)
+        fail "upgrade.usage: usage: ./kitbase upgrade [--check] [--dir <install directory>]; nothing was changed"
+        ;;
+    esac
+    shift
+  done
+  INSTALL="${dir:-/opt/kitbase}"
+  [[ "$INSTALL" == /* ]] || fail "upgrade.usage: --dir must be an absolute path; nothing was changed"
+  while [[ "$INSTALL" != "/" && "$INSTALL" == */ ]]; do
+    INSTALL="${INSTALL%/}"
+  done
+  [[ "$NEW_DIR" != "$INSTALL" ]] || fail "upgrade.usage: run the new release's ./kitbase from the folder you unpacked it to; nothing was changed"
+  [[ -f "$INSTALL/kitbase.env" && -f "$INSTALL/release.json" ]] ||
+    fail "upgrade.not_installed: $INSTALL is not a Kitbase install (kitbase.env and release.json are needed); nothing was changed"
+
+  # One operation at a time on the install (ADR-023 §2): the shared ops lock.
+  at_install
+  ops_lock
+  trap upgrade_exit EXIT
+  UPGRADE_TMP="$(mktemp -d)"
+
+  local old new order min_from
+  at_install
+  old="$(version)"
+  at_new
+  new="$(version)"
+
+  if [[ "$new" == "$old" ]]; then
+    say "Kitbase is already at version $new: nothing to do."
+    return 0
+  fi
+  order="$(semver_cmp "$new" "$old")"
+  if [[ "$order" == "0" ]]; then
+    say "Kitbase is already at version $new: nothing to do."
+    return 0
+  fi
+  if [[ "$order" == "-1" ]]; then
+    fail "upgrade.downgrade: Kitbase $old is newer than this package ($new); use ./kitbase rollback or restore a backup; nothing was changed"
+  fi
+  min_from="$(release_field minUpgradeFrom)"
+  if [[ -n "$min_from" && "$(semver_cmp "$old" "$min_from")" == "-1" ]]; then
+    fail "upgrade.too_old: upgrade to Kitbase $min_from first, then to $new; nothing was changed"
+  fi
+
+  # Step 1: checksums of the downloaded release files (AC7).
+  verify_release_checksums "$new"
+
+  # Step 1: load the new image unless Docker already has the tag.
+  at_new
+  local image_preloaded=0
+  if docker image inspect "kitbase:$new" >/dev/null 2>&1; then
+    image_preloaded=1
+  fi
+  if ! (load_image); then
+    fail "upgrade.image_failed: kitbase:$new could not be loaded; nothing was changed"
+  fi
+
+  # Step 1: check-config of the new image on the current kitbase.env plus the
+  # new secrets it needs, generated only in a temporary file (umask 077).
+  at_new
+  local env_tmp="$UPGRADE_TMP/kitbase.env"
+  (umask 077 && cat "$ENV_FILE" >"$env_tmp") ||
+    fail "upgrade.config: cannot prepare a temporary environment; nothing was changed"
+  UPGRADE_NEW_ENV="$env_tmp"
+  UPGRADE_NEW_SECRETS=()
+  local line name
+  if [[ -f "$TEMPLATE" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      if [[ "$line" != *=__GENERATED_BY_INIT__ ]]; then
+        continue
+      fi
+      name="${line%%=*}"
+      if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+        continue
+      fi
+      if grep -q "^$name=" "$ENV_FILE"; then
+        continue
+      fi
+      if ! command -v openssl >/dev/null 2>&1; then
+        fail "upgrade.config: openssl is needed to generate $name; nothing was changed"
+      fi
+      (umask 077 && printf '%s=%s\n' "$name" "$(openssl rand -hex 32)" >>"$env_tmp") ||
+        fail "upgrade.config: cannot write the temporary environment; nothing was changed"
+      UPGRADE_NEW_SECRETS+=("$name")
+    done <"$TEMPLATE"
+  fi
+  local config_out
+  if ! config_out="$(docker run --rm -i --network none "kitbase:$new" check-config <"$env_tmp" 2>&1)"; then
+    printf '%s\n' "$config_out" >&2
+    fail "upgrade.config: kitbase.env is not accepted by Kitbase $new; nothing was changed"
+  fi
+
+  # Step 1: the installed database must be running to plan (and it is only read).
+  at_install
+  local db_state
+  db_state="$(service_state postgres)"
+  case "$db_state" in
+    "running healthy "*) ;;
+    *) fail "upgrade.db_unreachable: the database of the installed Kitbase is not running or not healthy; run ./kitbase up first; nothing was changed" ;;
+  esac
+
+  # Step 1: read-only migrate plan of the new image on the current database.
+  local plan_rc=0 plan_out plan_line
+  plan_out="$(KITBASE_VERSION="$new" compose run --rm --no-deps -T migrate migrate plan </dev/null 2>"$UPGRADE_TMP/plan.err")" || plan_rc=$?
+  if ((plan_rc != 0 && plan_rc != 3)); then
+    migrate_log_errors "$UPGRADE_TMP/plan.err" >&2
+    fail "upgrade.plan_failed: migrate plan failed (exit $plan_rc); nothing was changed"
+  fi
+  plan_line="$(printf '%s\n' "$plan_out" | sed '/^[[:space:]]*$/d' | tail -n 1)"
+  if [[ -z "$plan_line" ]]; then
+    migrate_log_errors "$UPGRADE_TMP/plan.err" >&2
+    fail "upgrade.plan_failed: migrate plan printed no result; nothing was changed"
+  fi
+  if [[ "$plan_line" != *'"ok":true'* ]] || ((plan_rc == 3)); then
+    local code module
+    code="$(printf '%s\n' "$plan_line" | sed -n 's/.*"code":"\([^"]*\)".*/\1/p')"
+    module="$(printf '%s\n' "$plan_line" | sed -n 's/.*"module":"\([^"]*\)".*/\1/p')"
+    case "$code" in
+      module.major_change_unsupported)
+        fail "module.major_change_unsupported:${module:-unknown}: a module installed in a workspace is not supported by Kitbase $new; nothing was changed"
+        ;;
+      upgrade.data_newer)
+        fail "upgrade.data_newer: the database has migrations newer than Kitbase $new; nothing was changed"
+        ;;
+      '')
+        fail "upgrade.plan_failed: migrate plan refused without a code; nothing was changed"
+        ;;
+      *)
+        fail "$code: migrate plan refused for Kitbase $new; nothing was changed"
+        ;;
+    esac
+  fi
+  local applied pending
+  applied="$(printf '%s\n' "$plan_line" | sed -n 's/.*"applied":\([0-9][0-9]*\).*/\1/p')"
+  pending="$(printf '%s\n' "$plan_line" | sed -n 's/.*"pending":\([0-9][0-9]*\).*/\1/p')"
+  if [[ -z "$applied" || -z "$pending" ]] || ! printf '%s\n' "$plan_line" | json_array_names appliedNames >/dev/null; then
+    migrate_log_errors "$UPGRADE_TMP/plan.err" >&2
+    fail "upgrade.plan_failed: migrate plan returned an unexpected result; nothing was changed"
+  fi
+
+  # The database is trusted over release.json (ADR-023 §4): the installed
+  # release's migration list must match what the database has applied, by
+  # count and by name.
+  at_install
+  if grep -q '"migrations"[[:space:]]*:' "$RELEASE"; then
+    local old_count
+    old_count="$(release_array_count migrations)"
+    if [[ "$old_count" != "$applied" ]] || ! migration_lists_match "$plan_line" "$RELEASE"; then
+      fail "upgrade.version_mismatch: the migration list applied in the database differs from the migration list in the installed release.json (database $applied, release.json $old_count); the database is trusted (ADR-023 §4); nothing was changed"
+    fi
+  fi
+
+  # Space for the database clone, the pre-upgrade backup, the image and 1 GB.
+  local db_bytes=""
+  db_bytes="$(compose exec -T postgres psql -U postgres -d postgres -tAc "select pg_database_size('kitbase')" </dev/null 2>/dev/null | tr -d '[:space:]')" || true
+  if [[ ! "$db_bytes" =~ ^[0-9]+$ ]]; then
+    fail "upgrade.plan_failed: cannot read the database size; nothing was changed"
+  fi
+  local image_bytes=0 image_archive
+  if ((image_preloaded == 0)); then
+    for image_archive in "$NEW_DIR"/kitbase-"$new"-image-*.tar.gz; do
+      if [[ -f "$image_archive" ]]; then
+        image_bytes="$(wc -c <"$image_archive" | tr -d '[:space:]')"
+        break
+      fi
+    done
+  fi
+  local need_bytes=$((2 * db_bytes + image_bytes + 1073741824))
+  local need_kb=$(((need_bytes + 1023) / 1024))
+  local need_mb=$(((need_bytes + 1048575) / 1048576))
+  local db_mb=$((db_bytes / 1048576))
+  local backups_free install_free
+  backups_free="$(free_kb_at "$(backup_dir)")"
+  install_free="$(free_kb_at "$INSTALL")"
+  if [[ -z "$backups_free" || -z "$install_free" ]]; then
+    fail "upgrade.disk_low: cannot read free space for $INSTALL; need $need_mb MB; nothing was changed"
+  fi
+  if ((backups_free < need_kb || install_free < need_kb)); then
+    fail "upgrade.disk_low: need $need_mb MB free (2 x database $db_mb MB + image + 1 GB); free $((backups_free / 1024)) MB in $(backup_dir) and $((install_free / 1024)) MB in $INSTALL; nothing was changed"
+  fi
+
+  # The plan, shown for --check too (AC1).
+  local est_min=$((2 + (db_mb + 199) / 200))
+  say ""
+  say "Upgrade Kitbase $old → $new"
+  say "  Migrations to run: $pending"
+  if ((${#UPGRADE_NEW_SECRETS[@]})); then
+    say "  New secrets to generate: ${UPGRADE_NEW_SECRETS[*]}"
+  else
+    say "  New secrets to generate: none"
+  fi
+  say "  Disk space needed: $need_mb MB (2 x database $db_mb MB + image + 1 GB)"
+  say "  Estimated downtime: $est_min min"
+  if ((est_min > 10)); then
+    say "  WARNING: the estimated downtime is more than 10 minutes; plan the upgrade for a quiet time."
+  fi
+  say "  Steps:"
+  say "    1. stop Kitbase"
+  say "    2. back up the database (pre-upgrade)"
+  say "    3. migrate the database ($pending migration(s))"
+  say "    4. check installed modules in every workspace"
+  say "    5. start Kitbase and open it again"
+
+  if ((check == 1)); then
+    return 0
+  fi
+
+  local domain answer=""
+  domain="$(env_value KITBASE_DOMAIN | tr '[:upper:]' '[:lower:]')"
+  printf 'Type the domain of this install (%s) to continue: ' "$domain"
+  read -r answer || true
+  answer="$(printf '%s' "$answer" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  printf '\n'
+  if [[ -z "$domain" || "$answer" != "$domain" ]]; then
+    fail "upgrade.not_confirmed: not confirmed, nothing was changed"
+  fi
+  upgrade_apply "$old" "$new" "$applied"
+}
+
 usage() {
-  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 main() {
@@ -526,6 +1395,7 @@ main() {
     mail-test) require_docker && cmd_mail_test "$@" ;;
     backup) require_docker && cmd_backup "$@" ;;
     restore) require_docker && cmd_restore "$@" ;;
+    upgrade) require_docker && cmd_upgrade "$@" ;;
     -h | --help | help | '') usage ;;
     *)
       usage >&2

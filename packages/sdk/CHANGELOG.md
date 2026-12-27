@@ -1,5 +1,9 @@
 # SDK
 
+## #307 · giá trị `custom` quá dài trả `invalid_<kind>`
+
+- `customValuesInput` bỏ giới hạn độ dài trên từng giá trị (chuỗi và phần tử mảng) và số mục mảng; vẫn giữ khoá ≤ 64 ký tự và tối đa 100 khoá. `validateCustomPatch` đã kiểm từng kiểu (`TEXT_MAX`, `LONGTEXT_MAX`, `MULTI_SELECT_MAX`, lựa chọn có trong enum) và trả `platform.custom_field.invalid_<kind>` tại `custom.<key>`; `CUSTOM_BYTES_MAX` và giới hạn body HTTP vẫn chặn kích thước.
+
 ## K01-P6 · chọn hàng, giá trị đầu, toast riêng, sửa theo trạng thái, lệnh chạy ngay
 
 - Khối `form.lines.picker` (ADR-026 §6.8 A, `module-manifest.md` §3.9, tuỳ chọn, minor): `input` (ô `ref` của phần tử dòng), `quantityInput` (ô số nguyên của phần tử dòng), `query` (truy vấn chọn của chính module, không phải danh sách, cùng khoá quyền với view; input `{ q?, cursor?, limit? }`, output `{ items: { id, title, values }[], nextCursor }`), `columns` (0–3, `kind` `text` | `code` | `int` | `money`, `labelKey?`), `status?` (`field`, `values: { [giá trị]: { key, tone: 'warning' | 'danger' } }`), `keys { title, hint, picked, submit, empty?, emptyBody? }`. Validator `adminPickerProblems` trả đúng chuỗi lỗi của §3.9 (`requires table lines`, `requires a ref field of the line`, `requires an int field of the line`, `requires a query of the module`, `input must be { q?, cursor?, limit? }`, `output must be { items: { id, title, values }[], nextCursor }`, `at most 3`, `duplicate field`, `unknown kind`, `output values lack`, `unknown tone`, `required`, `requires empty`).

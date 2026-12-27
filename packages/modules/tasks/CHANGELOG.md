@@ -1,5 +1,9 @@
 # Công việc
 
+## 4.8.0 · #307
+
+- Nới giới hạn độ dài giá trị `custom`: giá trị quá dài trả `invalid_<kind>` (ADR-025, #307). `tasks.create_task` và `tasks.update_task` nhận mọi độ dài giá trị, kiểm từng kiểu ở nền tảng trả `platform.custom_field.invalid_<kind>` tại `custom.<key>`. Nới input: minor.
+
 ## 4.7.0 · C16-S04
 
 - Truy vấn công khai mới `tasks.resolve_tasks` (`{ ids }` → `{ items: { id }[] }`, quyền `tasks.view_tasks`, không dữ liệu cá nhân) theo ADR-018 §2.

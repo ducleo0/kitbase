@@ -768,6 +768,11 @@ export const vi = {
   'admin.demo.no_modules_body':
     'Chưa có ứng dụng đang bật. Vào Ứng dụng để bắt đầu.',
   'admin.demo.signs': 'Ước lượng tổng đơn hàng, Ỷ, ỹ',
+  'admin.options_duplicate':
+    'Hai lựa chọn đang trùng tên. Đổi tên một lựa chọn.',
+  'admin.field_kind_search': 'Tìm kiểu dữ liệu',
+  'admin.decimals_locked':
+    'Số chữ số thập phân không đổi được sau khi tạo. Cần số khác thì tạo trường mới.',
   'kits.sales.name': 'Quản lý bán hàng',
   'kits.sales.summary': 'Ghi đơn, giữ hàng, nhập hàng và thu chi cho shop nhỏ.',
   'catalog.module.label': 'Sản phẩm',
@@ -1369,6 +1374,15 @@ export const vi = {
   'k01.demo.options_saving': 'Đang lưu',
   'k01.demo.options_offline': 'Mất mạng khi lưu',
   'k01.demo.product_page': 'Trang sản phẩm',
+  'catalog.variant_fields_note':
+    'Sản phẩm có nhiều biến thể nên giá và mã sửa ở từng biến thể.',
+  'catalog.error.product_not_found':
+    'Không tìm thấy sản phẩm. Tải lại danh sách rồi thử lại.',
+  'catalog.error.variant_not_found':
+    'Không tìm thấy biến thể. Tải lại sản phẩm rồi thử lại.',
+  'catalog.error.nothing_to_update': 'Chọn ít nhất một thông tin cần cập nhật.',
+  'catalog.error.snapshot_not_found':
+    'Chưa hoàn tác được vì không còn bản lưu của lần sửa đó. Sửa lại trực tiếp nếu cần.',
   'inventory.opening': 'Nhập tồn đầu',
   'inventory.opening.title': 'Nhập tồn đầu {name}',
   'inventory.opening.hint':
@@ -1398,6 +1412,14 @@ export const vi = {
     'Chưa làm được vì không đủ hàng có thể bán. Bớt số lượng, đổi món hoặc nhập thêm hàng rồi thử lại.',
   'inventory.error.later_movement_exists':
     'Chưa hoàn tác được vì hàng này đã có biến động tồn sau lần đó. Ghi sai thì điều chỉnh tồn bằng một dòng mới.',
+  'inventory.field.stock_status': 'Tình trạng tồn',
+  'inventory.stock_status.ok': 'Còn hàng',
+  'inventory.stock_status.low': 'Sắp hết',
+  'inventory.stock_status.out': 'Hết hàng',
+  'inventory.field.low_threshold': 'Ngưỡng sắp hết',
+  'inventory.ledger.reserved_change': 'Thay đổi đang giữ',
+  'inventory.ledger.on_hand_after': 'Tồn sau',
+  'inventory.ledger.reserved_after': 'Đang giữ sau',
   'orders.error.line_invalid':
     'Món này không còn chọn được. Tải lại rồi chọn món khác.',
   'orders.error.contact_denied':

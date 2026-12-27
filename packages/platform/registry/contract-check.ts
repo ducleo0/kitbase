@@ -140,8 +140,13 @@ const fragment = (schema: z.ZodType) => {
   delete json.$schema;
   return canonical(json);
 };
-const customFilterJson = fragment(customFilterSchema);
-const customSortJson = fragment(customSortFieldSchema);
+/** The exact generated fragments a custom list's input must carry. */
+export const customInputFragments = {
+  filter: fragment(customFilterSchema),
+  sort: fragment(customSortFieldSchema),
+};
+const customFilterJson = customInputFragments.filter;
+const customSortJson = customInputFragments.sort;
 /**
  * The input schema without its generated custom-field fragments, and whether
  * it had them. Gaining them is an addition; losing them breaks callers.
