@@ -1129,6 +1129,9 @@ pass "file names, versions, counts and codes only"
 cp "$work/fresh.jar" "$work/a.jar"
 # listing() reads $backups: the backups folder of the install being upgraded.
 backups="$install/backups"
+# C14-S05: the release a rollback goes back to, saved before KITBASE_VERSION
+# is exported as the new one below.
+old_version="$KITBASE_VERSION"
 upgrade_dir="$work/upgrade"
 mkdir -p "$upgrade_dir"
 : >"$work/upgrade-output.log"
@@ -1440,6 +1443,225 @@ for marker in "$probe_name" "$probe_mail" "$probe_phone" "smoke-a@kitbase.test" 
 done
 ! secrets_in "$work/upgrade-output.log" || die "a secret value was printed by an upgrade"
 pass "versions, step names, times and codes only; no personal data, no secret"
+
+# ---------------------------------------------------------------------------
+# C14-S05: go back to the release before the upgrade, and clean up (ADR-023 §2)
+# ---------------------------------------------------------------------------
+: >"$work/rollback-output.log"
+rb_listing_before="$(listing)"
+settled_counts >"$work/counts.rb.start"
+rb_backup="$(sed -n 's/^backup=//p' "$install/previous/upgrade.record" | head -n 1)"
+[[ -n "$rb_backup" && -f "$backups/$rb_backup" && -f "$backups/${rb_backup%.dump}.json" ]] ||
+  die "upgrade.record backup: '$rb_backup'"
+rb_vn="$(vn_of "$(json 'v.created_at' <"$backups/${rb_backup%.dump}.json")")"
+rb_intact() {
+  local service
+  for service in api workers backup caddy; do
+    [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" == running ]] ||
+      die "$service stopped: $1"
+  done
+  [[ "$(release_version "$install/release.json")" == "$new_version" ]] || die "release.json changed: $1"
+  [[ "$(listing)" == "$rb_listing_before" ]] || die "backup files changed: $1"
+}
+
+step "C14-S05 AC3: a missing pre-upgrade backup or previous release is refused before anything"
+mv "$backups/$rb_backup" "$work/rb-backup.hold"
+if printf '%s\n' "$confirm" | "$install/kitbase" rollback >"$work/rb-missing-backup.log" 2>&1; then
+  mv "$work/rb-backup.hold" "$backups/$rb_backup"
+  cat "$work/rb-missing-backup.log" >>"$work/rollback-output.log"
+  die "rollback ran without the pre-upgrade backup"
+fi
+mv "$work/rb-backup.hold" "$backups/$rb_backup"
+cat "$work/rb-missing-backup.log" >>"$work/rollback-output.log"
+grep -q '^kitbase: rollback.missing_backup: ' "$work/rb-missing-backup.log" ||
+  die "missing backup not reported: $(cat "$work/rb-missing-backup.log")"
+grep -q 'nothing was changed' "$work/rb-missing-backup.log" || die "missing backup: no nothing-was-changed line"
+rb_intact "without the pre-upgrade backup"
+
+mv "$install/previous/$old_version/compose.yaml" "$work/rb-compose.hold"
+if printf '%s\n' "$confirm" | "$install/kitbase" rollback >"$work/rb-missing-previous.log" 2>&1; then
+  mv "$work/rb-compose.hold" "$install/previous/$old_version/compose.yaml"
+  cat "$work/rb-missing-previous.log" >>"$work/rollback-output.log"
+  die "rollback ran without previous/$old_version/compose.yaml"
+fi
+mv "$work/rb-compose.hold" "$install/previous/$old_version/compose.yaml"
+cat "$work/rb-missing-previous.log" >>"$work/rollback-output.log"
+grep -q '^kitbase: rollback.missing_previous: ' "$work/rb-missing-previous.log" ||
+  die "missing previous release not reported: $(cat "$work/rb-missing-previous.log")"
+grep -q "previous/$old_version/compose.yaml is missing" "$work/rb-missing-previous.log" ||
+  die "missing previous file not named: $(cat "$work/rb-missing-previous.log")"
+rb_intact "without previous/$old_version/compose.yaml"
+settled_counts >"$work/counts.rb.check"
+diff "$work/counts.rb.start" "$work/counts.rb.check" || die "data changed by refused rollbacks"
+pass "missing backup -> rollback.missing_backup; missing previous file -> rollback.missing_previous; services, release.json, backups and data untouched"
+
+step "C14-S05 AC2: a wrong domain is refused and every change after the upgrade named as lost"
+if printf 'wrong.example.test\n' | "$install/kitbase" rollback >"$work/rb-decline.log" 2>&1; then
+  cat "$work/rb-decline.log" >>"$work/rollback-output.log"
+  die "rollback ran with a wrong domain"
+fi
+cat "$work/rb-decline.log" >>"$work/rollback-output.log"
+grep -q '^kitbase: rollback.not_confirmed: not confirmed, nothing was changed$' "$work/rb-decline.log" ||
+  die "not refused: $(cat "$work/rb-decline.log")"
+grep -qF "Time:    $rb_vn (Vietnam time)" "$work/rb-decline.log" || die "backup time $rb_vn not shown"
+grep -qF "Every change made after $rb_vn in every workspace is LOST" "$work/rb-decline.log" ||
+  die "lost warning not shown: $(cat "$work/rb-decline.log")"
+if compgen -G "$install/reports/rollback-*.log" >/dev/null; then
+  die "a refused rollback wrote a log: $(ls "$install"/reports/rollback-*.log)"
+fi
+rb_intact "without confirmation"
+settled_counts >"$work/counts.rb.check"
+diff "$work/counts.rb.start" "$work/counts.rb.check" || die "data changed without confirmation"
+session_ok || die "session lost without confirmation"
+pass "wrong domain -> rollback.not_confirmed, time $rb_vn and the LOST warning shown, nothing changed"
+
+step "C14-S05 AC1, AC4: rollback to $old_version and use Kitbase again"
+start=$SECONDS
+printf '%s\n' "$confirm" | "$install/kitbase" rollback >"$work/rb-ok.log" 2>&1 ||
+  die "rollback to $old_version: $(tail -n 20 "$work/rb-ok.log")"
+rollback_seconds=$((SECONDS - start))
+cat "$work/rb-ok.log" >>"$work/rollback-output.log"
+steps="$(grep -oE '^step [0-9]+ [a-z-]+' "$work/rb-ok.log" | tr '\n' ' ')"
+[[ "$steps" == "step 1 prepare step 2 stop step 3 backup step 4 restore step 5 switch step 6 replace-files step 7 start step 8 record " ]] ||
+  die "rollback step order: $steps"
+rb_logs=("$install"/reports/rollback-*.log)
+rb_log="${rb_logs[0]}"
+[[ -f "$rb_log" ]] || die "no rollback log in $install/reports"
+[[ "$(grep -c '^step ' "$rb_log")" == 8 && "$(grep -c '^step .* ok$' "$rb_log")" == 8 ]] ||
+  die "not every rollback step was ok: $(grep '^step ' "$rb_log")"
+grep -qE "^Rollback finished in [0-9]+ s: Kitbase $new_version → $old_version\.$" "$work/rb-ok.log" ||
+  die "rollback summary: $(tail -n 5 "$work/rb-ok.log")"
+[[ "$(release_version "$install/release.json")" == "$old_version" ]] || die "release.json is not $old_version"
+[[ ! -e "$install/previous" ]] || die "previous/ not removed after the rollback"
+if compgen -G "$install/*.rollback-new" >/dev/null; then
+  die "rollback-new files left: $(ls "$install"/*.rollback-new)"
+fi
+[[ "$(databases)" =~ ^kitbase,kitbase_before_restore_[0-9]{8}_[0-9]{6}$ ]] || die "databases after the rollback: $(databases)"
+export KITBASE_VERSION="$old_version"
+settled_counts >"$work/counts.rb.after"
+diff <(without_sessions "$work/counts.up.before") <(without_sessions "$work/counts.rb.after") ||
+  die "rows after the rollback differ from the pre-upgrade backup"
+[[ "$(psql_install "select count(*) from contacts.contact where name = 'Upgrade probe'")" == 0 ]] ||
+  die "the contact made after the upgrade survived the rollback"
+[[ "$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/a.jar" "$(url /api/me)")" == 401 ]] ||
+  die "old session still works after the rollback"
+sign_in "$admin" "$work/rb-a.jar"
+cp "$work/rb-a.jar" "$work/a.jar"
+session_ok || die "owner cannot sign in after the rollback"
+[[ "$(command_a contacts.create_contact '{"name":"Rollback probe"}' "$work/rb-contact.json")" == 200 ]] ||
+  die "contact after the rollback: $(cat "$work/rb-contact.json")"
+[[ "$(command_a tasks.create_task '{"title":"Rollback probe task"}' "$work/rb-task.json")" == 200 ]] ||
+  die "task after the rollback: $(cat "$work/rb-task.json")"
+rb_task="$(json 'v.outputs?.[0]?.taskId ?? ""' <"$work/rb-task.json")"
+[[ "$rb_task" =~ ^[0-9a-f-]{36}$ ]] || die "task id after the rollback: '$rb_task'"
+[[ "$(command_a tasks.update_task "{\"taskId\":\"$rb_task\",\"title\":\"Rollback probe task edited\"}" "$work/rb-task-edit.json")" == 200 ]] ||
+  die "edit task after the rollback: $(cat "$work/rb-task-edit.json")"
+for path in members me; do
+  status="$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/a.jar" "$(url "/api/w/${workspaces[1]}/$path")")"
+  [[ "$status" == 403 || "$status" == 404 ]] || die "A read B /$path after the rollback: $status"
+done
+rb_ok_ops="$(psql_install "select kind || '|' || outcome || '|' || coalesce(code, '-') from platform.ops_run where kind = 'rollback' order by finished_at desc, id desc limit 1")"
+[[ "$rb_ok_ops" == 'rollback|ok|-' ]] || die "ops_run after the rollback: $rb_ok_ops"
+for lf in "${rb_logs[@]}"; do
+  [[ "$(mode_of "$lf")" == 600 ]] || die "rollback log mode: $lf"
+  grep -q "^version_from=$new_version$" "$lf" || die "version_from missing in $lf"
+  grep -q "^version_to=$old_version$" "$lf" || die "version_to missing in $lf"
+  grep -q '^result=ok$' "$lf" || die "result=ok missing in $lf"
+done
+pass "rolled back in $rollback_seconds s to $old_version: 8 steps ok, data as before the upgrade, old session refused, owner signs in, contact and task work, isolation kept"
+
+step "C14-S05 AC3: a second rollback has no previous release and changes nothing"
+rb_listing_after="$(listing)"
+settled_counts >"$work/counts.rb.after-first"
+if printf '%s\n' "$confirm" | "$install/kitbase" rollback >"$work/rb-again.log" 2>&1; then
+  cat "$work/rb-again.log" >>"$work/rollback-output.log"
+  die "rollback ran again with no previous release"
+fi
+cat "$work/rb-again.log" >>"$work/rollback-output.log"
+grep -q '^kitbase: rollback.missing_previous: ' "$work/rb-again.log" ||
+  die "no-previous rollback not refused: $(cat "$work/rb-again.log")"
+grep -q 'nothing was changed' "$work/rb-again.log" || die "second rollback: no nothing-was-changed line"
+for service in api workers backup caddy; do
+  [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")")" == running ]] ||
+    die "$service stopped after the second rollback attempt"
+done
+[[ "$(release_version "$install/release.json")" == "$old_version" ]] || die "release.json changed by the second rollback"
+[[ "$(listing)" == "$rb_listing_after" ]] || die "backup files changed by the second rollback"
+settled_counts >"$work/counts.rb.after-second"
+diff "$work/counts.rb.after-first" "$work/counts.rb.after-second" || die "data changed by the second rollback"
+pass "second rollback -> rollback.missing_previous, services, data, files and release.json unchanged"
+
+step "C14-S05 AC5: upgrade to $new_version again after the rollback"
+settled_counts >"$work/counts.up.again.before"
+printf '%s\n' "$confirm" | up_kb >"$work/up-again.log" 2>&1 || die "upgrade after the rollback: $(tail -n 20 "$work/up-again.log")"
+grep -qF "downtime: Kitbase $old_version → $new_version." "$work/up-again.log" ||
+  die "second upgrade summary: $(tail -n 5 "$work/up-again.log")"
+[[ "$(release_version "$install/release.json")" == "$new_version" ]] || die "release.json is not $new_version after the second upgrade"
+[[ -f "$install/previous/$old_version/compose.yaml" ]] || die "previous/$old_version missing after the second upgrade"
+settled_counts >"$work/counts.up.again.after"
+diff "$work/counts.up.again.before" "$work/counts.up.again.after" || die "data changed by the second upgrade"
+session_ok || die "session lost after the second upgrade"
+export KITBASE_VERSION="$new_version"
+pass "upgraded to $new_version again: same rows, session kept, previous/ back"
+
+step "C14-S05 cleanup: refuses on a wrong domain, then removes leftovers and keeps the pre-upgrade backup"
+[[ "$(databases)" =~ ^kitbase,kitbase_before_restore_[0-9]{8}_[0-9]{6}$ ]] || die "databases before cleanup: $(databases)"
+kind_files() {
+  local kind="$1" f
+  for f in "$backups"/kitbase-*.json; do
+    [[ -f "$f" ]] || continue
+    if [[ "$(json 'v.kind' <"$f")" == "$kind" ]]; then printf '%s\n' "${f##*/}"; fi
+  done
+}
+count_files() { if [[ -z "$1" ]]; then printf '0'; else grep -c . <<<"$1"; fi; }
+pre_up_before="$(kind_files pre-upgrade)"
+pre_restore_before="$(kind_files pre-restore)"
+rb_protect="$(sed -n 's/^backup=//p' "$install/previous/upgrade.record" | head -n 1)"
+[[ -n "$rb_protect" && -f "$backups/$rb_protect" ]] || die "upgrade.record backup before cleanup: '$rb_protect'"
+dbs_before_cleanup="$(databases)"
+listing_before_cleanup="$(listing)"
+if printf 'wrong.example.test\n' | "$install/kitbase" cleanup >"$work/cleanup-decline.log" 2>&1; then
+  cat "$work/cleanup-decline.log" >>"$work/rollback-output.log"
+  die "cleanup ran with a wrong domain or had nothing to clean: $(cat "$work/cleanup-decline.log")"
+fi
+cat "$work/cleanup-decline.log" >>"$work/rollback-output.log"
+grep -q '^kitbase: cleanup.not_confirmed: not confirmed, nothing was changed$' "$work/cleanup-decline.log" ||
+  die "cleanup not refused: $(cat "$work/cleanup-decline.log")"
+[[ "$(databases)" == "$dbs_before_cleanup" ]] || die "cleanup dropped databases without confirmation: $(databases)"
+[[ "$(listing)" == "$listing_before_cleanup" ]] || die "cleanup removed backups without confirmation"
+printf '%s\n' "$confirm" | "$install/kitbase" cleanup >"$work/cleanup.log" 2>&1 ||
+  die "cleanup: $(cat "$work/cleanup.log")"
+cat "$work/cleanup.log" >>"$work/rollback-output.log"
+grep -qE '^  database: kitbase_before_restore_[0-9]{8}_[0-9]{6}$' "$work/cleanup.log" ||
+  die "cleanup did not list the before_restore database: $(cat "$work/cleanup.log")"
+[[ "$(databases)" == kitbase ]] || die "databases after cleanup: $(databases)"
+[[ -f "$backups/$rb_protect" ]] || die "cleanup removed the pre-upgrade backup named by upgrade.record: $rb_protect"
+pre_up_after="$(kind_files pre-upgrade)"
+pre_restore_after="$(kind_files pre-restore)"
+if [[ "$(count_files "$pre_up_before")" -ge 2 ]]; then
+  [[ "$(count_files "$pre_up_after")" -ge 2 ]] || die "fewer than 2 pre-upgrade backups left: $pre_up_after"
+fi
+if [[ "$(count_files "$pre_restore_before")" -ge 2 ]]; then
+  [[ "$(count_files "$pre_restore_after")" -ge 2 ]] || die "fewer than 2 pre-restore backups left: $pre_restore_after"
+fi
+cl_ops="$(psql_install "select kind || '|' || outcome || '|' || coalesce(code, '-') from platform.ops_run where kind = 'cleanup' order by finished_at desc, id desc limit 1")"
+[[ "$cl_ops" == 'cleanup|ok|-' ]] || die "ops_run after cleanup: $cl_ops"
+"$install/kitbase" cleanup >"$work/cleanup-again.log" 2>&1 || die "second cleanup: $(cat "$work/cleanup-again.log")"
+cat "$work/cleanup-again.log" >>"$work/rollback-output.log"
+grep -qx 'Nothing to clean up.' "$work/cleanup-again.log" || die "second cleanup: $(cat "$work/cleanup-again.log")"
+pass "wrong domain -> cleanup.not_confirmed; cleanup dropped the leftover database, kept the protected pre-upgrade backup and two per pre-* kind; second run says nothing to clean"
+
+step "C14-S05 AC6: no personal data or secret in rollback output, log or ops_run"
+psql_install "select kind, outcome, coalesce(code, '-'), details from platform.ops_run where kind in ('rollback', 'cleanup') order by finished_at" \
+  >>"$work/rollback-output.log"
+cat "$install"/reports/rollback-*.log >>"$work/rollback-output.log"
+grep -q "^version_from=$new_version$" "$work/rollback-output.log" || die "no version_from in rollback output"
+grep -q "^version_to=$old_version$" "$work/rollback-output.log" || die "no version_to in rollback output"
+for marker in "$probe_name" "$probe_mail" "$probe_phone" "smoke-a@kitbase.test" "smoke-b@kitbase.test" "Smoke a" "Smoke b" "Backup probe task" "After backup probe" "Upgrade probe" "Rollback probe"; do
+  ! grep -qiF -- "$marker" "$work/rollback-output.log" || die "'$marker' appears in rollback output, logs or ops_run"
+done
+! secrets_in "$work/rollback-output.log" || die "a secret value was printed by a rollback or cleanup"
+pass "versions from -> to, step names, times and codes only; no personal data, no secret"
 
 step "Memory (ADR-022 §1: record the peak on a 2 GB server)"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' \
