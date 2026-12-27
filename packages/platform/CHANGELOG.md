@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## #327 · Việc theo lịch `platform.custom_scale`
+
+- `platform.custom_scale` (ADR-017 §6, ADR-021 làm rõ 27/12/2026): hằng ngày 20:30 UTC (03:30 giờ Việt Nam, sau `platform.cleanup`), `missed: skip`, không chạy bù. Với mỗi bảng khai `custom` trong registry của bản build: đọc `pg_class.reltuples` (ước lượng tổng dòng mọi workspace); ước lượng từ 0 tới dưới 200.000 thì bỏ qua bảng; chưa có ước lượng (`-1`) hoặc từ 200.000 trở lên thì lấy các workspace đã cài module của bảng từ `platform.module_install` (`kitbase_sys`) rồi với từng workspace đếm có chặn trên `LIMIT 200001` trong `withWorkspace` (vai `kitbase_app`, RLS bật).
+- Có workspace đạt 200.001 dòng → mở hoặc giữ `ops_alert` key `custom.scale:<module>.<bảng>`, kind `custom.scale`, `details` `{ workspaces, threshold: 200000 }` (số workspace vượt ngưỡng). Log một dòng mức `warn` khi mở/đóng, với `alert: 'custom.scale'`, `module`, `table`, số đếm và ngưỡng; không tên workspace, trường hay giá trị dữ liệu. Không còn workspace vượt → đóng cảnh báo, log một lần; không nhắc lại theo giờ.
+- Migration `0026_custom_scale_queue.sql` thêm queue `platform.custom_scale` (cùng retry của `internal`). Không thêm bảng, quyền, lệnh, sự kiện, truy vấn hay manifest.
+
 ## C14-S04 · migrate plan (chỉ đọc) và migrate list
 
 - `migrate plan [--database <tên>]` (ADR-023 §2 bước 1): kết nối bằng login migration, không bootstrap, không tạo bảng Kysely, trong một transaction `read only` đọc `platform.kysely_migration` (bảng chưa có thì danh sách rỗng). Danh sách đã chạy phải là tiền tố của migration bản này (cùng thứ tự), lệch hoặc có tên lạ → `{ ok: false, code: 'upgrade.data_newer' }`; module đã cài không có code cùng major hoặc code cũ hơn → `{ ok: false, code: 'module.major_change_unsupported', module }`; đạt → `{ ok: true, applied, pending, pendingNames }`. In một dòng JSON, mã thoát 0 khi đạt, 3 khi không đạt. Không in tên workspace hay dữ liệu, không ghi bảng nào.
