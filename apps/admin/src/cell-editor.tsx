@@ -27,6 +27,7 @@ import {
   type CellField,
 } from './cell-edit.js';
 import { PickerDialog, referenceSource, type Choice } from './record-picker.js';
+import { selectableOptions } from './custom-values.js';
 import { vi } from './i18n/vi.js';
 
 type Row = Record<string, unknown>;
@@ -80,6 +81,8 @@ const typed = new Set([
   'datetime',
   'int',
   'money',
+  'number',
+  'url',
 ]);
 // Typing a character on the cell starts the editor with it (T6).
 const typeable = new Set([
@@ -89,6 +92,8 @@ const typeable = new Set([
   'email',
   'int',
   'money',
+  'number',
+  'url',
 ]);
 // These editors carry their own Lưu thay đổi / Huỷ (flow C05 "Hiện và sửa").
 const withActions = new Set(['longtext', 'date', 'datetime']);
@@ -225,7 +230,7 @@ export function EditableCell({
       setMode('pick');
       return;
     }
-    if (field.kind === 'enum') {
+    if (field.kind === 'enum' || field.kind === 'rating') {
       setMode('menu');
       return;
     }
@@ -463,7 +468,11 @@ export function EditableCell({
                       ? 'email'
                       : kind === 'int' || kind === 'money'
                         ? 'numeric'
-                        : undefined
+                        : kind === 'number'
+                          ? 'decimal'
+                          : kind === 'url'
+                            ? 'url'
+                            : undefined
                 }
                 value={draft}
                 onChange={(event) => {
@@ -556,7 +565,10 @@ export function EditableCell({
       aria-disabled={saving ? true : undefined}
       onClick={(event) => {
         // Editors and menus are portals: their events still bubble here.
-        if (!anchor.current?.contains(event.target as Node)) return;
+        const target = event.target as HTMLElement;
+        if (!anchor.current?.contains(target)) return;
+        // C16-S06 T24: a Link opens a new tab; click elsewhere edits.
+        if (target.closest('a')) return;
         event.stopPropagation();
         if (mode !== 'idle') return;
         if (onActivate && !unsaved) onActivate();
@@ -619,7 +631,7 @@ export function EditableCell({
           document.body,
         )}
       {mode === 'menu' &&
-        kind === 'enum' &&
+        (kind === 'enum' || kind === 'rating') &&
         createPortal(
           <Menu
             label={label}
@@ -627,28 +639,94 @@ export function EditableCell({
               setMode('idle');
             }}
           >
-            {Object.entries(field.enumLabels ?? {}).map(([value, key]) => (
-              <Button
-                key={value}
-                role="menuitemradio"
-                aria-checked={current === value}
-                onClick={() => {
-                  void commit(value);
-                }}
-              >
-                {copy[key] ?? value}
-              </Button>
-            ))}
-            {field.nullable && typeof current === 'string' && current && (
-              <Button
-                role="menuitem"
-                onClick={() => {
-                  void commit('');
-                }}
-              >
-                {vi['admin.remove_choice']}
-              </Button>
-            )}
+            {field.custom && kind === 'enum'
+              ? selectableOptions(field.custom, current).map((option) => (
+                  <Button
+                    key={option.value}
+                    role="menuitemradio"
+                    aria-checked={current === option.value}
+                    aria-disabled={option.archived || undefined}
+                    onClick={() => {
+                      if (!option.archived) void commit(option.value);
+                    }}
+                  >
+                    <span
+                      className="custom-dot"
+                      data-color={String(option.color)}
+                      aria-hidden="true"
+                    />
+                    {option.archived
+                      ? fill(vi['admin.option_archived'], {
+                          name: option.label,
+                        })
+                      : option.label}
+                  </Button>
+                ))
+              : field.custom && kind === 'rating'
+                ? [5, 4, 3, 2, 1].map((n) => (
+                    <Button
+                      key={n}
+                      role="menuitemradio"
+                      aria-checked={current === n}
+                      onClick={() => {
+                        void commit(String(n));
+                      }}
+                    >
+                      {fill(vi['admin.rating_star'], { n: String(n) })}
+                    </Button>
+                  ))
+                : field.custom
+                  ? null
+                  : Object.entries(field.enumLabels ?? {}).map(
+                      ([value, key]) => (
+                        <Button
+                          key={value}
+                          role="menuitemradio"
+                          aria-checked={current === value}
+                          onClick={() => {
+                            void commit(value);
+                          }}
+                        >
+                          {copy[key] ?? value}
+                        </Button>
+                      ),
+                    )}
+            {field.custom && kind === 'enum'
+              ? typeof current === 'string' &&
+                current !== '' && (
+                  <Button
+                    role="menuitem"
+                    onClick={() => {
+                      void commit('');
+                    }}
+                  >
+                    {vi['admin.remove_choice']}
+                  </Button>
+                )
+              : field.custom && kind === 'rating'
+                ? typeof current === 'number' && (
+                    <Button
+                      role="menuitem"
+                      onClick={() => {
+                        void commit('');
+                      }}
+                    >
+                      {vi['admin.remove_choice']}
+                    </Button>
+                  )
+                : !field.custom &&
+                  field.nullable &&
+                  typeof current === 'string' &&
+                  current && (
+                    <Button
+                      role="menuitem"
+                      onClick={() => {
+                        void commit('');
+                      }}
+                    >
+                      {vi['admin.remove_choice']}
+                    </Button>
+                  )}
           </Menu>,
           document.body,
         )}

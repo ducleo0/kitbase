@@ -193,7 +193,7 @@ describe('where a refusal shows', () => {
 });
 
 describe('list columns', () => {
-  it('names the column by the owner label, read-only, under custom.<key>', () => {
+  it('names the column by the owner label, editable, under custom.<key>', () => {
     const field = {
       id: '0198a000-0000-7000-8000-000000000001',
       key: 'hang',
@@ -207,9 +207,28 @@ describe('list columns', () => {
       field: 'custom.hang',
       kind: 'enum',
       label: 'Hạng',
-      readOnly: true,
       custom: field,
     });
+  });
+  it('keeps relation and multi-select columns read-only (C16-S06 SC2)', () => {
+    const base = {
+      id: '0198a000-0000-7000-8000-000000000002',
+      key: 'x',
+      label: 'X',
+      pii: false,
+      position: 0,
+      sortable: false,
+    };
+    for (const kind of ['relation', 'multi_select']) {
+      const field = { ...base, kind };
+      expect(customColumn(field)).toEqual({
+        field: 'custom.x',
+        kind,
+        label: 'X',
+        readOnly: true,
+        custom: field,
+      });
+    }
   });
   it('offers modules with a titled list as Relation targets', () => {
     const schema = {
