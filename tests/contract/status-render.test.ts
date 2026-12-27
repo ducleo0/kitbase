@@ -459,6 +459,91 @@ describe('parseFacts and buildStatus', () => {
     expect(unreadable.reminders).toEqual([]);
   });
 
+  it('drops installer-chosen file names and unknown detail keys but keeps versions', () => {
+    const unsafeDetails = {
+      backup_file: 'backup-NguyenVanA.dump',
+      pre_restore_file: 'backup-NguyenVanA.dump',
+      file: 'backup-NguyenVanA.dump',
+      note: 'NguyenVanA',
+    };
+    const options: FixtureOptions = {
+      db: healthyDb({
+        drill: opRun('drill', 5 * DAY_SECONDS, { details: unsafeDetails }),
+        upgrade: opRun('upgrade', 2 * DAY_SECONDS, {
+          details: {
+            ...unsafeDetails,
+            from_version: '1.3.0',
+            to_version: '1.4.0',
+          },
+        }),
+        backupOk: opRun('backup', 4 * HOUR_SECONDS, {
+          details: {
+            ...unsafeDetails,
+            size: 1_000_000,
+            backup_kind: 'manual',
+            slot: '2026-12-27T03:00:00+00:00',
+          },
+        }),
+        backupFailed: opRun('backup', 5 * HOUR_SECONDS, {
+          outcome: 'failed',
+          code: 'backup.dump_failed',
+          details: unsafeDetails,
+        }),
+      }),
+      pendingRest: [
+        pendingLine(
+          'failed',
+          'backup.dump_failed',
+          6 * HOUR_SECONDS,
+          JSON.stringify(unsafeDetails),
+        ),
+      ],
+    };
+    const facts = parseFacts(fixtureText(options));
+    expect(facts.db?.drill?.details).toEqual({});
+    expect(facts.db?.upgrade?.details).toEqual({
+      from_version: '1.3.0',
+      to_version: '1.4.0',
+    });
+    expect(facts.db?.backupOk?.details).toEqual({
+      size: 1_000_000,
+      backup_kind: 'manual',
+      slot: '2026-12-27T03:00:00+00:00',
+    });
+    expect(facts.db?.backupFailed?.details).toEqual({});
+    expect(facts.pending[0]?.details).toEqual({});
+
+    const status = statusFrom(options);
+    const serialized = JSON.stringify(status);
+    expect(serialized).not.toContain('NguyenVanA');
+    const text = renderText(status);
+    expect(text).not.toContain('NguyenVanA');
+    expect(serialized).toContain('1.3.0');
+    expect(serialized).toContain('1.4.0');
+    expect(text).toContain('from 1.3.0 to 1.4.0');
+  });
+
+  it('renders each unresolved job failure queue/job type pair with its count', () => {
+    const status = statusFrom({
+      db: healthyDb({
+        jobFailures: [
+          { queue: 'emails', job_type: 'send', count: 3 },
+          { queue: 'webhooks', job_type: 'deliver', count: 7 },
+        ],
+      }),
+    });
+    expect(status.jobFailures).toEqual([
+      { queue: 'emails', jobType: 'send', count: 3 },
+      { queue: 'webhooks', jobType: 'deliver', count: 7 },
+    ]);
+    const text = renderText(status);
+    expect(text).toContain('  emails/send: 3');
+    expect(text).toContain('  webhooks/deliver: 7');
+    const serialized = JSON.stringify(status);
+    expect(serialized).toContain('"count":3');
+    expect(serialized).toContain('"count":7');
+  });
+
   it('ignores malformed lines without throwing', () => {
     const text = [
       'garbage without tab',

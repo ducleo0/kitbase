@@ -210,6 +210,16 @@ function parseNonNegativeInt(raw: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+// Allow-list of detail keys whose string values may be shown: versions,
+// backup kind and schedule slot. Installer-chosen file names (backup_file,
+// pre_restore_file, file) and unknown notes stay out of the report.
+const DETAIL_STRING_KEYS = new Set([
+  'from_version',
+  'to_version',
+  'backup_kind',
+  'slot',
+]);
+
 function sanitizeDetails(value: unknown): Record<string, unknown> {
   if (typeof value === 'string') {
     const parsed = parseJson(value);
@@ -225,6 +235,7 @@ function sanitizeDetails(value: unknown): Record<string, unknown> {
     } else if (typeof item === 'boolean' || item === null) {
       output[key] = item;
     } else if (
+      DETAIL_STRING_KEYS.has(key) &&
       typeof item === 'string' &&
       /^[A-Za-z0-9_.:+-]{1,200}$/.test(item)
     ) {

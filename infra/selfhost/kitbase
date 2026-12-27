@@ -515,7 +515,7 @@ cmd_report() {
   done
 
   # One read-only query, like status. Only non-personal columns and only
-  # details values that are numbers, booleans or safe codes.
+  # details values that are numbers, booleans or allow-listed safe strings.
   cat >"$REPORT_TMP/database.sql" <<'SQL' || fail "report.failed: cannot write the report"
 select json_build_object(
   'migrations', coalesce((
@@ -553,6 +553,7 @@ select json_build_object(
             then r.details else '{}'::jsonb end) as e
           where jsonb_typeof(e.value) in ('number', 'boolean')
              or (jsonb_typeof(e.value) = 'string'
+                 and e.key in ('from_version', 'to_version', 'backup_kind', 'slot')
                  and (e.value #>> '{}') ~ '^[A-Za-z0-9_.:+-]{1,120}$')
         ), '{}'::jsonb) as details
       from platform.ops_run r

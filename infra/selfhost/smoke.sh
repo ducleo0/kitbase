@@ -1701,6 +1701,9 @@ awk '/status\.cert_expiring/ { c = NR } /^Version: / { v = NR } END { exit !(c &
 pass "version, five services running, certificate, free space and last backup; expiring certificate warned before the version"
 
 step "C14-S06: status and report change nothing"
+psql_install "insert into platform.ops_run (kind, outcome, started_at, finished_at, details) values ('drill', 'ok', now(), now(), '{\"file\":\"backup-NguyenVanA.dump\",\"backup_file\":\"backup-NguyenVanA.dump\",\"pre_restore_file\":\"backup-NguyenVanA.dump\"}')" >/dev/null
+[[ "$(psql_install "select count(*) from platform.ops_run where kind = 'drill' and details->>'backup_file' = 'backup-NguyenVanA.dump'")" == 1 ]] ||
+  die "drill row with the installer-chosen file name was not inserted"
 ops_before="$(psql_install "select (select count(*) from platform.ops_run) || '|' || (select count(*) from platform.ops_alert)")"
 env_before="$(cksum <"$install/kitbase.env")"
 backups_before="$(listing)"
@@ -1792,7 +1795,7 @@ for marker in "$probe_name" "$probe_mail" "$probe_phone" \
   "smoke-a@kitbase.test" "smoke-b@kitbase.test" "smoke-stranger@kitbase.test" \
   "smoke-mail-test@kitbase.test" "Smoke a" "Smoke b" \
   "Backup probe task" "After backup probe" "Upgrade probe" \
-  "Rollback probe" "Rollback probe task" "$domain" "$typed_domain"; do
+  "Rollback probe" "Rollback probe task" "NguyenVanA" "$domain" "$typed_domain"; do
   ! grep -qiF -- "$marker" "$work/report-all.txt" || die "'$marker' appears in the status or report output"
 done
 ! secrets_in "$work/report-all.txt" || die "a secret value appears in the status or report output"
