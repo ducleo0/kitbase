@@ -344,6 +344,9 @@ export const installerConfig = z.object({
       .regex(/^[1-9][0-9]{0,2}$/)
       .transform(Number),
   ),
+  // ADR-023 §8: set to yes after copying backups off the server; only `yes`
+  // or `no` (empty is treated as not declared).
+  KITBASE_OFFSITE_CONFIGURED: optional(z.enum(['yes', 'no'])),
   POSTGRES_PASSWORD: secret,
   KITBASE_APP_DB_PASSWORD: hexSecret,
   KITBASE_SYS_DB_PASSWORD: hexSecret,

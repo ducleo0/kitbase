@@ -5,7 +5,7 @@
 #   ./kitbase check     check kitbase.env (names and codes only, never values)
 #   ./kitbase up        check, load the image, migrate, then start everything
 #   ./kitbase down      stop Kitbase (data is kept)
-#   ./kitbase status    show the services
+#   ./kitbase status   services, certificate, backups, problems (ADR-023 §8)
 #   ./kitbase logs [service] [--tail N]
 #   ./kitbase jobs [list [--unresolved] | retry|discard <id> --reason <text>]
 #   ./kitbase mail-test <email address>
@@ -245,7 +245,160 @@ cmd_down() {
   compose down
 }
 
+# Raw facts for `./kitbase status` and `./kitbase report` (ADR-023 §8): one
+# `name<TAB>value` line per fact on stdout. Read-only; every step tolerates a
+# failure (database, Docker or a service down) so the report still renders.
+status_facts() {
+  local name id value dir port domain line db
+
+  printf 'now\t%s\n' "$(date -u +%s)"
+  value="$(version 2>/dev/null || true)"
+  [[ -z "$value" ]] || printf 'version\t%s\n' "$value"
+  if [[ -f "$RELEASE" ]]; then
+    value="$(release_field build 2>/dev/null || true)"
+    [[ -z "$value" ]] || printf 'build\t%s\n' "$value"
+  fi
+
+  # Each service: compose state, then only the four fields status needs from
+  # docker inspect (never the full inspect output).
+  for name in postgres api workers backup caddy; do
+    value=""
+    id="$(compose ps --all --quiet "$name" 2>/dev/null | head -n 1 || true)"
+    if [[ -n "$id" ]]; then
+      value="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}} {{.State.ExitCode}} {{.RestartCount}}' "$id" 2>/dev/null || true)"
+    fi
+    printf 'service\t%s\t%s\n' "$name" "$value"
+  done
+
+  # Certificate Caddy serves on the public port, as openssl prints notAfter.
+  value=""
+  port="$(compose port caddy 443 2>/dev/null | head -n 1 || true)"
+  port="${port##*:}"
+  port="${port%$'\r'}"
+  domain="$(env_value KITBASE_DOMAIN 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+  if [[ "$port" =~ ^[0-9]+$ && -n "$domain" ]] &&
+    command -v openssl >/dev/null 2>&1; then
+    value="$(openssl s_client -connect "127.0.0.1:$port" -servername "$domain" </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | sed 's/^notAfter=//' || true)"
+  fi
+  printf 'cert_not_after\t%s\n' "$value"
+
+  dir="$(backup_dir 2>/dev/null || true)"
+  value=""
+  if [[ -n "$dir" && -d "$dir" ]]; then
+    value="$(df -Pk "$dir" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+  fi
+  printf 'disk_free_kb\t%s\n' "$value"
+  printf 'backup_hours\t%s\n' "$(env_value KITBASE_BACKUP_HOURS 2>/dev/null || true)"
+  printf 'offsite\t%s\n' "$(env_value KITBASE_OFFSITE_CONFIGURED 2>/dev/null || true)"
+
+  # A backup counts only when its .json and .dump are both there; each .json
+  # goes on one line.
+  if [[ -n "$dir" ]]; then
+    for meta in "$dir"/kitbase-*.json; do
+      [[ -f "$meta" && -f "${meta%.json}.dump" ]] || continue
+      value="$(tr -d '\n' <"$meta" 2>/dev/null || true)"
+      [[ -z "$value" ]] || printf 'backup_file\t%s\n' "$value"
+    done
+    if [[ -f "$dir/.ops_run-pending" && -r "$dir/.ops_run-pending" ]]; then
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -z "$line" ]] || printf 'pending\t%s\n' "$line"
+      done <"$dir/.ops_run-pending" || true
+    fi
+  fi
+
+  # Database facts: one read-only query returning one JSON row. Nothing when
+  # the database cannot be read (the renderer says "cannot be read").
+  db="$(compose exec -T -e PGOPTIONS=-cdefault_transaction_read_only=on postgres \
+    psql -X -U postgres -d kitbase -tA -v ON_ERROR_STOP=1 2>/dev/null <<'SQL' || true
+select json_build_object(
+  'migrate', (
+    select json_build_object('kind', kind, 'finished_at', finished_at,
+      'outcome', outcome, 'code', code, 'version', kitbase_version,
+      'details', details)
+    from platform.ops_run where kind = 'migrate'
+    order by finished_at desc limit 1
+  ),
+  'upgrade', (
+    select json_build_object('kind', kind, 'finished_at', finished_at,
+      'outcome', outcome, 'code', code, 'version', kitbase_version,
+      'details', details)
+    from platform.ops_run where kind in ('upgrade', 'rollback')
+    order by finished_at desc limit 1
+  ),
+  'backupOk', (
+    select json_build_object('kind', kind, 'finished_at', finished_at,
+      'outcome', outcome, 'code', code, 'version', kitbase_version,
+      'details', details)
+    from platform.ops_run where kind = 'backup' and outcome = 'ok'
+    order by finished_at desc limit 1
+  ),
+  'backupFailed', (
+    select json_build_object('kind', kind, 'finished_at', finished_at,
+      'outcome', outcome, 'code', code, 'version', kitbase_version,
+      'details', details)
+    from platform.ops_run
+    where kind = 'backup' and outcome = 'failed'
+      and code is distinct from 'backup.missed'
+    order by finished_at desc limit 1
+  ),
+  'backupMissed', (
+    select json_build_object('kind', kind, 'finished_at', finished_at,
+      'outcome', outcome, 'code', code, 'version', kitbase_version,
+      'details', details)
+    from platform.ops_run where kind = 'backup' and code = 'backup.missed'
+    order by finished_at desc limit 1
+  ),
+  'drill', (
+    select json_build_object('kind', kind, 'finished_at', finished_at,
+      'outcome', outcome, 'code', code, 'version', kitbase_version,
+      'details', details)
+    from platform.ops_run where kind = 'drill'
+    order by finished_at desc limit 1
+  ),
+  'alerts', coalesce((
+    select json_agg(json_build_object('key', key, 'kind', kind,
+      'opened_at', opened_at) order by opened_at desc)
+    from platform.ops_alert where resolved_at is null
+  ), '[]'::json),
+  'jobFailures', coalesce((
+    select json_agg(json_build_object('queue', queue, 'job_type', job_type,
+      'count', cnt) order by cnt desc, queue, job_type)
+    from (
+      select queue, job_type, count(*)::int as cnt
+      from platform.job_failure where resolved_at is null
+      group by queue, job_type
+    ) f
+  ), '[]'::json),
+  'databases', coalesce((
+    select json_agg(json_build_object('name', datname,
+      'bytes', pg_database_size(datname))
+      order by pg_database_size(datname) desc, datname)
+    from pg_database where datname ~ '^kitbase_(failed|before_restore)_'
+  ), '[]'::json)
+);
+SQL
+  )"
+  db="${db//$'\n'/}"
+  db="${db//$'\r'/}"
+  [[ -z "$db" ]] || printf 'db\t%s\n' "$db"
+}
+
 cmd_status() {
+  [[ -f "$ENV_FILE" ]] || fail "kitbase.env not found: run ./kitbase init first"
+  local tag rendered=""
+  tag="kitbase:$(version)"
+  # Status changes nothing: no image load. An image without the renderer (or
+  # a render failure) falls back to the old container table.
+  if docker image inspect "$tag" >/dev/null 2>&1; then
+    if ! rendered="$(status_facts | docker run --rm -i --network none "$tag" status-render 2>/dev/null)"; then
+      rendered=""
+    fi
+  fi
+  if [[ -n "$rendered" ]]; then
+    printf '%s\n' "$rendered"
+    return 0
+  fi
+  printf 'kitbase: status.render_unavailable: showing containers only\n' >&2
   compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
 }
 
