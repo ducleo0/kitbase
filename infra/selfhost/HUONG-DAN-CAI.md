@@ -214,6 +214,8 @@ Chạy trong `/opt/kitbase`:
 | `./kitbase backup verify <file>`   | Kiểm một bản sao lưu còn đọc được                                                                                 |
 | `./kitbase restore <file>`         | Thay toàn bộ dữ liệu bằng một bản sao lưu (xem mục "Khôi phục")                                                   |
 | `./kitbase restore --drill <file>` | Diễn tập khôi phục một bản sao lưu mà không đụng tới Kitbase đang chạy                                            |
+| `./kitbase rollback`               | Quay về bản ngay trước lần nâng cấp (xem mục "Quay về bản trước khi nâng cấp")                                    |
+| `./kitbase cleanup [--manual]`     | Dọn database tạm và bản sao lưu cũ (xem mục "Dọn bản cũ")                                                         |
 
 **Không bao giờ** chạy `docker compose down -v`, `docker volume rm` hay `docker system prune --volumes`: sẽ xoá database (`postgres-data`) và chứng chỉ HTTPS (`caddy-data`). Mất chứng chỉ thì phải xin lại, mà Let's Encrypt giới hạn số lần xin mỗi tuần. Không dùng `docker compose config` vì lệnh này in ra bí mật.
 
@@ -419,40 +421,107 @@ Người dùng không vào được trong lúc dừng nhận người dùng (th�
 - Chỉ nâng **từ bản phát hành ngay trước**. Cách xa hơn một bản thì lệnh từ chối trước khi sao lưu hay đổi gì và nói rõ bản phải nâng lên trước; hãy nâng lần lượt từng bản.
 - Chạy lại đúng lệnh khi đã ở phiên bản mới thì báo `already at version`, không làm gì và không tạo thêm bản sao lưu.
 - Lỗi ở bước thay file, migration hay khởi động thì Kitbase **tự quay về bản cũ trên dữ liệu trước khi nâng** và chạy lại bình thường; lệnh báo bước lỗi và nói rõ bản cũ đang chạy lại.
-- Bản sao lưu trước khi nâng nằm trong `/opt/kitbase/backups` (tên kết thúc bằng `-pre-upgrade.dump`, kèm file `.json` cùng tên). Muốn quay về bằng tay: `./kitbase restore /opt/kitbase/backups/<tên file>.dump`. Database của lần nâng lỗi được giữ lại một bản tên `kitbase_failed_<thời điểm>` để đội hỗ trợ xem.
+- Bản sao lưu trước khi nâng nằm trong `/opt/kitbase/backups` (tên kết thúc bằng `-pre-upgrade.dump`, kèm file `.json` cùng tên). Muốn quay về bằng tay: `cd /opt/kitbase && sudo ./kitbase rollback` (xem mục "Quay về bản trước khi nâng cấp"). Database của lần nâng lỗi được giữ lại một bản tên `kitbase_failed_<thời điểm>` để đội hỗ trợ xem; dọn bằng `./kitbase cleanup` (mục "Dọn bản cũ").
 - Mỗi lần nâng ghi một file log ở `/opt/kitbase/reports/upgrade-<thời điểm UTC>.log` (chỉ người quản trị máy chủ đọc được; thư mục quyền `700`, file `600`): phiên bản cũ, phiên bản mới, thời điểm, tên bước và kết quả từng bước, **không có dữ liệu khách hay bí mật**.
 
 Lỗi thì in `kitbase: <mã>: <lý do>`, các bước đã làm được ghi trong log:
 
-| Mã                                | Nghĩa                                                                                | Cách sửa                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `upgrade.usage`                   | Lệnh gọi sai, thiếu `--dir` hoặc chạy `./kitbase` trong chính thư mục cài            | Chạy từ thư mục gói mới đã giải nén, thêm `--dir /opt/kitbase` nếu bản cài ở chỗ khác           |
-| `upgrade.not_installed`           | Thư mục `--dir` không phải bản cài Kitbase (thiếu `kitbase.env` hoặc `release.json`) | Kiểm đường dẫn thư mục cài rồi chạy lại                                                         |
-| `upgrade.downgrade`               | Gói này cũ hơn bản đang chạy                                                         | Tải gói của bản mới hơn; hạ phiên bản chưa hỗ trợ                                               |
-| `upgrade.too_old`                 | Bản đang cài cũ hơn bản phát hành ngay trước bản mới                                 | Nâng lên đúng phiên bản lệnh in ra trước, rồi mới nâng tiếp bản này                             |
-| `upgrade.checksum_missing`        | Không có `SHA256SUMS`, không kiểm được file nào, hoặc thiếu dòng cho file image      | Chép đủ ba file vào cùng thư mục và tải lại file thiếu                                          |
-| `upgrade.checksum_mismatch`       | File tải về bị sửa hoặc hỏng (sai mã SHA-256)                                        | Tải lại file lệnh in ra; đừng cập nhật tiếp                                                     |
-| `upgrade.image_failed`            | Không nạp được chương trình `kitbase-<v>-image-amd64.tar.gz`                         | Chép file image vào thư mục gói mới hoặc tải lại                                                |
-| `upgrade.config`                  | `kitbase.env` không hợp lệ với bản mới                                               | Chạy `./kitbase check` trong `/opt/kitbase` để thấy biến sai theo mục "Thiếu hoặc sai cấu hình" |
-| `upgrade.db_unreachable`          | Database của bản đang cài không chạy hoặc không kết nối được                         | Chạy `./kitbase up` trong `/opt/kitbase` rồi nâng lại                                           |
-| `upgrade.plan_failed`             | Không đọc được kế hoạch migration của bản mới                                        | Chạy lại; vẫn lỗi thì gửi đội hỗ trợ kết quả `./kitbase status`                                 |
-| `upgrade.version_mismatch`        | Database không khớp `release.json` của bản đang cài                                  | Không tự sửa; gửi đội hỗ trợ                                                                    |
-| `upgrade.data_newer`              | Database đã có migration mới hơn bản này                                             | Đang dùng nhầm gói cũ; tải gói mới hơn                                                          |
-| `module.major_change_unsupported` | Có module đã cài ở một doanh nghiệp không tương thích với bản mới (mã module in kèm) | Chưa nâng bản này; gửi đội hỗ trợ mã module lệnh in ra                                          |
-| `upgrade.disk_low`                | Ổ chứa thư mục cài hoặc thư mục sao lưu không đủ trống                               | Giải phóng chỗ (cần 2 lần database + file image + 1 GB) rồi nâng lại                            |
-| `upgrade.not_confirmed`           | Không gõ đúng tên miền; không đổi gì                                                 | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                             |
-| `upgrade.log_unwritable`          | Không ghi được file log trong `/opt/kitbase/reports`                                 | Kiểm quyền thư mục `/opt/kitbase` (thường thiếu `sudo`)                                         |
-| `upgrade.prepare_failed`          | Không chuẩn bị được image mới hoặc thêm được cấu hình mới vào `kitbase.env`          | Chạy lại; vẫn lỗi thì gửi đội hỗ trợ                                                            |
-| `upgrade.stop_failed`             | Không dừng được các dịch vụ; bản cũ đã chạy lại                                      | Chạy `./kitbase status` rồi nâng lại                                                            |
-| `upgrade.backup_failed`           | Không sao lưu được trước khi nâng; bản cũ đã chạy lại, không đổi gì                  | Xem mục "Sao lưu", xử lý lỗi sao lưu rồi nâng lại                                               |
-| `upgrade.clone_failed`            | Không chép được database trước khi nâng; bản cũ đã chạy lại                          | Chạy `./kitbase status`; thử lại, vẫn lỗi thì gửi đội hỗ trợ                                    |
-| `upgrade.files_failed`            | Không thay được file của bản cài; bản cũ đã chạy lại                                 | Kiểm quyền `/opt/kitbase` rồi thử lại                                                           |
-| `upgrade.migrate_failed`          | Migration của bản mới lỗi; Kitbase tự quay về bản cũ trên dữ liệu cũ                 | Chưa nâng bản này; gửi đội hỗ trợ các dòng lệnh in ra và file log trong `reports/`              |
-| `upgrade.unhealthy`               | Bản mới không khởi động được; Kitbase tự quay về bản cũ                              | Chưa nâng bản này; gửi đội hỗ trợ file log trong `reports/`                                     |
-| `upgrade.proxy_failed`            | Bản mới đã cài nhưng chưa mở được qua tên miền; **không tự quay về**                 | Kiểm `./kitbase logs caddy`; cần thì quay về bằng `./kitbase restore <file pre-upgrade>`        |
-| `upgrade.rollback_failed`         | Tự quay về không xong (hiếm); lệnh in cách khôi phục bằng bản sao lưu                | Làm theo lệnh in ra (`./kitbase restore <file pre-upgrade>`) rồi gửi đội hỗ trợ                 |
-| `upgrade.interrupted`             | Lệnh bị ngắt (mất SSH, Ctrl+C); bản cũ được bật lại, dữ liệu giữ nguyên              | Chạy lại lệnh                                                                                   |
-| `ops.busy`                        | Đang có thao tác khác chạy (sao lưu, khôi phục, nâng cấp, dọn dẹp)                   | Đợi thao tác đó xong rồi chạy lại. Lệnh trước vừa bị ngắt thì đợi khoảng một phút rồi chạy lại  |
+| Mã                                | Nghĩa                                                                                | Cách sửa                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `upgrade.usage`                   | Lệnh gọi sai, thiếu `--dir` hoặc chạy `./kitbase` trong chính thư mục cài            | Chạy từ thư mục gói mới đã giải nén, thêm `--dir /opt/kitbase` nếu bản cài ở chỗ khác                     |
+| `upgrade.not_installed`           | Thư mục `--dir` không phải bản cài Kitbase (thiếu `kitbase.env` hoặc `release.json`) | Kiểm đường dẫn thư mục cài rồi chạy lại                                                                   |
+| `upgrade.downgrade`               | Gói này cũ hơn bản đang chạy                                                         | Tải gói của bản mới hơn; hạ phiên bản chưa hỗ trợ                                                         |
+| `upgrade.too_old`                 | Bản đang cài cũ hơn bản phát hành ngay trước bản mới                                 | Nâng lên đúng phiên bản lệnh in ra trước, rồi mới nâng tiếp bản này                                       |
+| `upgrade.checksum_missing`        | Không có `SHA256SUMS`, không kiểm được file nào, hoặc thiếu dòng cho file image      | Chép đủ ba file vào cùng thư mục và tải lại file thiếu                                                    |
+| `upgrade.checksum_mismatch`       | File tải về bị sửa hoặc hỏng (sai mã SHA-256)                                        | Tải lại file lệnh in ra; đừng cập nhật tiếp                                                               |
+| `upgrade.image_failed`            | Không nạp được chương trình `kitbase-<v>-image-amd64.tar.gz`                         | Chép file image vào thư mục gói mới hoặc tải lại                                                          |
+| `upgrade.config`                  | `kitbase.env` không hợp lệ với bản mới                                               | Chạy `./kitbase check` trong `/opt/kitbase` để thấy biến sai theo mục "Thiếu hoặc sai cấu hình"           |
+| `upgrade.db_unreachable`          | Database của bản đang cài không chạy hoặc không kết nối được                         | Chạy `./kitbase up` trong `/opt/kitbase` rồi nâng lại                                                     |
+| `upgrade.plan_failed`             | Không đọc được kế hoạch migration của bản mới                                        | Chạy lại; vẫn lỗi thì gửi đội hỗ trợ kết quả `./kitbase status`                                           |
+| `upgrade.version_mismatch`        | Database không khớp `release.json` của bản đang cài                                  | Không tự sửa; gửi đội hỗ trợ                                                                              |
+| `upgrade.data_newer`              | Database đã có migration mới hơn bản này                                             | Đang dùng nhầm gói cũ; tải gói mới hơn                                                                    |
+| `module.major_change_unsupported` | Có module đã cài ở một doanh nghiệp không tương thích với bản mới (mã module in kèm) | Chưa nâng bản này; gửi đội hỗ trợ mã module lệnh in ra                                                    |
+| `upgrade.disk_low`                | Ổ chứa thư mục cài hoặc thư mục sao lưu không đủ trống                               | Giải phóng chỗ (cần 2 lần database + file image + 1 GB) rồi nâng lại                                      |
+| `upgrade.not_confirmed`           | Không gõ đúng tên miền; không đổi gì                                                 | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                       |
+| `upgrade.log_unwritable`          | Không ghi được file log trong `/opt/kitbase/reports`                                 | Kiểm quyền thư mục `/opt/kitbase` (thường thiếu `sudo`)                                                   |
+| `upgrade.prepare_failed`          | Không chuẩn bị được image mới hoặc thêm được cấu hình mới vào `kitbase.env`          | Chạy lại; vẫn lỗi thì gửi đội hỗ trợ                                                                      |
+| `upgrade.stop_failed`             | Không dừng được các dịch vụ; bản cũ đã chạy lại                                      | Chạy `./kitbase status` rồi nâng lại                                                                      |
+| `upgrade.backup_failed`           | Không sao lưu được trước khi nâng; bản cũ đã chạy lại, không đổi gì                  | Xem mục "Sao lưu", xử lý lỗi sao lưu rồi nâng lại                                                         |
+| `upgrade.clone_failed`            | Không chép được database trước khi nâng; bản cũ đã chạy lại                          | Chạy `./kitbase status`; thử lại, vẫn lỗi thì gửi đội hỗ trợ                                              |
+| `upgrade.files_failed`            | Không thay được file của bản cài; bản cũ đã chạy lại                                 | Kiểm quyền `/opt/kitbase` rồi thử lại                                                                     |
+| `upgrade.migrate_failed`          | Migration của bản mới lỗi; Kitbase tự quay về bản cũ trên dữ liệu cũ                 | Chưa nâng bản này; gửi đội hỗ trợ các dòng lệnh in ra và file log trong `reports/`                        |
+| `upgrade.unhealthy`               | Bản mới không khởi động được; Kitbase tự quay về bản cũ                              | Chưa nâng bản này; gửi đội hỗ trợ file log trong `reports/`                                               |
+| `upgrade.proxy_failed`            | Bản mới đã cài nhưng chưa mở được qua tên miền; **không tự quay về**                 | Kiểm `./kitbase logs caddy`; cần thì quay về bằng `./kitbase rollback`                                    |
+| `upgrade.rollback_failed`         | Tự quay về không xong (hiếm); lệnh in cách khôi phục bằng bản sao lưu                | Làm theo lệnh in ra (`./kitbase rollback`, hoặc `./kitbase restore` bản `pre-upgrade`) rồi gửi đội hỗ trợ |
+| `upgrade.interrupted`             | Lệnh bị ngắt (mất SSH, Ctrl+C); bản cũ được bật lại, dữ liệu giữ nguyên              | Chạy lại lệnh                                                                                             |
+| `ops.busy`                        | Đang có thao tác khác chạy (sao lưu, khôi phục, nâng cấp, dọn dẹp)                   | Đợi thao tác đó xong rồi chạy lại. Lệnh trước vừa bị ngắt thì đợi khoảng một phút rồi chạy lại            |
+
+---
+
+## Quay về bản trước khi nâng cấp
+
+Khi nâng cấp gặp lỗi ở bước thay file, migration hay khởi động, Kitbase đã **tự quay về** bản cũ trên dữ liệu trước khi nâng và chạy lại bình thường (xem mục "Cập nhật phiên bản"). Chỉ dùng lệnh dưới đây khi bản mới đã chạy nhưng không dùng được, khi lệnh nâng bị đứt giữa chừng, hoặc khi lệnh nâng in gợi ý quay về.
+
+Chạy trong `/opt/kitbase`:
+
+```sh
+cd /opt/kitbase && sudo ./kitbase rollback
+```
+
+**Mọi thay đổi làm sau khi nâng sẽ mất**, mọi người đăng nhập lại bằng email. Lệnh in thời điểm của bản sao lưu trước khi nâng (giờ Việt Nam) và nói rõ điều này, rồi bắt **gõ tên miền của bản cài** để xác nhận; gõ sai hoặc bỏ trống thì không đổi gì. Bản mới còn dùng được thì nên chờ bản vá thay vì quay về.
+
+Lệnh làm theo thứ tự:
+
+1. Kiểm còn bản ngay trước để quay về (thư mục `/opt/kitbase/previous/`), bản sao lưu `pre-upgrade` trong `/opt/kitbase/backups` và đọc được database. Thiếu gì thì dừng ngay, **chưa đổi gì**, báo thiếu gì.
+2. In thời điểm sao lưu (giờ Việt Nam) và bắt gõ tên miền để xác nhận.
+3. Dừng nhận người dùng, **tự sao lưu dữ liệu hiện tại** (loại `pre-restore`, in ở dòng `Data before the rollback`) để quay nhầm vẫn cứu được; bỏ bước này bằng `--skip-current-backup` khi database hiện tại hỏng hẳn (mất dữ liệu hiện tại).
+4. Nạp bản sao lưu `pre-upgrade` vào database mới, kiểm bằng bản cũ, rồi chuyển database trong một giao dịch. Lỗi trước khi chuyển thì dữ liệu hiện tại giữ nguyên, Kitbase chạy lại.
+5. Thay file của bản cũ (chương trình, `compose.yaml`, `release.json`...), bật Kitbase, rồi xoá thư mục `previous/`.
+
+- Chỉ quay về được bản phát hành **ngay trước** bản đang chạy; đang ở bản trước rồi thì lệnh báo `already at version` và không làm gì.
+- Dữ liệu cũ vẫn nằm trong database `kitbase_before_restore_<thời điểm>` (lần khôi phục hoặc `./kitbase cleanup` sau xoá). Muốn nâng lại bản mới đã sửa thì chạy `sudo ./kitbase upgrade` như bình thường.
+- Mỗi lần quay về ghi một file log ở `/opt/kitbase/reports/rollback-<thời điểm UTC>.log` (thư mục quyền `700`, file `600`; chỉ người quản trị máy chủ đọc được): phiên bản từ → về, thời điểm, tên bước và kết quả từng bước, **không có dữ liệu khách hay bí mật**.
+
+Lỗi thì in `kitbase: <mã>: <lý do>`, các bước đã làm được ghi trong log:
+
+| Mã                               | Nghĩa                                                                                                            | Cách sửa                                                                                                      |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `rollback.not_installed`         | Thư mục chạy lệnh không phải bản cài Kitbase (thiếu `kitbase.env` hoặc `release.json`)                           | Chạy trong `/opt/kitbase`                                                                                     |
+| `rollback.missing_previous`      | Không có bản ngay trước để quay về: thiếu `previous/upgrade.record`, thiếu file hoặc image của bản cũ            | Đừng xoá `/opt/kitbase/previous/`; bản ghi ở lệnh nâng in ra cho biết thiếu gì. Không đổi gì                  |
+| `rollback.missing_backup`        | Thiếu bản sao lưu `pre-upgrade` (hoặc file `.json` cùng tên), sai loại, hoặc bản sao lưu hỏng, đọc không được    | Kiểm file `.dump` và `.json` còn trong `/opt/kitbase/backups`; đừng xoá bản `pre-upgrade`. Không đổi gì       |
+| `rollback.not_confirmed`         | Không gõ đúng tên miền; không đổi gì                                                                             | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                           |
+| `rollback.current_backup_failed` | Không sao lưu được dữ liệu hiện tại; không đổi gì, Kitbase chạy lại                                              | Xem mục "Sao lưu". Database hiện tại hỏng hẳn thì chạy lại với `--skip-current-backup` (mất dữ liệu hiện tại) |
+| `rollback.stop_failed`           | Không dừng được các dịch vụ; bản mới chạy lại                                                                    | Chạy `./kitbase status` rồi thử lại                                                                           |
+| `rollback.interrupted`           | Lệnh bị ngắt (mất SSH, Ctrl+C) trước khi đổi database; dữ liệu hiện tại giữ nguyên                               | Chạy lại lệnh                                                                                                 |
+| `rollback.failed`                | Lỗi trước khi đổi database (không tạo hoặc nạp được database mới); dữ liệu hiện tại giữ nguyên, Kitbase chạy lại | Gửi cho đội hỗ trợ các dòng lệnh in ra (không có dữ liệu khách)                                               |
+| `rollback.files_failed`          | Đã đổi sang dữ liệu bản cũ nhưng không thay được file của bản cũ                                                 | Kiểm quyền `/opt/kitbase` rồi chạy `./kitbase up`; gửi đội hỗ trợ các dòng lệnh in ra                         |
+| `rollback.unhealthy`             | Dữ liệu bản cũ đã về nhưng Kitbase không khởi động; chưa ai vào được                                             | Chạy `./kitbase up`; dữ liệu trước khi quay về còn ở dòng `Data before the rollback`; gửi đội hỗ trợ          |
+| `rollback.log_unwritable`        | Không ghi được file log trong `/opt/kitbase/reports`                                                             | Kiểm quyền thư mục `/opt/kitbase` (thường thiếu `sudo`)                                                       |
+| `ops.busy`                       | Đang có thao tác khác chạy (sao lưu, khôi phục, nâng cấp, quay về, dọn dẹp)                                      | Đợi thao tác đó xong rồi chạy lại. Lệnh trước vừa bị ngắt thì đợi khoảng một phút rồi chạy lại                |
+
+---
+
+## Dọn bản cũ
+
+Nâng cấp, khôi phục và diễn tập để lại database tạm và bản sao lưu cũ. Chạy trong `/opt/kitbase`:
+
+```sh
+./kitbase cleanup
+```
+
+Lệnh liệt kê những gì sẽ bị xoá **vĩnh viễn** rồi bắt **gõ tên miền của bản cài** để xác nhận; gõ sai hoặc bỏ trống thì không xoá gì. Không còn gì để dọn thì lệnh in `Nothing to clean up.` và không hỏi.
+
+- **Xoá:** các database tạm còn sót `kitbase_restore`, `kitbase_failed_<thời điểm>`, `kitbase_before_restore_<thời điểm>`, `kitbase_drill_<thời điểm>`; bản sao lưu loại `pre-upgrade` và `pre-restore` cũ, mỗi loại chỉ giữ **2 bản mới nhất**.
+- **Giữ:** database `kitbase` và `kitbase_pre_upgrade`; bản sao lưu ghi trong `/opt/kitbase/previous/upgrade.record` (bản dùng để quay về); bản tự sao lưu (`-scheduled`); bản tạo bằng `./kitbase backup` và bản mốc tạo sau khôi phục (loại `-manual`).
+- Thêm `--manual` để dọn cả bản `-manual` cũ (mỗi loại cũng giữ 2 bản mới nhất): `./kitbase cleanup --manual`.
+
+Lỗi thì in `kitbase: <mã>: <lý do>`:
+
+| Mã                      | Nghĩa                                                                                            | Cách sửa                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `cleanup.not_confirmed` | Không gõ đúng tên miền; không xoá gì                                                             | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                    |
+| `cleanup.failed`        | Database chưa chạy hoặc không đọc được danh sách (chưa xoá gì), hoặc không xoá được một phần mục | Chạy `./kitbase status` và `./kitbase logs postgres --tail 100`; sửa xong chạy lại `./kitbase cleanup` |
+| `ops.busy`              | Đang có thao tác khác chạy (sao lưu, khôi phục, nâng cấp, quay về, dọn dẹp)                      | Đợi thao tác đó xong rồi chạy lại. Lệnh trước vừa bị ngắt thì đợi khoảng một phút rồi chạy lại         |
 
 ---
 
