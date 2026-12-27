@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
-import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
+import {
+  AdminValue,
+  adminLabel,
+  docRefOf,
+  formatAdminValue,
+  relatedTitle,
+} from './collection-list.js';
+import { enumLabelKey } from '../../../packages/platform/registry/enum-label.js';
 import {
   customColumn,
   permissionManageFields,
@@ -118,6 +125,18 @@ export function RecordDetail({
     [schema, view.entity],
   );
   const hasCustom = customFields.length > 0;
+  const extensions = useMemo(
+    () =>
+      schema?.modules.flatMap((module) =>
+        (module.extends?.[view.entity] ?? []).map((extension) => ({
+          moduleId: module.id,
+          moduleLabelKey: module.labelKey,
+          extension,
+        })),
+      ) ?? [],
+    [schema, view.entity],
+  );
+  const hasExt = extensions.length > 0;
   // C16-S06 T04: "Tạo lựa chọn" is for the owner (permissionManageFields).
   const [canManageFields, setCanManageFields] = useState(false);
   useEffect(() => {
@@ -160,6 +179,7 @@ export function RecordDetail({
                   ids: [id],
                   include: {
                     refs: true,
+                    ...(hasExt ? { ext: true } : {}),
                     ...(hasCustom ? { custom: true } : {}),
                   },
                 },
@@ -204,7 +224,7 @@ export function RecordDetail({
     return () => {
       controller.abort();
     };
-  }, [workspaceId, id, view, revision, hasCustom]);
+  }, [workspaceId, id, view, revision, hasCustom, hasExt]);
   async function more(index: number) {
     const block = view.related?.[index];
     const current = related[index];
@@ -287,6 +307,7 @@ export function RecordDetail({
                   ids: [id],
                   include: {
                     refs: true,
+                    ...(hasExt ? { ext: true } : {}),
                     ...(hasCustom ? { custom: true } : {}),
                   },
                 },
@@ -304,6 +325,10 @@ export function RecordDetail({
     onChanged?.();
   }
   const status = columns.find((column) => column.kind === 'enum');
+  const parsedExt = z
+    .record(z.string(), z.record(z.string(), z.unknown()))
+    .safeParse(record?.ext);
+  const extValues = parsedExt.success ? parsedExt.data : undefined;
   const Heading = embedded ? 'h2' : 'h1';
   const titleOf = (row: Record<string, unknown>) =>
     title
@@ -576,6 +601,27 @@ export function RecordDetail({
                 typeof value === 'string' &&
                 ref.success &&
                 ref.data[column.field]?.hidden === false;
+              const docRef =
+                column.kind === 'docref'
+                  ? docRefOf(record, column.field)
+                  : undefined;
+              const docEntity = docRef?.entity;
+              // ADR-026 §5: open the document's detail page when its entity
+              // has a detail view this actor may read.
+              const docLinked =
+                column.kind === 'docref' &&
+                typeof value === 'string' &&
+                docRef !== undefined &&
+                !docRef.hidden &&
+                docEntity !== undefined &&
+                (schema?.modules.some((module) =>
+                  module.views.some(
+                    (candidate) =>
+                      candidate.kind === 'detail' &&
+                      candidate.entity === docEntity,
+                  ),
+                ) ??
+                  false);
               const target = column.ref ?? '';
               const chip = (
                 <span className="record-chip">
@@ -676,6 +722,21 @@ export function RecordDetail({
                       text !== vi['admin.no_access'] &&
                       text !== '—' ? (
                       chip
+                    ) : !column.custom && column.kind === 'docref' ? (
+                      docLinked ? (
+                        <a
+                          className="mono"
+                          href={`/w/${workspaceId}/collections/${docRef.entity}/${encodeURIComponent(docRef.id)}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            onOpen(docRef.entity, docRef.id);
+                          }}
+                        >
+                          {text}
+                        </a>
+                      ) : (
+                        <AdminValue column={column} row={record} />
+                      )
                     ) : column.custom ? (
                       <CustomValue
                         panel
@@ -715,6 +776,50 @@ export function RecordDetail({
               );
             })}
           </dl>
+          {extensions.map(({ moduleId, moduleLabelKey, extension }) => {
+            const values = extValues?.[extension.namespace];
+            if (!values) return null;
+            const tableEntity = `${moduleId}.${extension.table}`;
+            return (
+              <section
+                key={`${moduleId}:${extension.namespace}`}
+                aria-label={adminLabel(moduleLabelKey)}
+              >
+                <h2>{adminLabel(moduleLabelKey)}</h2>
+                <dl>
+                  {extension.fields.map((field) => {
+                    const column: Column = {
+                      field: field.field,
+                      kind: field.kind,
+                      ...(field.labelKey ? { labelKey: field.labelKey } : {}),
+                      ...(field.enumValues
+                        ? {
+                            enumLabels: Object.fromEntries(
+                              field.enumValues.map((value) => [
+                                value,
+                                enumLabelKey(tableEntity, field.field, value),
+                              ]),
+                            ),
+                          }
+                        : {}),
+                    };
+                    return (
+                      <div key={field.field}>
+                        <dt>
+                          {field.labelKey
+                            ? adminLabel(field.labelKey)
+                            : field.field}
+                        </dt>
+                        <dd>
+                          <AdminValue column={column} row={values} />
+                        </dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </section>
+            );
+          })}
           {(view.related ?? []).map((block, index) => (
             <section key={block.entity} aria-label={adminLabel(block.labelKey)}>
               <h2>
@@ -736,10 +841,7 @@ export function RecordDetail({
                             onOpen(block.entity, row.id);
                         }}
                       >
-                        {formatAdminValue(
-                          { field: block.titleField, kind: 'text' },
-                          row,
-                        )}
+                        {relatedTitle(block.entity, block.titleField, row)}
                       </a>
                     </li>
                   ))}

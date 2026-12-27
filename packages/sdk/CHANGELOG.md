@@ -1,5 +1,10 @@
 # SDK
 
+## K01-S04 · metadata trường mở rộng
+
+- `workspaceSchemaOutput`: `modules[].extends` (ADR-009 §6, ADR-005 C3, tuỳ chọn, minor): theo entity đích, mỗi phần mở rộng có `namespace`, `table`, `fields: [{ field, kind, labelKey?, enumValues? }]`. Chỉ có khi actor có quyền đọc của module mở rộng; vào `schemaHash`; module không khai `extends` giữ nguyên metadata.
+- `adminFieldKinds` thêm `docref` (ADR-026 §5): cột `docref` hiện được trong view list/detail/kanban tự sinh (chỉ đọc); admin hiển thị tiêu đề qua `include.refs`.
+
 ## K01-S04 · icon Kho
 
 - `moduleIconNames` thêm `warehouse` (ADR-026 §8, KI8): minor, manifest cũ không đổi.

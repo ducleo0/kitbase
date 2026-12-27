@@ -5,8 +5,18 @@
 // list filters Sắp hết / Hết hàng; staff see stock without the opening
 // command. Runs at 1280px (desktop) and 360px (mobile).
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
 import { salesKit } from '../../packages/kits/sales/manifest.js';
+import {
+  Kysely,
+  PostgresDialect,
+  sql,
+  z,
+} from '../../packages/platform/tenancy/test-runtime.js';
+import { createPool } from '../../packages/platform/tenancy/pool.js';
 import {
   expectNoOverflow,
   jsonHeaders,
@@ -200,6 +210,45 @@ const fieldValue = (page: Page, label: string) =>
     })
     .locator('dd');
 
+/** Fixture: add a receipt movement with a docref to a catalog variant. */
+async function seedReceiptMovement(
+  workspaceId: string,
+  variantId: string,
+  onHandAfter: number,
+) {
+  const urls = z
+    .object({ adminUrl: z.url(), appUrl: z.url(), sysUrl: z.url() })
+    .parse(
+      JSON.parse(
+        await readFile(
+          join(
+            tmpdir(),
+            `kitbase-e2e-database-${process.env.E2E_API_PORT ?? '3001'}.json`,
+          ),
+          'utf8',
+        ),
+      ),
+    );
+  const admin = new Kysely<unknown>({
+    dialect: new PostgresDialect({ pool: createPool(urls.adminUrl) }),
+  });
+  const movementId = crypto.randomUUID();
+  try {
+    await admin.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into inventory.stock_movement(workspace_id,id,stock_level_id,variant_id,on_hand_delta,reserved_delta,on_hand_after,reserved_after,reason,source_entity,source_id,actor_member_id,created_at)
+        values (${workspaceId},${movementId},${variantId},${variantId},2,0,${onHandAfter},0,'receipt','catalog.variant',${variantId},${null},clock_timestamp())`.execute(
+        tx,
+      );
+      await sql`update inventory.stock_level set on_hand=${onHandAfter}, updated_at=clock_timestamp()
+        where workspace_id=${workspaceId} and id=${variantId}`.execute(tx);
+    });
+  } finally {
+    await admin.destroy();
+  }
+  return movementId;
+}
+
 test('K01-S04 AC1, AC2, AC5, AC9, AC11: owner opens stock from the variant page, sees the ledger, is refused a second opening and undoes it', async ({
   page,
 }, info) => {
@@ -349,6 +398,9 @@ test('K01-S04 AC1, AC2, AC5, AC9, AC11: owner opens stock from the variant page,
       exact: true,
     });
     await expect(ledger.getByRole('link')).toHaveCount(1);
+    await expect(ledger.getByRole('link')).toHaveText(
+      vi['inventory.reason.opening'],
+    );
     await expectNoOverflow(view);
     await view.screenshot({
       path: info.outputPath(`inventory-stock-detail-${info.project.name}.png`),
@@ -364,6 +416,7 @@ test('K01-S04 AC1, AC2, AC5, AC9, AC11: owner opens stock from the variant page,
     await expect(fieldValue(view, vi['inventory.ledger.change'])).toHaveText(
       '10',
     );
+    await expect(fieldValue(view, vi['inventory.ledger.doc'])).toHaveText('');
   } finally {
     await view.close();
   }
@@ -510,6 +563,106 @@ test('K01-S04 AC4: stock list filters Sắp hết and Hết hàng return the mat
     path: info.outputPath(`inventory-filter-out-${info.project.name}.png`),
     fullPage: true,
   });
+});
+
+test('K01-S04 AC5: variant page shows Tồn thực, Đang giữ, Có thể bán; the ledger names reasons and shows a document ref', async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const { workspaceId, base } = await ownerWorkspace(page, 'Tiệm chứng từ');
+  const product = await productWithVariants(page, base, 'Áo khoác', ['Đen']);
+  const variantId = product.variantIds[0];
+  if (!variantId) throw new Error('Missing variant');
+  const name = product.names[variantId] ?? '';
+  await command(page, base, 'inventory.set_opening_stock', {
+    variantId,
+    quantity: 5,
+  });
+  const receiptId = await seedReceiptMovement(workspaceId, variantId, 7);
+
+  // AC5: the catalog variant page reads the three numbers through include.ext.
+  await page.goto(`/w/${workspaceId}/collections/catalog.variant/${variantId}`);
+  await expect(
+    page.getByRole('heading', { level: 1, name, exact: true }),
+  ).toBeVisible();
+  await expect(fieldValue(page, vi['inventory.field.on_hand'])).toHaveText('7');
+  await expect(fieldValue(page, vi['inventory.field.reserved'])).toHaveText(
+    '0',
+  );
+  await expect(fieldValue(page, vi['inventory.field.available'])).toHaveText(
+    '7',
+  );
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`inventory-variant-ext-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  const movements = (await query(page, base, 'inventory.list_movements', {
+    filter: { variant_id: { eq: variantId } },
+    include: { refs: true },
+  })) as {
+    items: {
+      id: string;
+      refs?: { source_id?: { title: string | null; hidden: boolean } };
+    }[];
+  };
+  const receipt = movements.items.find((item) => item.id === receiptId);
+  const docTitle = receipt?.refs?.source_id?.title ?? '';
+  expect(docTitle).not.toBe('');
+  const detailById = (await query(page, base, 'inventory.list_movements', {
+    ids: [receiptId],
+    include: { refs: true },
+  })) as {
+    items: {
+      id: string;
+      refs?: { source_id?: { title: string | null; hidden: boolean } };
+    }[];
+  };
+  expect(detailById.items[0]?.refs?.source_id).toMatchObject({
+    title: docTitle,
+    hidden: false,
+  });
+
+  // The stock detail ledger names both enum reasons and links the document.
+  await page.goto(
+    `/w/${workspaceId}/collections/inventory.stock_level/${variantId}`,
+  );
+  const ledger = page.getByRole('region', {
+    name: vi['inventory.ledger'],
+    exact: true,
+  });
+  await expect(ledger.getByRole('link')).toHaveText([
+    vi['inventory.reason.receipt'],
+    vi['inventory.reason.opening'],
+  ]);
+  await ledger
+    .getByRole('link', { name: vi['inventory.reason.receipt'], exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/inventory\\.stock_movement/${receiptId}$`),
+  );
+  const doc = fieldValue(page, vi['inventory.ledger.doc']);
+  await expect(doc).toHaveText(docTitle);
+  await expect(doc.locator('a.mono')).toHaveText(docTitle);
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`inventory-ledger-docref-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  // The movement list has the document column; the opening row stays blank.
+  await page.goto(`/w/${workspaceId}/collections/inventory.stock_movement`);
+  const receiptRow = page
+    .locator('.collection-row')
+    .filter({ hasText: vi['inventory.reason.receipt'] });
+  await expect(receiptRow).toHaveCount(1);
+  await expect(receiptRow.locator('.mono')).toHaveText(docTitle);
+  const openingRow = page
+    .locator('.collection-row')
+    .filter({ hasText: vi['inventory.reason.opening'] });
+  await expect(openingRow).toHaveCount(1);
+  await expect(openingRow.locator('.mono')).toHaveCount(0);
 });
 
 test('K01-S04 AC10: staff see Kho and its three numbers, with no Nhập tồn đầu', async ({

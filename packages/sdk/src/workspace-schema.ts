@@ -305,6 +305,27 @@ export const workspaceSchemaOutput = z.object({
             .optional(),
         }),
       ),
+      // ADR-009 §6, ADR-005 C3: fields this module adds to another module's
+      // entity, keyed by the target entity; omitted without read permission.
+      extends: z
+        .record(
+          z.string(),
+          z.array(
+            z.object({
+              namespace: z.string(),
+              table: z.string(),
+              fields: z.array(
+                z.object({
+                  field: z.string(),
+                  kind: z.string(),
+                  labelKey: z.string().optional(),
+                  enumValues: z.array(z.string()).optional(),
+                }),
+              ),
+            }),
+          ),
+        )
+        .optional(),
       screens: z.array(z.object({ id: z.string(), labelKey: z.string() })),
       // ADR-021 §5: per entity declaring `custom` whose list the actor may
       // read, its active fields in display order (empty array when none).

@@ -23,6 +23,7 @@ import {
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
+import { enumLabelKey } from '../../../packages/platform/registry/enum-label.js';
 import { request } from './request.js';
 import { vi } from './i18n/vi.js';
 import {
@@ -100,9 +101,42 @@ const fill = (text: string, values: Record<string, string>) =>
 /** Whole-number kinds shown right-aligned with tabular digits (ADR-026 §7). */
 export const isNumberKind = (kind: string) =>
   kind === 'int' || kind === 'money';
+const docRefEntry = z.object({
+  entity: z.string(),
+  id: z.string(),
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+});
+/** ADR-026 §5: a docref resolved by `include.refs`, if present. */
+export const docRefOf = (row: Record<string, unknown>, field: string) => {
+  const refs = z.record(z.string(), z.unknown()).safeParse(row.refs);
+  const entry = refs.success ? refs.data[field] : undefined;
+  const parsed = docRefEntry.safeParse(entry);
+  return parsed.success ? parsed.data : undefined;
+};
+/** A related block's title: enum titles use the same label rule as columns. */
+export function relatedTitle(
+  entity: string,
+  field: string,
+  row: Record<string, unknown>,
+): string {
+  const value = row[field];
+  if (typeof value === 'string') {
+    const label = (vi as Readonly<Partial<Record<string, string>>>)[
+      enumLabelKey(entity, field, value)
+    ];
+    if (label !== undefined) return label;
+  }
+  return formatAdminValue({ field, kind: 'text' }, row);
+}
 export function formatAdminValue(column: Column, row: Row): string {
   const value = row[column.field];
   if (column.custom) return formatCustom(column.custom, value);
+  if (column.kind === 'docref') {
+    if (value === null || value === undefined || value === '') return '';
+    const ref = docRefOf(row, column.field);
+    return !ref || ref.hidden ? vi['admin.no_access'] : (ref.title ?? '—');
+  }
   if (value === null || value === undefined || value === '') return '—';
   if (isNumberKind(column.kind))
     return typeof value === 'number' && Number.isSafeInteger(value)
@@ -183,6 +217,15 @@ export function AdminValue({
     Number.isSafeInteger(value)
   )
     return <NumberValue value={value} money={column.kind === 'money'} />;
+  if (column.kind === 'docref') {
+    const text = formatAdminValue(column, row);
+    if (text === '') return null;
+    return text === vi['admin.no_access'] ? (
+      text
+    ) : (
+      <span className="mono">{text}</span>
+    );
+  }
   return formatAdminValue(column, row);
 }
 /** Bằng… / Trống / Có giá trị for an int or money filter (flow C05 T29). */

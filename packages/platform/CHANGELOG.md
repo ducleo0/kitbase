@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-S04 · metadata trường mở rộng
+
+- `platform.get_workspace_schema`: `modules[].extends` (ADR-009 §6, ADR-005 C3, tuỳ chọn, minor): theo entity đích, mỗi phần mở rộng có `namespace`, `table`, `fields: [{ field, kind, labelKey?, enumValues? }]` của bảng mở rộng. Lọc theo `permission` của extension: actor thiếu quyền đọc của module mở rộng thì không có khối đó; vào `schemaHash`. Module không khai `extends` không có khoá này.
+- `enumLabelKey` tách sang `packages/platform/registry/enum-label.ts` (hàm thuần, dùng chung cho platform và admin); `registry/schema.ts` vẫn xuất lại.
+
 ## K01-S04 · cột sinh và trigger append-only cho kho
 
 - Migration `0027_append_only.sql`: hàm `platform.reject_row_change()` (`BEFORE UPDATE OR DELETE`, vai `kitbase_app` thì `RAISE EXCEPTION 'append_only'` mã `42501`, vai khác trả `OLD`/`NEW`; migration và mọi vai khác không bị chặn).
