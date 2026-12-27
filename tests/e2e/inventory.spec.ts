@@ -195,7 +195,8 @@ const fieldValue = (page: Page, label: string) =>
   page
     .locator('.record-detail dl > div')
     .filter({
-      has: page.locator('dt').filter({ hasText: label }),
+      // Exact label: "Thay đổi" is also the start of "Thay đổi đang giữ".
+      has: page.getByText(label, { exact: true }),
     })
     .locator('dd');
 
