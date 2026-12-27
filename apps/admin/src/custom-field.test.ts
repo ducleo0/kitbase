@@ -210,7 +210,7 @@ describe('list columns', () => {
       custom: field,
     });
   });
-  it('keeps relation and multi-select columns read-only (C16-S06 SC2)', () => {
+  it('keeps relation read-only and edits multi-select (C16-S06)', () => {
     const base = {
       id: '0198a000-0000-7000-8000-000000000002',
       key: 'x',
@@ -219,16 +219,21 @@ describe('list columns', () => {
       position: 0,
       sortable: false,
     };
-    for (const kind of ['relation', 'multi_select']) {
-      const field = { ...base, kind };
-      expect(customColumn(field)).toEqual({
-        field: 'custom.x',
-        kind,
-        label: 'X',
-        readOnly: true,
-        custom: field,
-      });
-    }
+    const relation = { ...base, kind: 'relation' };
+    expect(customColumn(relation)).toEqual({
+      field: 'custom.x',
+      kind: 'relation',
+      label: 'X',
+      readOnly: true,
+      custom: relation,
+    });
+    const multi = { ...base, kind: 'multi_select' };
+    expect(customColumn(multi)).toEqual({
+      field: 'custom.x',
+      kind: 'multi_select',
+      label: 'X',
+      custom: multi,
+    });
   });
   it('offers modules with a titled list as Relation targets', () => {
     const schema = {

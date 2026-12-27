@@ -24,16 +24,13 @@ export const customFieldPath = (key: string) => `custom.${key}`;
 
 /**
  * A list column made from a custom field; `label` is the owner's own text.
- * C16-S06 (ADR-025 §4): editable on the cell by kind, except Relation (S07)
- * and Multi-select (still read-only).
+ * C16-S06 (ADR-025 §4): editable on the cell by kind, except Relation (S07).
  */
 export const customColumn = (field: CustomFieldMeta) => ({
   field: customFieldPath(field.key),
   kind: field.kind,
   label: field.label,
-  ...(field.kind === 'relation' || field.kind === 'multi_select'
-    ? { readOnly: true as const }
-    : {}),
+  ...(field.kind === 'relation' ? { readOnly: true as const } : {}),
   custom: field,
 });
 

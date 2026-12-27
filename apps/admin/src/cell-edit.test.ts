@@ -492,7 +492,7 @@ const customList: View = {
 };
 
 describe('custom field cells (C16-S06, ADR-025 §4)', () => {
-  it('binds edit forms to custom columns by kind, not relation or multi', () => {
+  it('binds edit forms to custom columns by kind, not relation', () => {
     const editing = cellEditing(
       customList,
       customList.columns ?? [],
@@ -505,10 +505,10 @@ describe('custom field cells (C16-S06, ADR-025 §4)', () => {
       'custom.stars',
       'custom.ok',
       'custom.web',
+      'custom.many',
     ])
       expect(editing?.fields.has(key)).toBe(true);
     expect(editing?.fields.has('custom.rel')).toBe(false);
-    expect(editing?.fields.has('custom.many')).toBe(false);
     expect(editing?.fields.get('custom.k')).toEqual(
       customCellField(customMeta.number),
     );
@@ -563,6 +563,41 @@ describe('custom field cells (C16-S06, ADR-025 §4)', () => {
     expect(cellValue(number, '12', 12)).toBeUndefined();
     expect(cellValue(number, '', 12)).toEqual({ value: null });
     expect(cellValue(number, ' ', null)).toBeUndefined();
+  });
+
+  it('keeps multi-select values as arrays and clears to null (T22)', () => {
+    const many = customCellField(customMeta.multi);
+    expect(
+      cellValue(many, JSON.stringify(['a', 'b']), ['a', 'b']),
+    ).toBeUndefined();
+    expect(cellValue(many, ['a', 'b'], ['a', 'b'])).toBeUndefined();
+    expect(cellValue(many, ['b', 'a'], ['a', 'b'])).toEqual({
+      value: ['b', 'a'],
+    });
+    expect(cellValue(many, JSON.stringify([]), ['a', 'b'])).toEqual({
+      value: null,
+    });
+    expect(cellValue(many, '', ['a', 'b'])).toEqual({ value: null });
+    expect(cellValue(many, ['a'], null)).toEqual({ value: ['a'] });
+    expect(
+      cellValue(many, JSON.stringify(['a', 'b', 'c']), ['a', 'b']),
+    ).toEqual({ value: ['a', 'b', 'c'] });
+  });
+
+  it('sends a multi-select array in the custom object (AC5)', () => {
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    if (!editing) throw new Error('editing');
+    const field = editing.fields.get('custom.many');
+    if (!field) throw new Error('field');
+    expect(cellInput(editing, field, 'id-1', ['a', 'b'])).toEqual({
+      contactId: 'id-1',
+      custom: { many: ['a', 'b'] },
+    });
   });
 
   it('checks format locally with custom copy (AC3)', () => {

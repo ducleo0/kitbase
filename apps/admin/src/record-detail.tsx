@@ -3,7 +3,11 @@ import { z } from 'zod';
 import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
-import { customColumn, type CustomFieldMeta } from './custom-field.js';
+import {
+  customColumn,
+  permissionManageFields,
+  type CustomFieldMeta,
+} from './custom-field.js';
 import { CustomValue } from './custom-value.js';
 import { flattenCustom } from './custom-values.js';
 import {
@@ -114,6 +118,28 @@ export function RecordDetail({
     [schema, view.entity],
   );
   const hasCustom = customFields.length > 0;
+  // C16-S06 T04: "Tạo lựa chọn" is for the owner (permissionManageFields).
+  const [canManageFields, setCanManageFields] = useState(false);
+  useEffect(() => {
+    if (!hasCustom) return;
+    let alive = true;
+    void request(`/api/w/${workspaceId}/me`)
+      .then((value) => {
+        const parsed = z
+          .object({ permissions: z.array(z.string()) })
+          .safeParse(value);
+        if (alive && parsed.success)
+          setCanManageFields(
+            parsed.data.permissions.includes(permissionManageFields),
+          );
+      })
+      .catch(() => {
+        // The create item stays hidden; editing still works.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceId, hasCustom]);
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -605,6 +631,7 @@ export function RecordDetail({
                           row={record}
                           label={columnLabel(column)}
                           text={text}
+                          canCreate={canManageFields}
                           render={show}
                           onSaved={async (runId, shown) => {
                             setProblem(undefined);

@@ -28,6 +28,8 @@ import {
 } from './cell-edit.js';
 import { PickerDialog, referenceSource, type Choice } from './record-picker.js';
 import { selectableOptions } from './custom-values.js';
+import type { CustomFieldMeta } from './custom-field.js';
+import { MultiSelectEditor } from './multi-select-editor.js';
 import { vi } from './i18n/vi.js';
 
 type Row = Record<string, unknown>;
@@ -98,7 +100,15 @@ const typeable = new Set([
 // These editors carry their own Lưu thay đổi / Huỷ (flow C05 "Hiện và sửa").
 const withActions = new Set(['longtext', 'date', 'datetime']);
 
-type Mode = 'idle' | 'text' | 'pick' | 'menu' | 'failed';
+type Mode = 'idle' | 'text' | 'pick' | 'menu' | 'multi' | 'failed';
+
+/** C16-S06 T04: the entity whose custom fields hold this field (no back-pointer). */
+function customEntity(schema: WorkspaceSchema, meta: CustomFieldMeta): string {
+  for (const module of schema.modules)
+    for (const [entity, fields] of Object.entries(module.customFields ?? {}))
+      if (fields.some((item) => item.id === meta.id)) return entity;
+  return '';
+}
 interface Failure {
   text: string;
   reference?: { entity: string; id: string } | undefined;
@@ -120,6 +130,7 @@ export function EditableCell({
   onSaved,
   onProblem,
   onOpen,
+  canCreate = false,
   children,
 }: {
   workspaceId: string;
@@ -143,6 +154,8 @@ export function EditableCell({
   onSaved: (runId: string, shown: Row) => Promise<void>;
   onProblem: (problem: CellProblem) => void;
   onOpen: (entity: string, id: string) => void;
+  /** C16-S06 T04: holds `platform.manage_custom_fields` (the owner). */
+  canCreate?: boolean | undefined;
   children?: ReactNode;
 }) {
   const id = typeof row.id === 'string' ? row.id : '';
@@ -232,6 +245,10 @@ export function EditableCell({
     }
     if (field.kind === 'enum' || field.kind === 'rating') {
       setMode('menu');
+      return;
+    }
+    if (field.kind === 'multi_select') {
+      setMode('multi');
       return;
     }
     setDraft(start ?? (unsaved ? draft : cellText(field, current)));
@@ -549,7 +566,7 @@ export function EditableCell({
   return (
     <span
       ref={anchor}
-      className={`cell-edit${panel ? ' cell-edit-panel' : ''}${mode === 'text' ? ' cell-editing' : ''} ${className}`}
+      className={`cell-edit${panel ? ' cell-edit-panel' : ''}${mode === 'text' || mode === 'multi' ? ' cell-editing' : ''} ${className}`}
       data-cell-id={id}
       data-cell={field.field}
       data-row-id={rowAnchor ? id : undefined}
@@ -601,6 +618,30 @@ export function EditableCell({
       {render(shown ?? row)}
       {marker}
       {children}
+      {mode === 'multi' && kind === 'multi_select' && field.custom && (
+        <MultiSelectEditor
+          workspaceId={workspaceId}
+          entity={customEntity(schema, field.custom)}
+          meta={field.custom}
+          current={
+            Array.isArray(current)
+              ? current.filter(
+                  (item): item is string => typeof item === 'string',
+                )
+              : []
+          }
+          canCreate={canCreate}
+          label={label}
+          onSave={(values) => {
+            // Multi values travel as JSON text; cellValue parses them back.
+            void commit(JSON.stringify(values ?? []));
+          }}
+          onCancel={() => {
+            setMode('idle');
+            anchor.current?.focus();
+          }}
+        />
+      )}
       {editor}
       {failed}
       {mode === 'pick' &&

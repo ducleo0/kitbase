@@ -101,11 +101,10 @@ export function cellEditing(
     if (field && isAdminFieldKind(field.kind)) fields.set(column.field, field);
   }
   // C16-S06 (ADR-025 §4): custom fields edit by kind too, except Relation
-  // (S07) and Multi-select (its own task); both stay read-only here.
+  // (S07), which stays read-only here.
   for (const column of columns) {
     if (!column.custom || column.readOnly) continue;
-    const kind = column.custom.kind;
-    if (kind === 'relation' || kind === 'multi_select') continue;
+    if (column.custom.kind === 'relation') continue;
     fields.set(column.field, customCellField(column.custom));
   }
   return {
@@ -185,15 +184,46 @@ export function cellCheck(
 }
 
 /**
+ * C16-S06 T04: a Multi-select value travels as JSON text (the same shape the
+ * form keeps) or directly as an array; an empty selection means `null`.
+ */
+function multiList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value.filter((item): item is string => typeof item === 'string');
+  return list.length ? list : null;
+}
+function multiText(text: string | readonly string[]): string[] {
+  if (typeof text !== 'string') return [...text];
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The value to send, or `undefined` when nothing changed (no request, T7).
  * Blank follows ADR-019 §3: null when nullable, otherwise the empty string.
  */
 export function cellValue(
   field: CellField,
-  text: string,
+  text: string | readonly string[],
   current: unknown,
 ): { value: unknown } | undefined {
   if (field.custom) {
+    if (field.custom.kind === 'multi_select') {
+      const list = multiText(text);
+      const next = list.length ? list : null;
+      return sameCustomValue(next, multiList(current))
+        ? undefined
+        : { value: next };
+    }
+    if (typeof text !== 'string') return undefined;
     const parsed = parseCustom(field.custom, text);
     // A format error is caught by cellCheck before sending; keep the text.
     if (!parsed.ok) return { value: text };
@@ -201,6 +231,7 @@ export function cellValue(
       ? undefined
       : { value: parsed.value };
   }
+  if (typeof text !== 'string') return undefined;
   const before = cellText(field, current);
   if (numeric(field)) {
     const left = parseWholeNumber(text, { money: field.kind === 'money' });

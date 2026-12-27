@@ -1548,6 +1548,7 @@ export function CollectionList({
                       key={typeof row.id === 'string' ? row.id : index}
                       workspaceId={workspaceId}
                       schema={schema}
+                      canCreate={manage}
                       editing={editing}
                       moves={moves}
                       view={view}
@@ -1807,6 +1808,7 @@ function CustomHead({
 function CellRow({
   workspaceId,
   schema,
+  canCreate,
   editing,
   moves,
   view,
@@ -1823,6 +1825,8 @@ function CellRow({
 }: {
   workspaceId: string;
   schema: WorkspaceSchema;
+  /** C16-S06 T04: holds `platform.manage_custom_fields` (the owner). */
+  canCreate?: boolean | undefined;
   editing: ReturnType<typeof cellEditing>;
   /** C05-S19: the status cell's moves (ADR-024 §2). */
   moves: ReturnType<typeof rowMoves>;
@@ -1904,6 +1908,7 @@ function CellRow({
               label={columnName(column)}
               text={formatAdminValue(column, row)}
               className={cls}
+              canCreate={canCreate}
               render={(shown) => <AdminValue column={column} row={shown} />}
               onActivate={isTitle ? onActivate : undefined}
               rowAnchor={isTitle}
