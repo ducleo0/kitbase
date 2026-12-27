@@ -773,7 +773,7 @@ export default defineModule({
     }),
     defineCommand({
       ...c.applyFulfillmentUpdate,
-      permission: 'orders.manage', sources: [], visibility: 'internal',       // chỉ gọi lồng từ module shipping
+      permission: 'orders.manage', sources: ['undo'], visibility: 'internal',  // chỉ gọi lồng từ module shipping; schema đòi ≥ 1 nguồn, lệnh internal ở cấp trên cùng chỉ nguồn undo gọi được (ADR-002 §8 quy tắc 4)
       risk: 'write', agent: 'forbidden',
       emits: ['orders.order_status_changed', 'orders.order_completed', 'orders.order_returned'],
       inverse: { kind: 'none', reason: 'orders.inverse.carrier_driven' },
