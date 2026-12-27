@@ -115,7 +115,7 @@ Tạo file cấu hình. Lệnh này tự sinh các mật khẩu và khoá bí m�
 ./kitbase init
 ```
 
-Mở file `kitbase.env` bằng trình soạn thảo (ví dụ `nano kitbase.env`) và điền **mười hai** mục sau. Mỗi dòng dạng `TÊN=giá trị`, **không có khoảng trắng quanh dấu `=`**.
+Mở file `kitbase.env` bằng trình soạn thảo (ví dụ `nano kitbase.env`) và điền **mười ba** mục sau. Mỗi dòng dạng `TÊN=giá trị`, **không có khoảng trắng quanh dấu `=`**.
 
 | Mục                          | Ý nghĩa bằng lời thường                                                                                                                                                                                                                       | Ví dụ                    |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
