@@ -45,21 +45,41 @@ cp "$here/compose.yaml" "$here/Caddyfile" "$here/kitbase.env.example" "$here/HUO
 install -m 755 "$here/kitbase" "$bundle/kitbase"
 install -m 755 "$here/kitbase-backup.sh" "$bundle/kitbase-backup.sh"
 install -m 755 "$here/kitbase-restore.sh" "$bundle/kitbase-restore.sh"
-# release.json (ADR-023 §1): generated here, never written by hand. The first
-# self-host release is the oldest one an upgrade starts from.
-cat >"$bundle/release.json" <<JSON
-{
-  "version": "$version",
-  "build": "$sha",
-  "date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "minUpgradeFrom": "0.5.0",
-  "image": {
-    "kitbase": "$image@$(docker image inspect --format '{{.Id}}' "$image")",
-    "postgres": "$(pinned postgres)",
-    "caddy": "$(pinned caddy)"
-  }
-}
-JSON
+# release.json (ADR-023 §1): generated here, never written by hand.
+# minUpgradeFrom is the release right before this one (ADR-023 §4):
+# KITBASE_MIN_UPGRADE_FROM overrides it at build time; the default keeps the
+# first self-host release, the oldest one an upgrade starts from.
+# migrations, modules and kits come from `migrate list` inside the image; it
+# needs no database. No new configuration variables in this release: config [].
+min_upgrade_from="${KITBASE_MIN_UPGRADE_FROM:-0.5.0}"
+listing="$(docker run --rm "$image" migrate list)"
+RELEASE_VERSION="$version" \
+RELEASE_BUILD="$sha" \
+RELEASE_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+RELEASE_MIN_UPGRADE_FROM="$min_upgrade_from" \
+RELEASE_KITBASE_IMAGE="$image@$(docker image inspect --format '{{.Id}}' "$image")" \
+RELEASE_POSTGRES_IMAGE="$(pinned postgres)" \
+RELEASE_CADDY_IMAGE="$(pinned caddy)" \
+RELEASE_LISTING="$listing" \
+node -e '
+const listing = JSON.parse(process.env.RELEASE_LISTING);
+const release = {
+  version: process.env.RELEASE_VERSION,
+  build: process.env.RELEASE_BUILD,
+  date: process.env.RELEASE_DATE,
+  minUpgradeFrom: process.env.RELEASE_MIN_UPGRADE_FROM,
+  image: {
+    kitbase: process.env.RELEASE_KITBASE_IMAGE,
+    postgres: process.env.RELEASE_POSTGRES_IMAGE,
+    caddy: process.env.RELEASE_CADDY_IMAGE,
+  },
+  migrations: listing.migrations,
+  modules: listing.modules,
+  kits: listing.kits,
+  config: [],
+};
+process.stdout.write(`${JSON.stringify(release, null, 2)}\n`);
+' >"$bundle/release.json"
 install_file="kitbase-$version-install.tar.gz"
 tar -C "$stage" -czf "$out/$install_file" "kitbase-$version"
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }

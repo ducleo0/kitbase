@@ -1,6 +1,8 @@
 import {
   bootstrapDatabase,
+  listRelease,
   migrateDatabase,
+  planDatabase,
   resetLocalDatabase,
   type MigrationOptions,
 } from './runner.js';
@@ -8,7 +10,7 @@ import type { Deployment } from '../../registry/deployment.js';
 import { loadMigrationConfig, type MigrationConfig } from '../../config.js';
 
 export interface MigrationArguments {
-  operation: 'migrate' | 'bootstrap' | 'reset';
+  operation: 'migrate' | 'bootstrap' | 'reset' | 'plan' | 'list';
   /**
    * `--database <name>`: run against another database of the same server
    * (ADR-023 §7: `kitbase_restore`, `kitbase_drill_*`) with the same logins.
@@ -18,24 +20,28 @@ export interface MigrationArguments {
 }
 
 const databaseName = /^[a-z][a-z0-9_]{0,62}$/;
+const operations = new Set(['migrate', 'bootstrap', 'reset', 'plan', 'list']);
 
-/** Pure: `migrate | bootstrap | reset [--database <name>] [--confirm-local-reset]`. */
+/** Pure: `migrate | bootstrap | plan [--database <name>] | reset [...] | list`. */
 export function parseMigrationArguments(
   argv: readonly string[],
 ): MigrationArguments {
   const [operation, ...rest] = argv;
-  if (
-    operation !== 'migrate' &&
-    operation !== 'bootstrap' &&
-    operation !== 'reset'
-  )
+  if (!operation || !operations.has(operation))
     throw new Error('Unknown migration operation');
-  const result: MigrationArguments = { operation, confirmLocalReset: false };
+  const result: MigrationArguments = {
+    operation: operation as MigrationArguments['operation'],
+    confirmLocalReset: false,
+  };
+  const acceptsDatabase =
+    operation === 'migrate' ||
+    operation === 'bootstrap' ||
+    operation === 'plan';
   for (let index = 0; index < rest.length; index++) {
     const argument = rest[index];
     if (argument === '--confirm-local-reset' && operation === 'reset') {
       result.confirmLocalReset = true;
-    } else if (argument === '--database' && operation !== 'reset') {
+    } else if (argument === '--database' && acceptsDatabase) {
       const name = rest[++index];
       if (name === undefined || !databaseName.test(name))
         throw new Error('Invalid --database name');
@@ -88,6 +94,21 @@ export async function runMigrationCli(composition: {
   env?: Readonly<Record<string, string | undefined>>;
 }): Promise<void> {
   const args = parseMigrationArguments(composition.argv);
+  // `list` only names this build's migrations, modules and kits: no database,
+  // no configuration required.
+  if (args.operation === 'list') {
+    console.log(
+      JSON.stringify(
+        await listRelease({
+          ...(composition.moduleMigrations
+            ? { moduleMigrations: composition.moduleMigrations }
+            : {}),
+          deployment: { registry: composition.registry },
+        }),
+      ),
+    );
+    return;
+  }
   const env = targetConfig(
     loadMigrationConfig(composition.env ?? process.env),
     args.database,
@@ -107,7 +128,11 @@ export async function runMigrationCli(composition: {
       ? { moduleMigrations: composition.moduleMigrations }
       : {}),
   };
-  if (args.operation === 'migrate') {
+  if (args.operation === 'plan') {
+    const plan = await planDatabase(options);
+    console.log(JSON.stringify(plan));
+    process.exitCode = plan.ok ? 0 : 3;
+  } else if (args.operation === 'migrate') {
     const results = await migrateDatabase({ ...options, startupCheck: true });
     for (const result of results)
       console.log(`${result.migrationName}: ${result.status}`);

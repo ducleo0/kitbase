@@ -1,5 +1,13 @@
 # Thay đổi hợp đồng nền tảng
 
+## C14-S04 · migrate plan (chỉ đọc) và migrate list
+
+- `migrate plan [--database <tên>]` (ADR-023 §2 bước 1): kết nối bằng login migration, không bootstrap, không tạo bảng Kysely, trong một transaction `read only` đọc `platform.kysely_migration` (bảng chưa có thì danh sách rỗng). Danh sách đã chạy phải là tiền tố của migration bản này (cùng thứ tự), lệch hoặc có tên lạ → `{ ok: false, code: 'upgrade.data_newer' }`; module đã cài không có code cùng major hoặc code cũ hơn → `{ ok: false, code: 'module.major_change_unsupported', module }`; đạt → `{ ok: true, applied, pending, pendingNames }`. In một dòng JSON, mã thoát 0 khi đạt, 3 khi không đạt. Không in tên workspace hay dữ liệu, không ghi bảng nào.
+- `migrate list` (ADR-023 §1): không cần database và không đọc cấu hình database; in một dòng JSON `{ migrations, modules, kits }` cho `release.json`.
+- `runner.ts` xuất `migrationNames(options)` (thứ tự Kysely chạy, dùng chung với `collectMigrations`), `planDatabase(options)` và `listRelease(options)`. `deployment.ts` tách `unsupportedInstalledModules(db, snapshots)` trả mảng; `assertInstalledModulesSupported` gọi lại hàm này.
+- Kiểm migration lõi (ADR-023 §3.2): `collectMigrations` từ chối file lõi chứa `CREATE INDEX CONCURRENTLY`, `VACUUM`, `ALTER SYSTEM`, `CREATE DATABASE`, `DROP DATABASE` (không phân biệt hoa thường, bỏ qua comment) bằng `assertCoreMigrationSafe(name, source)`.
+- Không đổi lệnh, sự kiện, truy vấn, manifest hay migration.
+
 ## K01-P6 · chọn hàng, giá trị đầu, toast riêng, sửa theo trạng thái, lệnh chạy ngay
 
 - Bối cảnh truy vấn tự viết có `query(name, input)` (ADR-018 A3, ADR-026 §6.8 A): đọc truy vấn của module đang bật theo quyền người xem, cùng transaction đọc, sâu tối đa 3 tầng; thiếu quyền ném `workspace.forbidden`, không có truy vấn hoặc quá sâu ném `query.unavailable`. Có ở `executeQueries`, `executeQuery` và `ctx.query` của lệnh. `query.unavailable` vào danh sách lỗi trả về người gọi.

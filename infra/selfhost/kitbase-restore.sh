@@ -12,7 +12,10 @@
 #   revoke <db>              step 8: sign everybody out, drop unused login codes
 #   summary <db>             counts for the drill report
 #   swap <db> <old name>     step 9: kitbase -> <old name>, <db> -> kitbase
-#   drop <db>                remove a restore or drill database
+#   clone                    step 5 of upgrade: kitbase -> kitbase_pre_upgrade
+#   revert <failed name>     roll back upgrade: kitbase -> <failed name>,
+#                            kitbase_pre_upgrade -> kitbase; older failed copies removed
+#   drop <db>                remove a restore, drill, pre_upgrade or failed database
 #   record <kind> <outcome> <code> <started> <details-json>   one platform.ops_run row
 #
 # Output carries file names, versions, counts and fixed codes only: never a
@@ -62,9 +65,11 @@ compare_versions() {
   if [[ "$a_pre" == "$b_pre" ]]; then echo 0; elif [[ -z "$a_pre" ]]; then echo 1; elif [[ -z "$b_pre" ]]; then echo -1; elif [[ "$a_pre" < "$b_pre" ]]; then echo -1; else echo 1; fi
 }
 
-# Only restore/drill databases are ever created, dropped or renamed here.
+# Only restore, drill, upgrade copy and failed-upgrade databases are ever
+# created, dropped or renamed here (ADR-023 §2, §7).
 scratch_name() {
-  [[ "$1" =~ ^kitbase_(restore|drill_[0-9]{8}_[0-9]{6})$ ]] || stop restore.usage "not a restore database name: $1"
+  [[ "$1" =~ ^kitbase_(restore|drill_[0-9]{8}_[0-9]{6}|pre_upgrade|failed_[0-9]{8}_[0-9]{6})$ ]] ||
+    stop restore.usage "not a restore database name: $1"
 }
 
 cmd_check() {
@@ -225,6 +230,60 @@ SQL
   if [[ " $stale " == *"$old"* ]]; then printf 'kept=\n'; else printf 'kept=%s\n' "$old"; fi
 }
 
+# Step 5 of an upgrade (ADR-023 §2): keep a copy of the database as it was
+# before the upgrade. Connections to both databases are closed first: CREATE
+# DATABASE ... TEMPLATE needs the source and the target free.
+cmd_clone() {
+  local attempt
+  for attempt in 1 2 3; do
+    if sql -d postgres >/dev/null 2>"$WORK/clone.err" <<'SQL'; then
+select count(pg_terminate_backend(pid)) from pg_stat_activity
+  where datname in ('kitbase', 'kitbase_pre_upgrade') and pid <> pg_backend_pid();
+select format('drop database if exists %I with (force)', 'kitbase_pre_upgrade') \gexec
+select format('create database %I template kitbase', 'kitbase_pre_upgrade') \gexec
+SQL
+      return 0
+    fi
+    ((attempt < 3)) || stop restore.failed "cannot copy the database, the current data is unchanged ($(first_error "$WORK/clone.err"))"
+    sleep 2
+  done
+}
+
+# Automatic rollback of an upgrade (ADR-023 §2): both renames in one
+# transaction, so `kitbase` always exists (the new data is kept as the failed
+# copy for diagnosis). Older kitbase_failed_* copies are removed; one stays.
+cmd_revert() {
+  [[ $# -eq 1 ]] || stop restore.usage "usage: revert <kitbase_failed_YYYYMMDD_HHMMSS>"
+  local failed="$1" attempt stale db
+  [[ "$failed" =~ ^kitbase_failed_[0-9]{8}_[0-9]{6}$ ]] || stop restore.usage "bad name: $failed"
+  for attempt in 1 2 3; do
+    if sql -d postgres -v failed="$failed" >/dev/null 2>"$WORK/revert.err" <<'SQL'; then
+select count(pg_terminate_backend(pid)) from pg_stat_activity
+  where datname in ('kitbase', 'kitbase_pre_upgrade', :'failed') and pid <> pg_backend_pid();
+begin;
+select format('alter database kitbase rename to %I', :'failed') \gexec
+select format('alter database %I rename to kitbase', 'kitbase_pre_upgrade') \gexec
+commit;
+SQL
+      break
+    fi
+    ((attempt < 3)) || stop restore.failed "cannot go back to the data before the upgrade, the new database is unchanged ($(first_error "$WORK/revert.err"))"
+    sleep 2
+  done
+  stale="$(sql -d postgres -v keep="$failed" 2>"$WORK/stale.err" <<'SQL'
+select datname from pg_database where datname like 'kitbase\_failed\_%' and datname <> :'keep' order by 1;
+SQL
+  )" || stop restore.failed "cannot list the older failed databases ($(first_error "$WORK/stale.err"))"
+  for db in $stale; do
+    [[ "$db" =~ ^kitbase_failed_[0-9]{8}_[0-9]{6}$ ]] || continue
+    sql -d postgres -v db="$db" >/dev/null 2>"$WORK/stale.err" <<'SQL' ||
+select format('drop database if exists %I with (force)', :'db') \gexec
+SQL
+      printf 'restore: warning: could not remove %s (%s)\n' "$db" "$(first_error "$WORK/stale.err")" >&2
+  done
+  printf 'kept=%s\n' "$failed"
+}
+
 cmd_record() {
   local kind="$1" outcome="$2" code="$3" started="$4" details="$5"
   [[ "$(sql -d kitbase -c "select to_regclass('platform.ops_run') is not null" 2>/dev/null)" == t ]] || return 0
@@ -246,7 +305,9 @@ case "$command" in
   revoke) cmd_revoke "$@" ;;
   summary) cmd_summary "$@" ;;
   swap) cmd_swap "$@" ;;
+  clone) cmd_clone "$@" ;;
+  revert) cmd_revert "$@" ;;
   drop) cmd_drop "$@" ;;
   record) cmd_record "$@" ;;
-  *) stop restore.usage "usage: check | state | create | load | revoke | summary | swap | drop | record" ;;
+  *) stop restore.usage "usage: check | state | create | load | revoke | summary | swap | clone | revert | drop | record" ;;
 esac

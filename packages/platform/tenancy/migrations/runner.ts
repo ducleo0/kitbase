@@ -20,6 +20,7 @@ import {
   assertDeploymentReady,
   assertInstalledModulesSupported,
   registerDeployment,
+  unsupportedInstalledModules,
   type Deployment,
 } from '../../registry/deployment.js';
 
@@ -49,10 +50,44 @@ export interface MigrationOptions {
 
 // Add each approved package migration directory here; names must sort globally.
 const migrationDirectories = [new URL('./sql/', import.meta.url)];
-async function collectMigrations(
-  options: MigrationOptions,
-): Promise<Record<string, Migration>> {
-  const migrations: Record<string, Migration> = {};
+
+const coreTransactionBans = [
+  'create index concurrently',
+  'vacuum',
+  'alter system',
+  'create database',
+  'drop database',
+] as const;
+
+/**
+ * ADR-023 §3.2: every pending migration runs inside one transaction, so core
+ * migrations may not contain commands PostgreSQL refuses there. Comments are
+ * ignored; matching is case-insensitive over normalized whitespace.
+ */
+export function assertCoreMigrationSafe(name: string, source: string): void {
+  const body = source
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\n]*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  if (coreTransactionBans.some((command) => body.includes(command)))
+    throw new Error(`Core migration not allowed in a transaction: ${name}`);
+}
+
+interface MigrationSource {
+  name: string;
+  file: string;
+  directory: URL;
+  manifest: ModuleManifest | undefined;
+}
+
+type MigrationSourceOptions = {
+  moduleMigrations?: NonNullable<MigrationOptions['moduleMigrations']>;
+};
+
+async function migrationSources(
+  options: MigrationSourceOptions,
+): Promise<MigrationSource[]> {
   const sources = [
     ...migrationDirectories.map((directory) => ({
       directory,
@@ -60,20 +95,44 @@ async function collectMigrations(
     })),
     ...(options.moduleMigrations ?? []),
   ];
+  const seen = new Set<string>();
+  const entries: MigrationSource[] = [];
   for (const { directory, manifest } of sources) {
     for (const file of (await readdir(directory))
       .filter((entry) => entry.endsWith('.sql'))
       .sort()) {
       const name = `${file.replace(/\.sql$/, '')}${manifest ? `_${manifest.id}` : ''}`;
-      if (migrations[name]) throw new Error(`Duplicate migration: ${name}`);
-      const source = await readFile(new URL(file, directory), 'utf8');
-      if (manifest) validateModuleMigration(manifest, source);
-      migrations[name] = {
-        async up(db: Kysely<unknown>) {
-          await sql.raw(source).execute(db);
-        },
-      };
+      if (seen.has(name)) throw new Error(`Duplicate migration: ${name}`);
+      seen.add(name);
+      entries.push({ name, file, directory, manifest });
     }
+  }
+  // Global order, like Kysely's Migrator.
+  return entries.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Migration names in the order Kysely applies them (used by `plan`/`list`). */
+export async function migrationNames(
+  options: MigrationSourceOptions,
+): Promise<string[]> {
+  return (await migrationSources(options)).map(({ name }) => name);
+}
+
+async function collectMigrations(
+  options: MigrationOptions,
+): Promise<Record<string, Migration>> {
+  const migrations: Record<string, Migration> = {};
+  for (const { name, file, directory, manifest } of await migrationSources(
+    options,
+  )) {
+    const source = await readFile(new URL(file, directory), 'utf8');
+    if (manifest) validateModuleMigration(manifest, source);
+    else assertCoreMigrationSafe(file, source);
+    migrations[name] = {
+      async up(db: Kysely<unknown>) {
+        await sql.raw(source).execute(db);
+      },
+    };
   }
   return migrations;
 }
@@ -269,6 +328,93 @@ export async function migrateDatabase(
   } finally {
     await owner.destroy();
   }
+}
+
+export type Plan =
+  | { ok: true; applied: number; pending: number; pendingNames: string[] }
+  | { ok: false; code: 'upgrade.data_newer' }
+  | { ok: false; code: 'module.major_change_unsupported'; module: string };
+
+/**
+ * ADR-023 §2 step 1: read-only check before an upgrade. Connects with the
+ * migration login (never kitbase_owner), does not bootstrap and writes
+ * nothing, not even the Kysely migration table, inside a read-only transaction.
+ * Reports counts and migration names only, never a workspace or data.
+ */
+export async function planDatabase(options: MigrationOptions): Promise<Plan> {
+  const names = await migrationNames(options);
+  const db = database(options.adminUrl);
+  try {
+    return await db.transaction().execute(async (tx) => {
+      await sql`set transaction read only`.execute(tx);
+      const table = await sql<{
+        present: string | null;
+      }>`select to_regclass('platform.kysely_migration')::text as present`.execute(
+        tx,
+      );
+      const applied = table.rows[0]?.present
+        ? (
+            await sql<{
+              name: string;
+            }>`select name from platform.kysely_migration`.execute(tx)
+          ).rows
+            .map((row) => row.name)
+            // Same order as migrationNames (Kysely's localeCompare), not the
+            // database collation.
+            .sort((a, b) => a.localeCompare(b))
+        : [];
+      if (
+        applied.length > names.length ||
+        applied.some((name, index) => name !== names[index])
+      )
+        return { ok: false, code: 'upgrade.data_newer' };
+      if (options.deployment) {
+        const unsupported = await unsupportedInstalledModules(
+          tx,
+          options.deployment.registry.snapshots(),
+        );
+        const first = unsupported[0];
+        if (first)
+          return {
+            ok: false,
+            code: 'module.major_change_unsupported',
+            module: first.moduleId,
+          };
+      }
+      const pendingNames = names.slice(applied.length);
+      return {
+        ok: true,
+        applied: applied.length,
+        pending: pendingNames.length,
+        pendingNames,
+      };
+    });
+  } finally {
+    await db.destroy();
+  }
+}
+
+export interface ReleaseListing {
+  migrations: string[];
+  modules: { id: string; version: string }[];
+  kits: { id: string; version: string }[];
+}
+
+/** `migrate list` (ADR-023 §1): names for `release.json`, no database needed. */
+export async function listRelease(options: {
+  moduleMigrations?: NonNullable<MigrationOptions['moduleMigrations']>;
+  deployment?: Pick<Deployment, 'registry'>;
+}): Promise<ReleaseListing> {
+  const snapshots = options.deployment?.registry.snapshots() ?? [];
+  return {
+    migrations: await migrationNames(options),
+    modules: snapshots
+      .filter((snapshot) => snapshot.kind === 'module')
+      .map(({ id, version }) => ({ id, version })),
+    kits: snapshots
+      .filter((snapshot) => snapshot.kind === 'kit')
+      .map(({ id, version }) => ({ id, version })),
+  };
 }
 
 const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
