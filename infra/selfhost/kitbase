@@ -320,14 +320,24 @@ ops_lock() {
     flock -n 8 || fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running; if a previous command was just interrupted, wait about a minute and run it again"
     return
   fi
-  # No flock (a macOS development machine): mkdir is atomic.
+  # No flock (a macOS development machine): mkdir is atomic. A lock left by a
+  # dead process is replaced only while holding a second mkdir guard, so two
+  # commands cannot both take it over. A lock without a PID yet is being taken.
   if ! mkdir "$lock.d" 2>/dev/null; then
+    mkdir "$lock.takeover" 2>/dev/null ||
+      fail "ops.busy: another operation is starting; if no command is running, remove the folders $lock.d and $lock.takeover and run it again"
     pid="$(cat "$lock.d/pid" 2>/dev/null || true)"
-    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-      fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running; if a previous command was just interrupted, wait about a minute and run it again"
+    if [[ -z "$pid" ]] || kill -0 "$pid" 2>/dev/null; then
+      rmdir "$lock.takeover"
+      fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running; if a previous command was just interrupted, wait about a minute and run it again (if no command is running, remove the folder $lock.d)"
     fi
     rm -rf "$lock.d"
-    mkdir "$lock.d" 2>/dev/null || fail "ops.busy: another operation is starting; if a previous command was just interrupted, wait about a minute and run it again"
+    if ! mkdir "$lock.d" 2>/dev/null; then
+      rmdir "$lock.takeover"
+      fail "ops.busy: another operation is starting; if a previous command was just interrupted, wait about a minute and run it again"
+    fi
+    printf '%s\n' "$$" >"$lock.d/pid"
+    rmdir "$lock.takeover"
   fi
   printf '%s\n' "$$" >"$lock.d/pid"
   OPS_LOCK_DIR="$lock.d"
