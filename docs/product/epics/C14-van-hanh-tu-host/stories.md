@@ -1,7 +1,7 @@
 # C14 · Vận hành bản tự host: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **spec đã duyệt** (PR #209, merge 23/12/2026); **ADR-023 đã duyệt** (PR #212) · PM · 24/12/2026 · Nguồn: [brief](brief.md), PDR-005, `roadmap.md` Q6, [ADR-023](../../../architecture/adr/ADR-023-nang-cap-sao-luu-khoi-phuc-tu-host.md).
-> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Issue: #217 S01, #218 S02, #219 S03, #220 S04, #221 S05, #222 S06, #223 S07, #224 S08. `status:ready` chỉ S01 (chỉ còn chờ C15-S02 #162, đang review ở PR #214); còn lại `status:draft` tới khi story đứng trước merge.
+> **8 story:** 6 `size:core` (S01–S06: dữ liệu khách, `packages/platform`), 2 `size:routine` (S07, S08). Issue: #217 S01, #218 S02, #219 S03, #220 S04, #221 S05, #222 S06, #223 S07, #224 S08. Trạng thái 27/12/2026: S01–S06 xong; S07 `status:ready` cho phần agent (diễn tập chờ product owner); S08 `status:draft` (chờ bản phát hành đầu tiên có gói cài).
 > "Người quản trị bản cài" là người chạy lệnh trên máy chủ (bản đầu: mình cài hộ, Q1). "Dữ liệu mẫu đủ loại" là bộ dữ liệu QA dựng sẵn gồm ≥ 2 workspace, thành viên hai vai trò, liên hệ, việc ở mọi trạng thái, lời mời đang chờ, nhật ký có dòng đã hoàn tác. Tên lệnh, định dạng file, cách quay về do Tech Lead chốt trong ADR #167; tiêu chí dưới đây chỉ nói kết quả. Con số ghi (C14-Qn) đã chốt 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, brief mục "Quyết định").
 >
 > **Thay đổi khi PM soát độc lập (23/12/2026):**
@@ -15,6 +15,11 @@
 > - S04 ca 2: thứ tự đổi thành "dừng nhận người dùng → sao lưu" (ADR-023 §2: sao lưu sau khi dừng để bản `pre-upgrade` khớp đúng dữ liệu lúc dừng). Kết quả ca 2 và ca 4 giữ nguyên.
 > - S04 ca 6: ghi rõ bản đầu chỉ nâng thẳng từ bản phát hành ngay trước (ADR-023 §4, `minUpgradeFrom`); cũ hơn thì từ chối trước khi sao lưu hay đổi gì và nói bản trung gian. Bỏ nhánh "hoặc nâng được".
 > - "ADR #167" trong bảng phụ thuộc đổi thành ADR-023 (đã duyệt). Mỗi story có dòng **ADR** trỏ tới mục ADR-023 theo bảng "Mục ADR theo story".
+
+> **Làm rõ khi soát sẵn sàng S07, S08 (27/12/2026), không đổi tiêu chí:**
+> - S07 chia phần agent làm và phần product owner kiểm trên máy chủ thật. Điều kiện "≥ 2 bản phát hành có gói cài" chỉ chặn phần diễn tập, không chặn viết hướng dẫn.
+> - S08: chưa có bản phát hành nào có gói cài (`v0.4.0` không có), nên `v0.5.0` sẽ là bản đầu có cả gói cài lẫn C14 và không có bản trước để nâng. Ca 1, ca 4 áp từ bản phát hành kế sau `v0.5.0`.
+> - S07 ca 3 và S08 ca 1 còn chờ sửa lỗi #347: bản mới có thêm migration đứng trước migration đã chạy thì hiện không nâng được.
 
 ## Thứ tự
 
@@ -40,8 +45,8 @@ flowchart LR
 | S04 | S01 | Không (lỗi kết nối dùng câu báo đã có) | ADR-023 §1–§5 |
 | S05 | S02, S04 | Không | ADR-023 §2 (quay về, `rollback`), `cleanup` |
 | S06 | C15-S02, S03 | Không | ADR-023 §8 |
-| S07 | S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài | Không | Không (dùng ADR-023 §6, §7, §8, §9) |
-| S08 | S02, S04; một bản phát hành trước có gói cài | Không | Không (dùng ADR-023 §4, §10) |
+| S07 | Phần agent: S05, S06, hướng dẫn C15-S05 (đã merge). Phần diễn tập: ≥ 2 bản phát hành có gói cài, #347, máy chủ và người diễn tập | Không | Không (dùng ADR-023 §6, §7, §8, §9) |
+| S08 | S02, S04; một bản phát hành trước có gói cài (`v0.5.0` đã tag); #347 | Không | Không (dùng ADR-023 §4, §10) |
 
 S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu gần nhất).
 
@@ -187,6 +192,15 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 **Ngoài phạm vi:** video hướng dẫn; hướng dẫn cho Postgres có sẵn của khách.
 **Phụ thuộc:** S05, S06; C15-S05 (#165); ≥ 2 bản phát hành có gói cài. **ADR:** §6 (chép ra ngoài mỗi tuần), §7 (nghiệm thu diễn tập), §8 (nhịp `status`), §9. **Size:** routine.
 
+**Chia phần làm** (27/12/2026). Story chỉ xong khi đủ cả hai phần; PR của phần agent không đóng issue.
+
+| Phần | Ai | Tiêu chí | Bằng chứng |
+|---|---|---|---|
+| Viết và gom hướng dẫn vận hành vào tài liệu đi kèm bản phát hành; sửa cảnh báo dữ liệu thật; thêm mẫu biên bản cho ca 3, 4, 8 | Dev | 1, 2, 6 | PR |
+| Chạy lệnh trong hướng dẫn trên gói dựng thử; liệt kê lệnh chưa chạy được ngoài máy chủ thật | QA | 7 (lượt đầu) | Comment QA trong PR |
+| Diễn tập trên máy chủ thật với bản phát hành thật, gồm các lệnh QA chưa chạy được | Product owner chỉ định người diễn tập; QA dừng một phần cho ca 8 | 3, 4, 8, và 7 (xác nhận trên bản phát hành) | Biên bản trong issue #223 |
+| Sửa hướng dẫn hoặc lệnh ở chỗ vướng rồi diễn tập lại phần đó | Dev sửa, người diễn tập làm lại | 5 | Biên bản trong issue #223 |
+
 ---
 
 ### C14-S08 · Kiểm tự động trước mỗi bản phát hành: nâng từ bản trước, sao lưu rồi khôi phục
@@ -203,4 +217,4 @@ S06 làm song song S04–S05 được (chỉ cần S03 để báo lần sao lưu
 
 **Agent:** không liên quan.
 **Ngoài phạm vi:** kiểm nâng qua nhiều bản phát hành cùng lúc (theo ADR, S04 ca 6); kiểm hiệu năng sao lưu trên dữ liệu lớn.
-**Phụ thuộc:** S02, S04; một bản phát hành trước có gói cài (C15-S02). **ADR:** §4 (`minUpgradeFrom`), §10. Sửa `.github/workflows` cần người dùng giao rõ. **Size:** routine.
+**Phụ thuộc:** S02, S04; một bản phát hành trước có gói cài (C15-S02). **ADR:** §4 (`minUpgradeFrom`), §10. Sửa `.github/workflows` cần người dùng giao rõ (chưa giao thì theo ADR-023 §10: chạy tay, lưu bằng chứng trong PR; khi đó ca 1–3 chưa đạt vì đòi CI chạy). **Size:** routine.
