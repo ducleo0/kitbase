@@ -204,6 +204,9 @@ export function CustomFormFields({
               >
                 {stars.map((n) => {
                   const checked = value === String(n);
+                  // Demo C05-twenty-demo.html T26: every star up to the value
+                  // is filled; aria-checked still marks only the picked radio.
+                  const filled = /^[1-5]$/.test(value) && n <= Number(value);
                   return (
                     <Button
                       key={n}
@@ -242,7 +245,7 @@ export function CustomFormFields({
                       }}
                     >
                       <svg
-                        className={`custom-star${checked ? ' full' : ''}`}
+                        className={`custom-star${filled ? ' full' : ''}`}
                         viewBox="0 0 24 24"
                         aria-hidden="true"
                         focusable="false"

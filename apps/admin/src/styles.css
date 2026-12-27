@@ -2520,6 +2520,14 @@ span.board-title {
   overflow-wrap: anywhere;
 }
 .custom-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-space-1);
   margin-left: var(--kb-space-2);
   text-decoration: underline;
+}
+.custom-open-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
 }

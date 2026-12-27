@@ -324,6 +324,12 @@ export function MultiSelectEditor({
       onCancel();
       return;
     }
+    // Enter and arrows belong to the search box and the options; other
+    // buttons (Huỷ, Lưu thay đổi, Tạo lựa chọn) keep their own key handling.
+    const target = event.target as HTMLElement;
+    const inPicker =
+      target === searchRef.current || target.getAttribute('role') === 'option';
+    if (!inPicker) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       move(1);

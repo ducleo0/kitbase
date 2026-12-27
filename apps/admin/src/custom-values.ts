@@ -225,14 +225,20 @@ export function parseCustom(meta: CustomFieldMeta, text: string): ParsedCustom {
     case 'number':
       return parseNumber(meta, input);
     case 'money': {
-      const parsed = parseWholeNumber(input, { money: true });
+      // ADR-025 §2: money is a whole đồng amount that may be negative (debt).
+      // parseWholeNumber (shared with built-in fields) takes digits only, so
+      // split a leading minus sign here and put it back on the amount.
+      const negative = input.startsWith('-');
+      const body = negative ? input.slice(1) : input;
+      const parsed = parseWholeNumber(body, { money: true });
       if (
         !parsed.ok ||
         parsed.value === null ||
         Math.abs(parsed.value) > 999999999999999
       )
         return { ok: false, message: vi['admin.invalid_money'] };
-      return { ok: true, value: parsed.value };
+      const value = negative ? -parsed.value : parsed.value;
+      return { ok: true, value: value === 0 ? 0 : value };
     }
     case 'url':
       return parseUrl(input);
@@ -340,6 +346,8 @@ export function customRejection(code: string | undefined): string | undefined {
       return vi['admin.invalid_link'];
     case 'platform.custom_field.invalid_email':
       return vi['admin.invalid_email'];
+    case 'platform.custom_field.invalid_phone':
+      return vi['contacts.error.invalid_phone'];
     case 'platform.custom_field.invalid_enum':
     case 'platform.custom_field.invalid_multi_select':
     case 'platform.custom_field.invalid_rating':

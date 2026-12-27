@@ -159,6 +159,7 @@ describe('customEditText', () => {
       '1096',
     );
     expect(customEditText(meta({ kind: 'money' }), 1250000)).toBe('1.250.000');
+    expect(customEditText(meta({ kind: 'money' }), -5000)).toBe('-5.000');
     expect(customEditText(meta({ kind: 'date' }), '2026-10-22')).toBe(
       '2026-10-22',
     );
@@ -246,6 +247,21 @@ describe('parseCustom', () => {
       ok: false,
       message: vi['admin.invalid_money'],
     });
+    // ADR-025 §2: negative amounts (debt) are accepted, bad signs are not.
+    expect(parseCustom(money, '-5000')).toEqual({ ok: true, value: -5000 });
+    expect(parseCustom(money, '-5.000')).toEqual({ ok: true, value: -5000 });
+    expect(parseCustom(money, '-1.250.000 ₫')).toEqual({
+      ok: true,
+      value: -1250000,
+    });
+    for (const bad of ['--5', '5-', '-', '-1000000000000000'])
+      expect(parseCustom(money, bad)).toEqual({
+        ok: false,
+        message: vi['admin.invalid_money'],
+      });
+    const edit = customEditText(money, -5000);
+    expect(edit).toBe('-5.000');
+    expect(parseCustom(money, edit)).toEqual({ ok: true, value: -5000 });
   });
 
   it('accepts links with or without scheme and rejects unsafe ones', () => {
@@ -353,6 +369,9 @@ describe('customRejection', () => {
     );
     expect(customRejection('platform.custom_field.invalid_url')).toBe(
       vi['admin.invalid_link'],
+    );
+    expect(customRejection('platform.custom_field.invalid_phone')).toBe(
+      vi['contacts.error.invalid_phone'],
     );
     expect(customRejection('platform.custom_field.invalid_email')).toBe(
       vi['admin.invalid_email'],

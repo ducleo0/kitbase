@@ -256,6 +256,19 @@ test('C16-S06 AC1: every kind shows its value on the table and the record page',
     'rel',
     'noopener noreferrer nofollow',
   );
+  // T24: the panel button names the short domain, not the full URL, and
+  // carries the external-link icon.
+  const openLink = detailValue(page, 'Trang web').locator('a.custom-open-link');
+  const openDomain = fill(vi['admin.open_link'], { url: 'mocan.vn' });
+  await expect(openLink).toHaveText(openDomain);
+  await expect(openLink).toHaveAttribute('aria-label', openDomain);
+  await expect(openLink).toHaveAttribute('href', 'https://www.mocan.vn/lan');
+  await expect(openLink).toHaveAttribute('target', '_blank');
+  await expect(openLink).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+  await expect(openLink.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+  expect(openDomain).toContain('mocan.vn');
+  expect(openDomain).not.toContain('/lan');
+  expect(openDomain).not.toContain('https://');
   const detailStars = detailValue(page, 'Đánh giá').locator('.custom-stars');
   await expect(detailStars).toHaveAttribute(
     'aria-label',
@@ -573,6 +586,46 @@ test('C16-S06 AC2: the owner creates a new multi-select option from the cell', a
   });
 });
 
+test('C16-S06 AC2: Enter on the multi-select buttons runs that button, not the active option', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Sửa trên ô chỉ từ 768px');
+  const workspaceId = await setup(page, 'Chọn nhiều nút');
+  const multi = await defineField(page, workspaceId, {
+    kind: 'multi_select',
+    label: 'Sở thích',
+    enumValues: [
+      { label: 'Nhạc', color: 1 },
+      { label: 'Thể thao', color: 2 },
+    ],
+  });
+  await createContact(page, workspaceId, {
+    name: 'Khách Nút',
+    phone: '0901234567',
+    custom: { [multi.key]: ['nhac'] },
+  });
+  const commands = watch(page);
+  await page.goto(listUrl(workspaceId));
+  const target = cell(page, multi.key);
+  await expect(target.locator('.custom-tag')).toHaveText(['Nhạc']);
+  await target.click();
+  const dialog = page.getByRole('dialog', { name: 'Sở thích' });
+  await expect(dialog).toBeVisible();
+  // A pending toggle is discarded by Huỷ: the layer closes, nothing is sent
+  // and the value stays as it was.
+  await dialog.getByRole('option', { name: 'Thể thao', exact: true }).click();
+  const cancel = dialog.getByRole('button', {
+    name: vi['admin.cancel'],
+    exact: true,
+  });
+  await cancel.focus();
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.cell-editor')).toHaveCount(0);
+  expect(commands).toHaveLength(0);
+  await expect(target.locator('.custom-tag')).toHaveText(['Nhạc']);
+});
+
 test('C16-S06 AC3: invalid numbers, money and links stay at the cell and send nothing', async ({
   page,
 }) => {
@@ -714,6 +767,9 @@ test('C16-S06 AC2, AC5: the edit form puts custom fields after the built-in ones
       exact: true,
     })
     .click();
+  // T26: every star up to the value is filled; one radio stays checked.
+  await expect(group.locator('.custom-star.full')).toHaveCount(4);
+  await expect(group.locator('[aria-checked="true"]')).toHaveCount(1);
   await page
     .getByRole('button', { name: vi['admin.save'], exact: true })
     .click();
