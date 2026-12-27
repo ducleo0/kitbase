@@ -411,7 +411,7 @@ describe('parseFacts and buildStatus', () => {
       }),
     });
     const scale = status.warnings.find(
-      (warning) => warning.code === 'alert.custom.scale',
+      (warning) => warning.code === 'custom.scale',
     );
     expect(scale?.message).toBe(
       'custom.scale:sales.orders: a workspace has more rows than the supported size in a table with custom fields. No data is damaged; filtering and sorting by custom fields on that table may get slower. Send the ./kitbase report file to your provider (HUONG-DAN-CAI.md, "Khi gặp lỗi").',
@@ -422,7 +422,7 @@ describe('parseFacts and buildStatus', () => {
     expect(other?.message).toContain('backup.failed');
     expect(other?.message).toContain('Khi gặp lỗi');
     const text = renderText(status);
-    expect(text).toContain('  ! alert.custom.scale:');
+    expect(text).toContain('  ! custom.scale:');
     expect(text).toContain('backup.failed: backup.failed (opened');
   });
 

@@ -733,13 +733,10 @@ export function buildStatus(facts: RawFacts): Status {
     });
   }
 
-  if (
-    facts.diskFreeKb !== null &&
-    newestFile !== null &&
-    newestFile.size !== null
-  ) {
+  // Safe level (ADR-023 §6): 2 × latest backup + 1 GB, 1 GB before the first.
+  if (facts.diskFreeKb !== null) {
     const freeBytes = facts.diskFreeKb * 1024;
-    const safeBytes = 2 * newestFile.size + DISK_MARGIN_BYTES;
+    const safeBytes = 2 * (newestFile?.size ?? 0) + DISK_MARGIN_BYTES;
     if (freeBytes < safeBytes) {
       warnings.push({
         code: 'status.disk_low',
@@ -752,7 +749,7 @@ export function buildStatus(facts: RawFacts): Status {
     for (const alert of db.alerts) {
       if (alert.kind === 'custom.scale') {
         warnings.push({
-          code: 'alert.custom.scale',
+          code: 'custom.scale',
           message: `${alert.key}: a workspace has more rows than the supported size in a table with custom fields. No data is damaged; filtering and sorting by custom fields on that table may get slower. Send the ./kitbase report file to your provider (${GUIDE}).`,
         });
       } else {
@@ -866,14 +863,15 @@ function formatOpRun(
   const time =
     run.finishedAt === null ? 'cannot be read' : formatVnTime(run.finishedAt);
   const code = run.code ?? 'none';
+  const label = run.kind === 'rollback' ? 'rollback ' : '';
   if (includeRange) {
     const from = detailsValue(run.details, 'from_version');
     const to = detailsValue(run.details, 'to_version');
     if (from !== null && to !== null) {
-      return `${outcome} at ${time} (from ${from} to ${to}, code ${code})`;
+      return `${label}${outcome} at ${time} (from ${from} to ${to}, code ${code})`;
     }
   }
-  return `${outcome} at ${time} (code ${code})`;
+  return `${label}${outcome} at ${time} (code ${code})`;
 }
 
 function detailsValue(
