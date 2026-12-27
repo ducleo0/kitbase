@@ -588,6 +588,16 @@ at_new() {
   RELEASE="$NEW_DIR/release.json"
 }
 
+# Point the helpers at the release a rollback returns to, inside
+# previous/<old>/: its compose.yaml, kitbase and release.json. kitbase.env
+# stays the install's own file.
+at_previous() {
+  HERE="$INSTALL/previous/$RB_OLD"
+  ENV_FILE="$INSTALL/kitbase.env"
+  TEMPLATE="$HERE/kitbase.env.example"
+  RELEASE="$HERE/release.json"
+}
+
 upgrade_exit() {
   [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
   [[ -n "$UPGRADE_TMP" ]] && rm -rf "$UPGRADE_TMP"
@@ -766,24 +776,30 @@ up_step_failed() {
   printf 'failed %s\n' "$1" >>"$UPGRADE_LOG"
 }
 
-# reports/ 700 and upgrade-<UTC second>.log 600 (ADR-023 §1, §2); opens the
-# log with the two versions and the UTC start time. A second start in the
-# same second gets -2, -3, ...; an existing log is never overwritten.
-upgrade_log_open() {
+# reports/ 700 and <prefix>-<UTC second>.log 600 (ADR-023 §1, §2). A second
+# start in the same second gets -2, -3, ...; an existing log is never
+# overwritten. Sets OPS_LOG; `code` is the failure code when it cannot run.
+ops_log_open() {
+  local prefix="$1" code="$2" ts base candidate n=1
   mkdir -p "$INSTALL/reports" 2>/dev/null && chmod 700 "$INSTALL/reports" 2>/dev/null ||
-    fail "upgrade.log_unwritable: cannot prepare $INSTALL/reports; nothing was changed"
-  local ts base candidate n=1
+    fail "$code: cannot prepare $INSTALL/reports; nothing was changed"
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
-  base="$INSTALL/reports/upgrade-$ts"
+  base="$INSTALL/reports/$prefix-$ts"
   candidate="$base.log"
   # noclobber: creating the log fails instead of truncating an existing one.
   while ! (set -C; umask 077; : >"$candidate") 2>/dev/null; do
     n=$((n + 1))
-    ((n <= 100)) || fail "upgrade.log_unwritable: cannot write a new log in $INSTALL/reports; nothing was changed"
+    ((n <= 100)) || fail "$code: cannot write a new log in $INSTALL/reports; nothing was changed"
     candidate="$base-$n.log"
   done
-  UPGRADE_LOG="$candidate"
-  chmod 600 "$UPGRADE_LOG" 2>/dev/null || true
+  OPS_LOG="$candidate"
+  chmod 600 "$OPS_LOG" 2>/dev/null || true
+}
+
+# Upgrade log with the two versions and the UTC start time.
+upgrade_log_open() {
+  ops_log_open upgrade upgrade.log_unwritable
+  UPGRADE_LOG="$OPS_LOG"
   {
     printf 'version_from=%s\n' "$UP_OLD"
     printf 'version_to=%s\n' "$UP_NEW"
@@ -883,7 +899,13 @@ restore_previous_files() {
 # The database can no longer be put back automatically: tell the operator how
 # to restore the backup made before the upgrade and stop.
 rollback_help_fail() {
-  local code="$1"
+  local code="$1" installed=""
+  if [[ -f "$INSTALL/previous/upgrade.record" && -f "$INSTALL/release.json" ]]; then
+    installed="$(RELEASE="$INSTALL/release.json"; release_field version)"
+  fi
+  if [[ "$installed" == "$UP_NEW" ]]; then
+    fail "upgrade.rollback_failed ($code): Kitbase $UP_OLD could not be put back automatically; go back with: cd $INSTALL && ./kitbase rollback"
+  fi
   if [[ -n "$UP_BACKUP_FILE" ]]; then
     fail "upgrade.rollback_failed ($code): Kitbase $UP_OLD could not be put back automatically; restore the backup made before the upgrade: ./kitbase restore $UP_BACKUP_FILE"
   fi
@@ -1122,7 +1144,7 @@ upgrade_apply() {
   if ((opened == 0)); then
     up_step_failed upgrade.proxy_failed
     restore_step record upgrade failed upgrade.proxy_failed "$UP_STARTED_ISO" "$(up_details)" || true
-    fail "upgrade.proxy_failed: Kitbase $new is installed but not reachable at $probe; check ./kitbase logs caddy; to go back: ./kitbase restore $UP_BACKUP_FILE"
+    fail "upgrade.proxy_failed: Kitbase $new is installed but not reachable at $probe; check ./kitbase logs caddy; to go back: cd $INSTALL && ./kitbase rollback"
   fi
   up_step_done
 
@@ -1144,7 +1166,7 @@ upgrade_apply() {
   say "Upgrade finished in $downtime s downtime: Kitbase $old → $new."
   say "  Upgrade log: $UPGRADE_LOG"
   say "  Backup before the upgrade: $UP_BACKUP_FILE"
-  say "  To go back: ./kitbase restore $UP_BACKUP_FILE (./kitbase rollback will come in C14-S05)"
+  say "  To go back: cd $INSTALL && ./kitbase rollback (everything entered after the upgrade is lost)"
 }
 
 cmd_upgrade() {
@@ -1402,6 +1424,10 @@ RB_OLD=""
 RB_NEW=""
 RB_BACKUP=""
 RB_UPGRADED_AT=""
+RB_STARTED_ISO=""
+RB_STARTED_EPOCH="0"
+RB_START_SECONDS=0
+RB_PRE_FILE=""
 
 # Preconditions of ./kitbase rollback (ADR-023 §2 "Giới hạn của rollback"):
 # reads only, never calls Docker, and every refusal happens before anything
@@ -1485,10 +1511,232 @@ rollback_exit() {
   return 0
 }
 
-# Steps that stop the services and restore the previous release and data
-# (C14-S05 T02); everything before it changes nothing.
+# Rollback log: versions, start time, steps and result code only; never a
+# value from kitbase.env or any data (ADR-023 §2).
+rollback_log_open() {
+  ops_log_open rollback rollback.log_unwritable
+  UPGRADE_LOG="$OPS_LOG"
+  {
+    printf 'version_from=%s\n' "$RB_NEW"
+    printf 'version_to=%s\n' "$RB_OLD"
+    printf 'started_at=%s\n' "$RB_STARTED_ISO"
+  } >>"$UPGRADE_LOG"
+}
+
+rollback_log_result() {
+  printf 'result=%s\n' "$*" >>"$UPGRADE_LOG"
+}
+
+# details of platform.ops_run for a rollback: versions, the backup names and
+# the duration only.
+rollback_details_json() {
+  local pre=null dur=$(((SECONDS - RB_START_SECONDS) * 1000))
+  [[ -n "$RB_PRE_FILE" ]] && pre="$(json_text "$(basename "$RB_PRE_FILE")")"
+  ((dur >= 0)) || dur=0
+  printf '{"from_version":%s,"to_version":%s,"backup_file":%s,"pre_restore_file":%s,"duration_ms":%s}' \
+    "$(json_text "$RB_NEW")" "$(json_text "$RB_OLD")" "$(json_text "$(basename "$RB_BACKUP")")" "$pre" "$dur"
+}
+
+rollback_cleanup_new() {
+  rm -f "$INSTALL"/*.rollback-new 2>/dev/null || true
+}
+
+# Step 1 failure: nothing has stopped yet; drop the copies and refuse.
+rollback_prepare_failed() {
+  rollback_cleanup_new
+  if [[ -n "${UP_STEP_OPEN:-}" ]]; then
+    up_step_failed rollback.failed
+  fi
+  rollback_log_result "failed rollback.failed"
+  fail "rollback.failed: $1; nothing was changed"
+}
+
+# Failure before the switch (or when the switch itself failed): drop the new
+# database and the copied files, start the current release again, record it.
+rollback_abort() {
+  local code="$1" message="$2"
+  trap - INT TERM
+  at_install
+  RESTORE_TMP="$ROLLBACK_TMP"
+  RESTORE_DIR="$(backup_dir)"
+  if [[ -n "${UP_STEP_OPEN:-}" ]]; then
+    up_step_failed "$code"
+  fi
+  restore_step drop kitbase_restore >/dev/null 2>&1 || true
+  rollback_cleanup_new
+  rollback_log_result "failed $code"
+  restore_step record rollback failed "$code" "$RB_STARTED_ISO" "{}" >/dev/null 2>&1 || true
+  say "Starting Kitbase $RB_NEW again ..." >&2
+  (cmd_up) >/dev/null 2>&1 || say "kitbase: warning: Kitbase $RB_NEW did not start again, run ./kitbase up" >&2
+  fail "$code: $message; the current data is unchanged"
+}
+
+# Failure while replacing the files after the database was switched: the old
+# data is already in place, so only the remaining steps can be retried.
+rollback_files_failed() {
+  if [[ -n "${UP_STEP_OPEN:-}" ]]; then
+    up_step_failed rollback.files_failed
+  fi
+  rollback_log_result "failed rollback.files_failed"
+  fail "rollback.files_failed: $1; the data of Kitbase $RB_OLD is in place, check $INSTALL and run ./kitbase up"
+}
+
+# Steps 1-8 of ./kitbase rollback (ADR-023 §2): put the install back on the
+# release in previous/<old> and on the data of the pre-upgrade backup.
+# RB_OLD, RB_NEW, RB_BACKUP, INSTALL and ROLLBACK_TMP come from cmd_rollback;
+# `skip_current` is its local (dynamic scope).
 rollback_apply() {
-  fail "rollback.failed: not implemented yet; nothing was changed"
+  local skip="${skip_current:-}"
+  local prev image archive f rb_name swapped kept db_name ts
+  RB_STARTED_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  RB_STARTED_EPOCH="$(date -u +%s)"
+  RB_START_SECONDS=$SECONDS
+  RB_PRE_FILE=""
+  at_install
+  RESTORE_TMP="$ROLLBACK_TMP"
+  RESTORE_DIR="$(backup_dir)"
+  rollback_log_open
+  rb_name="$(basename "$RB_BACKUP")"
+
+  # Step 1: the old image and every file to put back are ready before
+  # anything stops; a failure here changes nothing.
+  up_step 1 prepare
+  at_install
+  prev="$INSTALL/previous/$RB_OLD"
+  if ! docker image inspect "kitbase:$RB_OLD" >/dev/null 2>&1; then
+    archive="$(ls "$prev"/kitbase-"$RB_OLD"-image-*.tar.gz 2>/dev/null | head -n 1 || true)"
+    if [[ -z "$archive" ]] || ! docker load --input "$archive" >/dev/null ||
+      ! docker image inspect "kitbase:$RB_OLD" >/dev/null 2>&1; then
+      rollback_prepare_failed "cannot load image kitbase:$RB_OLD from previous/$RB_OLD"
+    fi
+  fi
+  for f in "${UP_FILES[@]}"; do
+    [[ -e "$prev/$f" ]] || continue
+    if ! cp -p "$prev/$f" "$INSTALL/$f.rollback-new"; then
+      rollback_prepare_failed "cannot copy $f from previous/$RB_OLD"
+    fi
+  done
+  for archive in "$prev"/kitbase-*-image-*.tar.gz; do
+    [[ -e "$archive" ]] || continue
+    f="$(basename "$archive")"
+    if ! cp -p "$archive" "$INSTALL/$f.rollback-new"; then
+      rollback_prepare_failed "cannot copy $f from previous/$RB_OLD"
+    fi
+  done
+  up_step_done
+
+  # Step 2: stop receiving users; INT/TERM from here calls rollback_abort.
+  up_step 2 stop
+  trap 'rollback_abort rollback.interrupted "interrupted"' INT TERM
+  if ! compose stop caddy api workers backup >/dev/null 2>&1; then
+    rollback_abort rollback.stop_failed "the services could not be stopped cleanly"
+  fi
+  up_step_done
+
+  # Step 3: back up the current data (kind pre-restore) unless told to skip.
+  up_step 3 backup
+  if [[ -z "$skip" ]]; then
+    if ! compose run --rm --no-deps -T -e KITBASE_BACKUP_HOST_DIR="$(backup_dir)" backup backup pre-restore \
+      </dev/null >"$ROLLBACK_TMP/pre-restore.log" 2>&1; then
+      cat "$ROLLBACK_TMP/pre-restore.log" >&2 || true
+      rollback_abort rollback.current_backup_failed "the current data could not be backed up, nothing was changed. If the current database is damaged, run again with --skip-current-backup"
+    fi
+    cat "$ROLLBACK_TMP/pre-restore.log"
+    RB_PRE_FILE="$(sed -n 's/^Backup created: //p' "$ROLLBACK_TMP/pre-restore.log" | head -n 1)"
+  fi
+  up_step_done
+
+  # Step 4: load the pre-upgrade backup into a new database and check it with
+  # the previous release (its own image, compose.yaml and migrations).
+  up_step 4 restore
+  at_install
+  restore_step create kitbase_restore || rollback_abort rollback.failed "cannot create the new database"
+  at_previous
+  migrate_on bootstrap kitbase_restore || {
+    at_install
+    rollback_abort rollback.failed "cannot prepare the new database (roles, grants)"
+  }
+  at_install
+  restore_step load kitbase_restore "/restore/$rb_name" || rollback_abort rollback.failed "the backup could not be loaded"
+  at_previous
+  migrate_on migrate kitbase_restore || {
+    at_install
+    rollback_abort rollback.failed "the backup does not start with Kitbase $RB_OLD"
+  }
+  at_install
+  restore_step revoke kitbase_restore >/dev/null || rollback_abort rollback.failed "cannot sign out the restored sessions"
+  up_step_done
+
+  # Step 5: switch the databases in one transaction. Signals stay ignored
+  # until the previous release's files and script are in place (step 6).
+  up_step 5 switch
+  trap '' INT TERM
+  at_install
+  ts="$(date -u +%Y%m%d_%H%M%S)"
+  db_name="kitbase_before_restore_$ts"
+  swapped="$(restore_step swap kitbase_restore "$db_name")" ||
+    rollback_abort rollback.failed "cannot switch to the data of Kitbase $RB_OLD"
+  kept="$(info_field kept "$swapped")"
+  up_step_done
+
+  # Step 6: put the previous release's files in place by renaming each copied
+  # .rollback-new (never cp over the running script); kitbase and release.json
+  # go last so a rollback can run again if this is interrupted.
+  up_step 6 replace-files
+  for f in "${UP_FILES[@]}"; do
+    case "$f" in kitbase | release.json) continue ;; esac
+    if [[ -e "$INSTALL/$f.rollback-new" ]]; then
+      mv -f "$INSTALL/$f.rollback-new" "$INSTALL/$f" || rollback_files_failed "cannot replace $f"
+    elif [[ ! -e "$prev/$f" && -e "$INSTALL/$f" ]]; then
+      rm -f "$INSTALL/$f" || rollback_files_failed "cannot remove $f"
+    fi
+  done
+  for archive in "$INSTALL"/kitbase-*-image-*.tar.gz.rollback-new; do
+    [[ -e "$archive" ]] || continue
+    mv -f "$archive" "${archive%.rollback-new}" ||
+      rollback_files_failed "cannot restore $(basename "${archive%.rollback-new}")"
+  done
+  for f in kitbase release.json; do
+    [[ -e "$INSTALL/$f.rollback-new" ]] || rollback_files_failed "$f.rollback-new is missing"
+    mv -f "$INSTALL/$f.rollback-new" "$INSTALL/$f" || rollback_files_failed "cannot replace $f"
+  done
+  for archive in "$INSTALL"/kitbase-"$RB_NEW"-image-*.tar.gz; do
+    [[ -e "$archive" ]] || continue
+    rm -f "$archive" || rollback_files_failed "cannot remove $(basename "$archive")"
+  done
+  trap - INT TERM
+  up_step_done
+
+  # Step 7: mark the restore time for the backup scheduler, then start the
+  # previous release with its own script (a child process, not cmd_up here).
+  up_step 7 start
+  at_install
+  RESTORE_TMP="$ROLLBACK_TMP"
+  if ! (umask 077 && printf '%s\n' "$RB_STARTED_EPOCH" >"$(backup_dir)/.restored-at") 2>/dev/null; then
+    say "kitbase: warning: cannot write $(backup_dir)/.restored-at; the backup service may report scheduled backups missed before the rollback" >&2
+  fi
+  if ! "$INSTALL/kitbase" up; then
+    up_step_failed rollback.unhealthy
+    rollback_log_result "failed rollback.unhealthy"
+    restore_step record rollback failed rollback.unhealthy "$RB_STARTED_ISO" "$(rollback_details_json)" || true
+    fail "rollback.unhealthy: the data of Kitbase $RB_OLD is in place but Kitbase did not become ready, so nobody can reach it. Run ./kitbase up${RB_PRE_FILE:+ (the data before the rollback is in $RB_PRE_FILE)}"
+  fi
+  up_step_done
+
+  # Step 8: record the rollback, keep only one previous release, summarise,
+  # then make a new reference backup (a warning only if it fails).
+  up_step 8 record
+  restore_step record rollback ok "" "$RB_STARTED_ISO" "$(rollback_details_json)" || true
+  rm -rf "$INSTALL/previous" || true
+  up_step_done
+  rollback_log_result ok
+  say ""
+  say "Rollback finished in $((SECONDS - RB_START_SECONDS)) s: Kitbase $RB_NEW → $RB_OLD."
+  say "  Rollback log: $UPGRADE_LOG"
+  [[ -n "$RB_PRE_FILE" ]] && say "  Data before the rollback: $RB_PRE_FILE"
+  [[ -n "$kept" ]] && say "  Previous database kept as $kept (removed by the next restore)"
+  say "New reference backup:"
+  "$INSTALL/kitbase" backup || say "kitbase: warning: the reference backup failed; run ./kitbase backup" >&2
 }
 
 # ./kitbase rollback [--skip-current-backup] (ADR-023 §2): check everything

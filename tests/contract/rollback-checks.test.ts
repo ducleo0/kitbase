@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -394,5 +396,303 @@ describe('rollback_prepare (ADR-023 §2)', () => {
       `KITBASE_DOMAIN=example.test\nKITBASE_BACKUP_DIR=${custom}\n`,
     );
     expectRefused(runPrepare(f.install), 'rollback.missing_backup', BACKUP);
+  });
+});
+
+// C14-S05 T02 / ADR-023 §2: rollback_apply swaps the install back to the
+// release in previous/<old> and to the data of the pre-upgrade backup. The
+// shell function is run with the Docker-facing helpers replaced by fakes that
+// record the command order and the release directory (HERE) they saw.
+const OLD_KITBASE =
+  '#!/usr/bin/env bash\nprintf \'old:%s\\n\' "${1:-}" >>"$KB_TRACE"\n';
+const NEW_KITBASE =
+  '#!/usr/bin/env bash\nprintf \'new:%s\\n\' "${1:-}" >>"$KB_TRACE"\n';
+const OLD_IMAGE = `kitbase-${OLD}-image-amd64.tar.gz`;
+const NEW_IMAGE = `kitbase-${NEW}-image-amd64.tar.gz`;
+
+interface ApplyFixture extends Fixture {
+  tmp: string;
+  trace: string;
+}
+
+function makeApplyInstall(): ApplyFixture {
+  const f = makeInstall();
+  writeFileSync(join(f.prev, 'kitbase'), OLD_KITBASE);
+  chmodSync(join(f.prev, 'kitbase'), 0o755);
+  writeFileSync(
+    join(f.prev, 'kitbase-restore.sh'),
+    '#!/usr/bin/env bash\n# old\n',
+  );
+  writeFileSync(join(f.prev, OLD_IMAGE), 'old image\n');
+
+  writeFileSync(
+    join(f.install, 'compose.yaml'),
+    'services:\n  api:\n    image: kitbase:0.6.0\n',
+  );
+  writeFileSync(join(f.install, 'Caddyfile'), 'new caddy\n');
+  writeFileSync(join(f.install, 'kitbase'), NEW_KITBASE);
+  chmodSync(join(f.install, 'kitbase'), 0o755);
+  writeFileSync(
+    join(f.install, 'kitbase-backup.sh'),
+    '#!/usr/bin/env bash\n# new only\n',
+  );
+  writeFileSync(
+    join(f.install, 'kitbase-restore.sh'),
+    '#!/usr/bin/env bash\n# new\n',
+  );
+  writeFileSync(join(f.install, 'kitbase.env.example'), 'KITBASE_X=__GEN__\n');
+  writeFileSync(join(f.install, 'HUONG-DAN-CAI.md'), 'new guide\n');
+  writeFileSync(join(f.install, NEW_IMAGE), 'new image\n');
+
+  const tmp = join(f.dir, 'tmp');
+  mkdirSync(tmp);
+  const trace = join(f.dir, 'trace.log');
+  writeFileSync(trace, '');
+  return { ...f, tmp, trace };
+}
+
+function topFiles(dir: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const name of readdirSync(dir).sort()) {
+    const full = join(dir, name);
+    if (statSync(full).isFile()) files[name] = readFileSync(full, 'utf8');
+  }
+  return files;
+}
+
+function rollbackLogs(install: string): string[] {
+  const reports = join(install, 'reports');
+  if (!existsSync(reports)) return [];
+  return readdirSync(reports)
+    .filter((name) => name.startsWith('rollback-') && name.endsWith('.log'))
+    .sort();
+}
+
+function runApply(
+  f: ApplyFixture,
+  options: {
+    fail?: 'backup' | 'migrate' | 'stop' | 'swap';
+    skip?: boolean;
+  } = {},
+) {
+  const fail = options.fail ?? '';
+  const skip = options.skip ? '1' : '';
+  const result = bash(
+    `
+    script="$1"; install="$2"; tmp="$3"; trace="$4"; fail="$5"
+    skip_current="$6"; backups="$7"
+    source "$script" help >/dev/null
+    export KB_TRACE="$trace"
+    INSTALL="$install"
+    ROLLBACK_TMP="$tmp"
+    RB_OLD="${OLD}"
+    RB_NEW="${NEW}"
+    RB_BACKUP="$backups/${BACKUP}"
+    docker() {
+      printf 'docker %s\\n' "$*" >>"$trace"
+      if [[ "$1 $2" == "image inspect" && "$3" == "kitbase:${OLD}" ]]; then
+        [[ -f "$tmp/image.loaded" ]]
+        return
+      fi
+      if [[ "$1" == load ]]; then
+        : >"$tmp/image.loaded"
+      fi
+      return 0
+    }
+    compose() {
+      printf 'compose %s HERE=%s\\n' "$*" "$HERE" >>"$trace"
+      if [[ "$fail" == stop && "$1" == stop ]]; then return 1; fi
+      if [[ "$*" == *"backup pre-restore"* && "$fail" == backup ]]; then
+        printf 'backup: disk full\\n'
+        return 1
+      fi
+      if [[ "$*" == *"backup pre-restore"* ]]; then
+        printf 'Backup created: %s/kitbase-20260102T0000Z-v${NEW}-pre-restore.dump\\n' "$backups"
+      fi
+      return 0
+    }
+    restore_step() {
+      printf 'restore_step %s HERE=%s\\n' "$*" "$HERE" >>"$trace"
+      if [[ "$fail" == swap && "$1" == swap ]]; then return 1; fi
+      if [[ "$1" == swap ]]; then printf 'kept=%s\\n' "$3"; fi
+      if [[ "$1" == revoke ]]; then printf 'sessions=0\\nlogin_codes=0\\n'; fi
+      return 0
+    }
+    migrate_on() {
+      printf 'migrate_on %s HERE=%s\\n' "$*" "$HERE" >>"$trace"
+      if [[ "$fail" == migrate && "$1" == migrate ]]; then return 1; fi
+      return 0
+    }
+    cmd_up() { printf 'cmd_up\\n' >>"$trace"; return 0; }
+    rollback_apply
+    `,
+    [f.install, f.tmp, f.trace, fail, skip, f.backups],
+  );
+  return { ...result, trace: readFileSync(f.trace, 'utf8') };
+}
+
+function expectUntouched(
+  f: ApplyFixture,
+  before: Record<string, string>,
+  result: ReturnType<typeof runApply>,
+) {
+  expect(result.status).toBe(1);
+  expect(topFiles(f.install)).toEqual(before);
+  expect(
+    readdirSync(f.install).filter((name) => name.endsWith('.rollback-new')),
+  ).toEqual([]);
+  expect(existsSync(join(f.install, 'previous', OLD))).toBe(true);
+  expect(result.trace).toContain('cmd_up');
+  expect(result.trace).not.toContain('old:up');
+  expect(result.trace).not.toContain('restore_step record rollback ok');
+}
+
+describe('rollback_apply (ADR-023 §2)', () => {
+  it('goes back in order and leaves the previous release in place', () => {
+    const f = makeApplyInstall();
+    const result = runApply(f);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+
+    const lines = result.trace.split('\n').filter(Boolean);
+    const at = (needle: string) => {
+      const index = lines.findIndex((line) => line.includes(needle));
+      expect(index, needle).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    const prev = join(f.install, 'previous', OLD);
+    const stop = at('compose stop caddy api workers backup');
+    const backup = at('backup backup pre-restore');
+    const create = at('restore_step create kitbase_restore');
+    const bootstrap = at('migrate_on bootstrap kitbase_restore');
+    const load = at(`restore_step load kitbase_restore /restore/${BACKUP}`);
+    const migrate = at('migrate_on migrate kitbase_restore');
+    const revoke = at('restore_step revoke kitbase_restore');
+    const swap = at(
+      'restore_step swap kitbase_restore kitbase_before_restore_',
+    );
+    const up = at('old:up');
+    const record = at('restore_step record rollback ok');
+    const fresh = at('old:backup');
+    expect(stop).toBeLessThan(backup);
+    expect(backup).toBeLessThan(create);
+    expect(create).toBeLessThan(bootstrap);
+    expect(bootstrap).toBeLessThan(load);
+    expect(load).toBeLessThan(migrate);
+    expect(migrate).toBeLessThan(revoke);
+    expect(revoke).toBeLessThan(swap);
+    expect(swap).toBeLessThan(up);
+    expect(up).toBeLessThan(record);
+    expect(record).toBeLessThan(fresh);
+
+    for (const line of [bootstrap, migrate].map((i) => lines[i])) {
+      expect(line).toContain(`HERE=${prev}`);
+    }
+    for (const i of [stop, backup, create, load, revoke, swap, record]) {
+      expect(lines[i]).toContain(`HERE=${f.install}`);
+    }
+    expect(result.trace).not.toContain('new:');
+    expect(result.trace).not.toContain('cmd_up');
+
+    // The install holds the previous release's files and script.
+    expect(readFileSync(join(f.install, 'kitbase'), 'utf8')).toBe(OLD_KITBASE);
+    expect(readFileSync(join(f.install, 'release.json'), 'utf8')).toBe(
+      release(OLD),
+    );
+    expect(readFileSync(join(f.install, 'Caddyfile'), 'utf8')).toBe(
+      'example.test {\n  reverse_proxy api:3000\n}\n',
+    );
+    expect(existsSync(join(f.install, OLD_IMAGE))).toBe(true);
+    expect(existsSync(join(f.install, NEW_IMAGE))).toBe(false);
+    expect(existsSync(join(f.install, 'kitbase-backup.sh'))).toBe(false);
+    expect(existsSync(join(f.install, 'previous'))).toBe(false);
+
+    const restoredAt = readFileSync(join(f.backups, '.restored-at'), 'utf8');
+    expect(restoredAt.trim()).toMatch(/^[0-9]+$/);
+
+    const logs = rollbackLogs(f.install);
+    expect(logs).toHaveLength(1);
+    expect(statSync(join(f.install, 'reports')).mode & 0o777).toBe(0o700);
+    const logPath = join(f.install, 'reports', logs[0] ?? '');
+    expect(statSync(logPath).mode & 0o777).toBe(0o600);
+    const log = readFileSync(logPath, 'utf8');
+    expect(log).toContain(`version_from=${NEW}`);
+    expect(log).toContain(`version_to=${OLD}`);
+    expect(log).toContain('started_at=');
+    expect(log).toContain('step 1 prepare');
+    expect(log).toContain('step 8 record');
+    expect(log.trimEnd().split('\n').at(-1)).toBe('result=ok');
+    expect(log).not.toContain('example.test');
+    expect(log).not.toContain(BACKUP);
+
+    expect(result.stdout).toContain(`Kitbase ${NEW} → ${OLD}`);
+  });
+
+  it('skips the current backup with --skip-current-backup', () => {
+    const f = makeApplyInstall();
+    const result = runApply(f, { skip: true });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.trace).not.toContain('pre-restore');
+    const record = result.trace
+      .split('\n')
+      .find((line) => line.includes('restore_step record rollback ok'));
+    expect(record).toContain('"pre_restore_file":null');
+  });
+
+  it('leaves everything as it was when migrate fails', () => {
+    const f = makeApplyInstall();
+    const before = topFiles(f.install);
+    const result = runApply(f, { fail: 'migrate' });
+    expect(result.stderr).toContain('rollback.failed:');
+    expect(result.stderr).toContain('the current data is unchanged');
+    expectUntouched(f, before, result);
+    expect(result.trace).not.toContain('restore_step swap');
+
+    const prev = join(f.install, 'previous', OLD);
+    expect(result.trace).toContain(
+      `migrate_on bootstrap kitbase_restore HERE=${prev}`,
+    );
+    expect(result.trace).toContain(
+      `migrate_on migrate kitbase_restore HERE=${prev}`,
+    );
+    expect(result.trace).toContain('restore_step drop kitbase_restore');
+    const log = readFileSync(
+      join(f.install, 'reports', rollbackLogs(f.install)[0] ?? ''),
+      'utf8',
+    );
+    expect(log).toContain('result=failed rollback.failed');
+  });
+
+  it('leaves everything as it was when the swap fails', () => {
+    const f = makeApplyInstall();
+    const before = topFiles(f.install);
+    const result = runApply(f, { fail: 'swap' });
+    expect(result.stderr).toContain('rollback.failed:');
+    expect(result.stderr).toContain('the current data is unchanged');
+    expectUntouched(f, before, result);
+    expect(result.trace).toContain('restore_step swap kitbase_restore');
+    expect(result.trace).toContain('restore_step drop kitbase_restore');
+    const log = readFileSync(
+      join(f.install, 'reports', rollbackLogs(f.install)[0] ?? ''),
+      'utf8',
+    );
+    expect(log).toContain('result=failed rollback.failed');
+  });
+
+  it('leaves everything as it was when the current backup fails', () => {
+    const f = makeApplyInstall();
+    const before = topFiles(f.install);
+    const result = runApply(f, { fail: 'backup' });
+    expect(result.stderr).toContain('rollback.current_backup_failed');
+    expect(result.stderr).toContain('--skip-current-backup');
+    expectUntouched(f, before, result);
+    expect(result.trace).not.toContain('restore_step swap');
+    expect(result.trace).not.toContain('restore_step create');
+    const log = readFileSync(
+      join(f.install, 'reports', rollbackLogs(f.install)[0] ?? ''),
+      'utf8',
+    );
+    expect(log).toContain('result=failed rollback.current_backup_failed');
   });
 });
