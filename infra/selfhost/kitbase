@@ -6,6 +6,7 @@
 #   ./kitbase up        check, load the image, migrate, then start everything
 #   ./kitbase down      stop Kitbase (data is kept)
 #   ./kitbase status   services, certificate, backups, problems (ADR-023 §8)
+#   ./kitbase report [--since <hours>]   diagnostics bundle, no personal data (ADR-023 §8)
 #   ./kitbase logs [service] [--tail N]
 #   ./kitbase jobs [list [--unresolved] | retry|discard <id> --reason <text>]
 #   ./kitbase mail-test <email address>
@@ -400,6 +401,310 @@ cmd_status() {
   fi
   printf 'kitbase: status.render_unavailable: showing containers only\n' >&2
   compose ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+}
+
+# --- Diagnostics report (ADR-023 §8) ---------------------------------------
+
+REPORT_TMP=""
+REPORT_TAR=""
+report_exit() {
+  [[ -n "$REPORT_TMP" ]] && rm -rf "$REPORT_TMP"
+  [[ -n "$REPORT_TAR" ]] && rm -f "$REPORT_TAR"
+  return 0
+}
+
+# Total and free kilobytes of the filesystem holding a folder; numbers only
+# (never a path or device name) so the report stays free of personal data.
+report_disk_pair() {
+  local dir="$1"
+  while [[ ! -d "$dir" && "$dir" != "/" ]]; do
+    dir="$(dirname "$dir")"
+  done
+  df -Pk "$dir" 2>/dev/null | awk 'NR == 2 { print $2 " " $4 }'
+}
+
+# ./kitbase report [--since <hours>] (ADR-023 §8): read-only diagnostics
+# bundle under reports/ (600) for the installer to send by hand. Allow-list
+# only: no kitbase.env, environment, full docker inspect, domain or paths.
+cmd_report() {
+  local hours=24 since="" have_since=0 arg
+  while (($#)); do
+    arg="$1"
+    case "$arg" in
+      --since)
+        [[ $# -ge 2 ]] || fail "usage: ./kitbase report [--since <hours>]"
+        since="$2"
+        have_since=1
+        shift 2
+        ;;
+      --since=*)
+        since="${arg#--since=}"
+        have_since=1
+        shift
+        ;;
+      *) fail "usage: ./kitbase report [--since <hours>]" ;;
+    esac
+  done
+  if ((have_since)); then
+    [[ "$since" =~ ^[1-9][0-9]{0,3}$ ]] ||
+      fail "usage: ./kitbase report [--since <hours>]"
+    hours="$since"
+  fi
+
+  [[ -f "$ENV_FILE" ]] || fail "kitbase.env not found: run ./kitbase init first"
+  local ver tag
+  ver="$(version)"
+  tag="kitbase:$ver"
+  # Never load images here: status/report change nothing (ADR-023 §8). Without
+  # the image the logs cannot be filtered, so no half-made bundle is kept.
+  docker image inspect "$tag" >/dev/null 2>&1 ||
+    fail "report.failed: image not loaded"
+
+  umask 077
+  local report_dir="$HERE/reports"
+  mkdir -p "$report_dir" 2>/dev/null && chmod 700 "$report_dir" 2>/dev/null ||
+    fail "report.failed: cannot prepare $report_dir"
+
+  local ts base candidate n=1 created_iso
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  created_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  base="kitbase-report-$ts"
+  candidate="$report_dir/$base.tar.gz"
+  while [[ -e "$candidate" ]]; do
+    n=$((n + 1))
+    ((n <= 100)) || fail "report.failed: cannot write a new report in $report_dir"
+    base="kitbase-report-$ts-$n"
+    candidate="$report_dir/$base.tar.gz"
+  done
+
+  REPORT_TMP="$(mktemp -d 2>/dev/null || true)"
+  [[ -n "$REPORT_TMP" && -d "$REPORT_TMP" ]] ||
+    fail "report.failed: cannot create a temporary folder"
+  trap report_exit EXIT
+
+  local pkg="$REPORT_TMP/$base"
+  mkdir -p "$pkg" 2>/dev/null || fail "report.failed: cannot write the report"
+  local status_unreadable=0 db_unreadable=0 logs_unreadable=0
+  local summary_json="" truncated=false earliest="none"
+  local value="" id="" name="" db_out="" db_sys="" db_size="" pg_version=""
+  local os_pretty="" cpu_count="" ram_kb="" install_disk="" backup_disk=""
+  local install_total="" install_free="" backup_total="" backup_free=""
+  local docker_version="" compose_version=""
+  local -a pipe_status=()
+
+  # Status facts as JSON; the renderer tolerates a stopped database/API.
+  if ! status_facts 2>/dev/null |
+    docker run --rm -i --network none "$tag" status-render --json \
+      >"$pkg/status.json" 2>/dev/null || [[ ! -s "$pkg/status.json" ]]; then
+    printf '{"status":"unreadable"}\n' >"$pkg/status.json"
+    status_unreadable=1
+  fi
+
+  cp "$RELEASE" "$pkg/release.json" 2>/dev/null ||
+    fail "report.failed: cannot read release.json"
+
+  : >"$pkg/images.txt" || fail "report.failed: cannot write the report"
+  for name in "${SERVICES[@]}"; do
+    id="$(compose ps --all --quiet "$name" 2>/dev/null | head -n 1 || true)"
+    value=""
+    if [[ -n "$id" ]]; then
+      value="$(docker inspect --format '{{.Config.Image}} {{.Image}}' "$id" 2>/dev/null || true)"
+    fi
+    printf '%s\t%s\n' "$name" "${value:-cannot be read}" >>"$pkg/images.txt" ||
+      fail "report.failed: cannot write the report"
+  done
+
+  # One read-only query, like status. Only non-personal columns and only
+  # details values that are numbers, booleans or safe codes.
+  cat >"$REPORT_TMP/database.sql" <<'SQL' || fail "report.failed: cannot write the report"
+select json_build_object(
+  'migrations', coalesce((
+    select json_agg(name order by name) from platform.kysely_migration
+  ), '[]'::json),
+  'snapshots', coalesce((
+    select json_agg(json_build_object('id', id, 'version', version)
+      order by id, version)
+    from (
+      select id, version from platform.module_version
+      union all
+      select id, version from platform.kit_version
+    ) snapshots
+  ), '[]'::json),
+  'moduleInstalls', coalesce((
+    select json_agg(json_build_object('module_id', module_id, 'version', version,
+      'status', status, 'count', cnt) order by module_id, version, status)
+    from (
+      select module_id, version, status, count(*)::int as cnt
+      from platform.module_install
+      group by module_id, version, status
+    ) installs
+  ), '[]'::json),
+  'opsRuns', coalesce((
+    select json_agg(json_build_object('kind', kind, 'started_at', started_at,
+      'finished_at', finished_at, 'outcome', outcome, 'code', code,
+      'kitbase_version', kitbase_version, 'build', build,
+      'details', details) order by started_at desc)
+    from (
+      select kind, started_at, finished_at, outcome, code, kitbase_version,
+        build,
+        coalesce((
+          select jsonb_object_agg(e.key, e.value)
+          from jsonb_each(case when jsonb_typeof(r.details) = 'object'
+            then r.details else '{}'::jsonb end) as e
+          where jsonb_typeof(e.value) in ('number', 'boolean')
+             or (jsonb_typeof(e.value) = 'string'
+                 and (e.value #>> '{}') ~ '^[A-Za-z0-9_.:+-]{1,120}$')
+        ), '{}'::jsonb) as details
+      from platform.ops_run r
+      where started_at >= now() - interval '90 days'
+    ) runs
+  ), '[]'::json),
+  'opsAlerts', coalesce((
+    select json_agg(json_build_object('kind', kind,
+      'key', case when key ~ '^[A-Za-z0-9_.:-]{1,120}$' then key else null end,
+      'opened_at', opened_at, 'resolved_at', resolved_at)
+      order by opened_at desc)
+    from platform.ops_alert
+    where opened_at >= now() - interval '90 days'
+  ), '[]'::json),
+  'jobFailures', coalesce((
+    select json_agg(json_build_object('queue', queue, 'job_type', job_type,
+      'subscriber', subscriber, 'error_code', error_code,
+      'attempts', attempts, 'ordered', ordered, 'failed_at', failed_at,
+      'resolution', resolution, 'resolved_at', resolved_at)
+      order by failed_at desc)
+    from platform.job_failure
+    where failed_at >= now() - interval '90 days'
+  ), '[]'::json)
+);
+SQL
+  compose exec -T -e PGOPTIONS=-cdefault_transaction_read_only=on postgres \
+    psql -X -U postgres -d kitbase -tA -v ON_ERROR_STOP=1 \
+    <"$REPORT_TMP/database.sql" >"$REPORT_TMP/database.out" 2>/dev/null || true
+  db_out="$(tr -d '\r\n' <"$REPORT_TMP/database.out" 2>/dev/null || true)"
+  if [[ "$db_out" == "{"* ]]; then
+    printf '%s\n' "$db_out" >"$pkg/database.json"
+  else
+    printf '{"database":"unreadable"}\n' >"$pkg/database.json"
+    db_unreadable=1
+  fi
+
+  os_pretty="$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | head -n 1 |
+    sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" || true)"
+  [[ -n "$os_pretty" ]] || os_pretty="cannot be read"
+  cpu_count="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+  [[ "$cpu_count" =~ ^[0-9]+$ ]] || cpu_count="cannot be read"
+  ram_kb=""
+  if [[ -r /proc/meminfo ]]; then
+    ram_kb="$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo 2>/dev/null || true)"
+  fi
+  [[ "$ram_kb" =~ ^[0-9]+$ ]] || ram_kb="cannot be read"
+  install_disk="$(report_disk_pair "$HERE" 2>/dev/null || true)"
+  read -r install_total install_free <<<"$install_disk" || true
+  [[ "$install_total" =~ ^[0-9]+$ ]] || install_total="cannot be read"
+  [[ "$install_free" =~ ^[0-9]+$ ]] || install_free="cannot be read"
+  backup_disk="$(report_disk_pair "$(backup_dir)" 2>/dev/null || true)"
+  read -r backup_total backup_free <<<"$backup_disk" || true
+  [[ "$backup_total" =~ ^[0-9]+$ ]] || backup_total="cannot be read"
+  [[ "$backup_free" =~ ^[0-9]+$ ]] || backup_free="cannot be read"
+  docker_version="$(docker --version 2>/dev/null | head -n 1 || true)"
+  compose_version="$(docker compose version 2>/dev/null | head -n 1 || true)"
+  [[ -n "$docker_version" ]] || docker_version="cannot be read"
+  [[ -n "$compose_version" ]] || compose_version="cannot be read"
+  db_sys="$(compose exec -T -e PGOPTIONS=-cdefault_transaction_read_only=on postgres \
+    psql -X -U postgres -d kitbase -tA -v ON_ERROR_STOP=1 \
+    -c "select pg_database_size('kitbase')::text || '|' || current_setting('server_version')" \
+    </dev/null 2>/dev/null || true)"
+  db_sys="${db_sys//$'\n'/}"
+  db_sys="${db_sys//$'\r'/}"
+  db_size="${db_sys%%|*}"
+  pg_version="${db_sys#*|}"
+  if [[ "$db_sys" != *"|"* || ! "$db_size" =~ ^[0-9]+$ ]]; then
+    db_size="cannot be read"
+    pg_version="cannot be read"
+  else
+    pg_version="$(tr -cd 'A-Za-z0-9 ._()+-' <<<"$pg_version")"
+    [[ -n "$pg_version" ]] || pg_version="cannot be read"
+  fi
+  {
+    printf 'uname: %s\n' "$(uname -srm 2>/dev/null || printf 'cannot be read')"
+    printf 'os: %s\n' "$os_pretty"
+    printf 'cpu_count: %s\n' "$cpu_count"
+    printf 'mem_total_kb: %s\n' "$ram_kb"
+    printf 'install_disk_total_kb: %s\n' "$install_total"
+    printf 'install_disk_free_kb: %s\n' "$install_free"
+    printf 'backup_disk_total_kb: %s\n' "$backup_total"
+    printf 'backup_disk_free_kb: %s\n' "$backup_free"
+    printf 'docker_version: %s\n' "$docker_version"
+    printf 'compose_version: %s\n' "$compose_version"
+    printf 'database_size_bytes: %s\n' "$db_size"
+    printf 'postgres_version: %s\n' "$pg_version"
+  } >"$pkg/system.txt" 2>/dev/null || fail "report.failed: cannot write the report"
+
+  # Logs: no postgres, no raw log file on disk (pipe straight into the
+  # allow-list filter in the loaded image).
+  set +e
+  compose logs --no-color --since "${hours}h" api workers migrate backup caddy 2>/dev/null |
+    docker run --rm -i --network none "$tag" report-filter \
+      >"$REPORT_TMP/logs.filtered" 2>/dev/null
+  pipe_status=("${PIPESTATUS[@]}")
+  set -e
+  local compose_rc=0 filter_rc=1
+  if (( ${#pipe_status[@]} >= 2 )); then
+    compose_rc="${pipe_status[0]}"
+    filter_rc="${pipe_status[1]}"
+  fi
+  if [[ "$filter_rc" != "0" ]]; then
+    fail "report.failed: image not loaded"
+  fi
+  if [[ "$compose_rc" != "0" ]]; then
+    logs_unreadable=1
+  fi
+  summary_json="$(head -n 1 "$REPORT_TMP/logs.filtered" 2>/dev/null || true)"
+  if [[ "$summary_json" != *'"truncated"'* ]]; then
+    logs_unreadable=1
+    summary_json='{"truncated":false,"earliest":null,"kept":0,"dropped":0}'
+  fi
+  if [[ "$summary_json" == *'"truncated":true'* ]]; then
+    truncated=true
+  fi
+  earliest="$(printf '%s' "$summary_json" |
+    sed -n 's/.*"earliest":"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+  earliest="$(tr -cd 'A-Za-z0-9:.+-' <<<"$earliest")"
+  [[ -n "$earliest" ]] || earliest="none"
+  tail -n +2 "$REPORT_TMP/logs.filtered" >"$pkg/logs.jsonl" 2>/dev/null || true
+
+  {
+    printf 'created_at: %s\n' "$created_iso"
+    printf 'version: %s\n' "$ver"
+    printf 'since_hours: %s\n' "$hours"
+    printf 'truncated: %s\n' "$truncated"
+    printf 'earliest_log_kept: %s\n' "$earliest"
+    if ((status_unreadable)); then printf 'status: cannot be read\n'; fi
+    if ((db_unreadable)); then printf 'database: cannot be read\n'; fi
+    if ((logs_unreadable)); then printf 'logs: cannot be read\n'; fi
+  } >"$pkg/summary.txt" 2>/dev/null || fail "report.failed: cannot write the report"
+
+  REPORT_TAR="$(mktemp "$report_dir/.kitbase-report.XXXXXX" 2>/dev/null || true)"
+  [[ -n "$REPORT_TAR" && -f "$REPORT_TAR" ]] ||
+    fail "report.failed: cannot write the report file"
+  if ! tar -czf "$REPORT_TAR" -C "$REPORT_TMP" "$base" 2>/dev/null; then
+    fail "report.failed: cannot write the report file"
+  fi
+  chmod 600 "$REPORT_TAR" 2>/dev/null ||
+    fail "report.failed: cannot set the report permissions"
+  if ! mv "$REPORT_TAR" "$candidate"; then
+    fail "report.failed: cannot move the report into place"
+  fi
+  REPORT_TAR=""
+  rm -rf "$REPORT_TMP" 2>/dev/null || true
+  REPORT_TMP=""
+
+  say "Report created: $candidate"
+  say "The report is not sent anywhere automatically; send the file to Kitbase support."
+  if [[ "$truncated" == "true" ]]; then
+    say "Logs were truncated: the oldest lines were removed (log kept from $earliest)."
+  fi
 }
 
 cmd_logs() {
@@ -2150,7 +2455,7 @@ cmd_cleanup() {
 }
 
 usage() {
-  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 main() {
@@ -2162,6 +2467,7 @@ main() {
     up) cmd_up ;;
     down) require_docker && cmd_down ;;
     status) require_docker && cmd_status ;;
+    report) require_docker && cmd_report "$@" ;;
     logs) require_docker && cmd_logs "$@" ;;
     jobs) require_docker && cmd_jobs "$@" ;;
     mail-test) require_docker && cmd_mail_test "$@" ;;
