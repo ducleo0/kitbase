@@ -121,9 +121,13 @@ export const inventoryManifest = defineModule({
           derived: true,
           readOnly: true,
         },
-        low_threshold: { kind: 'int' },
+        low_threshold: {
+          kind: 'int',
+          labelKey: 'inventory.field.low_threshold',
+        },
         stock_status: {
           kind: 'enum',
+          labelKey: 'inventory.field.stock_status',
           enumValues: ['ok', 'low', 'out'],
           derived: true,
           readOnly: true,
@@ -148,9 +152,21 @@ export const inventoryManifest = defineModule({
         },
         // Target of the opening form (ADR-019 §3); rows stay append-only by trigger.
         on_hand_delta: { kind: 'int', labelKey: 'inventory.ledger.change' },
-        reserved_delta: { kind: 'int', readOnly: true },
-        on_hand_after: { kind: 'int', readOnly: true },
-        reserved_after: { kind: 'int', readOnly: true },
+        reserved_delta: {
+          kind: 'int',
+          labelKey: 'inventory.ledger.reserved_change',
+          readOnly: true,
+        },
+        on_hand_after: {
+          kind: 'int',
+          labelKey: 'inventory.ledger.on_hand_after',
+          readOnly: true,
+        },
+        reserved_after: {
+          kind: 'int',
+          labelKey: 'inventory.ledger.reserved_after',
+          readOnly: true,
+        },
         reason: {
           kind: 'enum',
           labelKey: 'inventory.ledger.reason',
