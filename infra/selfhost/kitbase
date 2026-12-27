@@ -5,7 +5,7 @@
 #   ./kitbase check     check kitbase.env (names and codes only, never values)
 #   ./kitbase up        check, load the image, migrate, then start everything
 #   ./kitbase down      stop Kitbase (data is kept)
-#   ./kitbase status   services, certificate, backups, problems (ADR-023 §8)
+#   ./kitbase status    services, certificate, backups, problems (ADR-023 §8)
 #   ./kitbase report [--since <hours>]   diagnostics bundle, no personal data (ADR-023 §8)
 #   ./kitbase logs [service] [--tail N]
 #   ./kitbase jobs [list [--unresolved] | retry|discard <id> --reason <text>]
@@ -655,7 +655,7 @@ SQL
     filter_rc="${pipe_status[1]}"
   fi
   if [[ "$filter_rc" != "0" ]]; then
-    fail "report.failed: image not loaded"
+    fail "report.failed: the logs could not be filtered"
   fi
   if [[ "$compose_rc" != "0" ]]; then
     logs_unreadable=1
