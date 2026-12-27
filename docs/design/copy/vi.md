@@ -779,6 +779,14 @@ Mã từ chối của lõi cho giá trị trường tự thêm (ADR-021 §4, ADR
 | Mã `platform.custom_field.invalid_<kiểu>` khi máy chủ từ chối (C16-S06) | Câu admin kiểm trước khi gửi cho cùng kiểu: `admin.invalid_number`, `admin.invalid_whole`, `admin.invalid_decimals`, `admin.invalid_money`, `admin.invalid_link`, `admin.invalid_email`, `admin.invalid_long`; Select, Multi-select, Rating, Relation dùng `admin.choice_gone`; kiểu khác dùng câu chung của ô (ADR-019 §8.1) |
 | Mã `platform.custom_field.too_large` | `admin.custom_too_large` |
 
+Bổ sung #340 (27/12/2026, form trường C16, `flows/C05.md` T20, T21). `admin.options_duplicate` hiện dưới dòng lựa chọn trùng thứ hai (không phân biệt hoa thường), thay khoá tạm `admin.field_save_error`. `admin.field_kind_search` là chữ gợi ý trong ô tìm của danh sách 14 kiểu, thay `admin.field_kind_choose` (chữ đó vẫn là tiêu đề bước chọn kiểu). `admin.decimals_locked` là câu khoá dưới "Số chữ số thập phân" ở form sửa trường Number, cùng chỗ với `admin.kind_locked`.
+
+| Khoá | Chữ |
+|---|---|
+| `admin.options_duplicate` | Hai lựa chọn đang trùng tên. Đổi tên một lựa chọn. |
+| `admin.field_kind_search` | Tìm kiểu dữ liệu |
+| `admin.decimals_locked` | Số chữ số thập phân không đổi được sau khi tạo. Cần số khác thì tạo trường mới. |
+
 ## K01 · Quản lý bán hàng: luồng và màn mới (`sales.*`, `orders.*`, `inventory.*`, `purchasing.*`, `cashbook.*`, `catalog.*`)
 
 Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn trường của danh sách, bộ lọc còn lại, lỗi từng lệnh và quyền do khoá chữ K01 (#276) bổ sung vào mục này; giữ đúng khoá đã có ở đây. Không dùng `·` nối chữ (KV10). Khoá `k01.demo.*` chỉ cho khung xem thử.
@@ -1352,6 +1360,16 @@ Bổ sung #241 (form Thuộc tính, chờ duyệt; chi tiết ở `flows/K01.md`
 | `k01.demo.options_offline` | Mất mạng khi lưu |
 | `k01.demo.product_page` | Trang sản phẩm |
 
+Bổ sung #341 (27/12/2026, QA PR #320). Form Thuộc tính dùng khoá theo Luồng 10 đã duyệt, không thêm khoá: tiêu đề `catalog.option.title` ("Thuộc tính"), nút thêm khối dưới các khối `catalog.option.add` ("Thêm thuộc tính"), nút lưu `catalog.option.save` ("Lưu thuộc tính"), toast `catalog.done.options` (lần đầu) hoặc `catalog.done.options_saved`, banner mất mạng `catalog.error.option_save`. Mục trong "…" của trang sản phẩm là `catalog.option.add` hoặc `catalog.option.edit`. `catalog.variant.remove` là lệnh trong "…" của trang biến thể (Luồng 10, mục Xoá biến thể). Giữ cả sáu khoá này. Trên form Sửa bản ghi của sản phẩm có từ hai biến thể, ô giá bán, giá vốn, mã hàng, mã vạch ẩn đi và thay bằng dòng `catalog.variant_fields_note`; giá và mã sửa ở từng biến thể (`flows/K01.md` Luồng 10, mục Sửa sản phẩm nhiều biến thể). Lời từ chối của lệnh catalog:
+
+| Khoá | Chữ |
+|---|---|
+| `catalog.variant_fields_note` | Sản phẩm có nhiều biến thể nên giá và mã sửa ở từng biến thể. |
+| `catalog.error.product_not_found` | Không tìm thấy sản phẩm. Tải lại danh sách rồi thử lại. |
+| `catalog.error.variant_not_found` | Không tìm thấy biến thể. Tải lại sản phẩm rồi thử lại. |
+| `catalog.error.nothing_to_update` | Chọn ít nhất một thông tin cần cập nhật. |
+| `catalog.error.snapshot_not_found` | Chưa hoàn tác được vì không còn bản lưu của lần sửa đó. Sửa lại trực tiếp nếu cần. |
+
 Tồn kho, S04 và S05 (`inventory.*`):
 
 | Khoá | Chữ |
@@ -1377,6 +1395,19 @@ Tồn kho, S04 và S05 (`inventory.*`):
 | `inventory.adjust.reason_required` | Chọn lý do điều chỉnh. |
 | `inventory.error.insufficient_stock` | Chưa làm được vì không đủ hàng có thể bán. Bớt số lượng, đổi món hoặc nhập thêm hàng rồi thử lại. |
 | `inventory.error.later_movement_exists` | Chưa hoàn tác được vì hàng này đã có biến động tồn sau lần đó. Ghi sai thì điều chỉnh tồn bằng một dòng mới. |
+
+Bổ sung #341 (27/12/2026, K01-S04): nhãn cột cho manifest Kho, không có chỗ trống. Khoá có `{n}` ở trên (`inventory.threshold`, `inventory.ledger_after`, `inventory.ledger_reserved`) vẫn dùng cho dòng sổ và trang biến thể như màn đã duyệt. Nhãn giá trị `stock_status` theo dạng khoá enum chung của module `<module>.<cột>.<giá trị>` (như `catalog.status.selling`, `inventory.reason.*`), admin tự tra qua `enumLabelKey`; "Còn hàng" chỉ hiện ở bộ lọc, ô sửa và cột, danh sách và trang biến thể vẫn không gắn nhãn khi đủ hàng như màn đã duyệt. `inventory.low`, `inventory.out` giữ cho picker và dòng hàng như cũ.
+
+| Khoá | Chữ |
+|---|---|
+| `inventory.field.stock_status` | Tình trạng tồn |
+| `inventory.stock_status.ok` | Còn hàng |
+| `inventory.stock_status.low` | Sắp hết |
+| `inventory.stock_status.out` | Hết hàng |
+| `inventory.field.low_threshold` | Ngưỡng sắp hết |
+| `inventory.ledger.reserved_change` | Thay đổi đang giữ |
+| `inventory.ledger.on_hand_after` | Tồn sau |
+| `inventory.ledger.reserved_after` | Đang giữ sau |
 
 Đơn hàng, S06 đến S12 (`orders.*`):
 
