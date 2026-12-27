@@ -482,6 +482,7 @@ describe('modules declaring none of the new keys (ca 13)', () => {
   // Read on origin/main 5f1e5e8 (after C16-S04 relationTarget), before K01-P6.
   // catalog 1.2.0: K01-S04 added `catalog.resolve_variants` (ADR-026 §2.6), a
   // change of its own, not a K01-P6 key.
+  // catalog 1.3.0: K01-S06 added `price` to that output and `catalog.pick_variants`.
   // contacts 1.9.0 and tasks 4.8.0: #307 widened `customValuesInput` (minor),
   // a change of their own, not a K01-P6 key.
   const before: Record<string, string> = {
@@ -496,7 +497,7 @@ describe('modules declaring none of the new keys (ca 13)', () => {
     contacts:
       'cb954c8211ce3e3885212ae69fee690db04737e424ce7fbab2a617463d56cca5',
     tasks: '72b4fa27709a30eef4db2f3f7a9eecd027e05de6aea68eb262430386646a0857',
-    catalog: '19fbf45a504b6ea9ee09f69b514d0834307b2e6af83cd651e34ab23cc10d19e5',
+    catalog: 'def33a1c2f057a0602ce23a30b24d01fce25832b7683bf5110f1c3e47880bb14',
   };
 
   it('keep their contract hash', () => {

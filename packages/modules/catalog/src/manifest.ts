@@ -2,6 +2,7 @@ import { defineModule } from '@kitbase/sdk';
 import type { z } from 'zod';
 import {
   getProductOptions,
+  pickVariants,
   quoteProductOptions,
   resolveVariants,
   searchCategories,
@@ -226,7 +227,7 @@ const aggregateEvents = (
 
 export const catalogManifest = defineModule({
   id: 'catalog',
-  version: '1.2.0',
+  version: '1.3.0',
   labelKey: 'catalog.module.label',
   dependsOn: {},
   permissions: [
@@ -398,6 +399,7 @@ export const catalogManifest = defineModule({
     getProductOptions,
     quoteProductOptions,
     resolveVariants,
+    pickVariants,
   ],
   events: [
     ...aggregateEvents(categoryAggregateType, [

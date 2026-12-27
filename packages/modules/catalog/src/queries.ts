@@ -4,11 +4,14 @@ import {
   type CommandContext,
 } from '@kitbase/sdk';
 import { sql } from 'kysely';
+import { z } from 'zod';
 import {
   catalogPermissions,
   catalogQueryNames,
   getProductOptionsInput,
   getProductOptionsOutput,
+  pickVariantsInput,
+  pickVariantsOutput,
   quoteProductOptionsInput,
   quoteProductOptionsOutput,
   resolveVariantsInput,
@@ -184,9 +187,9 @@ export const quoteProductOptions = defineQuery({
 
 /**
  * ADR-026 §2.6: the read contract of `inventory` for a variant: sale status of
- * the product and variant together, stock flags, and the copied display name,
- * SKU and barcode. No price or cost; missing, foreign or removed ids are
- * simply not returned. One statement for the whole batch, under RLS.
+ * the product and variant together, stock flags, the copied display name, SKU
+ * and barcode, and the sale price. Never cost; missing, foreign or removed ids
+ * are simply not returned. One statement for the whole batch, under RLS.
  */
 export const resolveVariants = defineQuery({
   name: catalogQueryNames.resolveVariants,
@@ -201,6 +204,7 @@ export const resolveVariants = defineQuery({
       trackStock: boolean;
       allowBackorder: boolean;
       displayName: string;
+      price: string | number;
       sku: string | null;
       barcode: string | null;
     }>`
@@ -215,6 +219,7 @@ export const resolveVariants = defineQuery({
         v.allow_backorder as "allowBackorder",
         -- Rows created before K01-S02 have no name yet; the product name.
         coalesce(v.name, p.name) as "displayName",
+        v.price,
         v.sku,
         v.barcode
       from catalog.variant v
@@ -224,6 +229,113 @@ export const resolveVariants = defineQuery({
         and v.id in (${sql.join(input.ids)})
       order by v.id
     `.execute(ctx.db);
-    return { items: result.rows };
+    return {
+      items: result.rows.map((row) => ({ ...row, price: Number(row.price) })),
+    };
+  },
+});
+
+const pickCursorSchema = z.tuple([z.string(), z.uuid()]);
+
+/** A broken pagination cursor is refused as invalid input, like other queries. */
+function readPickCursor(cursor: string): [string, string] {
+  try {
+    const decoded = Buffer.from(cursor, 'base64url');
+    if (decoded.toString('base64url') !== cursor) throw new Error('cursor');
+    return pickCursorSchema.parse(JSON.parse(decoded.toString('utf8')));
+  } catch {
+    throw new Error('query.invalid_input');
+  }
+}
+
+/**
+ * ADR-009 §5 for the picker: every word of `q` must match the folded search
+ * text (all words, AND). One-character words only match the start of a word
+ * and need a longer word beside them; a query with no word of two characters
+ * or more is ignored. Wildcards in the input stay literal.
+ */
+function pickSearchConditions(q: string | undefined) {
+  if (q === undefined) return [];
+  const tokens = q.normalize('NFC').trim().split(/\s+/u).filter(Boolean);
+  const length = (token: string) => Array.from(token).length;
+  if (!tokens.some((token) => length(token) >= 2)) return [];
+  // Old variants before K01-S02 have no name and an empty search_text; fall
+  // back to the product search text (name, copied SKU and barcode).
+  const text = sql<string>`coalesce(nullif(v.search_text, ''), p.search_text, '')`;
+  return tokens.map((token) => {
+    const key = sql<string>`platform.vn_fold(${token})`;
+    if (length(token) < 2) {
+      // Same start-of-word pattern as platform search; regex characters in the
+      // input are escaped so they match literally.
+      const pattern = sql<string>`('(^|[^[:alnum:]])' || regexp_replace(${key}, '([^[:alnum:]])', repeat(chr(92), 3) || '1', 'g'))`;
+      return sql`${text} ~ ${pattern}`;
+    }
+    const pattern = sql<string>`'%' || replace(replace(replace(${key}, chr(92), chr(92)||chr(92)), '%', chr(92)||'%'), '_', chr(92)||'_') || '%'`;
+    return sql`${text} like ${pattern}`;
+  });
+}
+
+/**
+ * K01-S06: picker of variants on sale (product and variant both selling).
+ * Ordered by display name with the Vietnamese collation, then id; keyset
+ * cursor is base64url of `[displayName, id]`; all values are bound.
+ */
+export const pickVariants = defineQuery({
+  name: catalogQueryNames.pickVariants,
+  permission: catalogPermissions.view,
+  input: pickVariantsInput,
+  output: pickVariantsOutput,
+  async handler(ctx: ReadContext, input) {
+    const limit = input.limit ?? 25;
+    const after =
+      input.cursor === undefined || input.cursor === null
+        ? undefined
+        : readPickCursor(input.cursor);
+    const conditions = [
+      sql`v.workspace_id = ${ctx.workspaceId}`,
+      sql`v.status = 'selling'`,
+      sql`p.status = 'selling'`,
+      ...pickSearchConditions(input.q),
+    ];
+    if (after) {
+      const [name, id] = after;
+      conditions.push(sql`(coalesce(v.name, p.name) collate "vi-x-icu" > ${name}::text collate "vi-x-icu"
+        or (coalesce(v.name, p.name) collate "vi-x-icu" = ${name}::text collate "vi-x-icu"
+          and v.id > ${id}::uuid))`);
+    }
+    const result = await sql<{
+      id: string;
+      displayName: string;
+      sku: string | null;
+      price: string | number;
+      trackStock: boolean;
+    }>`
+      select
+        v.id,
+        coalesce(v.name, p.name) as "displayName",
+        v.sku,
+        v.price,
+        v.track_stock as "trackStock"
+      from catalog.variant v
+      join catalog.product p
+        on p.workspace_id = v.workspace_id and p.id = v.product_id
+      where ${sql.join(conditions, sql` and `)}
+      order by coalesce(v.name, p.name) collate "vi-x-icu", v.id
+      limit ${limit + 1}
+    `.execute(ctx.db);
+    const items = result.rows.slice(0, limit).map((row) => ({
+      ...row,
+      price: Number(row.price),
+    }));
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        result.rows.length > limit && last
+          ? Buffer.from(JSON.stringify([last.displayName, last.id])).toString(
+              'base64url',
+            )
+          : null,
+    };
   },
 });
