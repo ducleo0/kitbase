@@ -4,7 +4,7 @@
 // is refused a second opening and undoes it from the save toast; the stock
 // list filters Sắp hết / Hết hàng; staff see stock without the opening
 // command. Runs at 1280px (desktop) and 360px (mobile).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -18,32 +18,16 @@ import {
 } from '../../packages/platform/tenancy/test-runtime.js';
 import { createPool } from '../../packages/platform/tenancy/pool.js';
 import {
+  command,
   expectNoOverflow,
+  joinStaff,
   jsonHeaders,
   loginByUI,
-  loginEmail,
-  mailpit,
   newEmail,
 } from './auth-helpers.js';
 
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
-
-async function command(page: Page, base: string, name: string, input: object) {
-  const response = await page.request.post(`${base}/commands`, {
-    headers: jsonHeaders,
-    data: { idempotencyKey: crypto.randomUUID(), commands: [{ name, input }] },
-  });
-  expect(response.ok(), name).toBe(true);
-  const body = (await response.json()) as {
-    status: string;
-    code?: string;
-    runId?: string;
-    outputs?: Record<string, unknown>[];
-  };
-  expect(body.status, `${name}: ${body.code ?? ''}`).toBe('applied');
-  return { runId: body.runId ?? '', outputs: body.outputs ?? [] };
-}
 
 async function query(page: Page, base: string, name: string, input: object) {
   const response = await page.request.post(`${base}/queries`, {
@@ -136,48 +120,6 @@ async function productWithVariants(
       resolved.items.map((item) => [item.id, item.displayName]),
     ) as Record<string, string>,
   };
-}
-
-/** A real staff member: invitation e-mail, sign-in by code, accept. */
-async function joinStaff(owner: Page, browser: Browser, base: string) {
-  const email = `nhan-vien-${crypto.randomUUID()}@example.test`;
-  await command(owner, base, 'identity.invite_member', {
-    email,
-    role: 'staff',
-  });
-  let link = '';
-  await expect
-    .poll(async () => {
-      const search = await owner.request.get(`${mailpit}/api/v1/search`, {
-        params: { query: `to:${email}` },
-      });
-      const found = (await search.json()) as { messages: { ID: string }[] };
-      if (!found.messages[0]) return false;
-      const message = (await (
-        await owner.request.get(
-          `${mailpit}/api/v1/message/${found.messages[0].ID}`,
-        )
-      ).json()) as { Text: string };
-      link = /http[^\s]+\/invite\/[^\s]+/.exec(message.Text)?.[0] ?? '';
-      return !!link;
-    })
-    .toBe(true);
-  const viewport = owner.viewportSize();
-  const context = await browser.newContext(viewport ? { viewport } : {});
-  const staff = await context.newPage();
-  await staff.goto(link);
-  await staff
-    .getByRole('button', { name: vi['auth.login.submit'], exact: true })
-    .click();
-  const message = await loginEmail(staff.request, email, 2);
-  await staff
-    .getByRole('textbox', { name: vi['auth.code.label'], exact: true })
-    .fill(message.code);
-  await staff
-    .getByRole('button', { name: vi['auth.code.submit'], exact: true })
-    .click();
-  await expect(staff).toHaveURL(/\/w\//);
-  return { staff, context };
 }
 
 const navigation = (page: Page) =>
