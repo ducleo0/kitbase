@@ -1663,6 +1663,167 @@ done
 ! secrets_in "$work/rollback-output.log" || die "a secret value was printed by a rollback or cleanup"
 pass "versions from -> to, step names, times and codes only; no personal data, no secret"
 
+# ---------------------------------------------------------------------------
+# C14-S06: ./kitbase status and report on the running install (ADR-023 §8)
+# ---------------------------------------------------------------------------
+services_ready() {
+  local service
+  for service in postgres api workers; do
+    [[ "$(docker inspect --format '{{.State.Health.Status}}' "$(container "$service")" 2>/dev/null || true)" == healthy ]] || return 1
+  done
+  for service in backup caddy; do
+    [[ "$(docker inspect --format '{{.State.Status}}' "$(container "$service")" 2>/dev/null || true)" == running ]] || return 1
+  done
+  return 0
+}
+wait_services() {
+  local deadline=$((SECONDS + 180))
+  until services_ready; do
+    ((SECONDS < deadline)) || die "$1: services not ready: $(dc ps --all --format '{{.Service}}={{.State}}/{{.Health}}' 2>&1 | tr '\n' ' ')"
+    sleep 2
+  done
+}
+
+step "C14-S06: ./kitbase status shows version, services, certificate and backups"
+wait_services "before status"
+kb status >"$work/status.log" 2>"$work/status.err" || die "status failed: $(cat "$work/status.err")"
+grep -q '^Version: ' "$work/status.log" || die "status has no Version: $(cat "$work/status.log")"
+for service in 'web and API (api)' 'background jobs (workers)' 'database (postgres)' 'backup service (backup)' 'HTTPS (caddy)'; do
+  grep -qF "  $service: running" "$work/status.log" || die "$service not running in status: $(cat "$work/status.log")"
+done
+grep -q 'HTTPS certificate: expires ' "$work/status.log" || die "status has no certificate expiry"
+grep -qE '^  Free space: [0-9]+ MB$' "$work/status.log" || die "status has no free space"
+grep -q '^  Last successful: ok at ' "$work/status.log" || die "status has no last successful backup"
+! grep -q 'status.service_down' "$work/status.log" || die "status reports a service down: $(cat "$work/status.log")"
+grep -q 'status.cert_expiring' "$work/status.log" || die "status does not warn about the 12-hour CI certificate"
+awk '/status\.cert_expiring/ { c = NR } /^Version: / { v = NR } END { exit !(c && v && c < v) }' "$work/status.log" ||
+  die "status.cert_expiring is not before Version:"
+pass "version, five services running, certificate, free space and last backup; expiring certificate warned before the version"
+
+step "C14-S06: status and report change nothing"
+psql_install "insert into platform.ops_run (kind, outcome, started_at, finished_at, details) values ('drill', 'ok', now(), now(), '{\"file\":\"backup-NguyenVanA.dump\",\"backup_file\":\"backup-NguyenVanA.dump\",\"pre_restore_file\":\"backup-NguyenVanA.dump\"}')" >/dev/null
+[[ "$(psql_install "select count(*) from platform.ops_run where kind = 'drill' and details->>'backup_file' = 'backup-NguyenVanA.dump'")" == 1 ]] ||
+  die "drill row with the installer-chosen file name was not inserted"
+ops_before="$(psql_install "select (select count(*) from platform.ops_run) || '|' || (select count(*) from platform.ops_alert)")"
+env_before="$(cksum <"$install/kitbase.env")"
+backups_before="$(listing)"
+kb status >"$work/status-ro.log" 2>&1 || die "second status failed: $(cat "$work/status-ro.log")"
+kb report --since 48 >"$work/report.log" 2>&1 || die "report --since 48 failed: $(cat "$work/report.log")"
+ops_after="$(psql_install "select (select count(*) from platform.ops_run) || '|' || (select count(*) from platform.ops_alert)")"
+env_after="$(cksum <"$install/kitbase.env")"
+backups_after="$(listing)"
+[[ "$ops_after" == "$ops_before" ]] || die "ops tables changed: $ops_before -> $ops_after"
+[[ "$env_after" == "$env_before" ]] || die "kitbase.env changed"
+[[ "$backups_after" == "$backups_before" ]] || die "backups folder changed: $(diff <(printf '%s\n' "$backups_before") <(printf '%s\n' "$backups_after"))"
+pass "ops_run, ops_alert, kitbase.env and the backups folder unchanged by status and report"
+
+step "C14-S06: an open custom.scale alert shows its key and the error guide"
+psql_install "insert into platform.ops_alert (key, kind, details) values ('custom.scale:smoke.table', 'custom.scale', '{}'::jsonb)" >/dev/null
+kb status >"$work/status-alert.log" 2>&1 || die "status with alert failed: $(cat "$work/status-alert.log")"
+psql_install "delete from platform.ops_alert where key = 'custom.scale:smoke.table'" >/dev/null
+grep -q '^  ! custom.scale: custom.scale:smoke.table:' "$work/status-alert.log" || die "custom.scale warning: $(cat "$work/status-alert.log")"
+grep -q 'Khi gặp lỗi' "$work/status-alert.log" || die "custom.scale warning lacks the guide pointer"
+pass "custom.scale alert printed with its key and Khi gặp lỗi, row removed afterwards"
+
+step "C14-S06: status when a service is down still exits 0 and names it"
+dc stop workers >/dev/null 2>&1
+kb status >"$work/status-workers.log" 2>&1 || {
+  dc start workers >/dev/null 2>&1 || true
+  die "status when workers stopped failed: $(cat "$work/status-workers.log")"
+}
+dc start workers >/dev/null 2>&1
+wait_services "after starting workers"
+grep -qE '^  ! status\.service_down: background jobs \(workers\).*Khi gặp lỗi' "$work/status-workers.log" ||
+  die "service_down line: $(cat "$work/status-workers.log")"
+pass "workers stopped: status exited 0 with status.service_down for background jobs (workers) and Khi gặp lỗi"
+
+step "C14-S06: report --since 48 creates a private bundle with the expected files"
+report_path="$(sed -n 's/^Report created: //p' "$work/report.log" | head -n 1)"
+[[ -n "$report_path" && -f "$report_path" ]] || die "report file not found: $(cat "$work/report.log")"
+[[ "$report_path" == "$install/reports/kitbase-report-"*".tar.gz" ]] || die "report path: $report_path"
+[[ "$(mode_of "$report_path")" == 600 ]] || die "report file mode $(mode_of "$report_path")"
+[[ "$(mode_of "$install/reports")" == 700 ]] || die "reports folder mode $(mode_of "$install/reports")"
+rm -rf "$work/report"
+mkdir -p "$work/report"
+tar -xzf "$report_path" -C "$work/report" || die "cannot extract $report_path"
+report_dir="$work/report/$(basename "${report_path%.tar.gz}")"
+[[ -d "$report_dir" ]] || die "report folder missing: $(ls -A "$work/report")"
+for file in status.json release.json images.txt database.json system.txt logs.jsonl summary.txt; do
+  [[ -f "$report_dir/$file" ]] || die "report is missing $file: $(ls -A "$report_dir")"
+done
+for file in status.json release.json database.json; do
+  json 'typeof v === "object" && v !== null' <"$report_dir/$file" >/dev/null || die "$file is not valid JSON"
+done
+grep -q '^since_hours: 48$' "$report_dir/summary.txt" || die "report summary did not keep --since 48: $(cat "$report_dir/summary.txt")"
+[[ -s "$report_dir/logs.jsonl" ]] || die "logs.jsonl is empty"
+node -e '
+const fs = require("fs");
+const allowed = new Set("service time level event alert code module queue subscriber purpose duration durationMs responseTime status statusCode reqId requestId err error".split(" "));
+const lines = fs.readFileSync(process.argv[1], "utf8").split("\n").filter((line) => line !== "");
+if (lines.length === 0) throw new Error("no log lines");
+for (const line of lines) {
+  const row = JSON.parse(line);
+  if (typeof row !== "object" || row === null || Array.isArray(row)) throw new Error("not an object");
+  for (const key of Object.keys(row)) {
+    if (!allowed.has(key)) throw new Error("unexpected key " + key);
+  }
+}
+' "$report_dir/logs.jsonl" || die "logs.jsonl is not valid allow-listed JSON"
+pass "report 600 in reports/ 700: 7 files, valid JSON, since_hours 48, logs.jsonl non-empty with allow-listed keys only"
+
+step "C14-S06: status and report contain no personal data or secret"
+db_markers=0
+marker_in_db() {
+  local n
+  n="$(psql_install "select count(*) from $1")"
+  [[ "$n" =~ ^[0-9]+$ && "$n" -ge 1 ]] || die "seed marker missing in database: $1 (count '$n')"
+  db_markers=$((db_markers + 1))
+}
+marker_in_db "contacts.contact where name like 'Backup Probe Customer %'"
+marker_in_db "contacts.contact where phone like '0987650%'"
+marker_in_db "contacts.contact where email like 'backup-probe-%@kitbase.test'"
+marker_in_db "contacts.contact where name = 'Rollback probe'"
+marker_in_db "tasks.task where title like 'Backup probe task %'"
+marker_in_db "tasks.task where title like 'Rollback probe task%'"
+marker_in_db "identity.workspace where name = 'Smoke a'"
+marker_in_db "identity.workspace where name = 'Smoke b'"
+marker_in_db "auth.\"user\" where email = 'smoke-a@kitbase.test'"
+marker_in_db "auth.\"user\" where email = 'smoke-b@kitbase.test'"
+((db_markers >= 1)) || die "no seeded marker found in the database"
+cat "$report_dir"/* "$work/status.log" "$work/report.log" >"$work/report-all.txt"
+for marker in "$probe_name" "$probe_mail" "$probe_phone" \
+  "smoke-a@kitbase.test" "smoke-b@kitbase.test" "smoke-stranger@kitbase.test" \
+  "smoke-mail-test@kitbase.test" "Smoke a" "Smoke b" \
+  "Backup probe task" "After backup probe" "Upgrade probe" \
+  "Rollback probe" "Rollback probe task" "NguyenVanA" "$domain" "$typed_domain"; do
+  ! grep -qiF -- "$marker" "$work/report-all.txt" || die "'$marker' appears in the status or report output"
+done
+! secrets_in "$work/report-all.txt" || die "a secret value appears in the status or report output"
+pass "$db_markers personal-data markers confirmed in the database and absent from status and the 7 report files; no secret"
+
+step "C14-S06: with the database down status and report still render"
+dc stop postgres >/dev/null 2>&1
+kb status >"$work/status-dbdown.log" 2>&1 || die "status while database down failed: $(cat "$work/status-dbdown.log")"
+grep -q 'status.database_unreadable' "$work/status-dbdown.log" || die "no status.database_unreadable: $(cat "$work/status-dbdown.log")"
+grep -q 'cannot be read' "$work/status-dbdown.log" || die "no unreadable mark in status"
+grep -q '^  Last successful: ok at ' "$work/status-dbdown.log" || die "last successful backup not shown while database is down"
+kb report --since 48 >"$work/report-dbdown.log" 2>&1 || die "report while database down failed: $(cat "$work/report-dbdown.log")"
+dc start postgres >/dev/null 2>&1
+wait_services "after starting database"
+dbdown_path="$(sed -n 's/^Report created: //p' "$work/report-dbdown.log" | head -n 1)"
+[[ -n "$dbdown_path" && -f "$dbdown_path" ]] || die "report file missing while database down: $(cat "$work/report-dbdown.log")"
+rm -rf "$work/report-dbdown"
+mkdir -p "$work/report-dbdown"
+tar -xzf "$dbdown_path" -C "$work/report-dbdown" || die "cannot extract database-down report"
+dbdown_dir="$work/report-dbdown/$(basename "${dbdown_path%.tar.gz}")"
+[[ "$(cat "$dbdown_dir/database.json")" == '{"database":"unreadable"}' ]] || die "database.json while database down: $(cat "$dbdown_dir/database.json")"
+pass "database stopped: status exited 0 with status.database_unreadable, cannot be read and the last backup from .json; report still made, database.json unreadable"
+
+step "C14-S06: report refuses a non-numeric --since with usage"
+if kb report --since abc >"$work/report-usage.log" 2>&1; then die "report accepted --since abc"; fi
+grep -qF 'usage: ./kitbase report [--since <hours>]' "$work/report-usage.log" || die "report usage line: $(cat "$work/report-usage.log")"
+pass "report --since abc failed with the usage line"
+
 step "Memory (ADR-022 §1: record the peak on a 2 GB server)"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' \
   $(dc ps --quiet) | sed "s/^$COMPOSE_PROJECT_NAME-//"

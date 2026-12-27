@@ -17,6 +17,7 @@ Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nh�
 9. [Lệnh dùng hằng ngày](#9-lệnh-dùng-hằng-ngày)
 10. [Khi gặp lỗi](#khi-gặp-lỗi)
 11. [Cập nhật phiên bản](#cập-nhật-phiên-bản)
+12. [Tình trạng và gói dấu vết lỗi](#tình-trạng-và-gói-dấu-vết-lỗi)
 
 ## 1. Máy chủ tối thiểu
 
@@ -115,22 +116,23 @@ Tạo file cấu hình. Lệnh này tự sinh các mật khẩu và khoá bí m�
 ./kitbase init
 ```
 
-Mở file `kitbase.env` bằng trình soạn thảo (ví dụ `nano kitbase.env`) và điền **mười hai** mục sau. Mỗi dòng dạng `TÊN=giá trị`, **không có khoảng trắng quanh dấu `=`**.
+Mở file `kitbase.env` bằng trình soạn thảo (ví dụ `nano kitbase.env`) và điền **mười ba** mục sau. Mỗi dòng dạng `TÊN=giá trị`, **không có khoảng trắng quanh dấu `=`**.
 
-| Mục                    | Ý nghĩa bằng lời thường                                                                                                                                                                                                                       | Ví dụ                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `KITBASE_DOMAIN`       | Tên miền bạn đã trỏ về máy chủ ở bước 2. Không có `https://`, không phải địa chỉ IP                                                                                                                                                           | `app.tiemlan.vn`         |
-| `KITBASE_ADMIN_EMAIL`  | Email của người quản trị bản cài, thường là chủ doanh nghiệp. Đây là **email duy nhất đăng ký được mà không cần lời mời**; người khác vào bằng lời mời                                                                                        | `lan@tiemlan.vn`         |
-| `SMTP_HOST`            | Tên máy chủ gửi email của nhà cung cấp email bạn dùng (Google Workspace, Zoho, máy chủ email riêng...). Lấy trong phần hướng dẫn "SMTP" của nhà cung cấp                                                                                      | `smtp.gmail.com`         |
-| `SMTP_PORT`            | Cổng gửi email. Thường 587 (đi với `starttls`) hoặc 465 (đi với `tls`)                                                                                                                                                                        | `587`                    |
-| `SMTP_SECURITY`        | Cách mã hoá: `starttls` hoặc `tls`. Không có chế độ không mã hoá                                                                                                                                                                              | `starttls`               |
-| `SMTP_USER`            | Tên đăng nhập máy chủ email, thường là địa chỉ email                                                                                                                                                                                          | `no-reply@tiemlan.vn`    |
-| `SMTP_PASSWORD`        | Mật khẩu máy chủ email (với Gmail/Google Workspace là "mật khẩu ứng dụng"). Mật khẩu có ký tự `$`, `#` hoặc khoảng trắng thì đặt trong dấu nháy đơn: `SMTP_PASSWORD='mat khau#$'`                                                             |                          |
-| `MAIL_FROM_ADDRESS`    | Địa chỉ hiện ở ô "Từ" của email đăng nhập và lời mời. Thường trùng `SMTP_USER`; có nhà cung cấp chỉ cho gửi từ địa chỉ của chính họ                                                                                                           | `no-reply@tiemlan.vn`    |
-| `MAIL_FROM_NAME`       | Tên người gửi hiện ra (không bắt buộc, để trống thì là `Kitbase`)                                                                                                                                                                             | `Tiệm Lan`               |
-| `KITBASE_BACKUP_DIR`   | Thư mục chứa bản sao lưu (không bắt buộc). Để trống thì dùng thư mục `backups` cạnh `kitbase.env`. Muốn để sang ổ gắn thêm thì ghi đường dẫn tuyệt đối, chỉ gồm chữ không dấu, số, `.`, `_`, `-`, `/`. Bản sao lưu chứa toàn bộ dữ liệu khách | `/mnt/o-sao-luu/kitbase` |
-| `KITBASE_BACKUP_HOURS` | Giờ tự sao lưu mỗi ngày, giờ Việt Nam (không bắt buộc). Để trống là `3`, tức 03:00. Nhiều lần trong ngày thì cách nhau dấu phẩy                                                                                                               | `3,14`                   |
-| `KITBASE_BACKUP_KEEP`  | Số bản tự sao lưu giữ lại (không bắt buộc). Để trống là `14`. Bản tự sao lưu cũ hơn tự xoá; bản tạo bằng `./kitbase backup` không bị xoá                                                                                                      | `14`                     |
+| Mục                          | Ý nghĩa bằng lời thường                                                                                                                                                                                                                       | Ví dụ                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `KITBASE_DOMAIN`             | Tên miền bạn đã trỏ về máy chủ ở bước 2. Không có `https://`, không phải địa chỉ IP                                                                                                                                                           | `app.tiemlan.vn`         |
+| `KITBASE_ADMIN_EMAIL`        | Email của người quản trị bản cài, thường là chủ doanh nghiệp. Đây là **email duy nhất đăng ký được mà không cần lời mời**; người khác vào bằng lời mời                                                                                        | `lan@tiemlan.vn`         |
+| `SMTP_HOST`                  | Tên máy chủ gửi email của nhà cung cấp email bạn dùng (Google Workspace, Zoho, máy chủ email riêng...). Lấy trong phần hướng dẫn "SMTP" của nhà cung cấp                                                                                      | `smtp.gmail.com`         |
+| `SMTP_PORT`                  | Cổng gửi email. Thường 587 (đi với `starttls`) hoặc 465 (đi với `tls`)                                                                                                                                                                        | `587`                    |
+| `SMTP_SECURITY`              | Cách mã hoá: `starttls` hoặc `tls`. Không có chế độ không mã hoá                                                                                                                                                                              | `starttls`               |
+| `SMTP_USER`                  | Tên đăng nhập máy chủ email, thường là địa chỉ email                                                                                                                                                                                          | `no-reply@tiemlan.vn`    |
+| `SMTP_PASSWORD`              | Mật khẩu máy chủ email (với Gmail/Google Workspace là "mật khẩu ứng dụng"). Mật khẩu có ký tự `$`, `#` hoặc khoảng trắng thì đặt trong dấu nháy đơn: `SMTP_PASSWORD='mat khau#$'`                                                             |                          |
+| `MAIL_FROM_ADDRESS`          | Địa chỉ hiện ở ô "Từ" của email đăng nhập và lời mời. Thường trùng `SMTP_USER`; có nhà cung cấp chỉ cho gửi từ địa chỉ của chính họ                                                                                                           | `no-reply@tiemlan.vn`    |
+| `MAIL_FROM_NAME`             | Tên người gửi hiện ra (không bắt buộc, để trống thì là `Kitbase`)                                                                                                                                                                             | `Tiệm Lan`               |
+| `KITBASE_BACKUP_DIR`         | Thư mục chứa bản sao lưu (không bắt buộc). Để trống thì dùng thư mục `backups` cạnh `kitbase.env`. Muốn để sang ổ gắn thêm thì ghi đường dẫn tuyệt đối, chỉ gồm chữ không dấu, số, `.`, `_`, `-`, `/`. Bản sao lưu chứa toàn bộ dữ liệu khách | `/mnt/o-sao-luu/kitbase` |
+| `KITBASE_BACKUP_HOURS`       | Giờ tự sao lưu mỗi ngày, giờ Việt Nam (không bắt buộc). Để trống là `3`, tức 03:00. Nhiều lần trong ngày thì cách nhau dấu phẩy                                                                                                               | `3,14`                   |
+| `KITBASE_BACKUP_KEEP`        | Số bản tự sao lưu giữ lại (không bắt buộc). Để trống là `14`. Bản tự sao lưu cũ hơn tự xoá; bản tạo bằng `./kitbase backup` không bị xoá                                                                                                      | `14`                     |
+| `KITBASE_OFFSITE_CONFIGURED` | Đặt `yes` sau khi đã thiết lập chép bản sao lưu ra ngoài máy chủ (hoặc `no` nếu chưa; không bắt buộc)                                                                                                                                         | `yes`                    |
 
 **Không sửa** các dòng `POSTGRES_PASSWORD`, `KITBASE_APP_DB_PASSWORD`, `KITBASE_SYS_DB_PASSWORD`, `KITBASE_BACKUP_DB_PASSWORD`, `AUTH_SECRET`, `INVITATION_TOKEN_SECRET` do `init` sinh. Đổi mật khẩu database sau khi đã chạy sẽ làm bản cài không kết nối được database. Chạy `./kitbase init` lần nữa không ghi đè file đã có.
 
@@ -201,27 +203,48 @@ Người không có tài khoản và không có lời mời, hoặc email khác 
 
 Chạy trong `/opt/kitbase`:
 
-| Lệnh                               | Việc làm                                                                                                          |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `./kitbase status`                 | Xem các dịch vụ đang chạy                                                                                         |
-| `./kitbase logs`                   | Xem nhật ký; thêm tên dịch vụ (`api`, `workers`, `backup`, `caddy`, `postgres`, `migrate`) và `--tail 100` để lọc |
-| `./kitbase check`                  | Kiểm lại `kitbase.env`                                                                                            |
-| `./kitbase down`                   | Dừng Kitbase, **giữ dữ liệu**                                                                                     |
-| `./kitbase up`                     | Chạy (lại) sau khi sửa cấu hình                                                                                   |
-| `./kitbase jobs`                   | Xem việc nền đang lỗi chưa xử lý (ví dụ email mời chưa gửi được)                                                  |
-| `./kitbase mail-test <email>`      | Gửi thử email                                                                                                     |
-| `./kitbase backup`                 | Sao lưu toàn bộ database ngay (xem mục "Sao lưu")                                                                 |
-| `./kitbase backup verify <file>`   | Kiểm một bản sao lưu còn đọc được                                                                                 |
-| `./kitbase restore <file>`         | Thay toàn bộ dữ liệu bằng một bản sao lưu (xem mục "Khôi phục")                                                   |
-| `./kitbase restore --drill <file>` | Diễn tập khôi phục một bản sao lưu mà không đụng tới Kitbase đang chạy                                            |
-| `./kitbase rollback`               | Quay về bản ngay trước lần nâng cấp (xem mục "Quay về bản trước khi nâng cấp")                                    |
-| `./kitbase cleanup [--manual]`     | Dọn database tạm và bản sao lưu cũ (xem mục "Dọn bản cũ")                                                         |
+| Lệnh                               | Việc làm                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `./kitbase status`                 | Xem tình trạng dịch vụ, chứng chỉ HTTPS, sao lưu, cảnh báo (mục "Tình trạng và gói dấu vết lỗi")                                     |
+| `./kitbase report [--since <giờ>]` | Tạo gói dấu vết lỗi để gửi đội hỗ trợ; `--since` lấy nhật ký trong N giờ gần nhất, mặc định 24 (mục "Tình trạng và gói dấu vết lỗi") |
+| `./kitbase logs`                   | Xem nhật ký; thêm tên dịch vụ (`api`, `workers`, `backup`, `caddy`, `postgres`, `migrate`) và `--tail 100` để lọc                    |
+| `./kitbase check`                  | Kiểm lại `kitbase.env`                                                                                                               |
+| `./kitbase down`                   | Dừng Kitbase, **giữ dữ liệu**                                                                                                        |
+| `./kitbase up`                     | Chạy (lại) sau khi sửa cấu hình                                                                                                      |
+| `./kitbase jobs`                   | Xem việc nền đang lỗi chưa xử lý (ví dụ email mời chưa gửi được)                                                                     |
+| `./kitbase mail-test <email>`      | Gửi thử email                                                                                                                        |
+| `./kitbase backup`                 | Sao lưu toàn bộ database ngay (xem mục "Sao lưu")                                                                                    |
+| `./kitbase backup verify <file>`   | Kiểm một bản sao lưu còn đọc được                                                                                                    |
+| `./kitbase restore <file>`         | Thay toàn bộ dữ liệu bằng một bản sao lưu (xem mục "Khôi phục")                                                                      |
+| `./kitbase restore --drill <file>` | Diễn tập khôi phục một bản sao lưu mà không đụng tới Kitbase đang chạy                                                               |
+| `./kitbase rollback`               | Quay về bản ngay trước lần nâng cấp (xem mục "Quay về bản trước khi nâng cấp")                                                       |
+| `./kitbase cleanup [--manual]`     | Dọn database tạm và bản sao lưu cũ (xem mục "Dọn bản cũ")                                                                            |
 
 **Không bao giờ** chạy `docker compose down -v`, `docker volume rm` hay `docker system prune --volumes`: sẽ xoá database (`postgres-data`) và chứng chỉ HTTPS (`caddy-data`). Mất chứng chỉ thì phải xin lại, mà Let's Encrypt giới hạn số lần xin mỗi tuần. Không dùng `docker compose config` vì lệnh này in ra bí mật.
 
 ## Khi gặp lỗi
 
 Bắt đầu bằng `./kitbase status` và `./kitbase logs --tail 100`. Nhật ký không in bí mật hay địa chỉ email của người dùng.
+
+### Mã trong tình trạng và gói dấu vết lỗi
+
+`./kitbase status` in các dòng `! <mã>: ...` khi có vấn đề; các mã đó và mã của `./kitbase report` được giải nghĩa như sau (xem thêm mục "Tình trạng và gói dấu vết lỗi"):
+
+| Mã                            | Nghĩa                                                           | Cách xử lý                                                                                                                          |
+| ----------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `status.service_down`         | Một dịch vụ không chạy (mã nêu rõ dịch vụ)                      | Chạy `./kitbase up`; xem `./kitbase logs <dịch vụ> --tail 100`; còn lỗi thì gửi file report                                         |
+| `status.database_unreadable`  | Không đọc được database                                         | Chạy `./kitbase up`, xem `./kitbase logs postgres --tail 100`; còn lỗi thì gửi file report                                          |
+| `status.https_down`           | Không đọc được chứng chỉ HTTPS trong khi Caddy đang chạy        | Xem `./kitbase logs caddy --tail 100`; kiểm tên miền và cổng 80/443                                                                 |
+| `status.cert_expiring`        | Chứng chỉ HTTPS sắp hết hạn (dưới 14 ngày)                      | Caddy tự gia hạn; kiểm tên miền và cổng 80/443; còn cảnh báo thì gửi file report                                                    |
+| `status.backup_stale`         | Chưa có bản sao lưu thành công gần đây                          | Chạy `./kitbase backup`; lỗi thì xem bảng ở mục "Sao lưu"                                                                           |
+| `status.disk_low`             | Ổ chứa thư mục sao lưu gần đầy                                  | Giải phóng chỗ hoặc đặt `KITBASE_BACKUP_DIR` sang ổ khác rồi `./kitbase up`                                                         |
+| `custom.scale`                | Một doanh nghiệp có bảng với trường tự thêm vượt mức hỗ trợ     | Dữ liệu không hỏng; lọc hoặc sắp xếp theo trường tự thêm trên bảng đó có thể chậm dần; gửi file `./kitbase report` cho nhà cung cấp |
+| `alert.<loại>`                | Cảnh báo đang mở loại `<loại>`                                  | Xem chi tiết trong `./kitbase status` và `./kitbase logs --tail 100`; còn mở thì gửi file report                                    |
+| `status.offsite_not_declared` | Chưa khai báo đã chép bản sao lưu ra khỏi máy chủ               | Chép một bản ra nơi khác, đặt `KITBASE_OFFSITE_CONFIGURED=yes` trong `kitbase.env`, chạy `./kitbase status`                         |
+| `status.drill_due`            | Chưa diễn tập khôi phục trong 35 ngày                           | Chạy `./kitbase restore --drill <file>` với một bản sao lưu                                                                         |
+| `status.render_unavailable`   | Không hiển thị được bảng tình trạng, chỉ in danh sách container | Chạy `./kitbase up`; còn lỗi thì gửi file report cho nhà cung cấp                                                                   |
+| `report.failed`               | Không tạo được gói dấu vết lỗi                                  | Kiểm chỗ trống và quyền của `/opt/kitbase/reports`, rồi chạy lại `./kitbase report`                                                 |
+| `report.filter_failed`        | Không lọc được nhật ký để đưa vào gói                           | Chạy lại `./kitbase report`; vẫn lỗi thì gửi kết quả `./kitbase status` cho nhà cung cấp                                            |
 
 ### Thiếu hoặc sai cấu hình
 
@@ -282,7 +305,7 @@ Bắt đầu bằng `./kitbase status` và `./kitbase logs --tail 100`. Nhật k
 | Máy chủ khởi động lại                                                                                         | Không cần làm gì, Kitbase tự chạy lại; kiểm bằng `./kitbase status`                                        |
 | Sửa `kitbase.env` mà không thấy đổi                                                                           | Chạy `./kitbase up` lại để dịch vụ nhận cấu hình mới                                                       |
 
-Vẫn không xử lý được: gửi cho đội hỗ trợ kết quả `./kitbase status` và 100 dòng cuối của `./kitbase logs`. **Đừng gửi file `kitbase.env`.**
+Vẫn không xử lý được: chạy `./kitbase report` rồi gửi cho đội hỗ trợ file trong `/opt/kitbase/reports` (kèm kết quả `./kitbase status`). Gói report đã lọc dữ liệu cá nhân và bí mật. **Đừng gửi file `kitbase.env`** hay log thô: log thô có thể chứa dữ liệu cá nhân.
 
 ## Sao lưu
 
@@ -522,6 +545,23 @@ Lỗi thì in `kitbase: <mã>: <lý do>`:
 | `cleanup.not_confirmed` | Không gõ đúng tên miền; không xoá gì                                                             | Chạy lại và gõ đúng tên miền trong `KITBASE_DOMAIN`                                                    |
 | `cleanup.failed`        | Database chưa chạy hoặc không đọc được danh sách (chưa xoá gì), hoặc không xoá được một phần mục | Chạy `./kitbase status` và `./kitbase logs postgres --tail 100`; sửa xong chạy lại `./kitbase cleanup` |
 | `ops.busy`              | Đang có thao tác khác chạy (sao lưu, khôi phục, nâng cấp, quay về, dọn dẹp)                      | Đợi thao tác đó xong rồi chạy lại. Lệnh trước vừa bị ngắt thì đợi khoảng một phút rồi chạy lại         |
+
+---
+
+## Tình trạng và gói dấu vết lỗi
+
+Chạy trong `/opt/kitbase`:
+
+```sh
+./kitbase status
+./kitbase report [--since <giờ>]
+```
+
+`./kitbase status` chỉ đọc và in: phiên bản đang chạy, tình trạng năm dịch vụ, hạn chứng chỉ HTTPS, lần nâng cấp gần nhất, bản sao lưu (lần thành công, lỗi, bỏ lỡ, chỗ trống, sao lưu ngoài máy, diễn tập khôi phục), cảnh báo đang mở, việc nền lỗi và database tạm còn sót. Khi có vấn đề, dòng `! <mã>: ...` nằm trên phần chi tiết; mã được giải nghĩa ở mục "Khi gặp lỗi". Lệnh vẫn trả mã thành công khi có cảnh báo. Chạy tối thiểu mỗi tuần một lần và sau mỗi lần nâng cấp.
+
+`./kitbase report [--since <giờ>]` tạo gói dấu vết lỗi trong `/opt/kitbase/reports` (tên `kitbase-report-<thời điểm UTC>.tar.gz`, quyền `600`, thư mục `700`); `--since` là số giờ nhật ký cần lấy, mặc định 24. Gói gồm `status.json`, `release.json`, `images.txt`, `database.json`, `system.txt`, `logs.jsonl`, `summary.txt`.
+
+Gói **không** gồm `kitbase.env`, khoá hay mật khẩu, tên miền, đường dẫn trên máy chủ hay dữ liệu cá nhân của khách (tên, số điện thoại, email, ghi chú, tiêu đề việc). Nhật ký chỉ giữ dòng dạng JSON với trường an toàn; log chữ thường của sao lưu và migrate bị bỏ, thông tin sao lưu nằm trong `status`. Phần nhật ký tối đa 10 MB; quá thì phần cũ nhất bị cắt và `summary.txt` ghi rõ. Lệnh chỉ đọc và **không tự gửi đi đâu**: người cài tự gửi file trong `/opt/kitbase/reports` cho đội hỗ trợ (nhà cung cấp) khi cần.
 
 ---
 

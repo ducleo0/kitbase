@@ -173,6 +173,30 @@ describe('installer configuration (kitbase.env)', () => {
     },
   );
 
+  // C14-S06 / ADR-023 §8: the installer declares off-site backups with yes/no.
+  it('accepts only yes or no for KITBASE_OFFSITE_CONFIGURED', () => {
+    for (const value of ['yes', 'no'] as const)
+      expect(
+        checkInstallerConfig({
+          ...installer,
+          KITBASE_OFFSITE_CONFIGURED: value,
+        }).KITBASE_OFFSITE_CONFIGURED,
+      ).toBe(value);
+    expect(
+      checkInstallerConfig({ ...installer, KITBASE_OFFSITE_CONFIGURED: '' })
+        .KITBASE_OFFSITE_CONFIGURED,
+    ).toBeUndefined();
+    for (const value of ['true', 'YES', 'Yes', '1', ' yes', 'maybe'])
+      expect(
+        problems(() =>
+          checkInstallerConfig({
+            ...installer,
+            KITBASE_OFFSITE_CONFIGURED: value,
+          }),
+        ),
+      ).toEqual({ KITBASE_OFFSITE_CONFIGURED: 'invalid_value' });
+  });
+
   it.each([
     'https://app.tiemlan.vn',
     'app.tiemlan.vn/',
