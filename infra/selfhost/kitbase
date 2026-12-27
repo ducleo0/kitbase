@@ -16,6 +16,7 @@
 #   ./kitbase upgrade [--dir <dir>]    upgrade an install to this release (ADR-023 §2)
 #   ./kitbase upgrade --check [--dir <dir>]   show the upgrade plan, changing nothing
 #   ./kitbase rollback [--skip-current-backup]   go back to the release before the last upgrade (ADR-023 §2)
+#   ./kitbase cleanup [--manual]    remove leftover databases and old backups (ADR-023 §2, §6)
 #
 # Run it from the install directory (for example /opt/kitbase) as a user that
 # may use Docker. It never prints kitbase.env or the container environment.
@@ -1830,8 +1831,163 @@ cmd_rollback() {
   rollback_apply
 }
 
+# --- Cleanup (ADR-023 §2, §6, §7) ------------------------------------------
+
+# Names of the .dump backups ./kitbase cleanup removes from a backups folder:
+# for pre-upgrade and pre-restore (and manual with --manual) only the two
+# newest created_at stay; scheduled copies are never touched. Files listed
+# here always match the backup name pattern, and the protected backup (the
+# one previous/upgrade.record names) is never printed.
+cleanup_backups() {
+  local dir="$1" manual="$2" protect="$3"
+  local meta name dump kind created_at current="" kept=0
+  local -a rows=()
+  for meta in "$dir"/kitbase-*.json; do
+    [[ -f "$meta" ]] || continue
+    name="${meta##*/}"
+    dump="${name%.json}.dump"
+    [[ "$dump" =~ ^kitbase-[A-Za-z0-9._+-]+\.dump$ ]] || continue
+    [[ -f "$dir/$dump" ]] || continue
+    kind="$(json_field kind "$meta" 2>/dev/null || true)"
+    created_at="$(json_field created_at "$meta" 2>/dev/null || true)"
+    [[ -n "$kind" && -n "$created_at" ]] || continue
+    case "$kind" in
+      pre-upgrade | pre-restore) ;;
+      manual) [[ "$manual" == 1 ]] || continue ;;
+      *) continue ;;
+    esac
+    rows+=("$kind"$'\t'"$created_at"$'\t'"$dump")
+  done
+  ((${#rows[@]})) || return 0
+  printf '%s\n' "${rows[@]}" |
+    sort -t $'\t' -k1,1 -k2,2r |
+    while IFS=$'\t' read -r kind created_at dump; do
+      if [[ "$kind" != "$current" ]]; then
+        current="$kind"
+        kept=0
+      fi
+      kept=$((kept + 1))
+      if ((kept > 2)) && [[ "$dump" != "$protect" ]]; then
+        printf '%s\n' "$dump"
+      fi
+    done
+}
+
+# Names of databases ./kitbase cleanup may drop: only restore leftovers.
+# kitbase itself and kitbase_pre_upgrade are never printed (the pre-upgrade
+# copy may hold the only good data after a failed automatic rollback).
+cleanup_databases() {
+  local db
+  while IFS= read -r db || [[ -n "$db" ]]; do
+    if [[ "$db" =~ ^kitbase_(failed|before_restore|drill)_[0-9]{8}_[0-9]{6}$ ||
+      "$db" == kitbase_restore ]]; then
+      printf '%s\n' "$db"
+    fi
+  done
+}
+
+CLEANUP_TMP=""
+cleanup_exit() {
+  [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
+  [[ -n "$CLEANUP_TMP" ]] && rm -rf "$CLEANUP_TMP"
+  return 0
+}
+
+# ./kitbase cleanup [--manual] (ADR-023 §2, §6, §7): after confirmation,
+# drop leftover kitbase_restore/kitbase_failed_*/kitbase_before_restore_*/
+# kitbase_drill_* databases and backups beyond the two newest per pre-* kind
+# (and manual with --manual). Never kitbase or kitbase_pre_upgrade.
+cmd_cleanup() {
+  local manual="" started_iso="" started=0 answer="" domain=""
+  local raw dbs bdir backups protect="" failed=0 removed_dbs=0 removed_backups=0
+  local db f ms
+  while (($#)); do
+    case "$1" in
+      --manual) manual=1 ;;
+      *) fail "usage: ./kitbase cleanup [--manual]" ;;
+    esac
+    shift
+  done
+  INSTALL="$HERE"
+  [[ -f "$INSTALL/kitbase.env" ]] ||
+    fail "kitbase.env not found: run ./kitbase init first"
+
+  ops_lock
+  CLEANUP_TMP="$(mktemp -d)"
+  trap cleanup_exit EXIT
+
+  compose up --detach postgres >/dev/null 2>&1 || {
+    show_logs postgres
+    fail "cleanup.failed: the database did not start; nothing was changed"
+  }
+  wait_healthy postgres
+
+  if ! raw="$(compose exec -T postgres psql -U postgres -d postgres -tAc \
+    "select datname from pg_database where datname like 'kitbase%' order by 1" \
+    </dev/null 2>"$CLEANUP_TMP/list.err")"; then
+    fail "cleanup.failed: cannot list the databases; nothing was changed"
+  fi
+  dbs="$(printf '%s\n' "$raw" | cleanup_databases)"
+  if [[ -f "$INSTALL/previous/upgrade.record" ]]; then
+    protect="$(sed -n 's/^backup=//p' "$INSTALL/previous/upgrade.record" | head -n 1)"
+  fi
+  bdir="$(backup_dir)"
+  backups="$(cleanup_backups "$bdir" "$manual" "$protect")"
+
+  if [[ -z "$dbs" && -z "$backups" ]]; then
+    say "Nothing to clean up."
+    return 0
+  fi
+
+  started_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  started=$SECONDS
+  say ""
+  say "The following leftover databases and backups will be permanently deleted:"
+  for db in $dbs; do
+    say "  database: $db"
+  done
+  for f in $backups; do
+    say "  backup:   $bdir/$f"
+  done
+  say ""
+  domain="$(env_value KITBASE_DOMAIN | tr '[:upper:]' '[:lower:]')"
+  printf 'Type the domain of this install (%s) to continue: ' "$domain"
+  read -r answer || true
+  answer="$(printf '%s' "$answer" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  printf '\n'
+  if [[ -z "$domain" || "$answer" != "$domain" ]]; then
+    fail "cleanup.not_confirmed: not confirmed, nothing was changed"
+  fi
+
+  for db in $dbs; do
+    if restore_step drop "$db" >/dev/null 2>&1; then
+      removed_dbs=$((removed_dbs + 1))
+    else
+      say "kitbase: warning: could not remove the database $db" >&2
+      failed=1
+    fi
+  done
+  for f in $backups; do
+    if rm -f -- "$bdir/$f" "$bdir/${f%.dump}.json"; then
+      removed_backups=$((removed_backups + 1))
+    else
+      say "kitbase: warning: could not remove the backup $f" >&2
+      failed=1
+    fi
+  done
+  ms=$(((SECONDS - started) * 1000))
+  ((ms >= 0)) || ms=0
+  if ((failed)); then
+    restore_step record cleanup failed cleanup.failed "$started_iso" "{}" >/dev/null 2>&1 || true
+    fail "cleanup.failed: some items could not be removed; run ./kitbase cleanup again"
+  fi
+  restore_step record cleanup ok "" "$started_iso" \
+    "{\"databases\":$removed_dbs,\"backup_files\":$removed_backups,\"duration_ms\":$ms}" || true
+  say "Removed $removed_dbs database(s) and $removed_backups backup(s)."
+}
+
 usage() {
-  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 main() {
@@ -1850,6 +2006,7 @@ main() {
     restore) require_docker && cmd_restore "$@" ;;
     upgrade) require_docker && cmd_upgrade "$@" ;;
     rollback) require_docker && cmd_rollback "$@" ;;
+    cleanup) require_docker && cmd_cleanup "$@" ;;
     -h | --help | help | '') usage ;;
     *)
       usage >&2

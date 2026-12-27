@@ -151,7 +151,9 @@ SQL
 }
 
 cmd_drop() {
-  scratch_name "$1"
+  if [[ ! "${1:-}" =~ ^kitbase_before_restore_[0-9]{8}_[0-9]{6}$ ]]; then
+    scratch_name "${1:-}"
+  fi
   sql -d postgres -v db="$1" >/dev/null 2>"$WORK/drop.err" <<'SQL' ||
 select format('drop database if exists %I with (force)', :'db') \gexec
 SQL
