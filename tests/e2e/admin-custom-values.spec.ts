@@ -260,7 +260,15 @@ test('C16-S06 AC1: every kind shows its value on the table and the record page',
   // carries the external-link icon.
   const openLink = detailValue(page, 'Trang web').locator('a.custom-open-link');
   const openDomain = fill(vi['admin.open_link'], { url: 'mocan.vn' });
-  await expect(openLink).toHaveText(openDomain);
+  // Icon only from 768px (demo C05 :916); the phone detail shows the text (:945).
+  const openText = openLink.locator('.custom-open-text');
+  if (wide(page)) {
+    const box = await openText.boundingBox();
+    expect(box?.width ?? 0).toBeLessThanOrEqual(1);
+  } else {
+    await expect(openText).toHaveText(openDomain);
+    await expect(openText).toBeVisible();
+  }
   await expect(openLink).toHaveAttribute('aria-label', openDomain);
   await expect(openLink).toHaveAttribute('href', 'https://www.mocan.vn/lan');
   await expect(openLink).toHaveAttribute('target', '_blank');
