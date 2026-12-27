@@ -9,14 +9,15 @@ run() {
 command="${1:-}"
 [ "$#" -gt 0 ] && shift
 case "$command" in
-  # migrate [migrate | bootstrap] [--database <name>]: restore and drill run
-  # them on a second database of the same server (ADR-023 §7).
+  # migrate [migrate | bootstrap | plan | list] [--database <name>]: restore
+  # and drill run them on a second database of the same server (ADR-023 §7).
+  # `list` needs no database and is read by build-release.sh (ADR-023 §1).
   migrate)
     [ "$#" -gt 0 ] || set -- migrate
     case "$1" in
-      migrate | bootstrap) run apps/api/src/migrate.ts "$@" ;;
+      migrate | bootstrap | plan | list) run apps/api/src/migrate.ts "$@" ;;
       *)
-        echo "Usage: kitbase-image migrate [migrate | bootstrap] [--database <name>]" >&2
+        echo "Usage: kitbase-image migrate [migrate | bootstrap | plan | list] [--database <name>]" >&2
         exit 64
         ;;
     esac
