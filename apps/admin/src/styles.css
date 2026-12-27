@@ -2428,3 +2428,116 @@ span.board-title {
   justify-content: flex-end;
   gap: var(--kb-space-2);
 }
+/* C16-S06 · giá trị trường tự thêm theo kiểu (flow C05 T22–T26) */
+.collection-number {
+  font-variant-numeric: tabular-nums;
+}
+.collection-row > span > .collection-number,
+.collection-page dd > .collection-number {
+  display: block;
+  text-align: right;
+}
+.custom-tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: var(--kb-space-1);
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.record-detail .custom-tags {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.custom-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--kb-space-1);
+  padding: var(--kb-space-0-5) var(--kb-space-2);
+  border-radius: var(--kb-radius-sm);
+  background: var(--kb-surface-2);
+  color: var(--kb-text);
+  font-size: var(--kb-text-sm);
+  line-height: var(--kb-leading-tight);
+  white-space: nowrap;
+}
+.custom-dot {
+  flex: none;
+  width: var(--kb-space-2);
+  height: var(--kb-space-2);
+  border-radius: var(--kb-radius-full);
+  border: 1px solid var(--kb-line-strong);
+  background: transparent;
+}
+.custom-dot[data-color='0'] {
+  background: transparent;
+  border-color: var(--kb-line-strong);
+}
+.custom-dot[data-color='1'] {
+  background: var(--kb-tag-1);
+  border-color: var(--kb-tag-1);
+}
+.custom-dot[data-color='2'] {
+  background: var(--kb-tag-2);
+  border-color: var(--kb-tag-2);
+}
+.custom-dot[data-color='3'] {
+  background: var(--kb-tag-3);
+  border-color: var(--kb-tag-3);
+}
+.custom-dot[data-color='4'] {
+  background: var(--kb-tag-4);
+  border-color: var(--kb-tag-4);
+}
+.custom-dot[data-color='5'] {
+  background: var(--kb-tag-5);
+  border-color: var(--kb-tag-5);
+}
+.custom-dot[data-color='6'] {
+  background: var(--kb-tag-6);
+  border-color: var(--kb-tag-6);
+}
+.custom-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-space-0-5);
+}
+.custom-star {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: var(--kb-line-strong);
+  stroke-width: 2;
+}
+.custom-star.full {
+  fill: var(--kb-text);
+  stroke: var(--kb-text);
+}
+.custom-link {
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.custom-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-space-1);
+  margin-left: var(--kb-space-2);
+  text-decoration: underline;
+}
+.custom-open-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+@media (min-width: 768px) {
+  .custom-open-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

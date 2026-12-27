@@ -7,6 +7,7 @@ import {
   cellRejection,
   cellText,
   cellValue,
+  customCellField,
   moveDenied,
   movesFrom,
   nextAttempt,
@@ -14,12 +15,13 @@ import {
   rowFields,
   rowMoves,
   rowQueries,
-  type CellField,
 } from './cell-edit.js';
+import { customColumn, type CustomFieldMeta } from './custom-field.js';
 import { vi } from './i18n/vi.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
-const field = (patch: Partial<CellField> & { input: string }): CellField => ({
+type FormField = NonNullable<NonNullable<View['form']>['fields']>[number];
+const field = (patch: Partial<FormField> & { input: string }): FormField => ({
   field: patch.input,
   kind: 'text',
   required: false,
@@ -451,5 +453,227 @@ describe('rowFields (K01-P6, ADR-026 §6.8 D)', () => {
     expect(editing?.availableWhen).toBeUndefined();
     expect(rowFields(editing, { state: 'locked' })?.has('title')).toBe(true);
     expect(rowFields(undefined, { state: 'open' })).toBeUndefined();
+  });
+});
+
+// C16-S06 (ADR-025 §4): custom fields edit on the cell by kind, except
+// Relation (S07) and Multi-select (its own task).
+const meta = (
+  patch: Partial<CustomFieldMeta> & { key: string; kind: string },
+): CustomFieldMeta => ({
+  id: '0198a000-0000-7000-8000-000000000000',
+  label: 'Trường',
+  pii: false,
+  position: 0,
+  sortable: false,
+  ...patch,
+});
+const customMeta = {
+  number: meta({ key: 'k', kind: 'number', label: 'Số lượng' }),
+  enum: meta({ key: 'tag', kind: 'enum', label: 'Nhãn' }),
+  rating: meta({ key: 'stars', kind: 'rating', label: 'Sao' }),
+  bool: meta({ key: 'ok', kind: 'bool', label: 'Đồng ý' }),
+  url: meta({ key: 'web', kind: 'url', label: 'Web' }),
+  relation: meta({ key: 'rel', kind: 'relation', label: 'Liên kết' }),
+  multi: meta({ key: 'many', kind: 'multi_select', label: 'Nhiều' }),
+};
+const customList: View = {
+  ...list,
+  columns: [
+    ...(list.columns ?? []),
+    customColumn(customMeta.number),
+    customColumn(customMeta.enum),
+    customColumn(customMeta.rating),
+    customColumn(customMeta.bool),
+    customColumn(customMeta.url),
+    customColumn(customMeta.relation),
+    customColumn(customMeta.multi),
+  ],
+};
+
+describe('custom field cells (C16-S06, ADR-025 §4)', () => {
+  it('binds edit forms to custom columns by kind, not relation', () => {
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    for (const key of [
+      'custom.k',
+      'custom.tag',
+      'custom.stars',
+      'custom.ok',
+      'custom.web',
+      'custom.many',
+    ])
+      expect(editing?.fields.has(key)).toBe(true);
+    expect(editing?.fields.has('custom.rel')).toBe(false);
+    expect(editing?.fields.get('custom.k')).toEqual(
+      customCellField(customMeta.number),
+    );
+    expect(editing?.fields.get('custom.k')).toMatchObject({
+      input: 'custom.k',
+      field: 'custom.k',
+      kind: 'number',
+      required: false,
+      nullable: true,
+    });
+  });
+
+  it('adds none when narrow or the form has no undo', () => {
+    expect(
+      cellEditing(customList, customList.columns ?? [], form, false),
+    ).toBeUndefined();
+    const withoutUndo = { ...form.form, idOutput: 'contactId', fields: [] };
+    delete withoutUndo.undoable;
+    expect(
+      cellEditing(
+        customList,
+        customList.columns ?? [],
+        { ...form, form: withoutUndo },
+        true,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('sends the custom object with the id and one key (AC5)', () => {
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    if (!editing) throw new Error('editing');
+    const field = editing.fields.get('custom.k');
+    if (!field) throw new Error('field');
+    expect(cellInput(editing, field, 'id-1', 12)).toEqual({
+      contactId: 'id-1',
+      custom: { k: 12 },
+    });
+  });
+
+  it('turns text into the stored value and sees unchanged values', () => {
+    const money = customCellField(
+      meta({ key: 'price', kind: 'money', label: 'Giá' }),
+    );
+    const number = customCellField(customMeta.number);
+    expect(cellText(money, 1250000)).toBe('1.250.000');
+    expect(cellValue(money, '1.250.000', null)).toEqual({ value: 1250000 });
+    expect(cellValue(number, '12', 12)).toBeUndefined();
+    expect(cellValue(number, '', 12)).toEqual({ value: null });
+    expect(cellValue(number, ' ', null)).toBeUndefined();
+  });
+
+  it('keeps multi-select values as arrays and clears to null (T22)', () => {
+    const many = customCellField(customMeta.multi);
+    expect(
+      cellValue(many, JSON.stringify(['a', 'b']), ['a', 'b']),
+    ).toBeUndefined();
+    expect(cellValue(many, ['a', 'b'], ['a', 'b'])).toBeUndefined();
+    expect(cellValue(many, ['b', 'a'], ['a', 'b'])).toEqual({
+      value: ['b', 'a'],
+    });
+    expect(cellValue(many, JSON.stringify([]), ['a', 'b'])).toEqual({
+      value: null,
+    });
+    expect(cellValue(many, '', ['a', 'b'])).toEqual({ value: null });
+    expect(cellValue(many, ['a'], null)).toEqual({ value: ['a'] });
+    expect(
+      cellValue(many, JSON.stringify(['a', 'b', 'c']), ['a', 'b']),
+    ).toEqual({ value: ['a', 'b', 'c'] });
+  });
+
+  it('sends a multi-select array in the custom object (AC5)', () => {
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    if (!editing) throw new Error('editing');
+    const field = editing.fields.get('custom.many');
+    if (!field) throw new Error('field');
+    expect(cellInput(editing, field, 'id-1', ['a', 'b'])).toEqual({
+      contactId: 'id-1',
+      custom: { many: ['a', 'b'] },
+    });
+  });
+
+  it('clears a typed custom value to null, never an empty string (ADR-025, #327)', () => {
+    const note = customCellField(
+      meta({ key: 'k', kind: 'text', label: 'Ghi chú' }),
+    );
+    expect(cellValue(note, '   ', 'abc')).toEqual({ value: null });
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    if (!editing) throw new Error('editing');
+    expect(cellInput(editing, note, 'id-1', null)).toEqual({
+      contactId: 'id-1',
+      custom: { k: null },
+    });
+  });
+
+  it('checks format locally with custom copy (AC3)', () => {
+    const number = customCellField(customMeta.number);
+    const url = customCellField(customMeta.url);
+    expect(cellCheck(number, 'abc', 'Số lượng')).toBe(
+      vi['admin.invalid_number'],
+    );
+    expect(cellCheck(url, 'ftp://x', 'Web')).toBe(vi['admin.invalid_link']);
+    expect(cellCheck(number, '', 'Số lượng')).toBeUndefined();
+  });
+
+  it('shows custom refusals at the cell, generic ones at the banner', () => {
+    const field = customCellField(customMeta.number);
+    expect(
+      cellRejection(
+        {
+          code: 'platform.custom_field.invalid_number',
+          details: { field: 'custom.k' },
+        },
+        field,
+        'Số lượng',
+        'abc',
+      ),
+    ).toEqual({ at: 'cell', text: vi['admin.invalid_number'] });
+    expect(
+      cellRejection(
+        {
+          code: 'platform.custom_field.too_large',
+          details: { field: 'custom.k' },
+        },
+        field,
+        'Số lượng',
+        '1',
+      ),
+    ).toEqual({ at: 'cell', text: vi['admin.custom_too_large'] });
+    expect(
+      cellRejection(
+        {
+          code: 'command.invalid_input',
+          details: {
+            paths: ['custom.k'],
+            fieldCodes: { 'custom.k': 'platform.custom_field.invalid_url' },
+          },
+        },
+        field,
+        'Số lượng',
+        'x',
+      ),
+    ).toEqual({ at: 'cell', text: vi['admin.invalid_link'] });
+    // A refusal about no custom value cannot sit on this cell.
+    expect(
+      cellRejection(
+        { code: 'command.invalid_input', details: { paths: ['phone'] } },
+        field,
+        'Số lượng',
+        '1',
+      ),
+    ).toEqual({ at: 'banner', text: vi['admin.save_error'] });
   });
 });

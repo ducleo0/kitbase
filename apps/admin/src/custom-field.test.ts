@@ -193,22 +193,46 @@ describe('where a refusal shows', () => {
 });
 
 describe('list columns', () => {
-  it('names the column by the owner label, read-only, under custom.<key>', () => {
-    expect(
-      customColumn({
-        id: '0198a000-0000-7000-8000-000000000001',
-        key: 'hang',
-        kind: 'enum',
-        label: 'Hạng',
-        pii: false,
-        position: 0,
-        sortable: true,
-      }),
-    ).toEqual({
+  it('names the column by the owner label, editable, under custom.<key>', () => {
+    const field = {
+      id: '0198a000-0000-7000-8000-000000000001',
+      key: 'hang',
+      kind: 'enum',
+      label: 'Hạng',
+      pii: false,
+      position: 0,
+      sortable: true,
+    };
+    expect(customColumn(field)).toEqual({
       field: 'custom.hang',
       kind: 'enum',
       label: 'Hạng',
+      custom: field,
+    });
+  });
+  it('keeps relation read-only and edits multi-select (C16-S06)', () => {
+    const base = {
+      id: '0198a000-0000-7000-8000-000000000002',
+      key: 'x',
+      label: 'X',
+      pii: false,
+      position: 0,
+      sortable: false,
+    };
+    const relation = { ...base, kind: 'relation' };
+    expect(customColumn(relation)).toEqual({
+      field: 'custom.x',
+      kind: 'relation',
+      label: 'X',
       readOnly: true,
+      custom: relation,
+    });
+    const multi = { ...base, kind: 'multi_select' };
+    expect(customColumn(multi)).toEqual({
+      field: 'custom.x',
+      kind: 'multi_select',
+      label: 'X',
+      custom: multi,
     });
   });
   it('offers modules with a titled list as Relation targets', () => {
