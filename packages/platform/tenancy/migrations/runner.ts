@@ -331,7 +331,13 @@ export async function migrateDatabase(
 }
 
 export type Plan =
-  | { ok: true; applied: number; pending: number; pendingNames: string[] }
+  | {
+      ok: true;
+      applied: number;
+      appliedNames: string[];
+      pending: number;
+      pendingNames: string[];
+    }
   | { ok: false; code: 'upgrade.data_newer' }
   | { ok: false; code: 'module.major_change_unsupported'; module: string };
 
@@ -385,6 +391,7 @@ export async function planDatabase(options: MigrationOptions): Promise<Plan> {
       return {
         ok: true,
         applied: applied.length,
+        appliedNames: applied,
         pending: pendingNames.length,
         pendingNames,
       };

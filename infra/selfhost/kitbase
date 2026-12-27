@@ -681,6 +681,40 @@ release_array_count() {
   ' "$RELEASE"
 }
 
+# Names of a top-level string array field of a JSON object on stdin, one per
+# line in their original order (ADR-023 §1, §4): release.json migrations and
+# the appliedNames field of `migrate plan`. Exits 1 if the field is not a list.
+json_array_names() {
+  awk -v key="\"$1\":" '
+    { buf = buf $0 "\n" }
+    END {
+      pos = index(buf, key)
+      if (!pos) exit 1
+      rest = substr(buf, pos + length(key))
+      sub(/^[[:space:]]+/, "", rest)
+      if (substr(rest, 1, 1) != "[") exit 1
+      rest = substr(rest, 2)
+      endpos = index(rest, "]")
+      if (!endpos) exit 1
+      body = substr(rest, 1, endpos - 1)
+      while (match(body, /"[^"]*"/)) {
+        print substr(body, RSTART + 1, RLENGTH - 2)
+        body = substr(body, RSTART + RLENGTH)
+      }
+    }
+  '
+}
+
+# True when the database's applied migration names in a `migrate plan` JSON
+# line equal the migrations list of release.json (ADR-023 §4); returns 2 when
+# either list cannot be read, which the caller treats as a mismatch.
+migration_lists_match() {
+  local plan_line="$1" release_file="$2" applied_names listed_names
+  applied_names="$(printf '%s\n' "$plan_line" | json_array_names appliedNames)" || return 2
+  listed_names="$(json_array_names migrations <"$release_file")" || return 2
+  [[ "$applied_names" == "$listed_names" ]]
+}
+
 # Free kilobytes on the filesystem holding a folder (its nearest existing
 # parent while a backup folder has not been created yet).
 free_kb_at() {
@@ -731,15 +765,23 @@ up_step_failed() {
   printf 'failed %s\n' "$1" >>"$UPGRADE_LOG"
 }
 
-# reports/ 700 and upgrade-<UTC minute>.log 600 (ADR-023 §1, §2); opens the
-# log with the two versions and the UTC start time.
+# reports/ 700 and upgrade-<UTC second>.log 600 (ADR-023 §1, §2); opens the
+# log with the two versions and the UTC start time. A second start in the
+# same second gets -2, -3, ...; an existing log is never overwritten.
 upgrade_log_open() {
   mkdir -p "$INSTALL/reports" 2>/dev/null && chmod 700 "$INSTALL/reports" 2>/dev/null ||
     fail "upgrade.log_unwritable: cannot prepare $INSTALL/reports; nothing was changed"
-  local ts
-  ts="$(date -u +%Y%m%dT%H%MZ)"
-  UPGRADE_LOG="$INSTALL/reports/upgrade-$ts.log"
-  (umask 077 && : >"$UPGRADE_LOG") || fail "upgrade.log_unwritable: cannot write $UPGRADE_LOG; nothing was changed"
+  local ts base candidate n=1
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  base="$INSTALL/reports/upgrade-$ts"
+  candidate="$base.log"
+  # noclobber: creating the log fails instead of truncating an existing one.
+  while ! (set -C; umask 077; : >"$candidate") 2>/dev/null; do
+    n=$((n + 1))
+    ((n <= 100)) || fail "upgrade.log_unwritable: cannot write a new log in $INSTALL/reports; nothing was changed"
+    candidate="$base-$n.log"
+  done
+  UPGRADE_LOG="$candidate"
   chmod 600 "$UPGRADE_LOG" 2>/dev/null || true
   {
     printf 'version_from=%s\n' "$UP_OLD"
@@ -1251,19 +1293,20 @@ cmd_upgrade() {
   local applied pending
   applied="$(printf '%s\n' "$plan_line" | sed -n 's/.*"applied":\([0-9][0-9]*\).*/\1/p')"
   pending="$(printf '%s\n' "$plan_line" | sed -n 's/.*"pending":\([0-9][0-9]*\).*/\1/p')"
-  if [[ -z "$applied" || -z "$pending" ]]; then
+  if [[ -z "$applied" || -z "$pending" ]] || ! printf '%s\n' "$plan_line" | json_array_names appliedNames >/dev/null; then
     migrate_log_errors "$UPGRADE_TMP/plan.err" >&2
     fail "upgrade.plan_failed: migrate plan returned an unexpected result; nothing was changed"
   fi
 
   # The database is trusted over release.json (ADR-023 §4): the installed
-  # release's migration list must match what the database has applied.
+  # release's migration list must match what the database has applied, by
+  # count and by name.
   at_install
   if grep -q '"migrations"[[:space:]]*:' "$RELEASE"; then
     local old_count
     old_count="$(release_array_count migrations)"
-    if [[ "$old_count" != "$applied" ]]; then
-      fail "upgrade.version_mismatch: the database has $applied applied migrations but the installed release.json lists $old_count; the database is trusted (ADR-023 §4); nothing was changed"
+    if [[ "$old_count" != "$applied" ]] || ! migration_lists_match "$plan_line" "$RELEASE"; then
+      fail "upgrade.version_mismatch: the migration list applied in the database differs from the migration list in the installed release.json (database $applied, release.json $old_count); the database is trusted (ADR-023 §4); nothing was changed"
     fi
   fi
 
