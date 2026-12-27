@@ -860,6 +860,7 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.channel.other` | Khác |
 | `orders.field.customer` | Khách |
 | `orders.walk_in` | Khách lẻ |
+| `orders.buyer.walk_in` | Khách lẻ |
 | `orders.pick_customer` | Chọn khách |
 | `orders.search_customer` | Tìm theo tên hoặc số điện thoại |
 | `orders.field.recipient` | Người nhận |
@@ -1610,3 +1611,5 @@ Chữ duyệt 25/12/2026 (quyết định trên PR #334, #335; `flows/K01.md` m�
 - C1: `admin.multi_max` (mới), xem mục C05.
 
 Khoá đổi hoặc bỏ: không bỏ khoá nào. Đổi chữ một khoá: `orders.search` thành "Tìm theo mã đơn, mã vận đơn, tên hoặc số điện thoại" (S09 ca 7 tìm theo mã vận đơn). Đã sửa cả demo `screens/K01-demo.html`.
+
+Bổ sung #245 (27/12/2026, K01-S06): thêm `orders.buyer.walk_in` ("Khách lẻ"), là alias nhãn enum của `orders.walk_in` để cột "Khách" ở danh sách đơn tra được theo dạng `<module>.<cột>.<giá trị>`, không phải chữ mới.
