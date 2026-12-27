@@ -620,6 +620,144 @@ describe('inventory stock commands', () => {
     await assertLedgerInvariant(id);
   });
 
+  it('undoes two openings in one undo batch that writes ledger rows itself (AC2)', async () => {
+    const id = await workspace();
+    const first = await createProduct(id);
+    const second = await createProduct(id);
+    const firstVariant = first.output.variantId;
+    const secondVariant = second.output.variantId;
+    const run = await applied(
+      bus.applyDirect(
+        batch(id, await actor(id), [
+          {
+            name: inventoryCommandNames.setOpeningStock,
+            input: { variantId: firstVariant, quantity: 10 },
+          },
+          {
+            name: inventoryCommandNames.setOpeningStock,
+            input: { variantId: secondVariant, quantity: 4 },
+          },
+        ]),
+      ),
+    );
+    expect(await ledger(id)).toHaveLength(2);
+    expect(await undo(id, run.runId)).toMatchObject({ status: 'applied' });
+    expect(await stockLevel(id, firstVariant)).toMatchObject({
+      on_hand: 0,
+      reserved: 0,
+      available: 0,
+    });
+    expect(await stockLevel(id, secondVariant)).toMatchObject({
+      on_hand: 0,
+      reserved: 0,
+      available: 0,
+    });
+    expect(await ledger(id)).toHaveLength(4);
+    await assertLedgerInvariant(id);
+  });
+
+  it('rejects a reversal after a later movement commits while it waits for the lock (AC9)', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const variantId = product.output.variantId;
+    const owner = await actor(id);
+    const opened = await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId,
+        quantity: 10,
+      }),
+    );
+    const firstMovementId = (opened.output as StockMovementOutput).movementId;
+    // Create the undo draft before the competing transaction starts: the
+    // draft preview runs the reversal speculatively and must not block yet.
+    const draft = await bus.undo(id, owner, opened.runId);
+    if (!('id' in draft))
+      throw new Error(`Missing undo draft: ${JSON.stringify(draft)}`);
+
+    let locked!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    let release!: () => void;
+    const canContinue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const laterMovementId = crypto.randomUUID();
+    const holder = admin.transaction().execute(async (tx) => {
+      const runId = crypto.randomUUID();
+      const itemId = crypto.randomUUID();
+      await sql`insert into platform.command_run(workspace_id,id,source,actor,idempotency_key_hash,status,started_at)
+        values (${id},${runId},'{"kind":"admin"}','{"kind":"admin"}'::jsonb,${`test-${runId}`},'applied',now())`.execute(
+        tx,
+      );
+      await sql`insert into platform.command_run_item(workspace_id,id,command_run_id,ordinal,depth,name,status)
+        values (${id},${itemId},${runId},0,0,'inventory.test','applied')`.execute(
+        tx,
+      );
+      await sql`select set_config('app.workspace_id',${id},true),
+        set_config('app.command_run_id',${runId},true),
+        set_config('app.command_run_item_id',${itemId},true)`.execute(tx);
+      await sql`set local role kitbase_app`.execute(tx);
+      await sql`select id from inventory.stock_level
+        where workspace_id=${id} and variant_id=${variantId} for update`.execute(
+        tx,
+      );
+      locked();
+      await canContinue;
+      await sql`update inventory.stock_level
+        set on_hand = on_hand + 1, updated_at = ${new Date()}
+        where workspace_id=${id} and variant_id=${variantId}`.execute(tx);
+      await sql`insert into inventory.stock_movement(
+          workspace_id, id, stock_level_id, variant_id, on_hand_delta,
+          reserved_delta, on_hand_after, reserved_after, reason, created_at
+        ) values (${id}, ${laterMovementId}, ${variantId}, ${variantId}, 1, 0, 11, 0, 'other', ${new Date()})`.execute(
+        tx,
+      );
+    });
+
+    try {
+      await lockHeld;
+      const applying = bus.applyChangeSet(id, owner, draft.id);
+      let waiting = false;
+      const deadline = Date.now() + 2000;
+      while (!waiting && Date.now() < deadline) {
+        const row = (
+          await sql<{
+            count: number;
+          }>`select count(*)::int as count from pg_stat_activity
+            where datname = current_database()
+              and wait_event_type = 'Lock'
+              and query ilike '%stock_level%'`.execute(admin)
+        ).rows[0];
+        waiting = (row?.count ?? 0) > 0;
+        if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(waiting, 'reversal did not wait for the stock lock').toBe(true);
+      release();
+      await holder;
+      expect(await applying).toMatchObject({
+        status: 'rejected',
+        code: inventoryRejections.laterMovementExists,
+      });
+    } finally {
+      release();
+      await holder.catch(() => undefined);
+    }
+
+    expect(await stockLevel(id, variantId)).toMatchObject({
+      on_hand: 11,
+      reserved: 0,
+      available: 11,
+    });
+    const rows = await ledger(id);
+    expect(rows.map((row) => row.id).sort()).toEqual(
+      [firstMovementId, laterMovementId].sort(),
+    );
+    expect(
+      rows.some((row) => row.reverses_movement_id === firstMovementId),
+    ).toBe(false);
+  });
+
   it('rejects untracked variants and keeps the stock row intact across toggles (AC3)', async () => {
     const id = await workspace();
     const product = await createProduct(id);

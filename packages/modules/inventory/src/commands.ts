@@ -240,8 +240,13 @@ export const reverseMovements = defineCommand<
         return ctx.reject(inventoryRejections.variantNotFound);
 
     // A ledger row already reversed (unique reverses_movement_id) or any later
-    // movement on the same variant blocks the reversal. Own batch rows share
-    // ctx.now() and the input ids are excluded.
+    // movement on the same variant blocks the reversal. Both checks run after
+    // the stock rows are locked and have no upper time bound: a command that
+    // started earlier but committed while this one waited for the lock still
+    // counts as a later movement. Rows written by the current transaction
+    // (other commands of the same batch, including an open ChangeSet savepoint
+    // whose xmin is a subtransaction id) are excluded by transaction id, not by
+    // timestamp; the input ids are excluded too.
     const reversed = await sql<{ id: string }>`
       select id from inventory.stock_movement
       where workspace_id = ${ctx.workspaceId}
@@ -249,7 +254,6 @@ export const reverseMovements = defineCommand<
       limit 1`.execute(ctx.db);
     if (reversed.rows.length)
       return ctx.reject(inventoryRejections.laterMovementExists);
-    const now = ctx.now();
     const later = await sql<{ origin_id: string }>`
       select o.id as origin_id
       from (values ${sql.join(
@@ -266,9 +270,10 @@ export const reverseMovements = defineCommand<
         on m.workspace_id = ${ctx.workspaceId}
        and m.variant_id = o.variant_id
        and m.created_at > o.created_at
-       and m.created_at < ${now}
        and m.id <> o.id
        and not (m.id in (${sql.join(ids)}))
+       and m.xmin <> pg_current_xact_id()::xid
+       and pg_xact_status(m.xmin::text::xid8) is distinct from 'in progress'
       limit 1`.execute(ctx.db);
     if (later.rows.length)
       return ctx.reject(inventoryRejections.laterMovementExists);
