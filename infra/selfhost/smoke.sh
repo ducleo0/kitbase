@@ -1196,6 +1196,35 @@ make_bundle "$upgrade_dir" "$new_version" "$KITBASE_VERSION"
   die "release.json of $new_version"
 pass "kitbase:$new_version tagged; bundle, release.json, archive and SHA256SUMS ready"
 
+step "C14 #350: two upgrade logs in the same second never overwrite each other"
+log_test="$work/upgrade-log-names"
+mkdir -p "$log_test/reports"
+printf 'keep\n' >"$log_test/reports/upgrade-20260101T000000Z.log"
+chmod 600 "$log_test/reports/upgrade-20260101T000000Z.log"
+log_names="$(bash -c '
+  script="$1"
+  dir="$2"
+  source "$script" help >/dev/null
+  INSTALL="$dir"
+  UP_OLD="0.0.0-smoke"
+  UP_NEW="0.0.1-smoke"
+  UP_STARTED_ISO="2026-01-01T00:00:00Z"
+  date() { printf "20260101T000000Z"; }
+  upgrade_log_open
+  printf "%s\n" "$UPGRADE_LOG"
+  upgrade_log_open
+  printf "%s\n" "$UPGRADE_LOG"
+' _ "$here/kitbase" "$log_test")"
+log_first="$(printf '%s\n' "$log_names" | sed -n 1p)"
+log_second="$(printf '%s\n' "$log_names" | sed -n 2p)"
+[[ "$log_first" == "$log_test/reports/upgrade-20260101T000000Z-2.log" ]] || die "first log name: $log_first"
+[[ "$log_second" == "$log_test/reports/upgrade-20260101T000000Z-3.log" ]] || die "second log name: $log_second"
+[[ "$(cat "$log_test/reports/upgrade-20260101T000000Z.log")" == keep ]] || die "existing log overwritten"
+grep -q '^version_from=0.0.0-smoke$' "$log_first" || die "log content: $(cat "$log_first")"
+[[ "$(mode_of "$log_first")" == 600 && "$(mode_of "$log_second")" == 600 ]] || die "log modes"
+[[ "$(mode_of "$log_test/reports")" == 700 ]] || die "reports mode"
+pass "same second -> -2 and -3 log files, existing log kept, folder 700, files 600"
+
 step "C14-S04 AC1: --check prints the plan and changes nothing"
 settled_counts >"$work/counts.up.check.before"
 backups_before_check="$(listing)"
@@ -1211,6 +1240,32 @@ diff "$work/counts.up.check.before" "$work/counts.up.check.after" || die "data c
 [[ "$(listing)" == "$backups_before_check" ]] || die "--check created backup files"
 [[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "--check changed release.json"
 pass "--check shows $KITBASE_VERSION → $new_version, same rows, no pre-upgrade file, release.json kept"
+
+step "C14 #350: differing migration names with the same count -> upgrade.version_mismatch"
+cp "$install/release.json" "$work/install-release.names.saved"
+node -e '
+const fs = require("fs");
+const installed = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const bundle = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+installed.migrations = bundle.migrations.slice();
+installed.migrations[0] = "zzz_not_the_same_migration.sql";
+fs.writeFileSync(process.argv[1], JSON.stringify(installed, null, 2) + "\n");
+' "$install/release.json" "$upgrade_dir/kitbase-$new_version/release.json"
+settled_counts >"$work/counts.up.mismatch.before"
+if up_kb --check </dev/null >"$work/up-mismatch.log" 2>&1; then
+  cp "$work/install-release.names.saved" "$install/release.json"
+  cat "$work/up-mismatch.log" >>"$work/upgrade-output.log"
+  die "upgrade accepted a migration list with different names"
+fi
+cp "$work/install-release.names.saved" "$install/release.json"
+cat "$work/up-mismatch.log" >>"$work/upgrade-output.log"
+grep -q '^kitbase: upgrade.version_mismatch: .*migration list' "$work/up-mismatch.log" ||
+  die "version_mismatch not reported: $(cat "$work/up-mismatch.log")"
+settled_counts >"$work/counts.up.mismatch.after"
+diff "$work/counts.up.mismatch.before" "$work/counts.up.mismatch.after" || die "data changed by a mismatched list"
+[[ "$(listing)" == "$backups_before_check" ]] || die "a mismatched list created backup files"
+[[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "release.json changed with a mismatched list"
+pass "same count, different names -> upgrade.version_mismatch, nothing changed"
 
 step "C14-S04 AC1: not confirmed, nothing changed"
 if printf 'wrong.example.test\n' | up_kb >"$work/up-decline.log" 2>&1; then

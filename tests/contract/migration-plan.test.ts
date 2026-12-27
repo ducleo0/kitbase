@@ -197,6 +197,7 @@ describe('plan and release listing', () => {
     expect(plan).toEqual({
       ok: true,
       applied: names.length,
+      appliedNames: names,
       pending: 0,
       pendingNames: [],
     });
@@ -213,6 +214,7 @@ describe('plan and release listing', () => {
     expect(plan).toEqual({
       ok: true,
       applied: 0,
+      appliedNames: [],
       pending: names.length,
       pendingNames: names,
     });
@@ -349,6 +351,7 @@ describe('migration CLI', () => {
       expect(JSON.parse(okLines[0] ?? '')).toEqual({
         ok: true,
         applied: names.length,
+        appliedNames: names,
         pending: 0,
         pendingNames: [],
       });
