@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+} from '@playwright/test';
+import { vi } from '../../apps/admin/src/i18n/vi.js';
 
 export const origin = `http://127.0.0.1:${process.env.E2E_ADMIN_PORT ?? '5174'}`;
 export const mailpit =
@@ -127,6 +133,69 @@ export async function loginByUI(page: Page, email: string) {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   );
   return { ...message, session };
+}
+
+export async function command(
+  page: Page,
+  base: string,
+  name: string,
+  input: object,
+) {
+  const response = await page.request.post(`${base}/commands`, {
+    headers: jsonHeaders,
+    data: { idempotencyKey: crypto.randomUUID(), commands: [{ name, input }] },
+  });
+  expect(response.ok(), name).toBe(true);
+  const body = (await response.json()) as {
+    status: string;
+    code?: string;
+    runId?: string;
+    outputs?: Record<string, unknown>[];
+  };
+  expect(body.status, `${name}: ${body.code ?? ''}`).toBe('applied');
+  return { runId: body.runId ?? '', outputs: body.outputs ?? [] };
+}
+
+/** A real staff member: invitation e-mail, sign-in by code, accept. */
+export async function joinStaff(owner: Page, browser: Browser, base: string) {
+  const email = `nhan-vien-${crypto.randomUUID()}@example.test`;
+  await command(owner, base, 'identity.invite_member', {
+    email,
+    role: 'staff',
+  });
+  let link = '';
+  await expect
+    .poll(async () => {
+      const search = await owner.request.get(`${mailpit}/api/v1/search`, {
+        params: { query: `to:${email}` },
+      });
+      const found = (await search.json()) as { messages: { ID: string }[] };
+      if (!found.messages[0]) return false;
+      const message = (await (
+        await owner.request.get(
+          `${mailpit}/api/v1/message/${found.messages[0].ID}`,
+        )
+      ).json()) as { Text: string };
+      link = /http[^\s]+\/invite\/[^\s]+/.exec(message.Text)?.[0] ?? '';
+      return !!link;
+    })
+    .toBe(true);
+  const viewport = owner.viewportSize();
+  const context = await browser.newContext(viewport ? { viewport } : {});
+  const staff = await context.newPage();
+  await staff.goto(link);
+  await staff
+    .getByRole('button', { name: vi['auth.login.submit'], exact: true })
+    .click();
+  const message = await loginEmail(staff.request, email, 2);
+  await staff
+    .getByRole('textbox', { name: vi['auth.code.label'], exact: true })
+    .fill(message.code);
+  await staff
+    .getByRole('button', { name: vi['auth.code.submit'], exact: true })
+    .click();
+  await expect(staff).toHaveURL(/\/w\//);
+  return { staff, context };
 }
 
 export async function expectNoOverflow(page: Page) {

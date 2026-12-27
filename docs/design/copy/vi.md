@@ -422,6 +422,7 @@ Màn Ứng dụng (C06-S08). `workspace.home.empty_body_apps` và `workspace.hom
 | `permissions.platform.manage_modules` | Cài và tắt ứng dụng |
 | `kits.starter.name` | Khởi đầu |
 | `kits.starter.summary` | Ghi lại khách, đối tác và việc cần làm. Hợp với mọi ngành. |
+| `kits.starter.error.has_kit` | Doanh nghiệp đã cài một bộ ứng dụng nên chưa cài thêm bộ Khởi đầu được. Mỗi doanh nghiệp hiện dùng một bộ. |
 | `contacts.module.label` | Liên hệ |
 | `contacts.module.summary` | Danh bạ chung của doanh nghiệp: tên, số điện thoại, email, ghi chú. |
 | `tasks.module.label` | Công việc |

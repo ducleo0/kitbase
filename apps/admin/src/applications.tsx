@@ -64,7 +64,10 @@ export function ApplicationsPage({
   const previewKey = useRef<string | undefined>(undefined);
   const title = useRef<HTMLHeadingElement>(null);
   const base = `/api/w/${workspaceId}`;
-  const kits = data?.kits ?? [];
+  // #324: the starter kit leads the catalog; others keep the API order.
+  const kits = [...(data?.kits ?? [])].sort(
+    (a, b) => Number(b.id === 'starter') - Number(a.id === 'starter'),
+  );
   const activeId = (draft && draftKitId(draft)) ?? selected;
   const kit = kits.find((k) => k.id === activeId);
   const installedKit = kits.find((k) => k.installed);
