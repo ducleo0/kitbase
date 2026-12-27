@@ -32,6 +32,8 @@ case "$command" in
   mail-test) run packages/platform/mail/mail-test-cli.ts "$@" ;;
   # Filtered log lines for the diagnostics report (C14-S06, ADR-023 §8)
   report-filter) run packages/platform/ops/report-filter-cli.ts "$@" ;;
+  # Rendered status summary from raw facts (C14-S06, ADR-023 §8)
+  status-render) run packages/platform/ops/status-cli.ts "$@" ;;
   *)
     echo "Usage: kitbase-image migrate | api | workers | check-config | jobs | mail-test" >&2
     exit 64
