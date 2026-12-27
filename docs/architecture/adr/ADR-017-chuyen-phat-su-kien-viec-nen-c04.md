@@ -229,6 +229,7 @@ Người dùng chốt Q1–Q3 của brief C04 ngày **30/10/2026**, đúng theo 
   |---|---|---|
   | `platform.cleanup` | Hằng ngày 20:00 UTC (03:00 giờ Việt Nam) | Xoá `outbox_event` đã chuyển > 90 ngày; `processed_event`, `idempotency_key` > 30 ngày; `job_failure` và `ops_alert` đã giải quyết > 90 ngày. Việc pg-boss: xong giữ 7 ngày, lỗi giữ 30 ngày bằng cơ chế dọn của pg-boss |
   | `platform.outbox_lag` | Mỗi phút; chạy thêm một lần lúc khởi động | Sự kiện chưa chuyển cũ nhất chờ > 60 giây → mở `ops_alert` `outbox.lag` và log; còn mở thì nhắc lại **mỗi 60 phút**; dưới ngưỡng thì đóng và log một lần (S05-3) |
+  | `platform.custom_scale` (thêm 27/12/2026, ADR-021 làm rõ #327) | Hằng ngày 20:30 UTC (03:30 giờ Việt Nam) | Bảng có `custom` có workspace vượt 200.000 dòng → mở `ops_alert` `custom.scale:<module>.<bảng>`; hết vượt thì đóng. Cách đếm (lọc bằng `reltuples`, đếm có chặn trên qua RLS từng workspace) ở đầu ADR-021 |
 
   - Mỗi khung giờ chạy đúng một lần dù nhiều tiến trình (cơ chế lịch của pg-boss). Lỗi thử lại theo bộ `internal`.
   - Không chạy bù khung giờ đã lỡ: hai việc trên xét theo tuổi dữ liệu, lần kế tiếp tự làm phần còn thiếu (S05-5 "nhiều nhất một lần" được thoả với 0 lần).
