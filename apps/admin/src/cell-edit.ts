@@ -7,10 +7,35 @@ import {
   parseWholeNumber,
 } from '../../../packages/ui/src/whole-number.js';
 import { vi } from './i18n/vi.js';
+import type { CustomFieldMeta } from './custom-field.js';
+import {
+  customEditText,
+  customRejection,
+  parseCustom,
+  sameCustomValue,
+} from './custom-values.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
-export type CellField = NonNullable<View['form']>['fields'][number];
-type Column = NonNullable<View['columns']>[number];
+type FormField = NonNullable<View['form']>['fields'][number];
+export type CellField = Omit<FormField, 'kind'> & {
+  kind: FormField['kind'] | 'number' | 'url' | 'rating' | 'multi_select';
+  custom?: CustomFieldMeta;
+};
+type Column = NonNullable<View['columns']>[number] & {
+  custom?: CustomFieldMeta;
+};
+
+/** C16-S06: a custom field bound to its own cell (ADR-025 §4). */
+export function customCellField(meta: CustomFieldMeta): CellField {
+  return {
+    input: 'custom.' + meta.key,
+    field: 'custom.' + meta.key,
+    kind: meta.kind as CellField['kind'],
+    required: false,
+    nullable: true,
+    custom: meta,
+  };
+}
 
 /** Grid, panel and full page edit on cells from this width (ADR-024 §1.1). */
 export const WIDE_MEDIA = '(min-width: 768px)';
@@ -75,6 +100,13 @@ export function cellEditing(
     const field = form.fields.find((item) => item.field === column.field);
     if (field && isAdminFieldKind(field.kind)) fields.set(column.field, field);
   }
+  // C16-S06 (ADR-025 §4): custom fields edit by kind too, except Relation
+  // (S07), which stays read-only here.
+  for (const column of columns) {
+    if (!column.custom || column.readOnly) continue;
+    if (column.custom.kind === 'relation') continue;
+    fields.set(column.field, customCellField(column.custom));
+  }
   return {
     command: editForm.command,
     idInput: form.idInput,
@@ -90,6 +122,7 @@ const VN_OFFSET = 7 * 60 * 60 * 1000;
 
 /** The text an editor starts from, as the form shows it. */
 export function cellText(field: CellField, value: unknown): string {
+  if (field.custom) return customEditText(field.custom, value);
   if (numeric(field) && typeof value === 'number')
     return formatWholeNumber(value);
   if (field.kind === 'bool' && typeof value === 'boolean') return String(value);
@@ -125,6 +158,11 @@ export function cellCheck(
   text: string,
   label: string,
 ): string | undefined {
+  // A custom field may always be left blank (ADR-025 §2).
+  if (field.custom) {
+    const parsed = parseCustom(field.custom, text);
+    return parsed.ok ? undefined : parsed.message;
+  }
   if (field.kind === 'bool') return undefined;
   const value = text.trim();
   if (!value)
@@ -146,14 +184,54 @@ export function cellCheck(
 }
 
 /**
+ * C16-S06 T04: a Multi-select value travels as JSON text (the same shape the
+ * form keeps) or directly as an array; an empty selection means `null`.
+ */
+function multiList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const list = value.filter((item): item is string => typeof item === 'string');
+  return list.length ? list : null;
+}
+function multiText(text: string | readonly string[]): string[] {
+  if (typeof text !== 'string') return [...text];
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The value to send, or `undefined` when nothing changed (no request, T7).
  * Blank follows ADR-019 §3: null when nullable, otherwise the empty string.
  */
 export function cellValue(
   field: CellField,
-  text: string,
+  text: string | readonly string[],
   current: unknown,
 ): { value: unknown } | undefined {
+  if (field.custom) {
+    if (field.custom.kind === 'multi_select') {
+      const list = multiText(text);
+      const next = list.length ? list : null;
+      return sameCustomValue(next, multiList(current))
+        ? undefined
+        : { value: next };
+    }
+    if (typeof text !== 'string') return undefined;
+    const parsed = parseCustom(field.custom, text);
+    // A format error is caught by cellCheck before sending; keep the text.
+    if (!parsed.ok) return { value: text };
+    return sameCustomValue(parsed.value, current)
+      ? undefined
+      : { value: parsed.value };
+  }
+  if (typeof text !== 'string') return undefined;
   const before = cellText(field, current);
   if (numeric(field)) {
     const left = parseWholeNumber(text, { money: field.kind === 'money' });
@@ -174,10 +252,16 @@ export const cellInput = (
   field: CellField,
   id: string,
   value: unknown,
-): Record<string, unknown> => ({
-  [editing.idInput]: id,
-  [field.input]: value,
-});
+): Record<string, unknown> =>
+  field.custom
+    ? {
+        [editing.idInput]: id,
+        custom: { [field.custom.key]: value },
+      }
+    : {
+        [editing.idInput]: id,
+        [field.input]: value,
+      };
 
 export interface Attempt {
   payload: string;
@@ -237,6 +321,23 @@ export function cellRejection(
   const known = rejectionText(
     result.code === 'command.invalid_input' ? undefined : result.code,
   );
+  if (field.custom) {
+    // C16-S06: a refusal about any custom value belongs to this cell.
+    const customPath = `custom.${field.custom.key}`;
+    const aboutCustom = (path: string) =>
+      path === 'custom' || path.startsWith('custom.');
+    const mineCustom =
+      (details?.field !== undefined && aboutCustom(details.field)) ||
+      (details?.paths ?? []).some(aboutCustom) ||
+      details?.fieldCodes?.[customPath] !== undefined;
+    if (mineCustom) {
+      const sentence =
+        customRejection(result.code) ??
+        customRejection(details?.fieldCodes?.[customPath]);
+      if (sentence) return { at: 'cell', text: sentence };
+    }
+    return { at: 'banner', text: known ?? vi['admin.save_error'] };
+  }
   const mine =
     details?.field === field.input ||
     (details?.paths ?? []).some((path) => path.split('.')[0] === field.input) ||

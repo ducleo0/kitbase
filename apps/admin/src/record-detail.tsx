@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button, Menu } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { AdminValue, adminLabel, formatAdminValue } from './collection-list.js';
+import {
+  customColumn,
+  permissionManageFields,
+  type CustomFieldMeta,
+} from './custom-field.js';
+import { CustomValue } from './custom-value.js';
+import { flattenCustom } from './custom-values.js';
 import {
   arrangeActions,
   availableFor,
@@ -27,6 +34,8 @@ const applied = z.object({ status: z.literal('applied'), runId: z.string() });
 const rejected = z.object({ status: z.literal('rejected'), code: z.string() });
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
+type SchemaColumn = NonNullable<View['columns']>[number];
+type Column = SchemaColumn & { label?: string; custom?: CustomFieldMeta };
 const rows = z.object({
   items: z.array(z.record(z.string(), z.unknown())),
   nextCursor: z.string().nullable(),
@@ -101,6 +110,36 @@ export function RecordDetail({
   const [running, setRunning] = useState<DetailAction>();
   const [refused, setRefused] = useState<string[]>();
   const runLock = useRef(false);
+  const customFields = useMemo(
+    () =>
+      schema?.modules.flatMap(
+        (module) => module.customFields?.[view.entity] ?? [],
+      ) ?? [],
+    [schema, view.entity],
+  );
+  const hasCustom = customFields.length > 0;
+  // C16-S06 T04: "Tạo lựa chọn" is for the owner (permissionManageFields).
+  const [canManageFields, setCanManageFields] = useState(false);
+  useEffect(() => {
+    if (!hasCustom) return;
+    let alive = true;
+    void request(`/api/w/${workspaceId}/me`)
+      .then((value) => {
+        const parsed = z
+          .object({ permissions: z.array(z.string()) })
+          .safeParse(value);
+        if (alive && parsed.success)
+          setCanManageFields(
+            parsed.data.permissions.includes(permissionManageFields),
+          );
+      })
+      .catch(() => {
+        // The create item stays hidden; editing still works.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceId, hasCustom]);
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -117,7 +156,13 @@ export function RecordDetail({
             queries: [
               {
                 name: view.query,
-                input: { ids: [id], include: { refs: true } },
+                input: {
+                  ids: [id],
+                  include: {
+                    refs: true,
+                    ...(hasCustom ? { custom: true } : {}),
+                  },
+                },
               },
               ...(view.related ?? []).map((block) => ({
                 name: block.query,
@@ -141,7 +186,9 @@ export function RecordDetail({
         }
         throw new Error('detail.failed');
       }
-      setRecord(first.data.items[0]);
+      setRecord(
+        first.data.items[0] ? flattenCustom(first.data.items[0]) : undefined,
+      );
       setRelated(
         result.results
           .slice(1)
@@ -157,7 +204,7 @@ export function RecordDetail({
     return () => {
       controller.abort();
     };
-  }, [workspaceId, id, view, revision]);
+  }, [workspaceId, id, view, revision, hasCustom]);
   async function more(index: number) {
     const block = view.related?.[index];
     const current = related[index];
@@ -208,8 +255,13 @@ export function RecordDetail({
       setNotice(vi['admin.load_error']);
     }
   }
-  const columns = view.columns ?? [];
+  const columns: Column[] = [
+    ...(view.columns ?? []),
+    ...customFields.map(customColumn),
+  ];
   const title = columns.find((column) => column.field === view.titleField);
+  const columnLabel = (column: Column) =>
+    column.label ?? adminLabel(column.labelKey);
   const wide = useWide();
   const editing = schema
     ? cellEditing(view, columns, editView, wide)
@@ -231,14 +283,20 @@ export function RecordDetail({
             queries: [
               {
                 name: view.query,
-                input: { ids: [id], include: { refs: true } },
+                input: {
+                  ids: [id],
+                  include: {
+                    refs: true,
+                    ...(hasCustom ? { custom: true } : {}),
+                  },
+                },
               },
             ],
           }),
         }),
       ).results[0];
       const item = result?.ok ? result.data.items[0] : undefined;
-      if (item) fresh = item;
+      if (item) fresh = flattenCustom(item);
     } catch {
       // Keep the saved value on screen; opening the page again reads it.
     }
@@ -533,6 +591,14 @@ export function RecordDetail({
               // ADR-026 §6.8 D: outside `availableWhen` the values are read-only.
               const field = rowFields(editing, record)?.get(column.field);
               const show = (row: Record<string, unknown>) => {
+                if (column.custom)
+                  return (
+                    <CustomValue
+                      panel
+                      meta={column.custom}
+                      value={row[column.field]}
+                    />
+                  );
                 const shown = formatAdminValue(column, row);
                 return (column.kind === 'ref' || column.kind === 'member') &&
                   shown !== vi['admin.no_access'] &&
@@ -552,7 +618,7 @@ export function RecordDetail({
               };
               return (
                 <div key={column.field}>
-                  <dt>{adminLabel(column.labelKey)}</dt>
+                  <dt>{columnLabel(column)}</dt>
                   <dd>
                     {field && editing && schema ? (
                       <>
@@ -563,8 +629,9 @@ export function RecordDetail({
                           editing={editing}
                           field={field}
                           row={record}
-                          label={adminLabel(column.labelKey)}
+                          label={columnLabel(column)}
                           text={text}
+                          canCreate={canManageFields}
                           render={show}
                           onSaved={async (runId, shown) => {
                             setProblem(undefined);
@@ -572,7 +639,7 @@ export function RecordDetail({
                             setToast({
                               runId,
                               text: fill(vi['admin.cell_saved'], {
-                                field: adminLabel(column.labelKey),
+                                field: columnLabel(column),
                                 name: titleOf(shown),
                               }),
                               name: titleOf(shown),
@@ -604,14 +671,22 @@ export function RecordDetail({
                       >
                         {chip}
                       </a>
-                    ) : (column.kind === 'ref' || column.kind === 'member') &&
+                    ) : !column.custom &&
+                      (column.kind === 'ref' || column.kind === 'member') &&
                       text !== vi['admin.no_access'] &&
                       text !== '—' ? (
                       chip
+                    ) : column.custom ? (
+                      <CustomValue
+                        panel
+                        meta={column.custom}
+                        value={record[column.field]}
+                      />
                     ) : (
                       <AdminValue column={column} row={record} />
                     )}
-                    {(column.kind === 'phone' || column.kind === 'email') &&
+                    {!column.custom &&
+                      (column.kind === 'phone' || column.kind === 'email') &&
                       typeof value === 'string' &&
                       value && (
                         <div className="record-actions">

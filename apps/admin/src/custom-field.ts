@@ -22,12 +22,16 @@ export const permissionManageFields = 'platform.manage_custom_fields';
 /** Column name prefix of a custom field in list rows and `filter` (ADR-021 §5). */
 export const customFieldPath = (key: string) => `custom.${key}`;
 
-/** A list column made from a custom field; `label` is the owner's own text. */
+/**
+ * A list column made from a custom field; `label` is the owner's own text.
+ * C16-S06 (ADR-025 §4): editable on the cell by kind, except Relation (S07).
+ */
 export const customColumn = (field: CustomFieldMeta) => ({
   field: customFieldPath(field.key),
   kind: field.kind,
   label: field.label,
-  readOnly: true as const,
+  ...(field.kind === 'relation' ? { readOnly: true as const } : {}),
+  custom: field,
 });
 
 /** T20: this order, English names (copy `admin.kind.*`). */
