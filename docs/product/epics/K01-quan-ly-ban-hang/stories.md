@@ -4,6 +4,7 @@
 > **23 story:** 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 5 story lõi theo [ADR-026](../../../architecture/adr/ADR-026-chung-tu-ban-hang-ton-kho.md): P1–P4 (§11, `size:core`, thêm 24/12/2026 sau khi ADR-026 duyệt, Q1–Q4 theo đề xuất) và P6 (`size:core`, thêm 25/12/2026).
 > **Issue (24/12/2026):** S01 #240, S02 #241, S03 #242, S04 #243, S05 #244, S06 #245, S07 #246, S08 #247, S09 #248, S10 #249, S11 #250, S12 #251, S13 #252, S14 #253, S15 #254, S16 #255, S17 #256, S18 #257. Cổng: ADR-026 #274 (Tech Lead), UX luồng K01 #275, khoá chữ #276. Mọi story `status:draft` tới khi cổng và story đứng trước xong. Story lõi (24/12/2026): P1 #280, P2 #281 (`status:ready`), P3 #282, P4 #283 (`status:draft`, chờ UX #275).
 > **25/12/2026 (sau soát trước S04–S10):** sửa theo quyết định người dùng gộp 4 nhóm A–D ([comment trên PR #334](https://github.com/ducleo0/kitbase/pull/334)), nguồn chi tiết là comment Tech Lead/UX trên #243–#249 và `flows/K01.md` mục "Soát trước S04 đến S10" (B1–B10). Đổi: thêm story lõi **K01-P6** #336 (trước S06, `status:draft` chờ hợp đồng ADR-026 §6.8 ở PR #338); S04 dòng tồn tạo ở biến động đầu tiên (ca 1, 4, 6, thêm ca 11), sửa ca 2, 3, 5 (sổ ở trang chi tiết Kho); S05 tách Kiểm kho và Cộng hoặc trừ; lời từ chối dùng câu không chỗ trống (S04 ca 6, S08–S10 ca 2); S06 tạo cột trạng thái thanh toán; S08 ca 7 và hai form Huỷ; **S10 làm trước S09**. P5 (#316) là việc lõi theo #310, chỉ ghi ở issue.
+> **27/12/2026 (soát sẵn sàng sau khi S04 merge, PR #349):** S05 và S06 chuyển `status:ready`. Làm rõ, không đổi phạm vi: S05 ca 1 bỏ chữ lặp "lý do kiểm kho", ghi danh sách lý do của hai thao tác; S06 ca 9 ghi cột khách hiện gì trước S07.
 > Tên bảng, trường, trạng thái theo mục "Module và bảng" của brief. "Quyền xem đơn", "quyền sửa giá"... là khoá quyền module theo ADR-015; tên khoá do Dev đặt. "Cổng N" là mục N trong "Cổng kỹ thuật" của brief, đã chốt ở ADR-026 (duyệt 24/12/2026).
 
 ## Thứ tự và đợt
@@ -310,9 +311,11 @@ Issue #336. Thêm 25/12/2026 theo quyết định người dùng (nhóm C, [comm
 
 Hai thao tác riêng trên trang tồn của biến thể trong Kho (quyết định 25/12/2026, `flows/K01.md` B6): **Kiểm kho** (đặt theo số đếm) là thao tác chính, **Cộng hoặc trừ** (nhập số thay đổi) là thao tác phụ. Không có một hộp đổi qua lại giữa hai cách.
 
+Lý do chọn được (bắt buộc chọn, theo demo đã duyệt #275): Kiểm kho có Kiểm kho, Hàng mất, Hàng hỏng, Tặng/dùng nội bộ, Khác; Cộng hoặc trừ có các lý do đó trừ Kiểm kho.
+
 **Tiêu chí chấp nhận**
 
-1. Given biến thể tồn thực 10, When Chủ dùng Kiểm kho đặt số thực tế 9, lý do Hàng mất, Then tồn thực 9, sổ có dòng −1 lý do "Hàng mất", lý do kiểm kho và ghi chú.
+1. Given biến thể tồn thực 10, When Chủ dùng Kiểm kho đặt số thực tế 9, lý do Hàng mất, Then tồn thực 9, sổ có dòng −1 lý do "Hàng mất" và ghi chú (nếu nhập).
 2. Given Cộng hoặc trừ, When Chủ ghi −2 lý do Hàng hỏng, Then tồn thực giảm 2; ghi +1 lý do Khác kèm ghi chú bắt buộc, Then tăng 1.
 3. Given số thực tế bằng tồn thực lúc áp dụng, When lưu Kiểm kho, Then lệnh từ chối báo không có chênh lệch (`inventory.adjust.no_diff`); không có dòng sổ, không có dòng nhật ký hay mục hoàn tác mới.
 4. Given đặt số thực tế nhỏ hơn số đang giữ (ví dụ đang giữ 3, đặt 2), When lưu, Then được phép, có thể bán thành âm, và kết quả lệnh báo có thể bán đã âm (kiểm ở kết quả lệnh; toast có số chưa làm, như S08 ca 7).
@@ -342,7 +345,7 @@ Hai thao tác riêng trên trang tồn của biến thể trong Kho (quyết đ�
 6. Given hai người tạo đơn cùng lúc, When cả hai áp dụng, Then hai mã đơn khác nhau, không trùng (ADR-026 cổng 3).
 7. Given đơn Mới, When xem tồn kho, Then không đổi (giữ hàng ở S08).
 8. Given lần tạo đơn, When hoàn tác và đơn chưa bị đổi tiếp, Then đơn không còn (mã đơn bị bỏ qua, không dùng lại); đã đổi tiếp thì từ chối vì xung đột.
-9. Given danh sách đơn, When xem, Then có mã đơn, khách hoặc người nhận, tổng tiền, trạng thái đơn, trạng thái thanh toán, thời điểm đặt; tìm theo mã đơn được; mới nhất trước.
+9. Given danh sách đơn, When xem, Then có mã đơn, khách hoặc người nhận, tổng tiền, trạng thái đơn, trạng thái thanh toán, thời điểm đặt; tìm theo mã đơn được; mới nhất trước. Trước S07 đơn chưa có khách và người nhận nên cột đó hiện "Khách lẻ" (`orders.walk_in`).
 10. Given trên 360px, When tạo đơn 3 dòng bằng chọn hàng theo tên hoặc SKU, Then làm được mà không phải xoay ngang hay phóng to (đo tay trong buổi test trên máy, mục tiêu 2 phút cùng S07; QA không kết luận ca này bằng test tự động, PR ghi rõ).
 11. Given đơn vừa tạo, When xem danh sách đơn và lọc theo trạng thái thanh toán, Then đơn có trạng thái thanh toán Chưa thanh toán và lọc ra đúng. Cột trạng thái thanh toán của đơn có từ story này (chỉ đọc trên form, không sửa tay); S10 chỉ cập nhật giá trị, không đổi nghĩa cột.
 12. Given chọn hàng khi tạo đơn (picker K01-P6, truy vấn chọn của Đơn hàng, không trả giá vốn), When tìm, Then mỗi biến thể hiện tên, SKU, giá bán, số có thể bán kèm nhãn Sắp hết/Hết hàng; biến thể không theo dõi tồn không có số; biến thể ngừng bán (theo sản phẩm hoặc biến thể) không hiện; biến thể theo dõi tồn chưa có biến động hiện có thể bán 0 (S04 ca 11); chọn lại món đã có trên đơn thì số lượng dòng đó tăng 1.
