@@ -1,5 +1,9 @@
 # SDK
 
+## K01-S06 · icon Đơn hàng
+
+- `moduleIconNames` thêm `receipt` (ADR-026 §8, KI8): minor, manifest cũ không đổi.
+
 ## K01-S04 · metadata trường mở rộng
 
 - `workspaceSchemaOutput`: `modules[].extends` (ADR-009 §6, ADR-005 C3, tuỳ chọn, minor): theo entity đích, mỗi phần mở rộng có `namespace`, `table`, `fields: [{ field, kind, labelKey?, enumValues? }]`. Chỉ có khi actor có quyền đọc của module mở rộng; vào `schemaHash`; module không khai `extends` giữ nguyên metadata.
