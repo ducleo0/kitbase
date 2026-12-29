@@ -16,8 +16,41 @@ const prefsSchema = z.object({
 export type GridPrefs = z.infer<typeof prefsSchema>;
 export const emptyPrefs = (): GridPrefs => ({ widths: {}, order: [] });
 
-export const prefsKey = (email: string, workspaceId: string, entity: string) =>
-  `kitbase.grid/${encodeURIComponent(email)}/${workspaceId}/${entity}`;
+export const prefsKey = (
+  accountId: string,
+  workspaceId: string,
+  entity: string,
+) => `kitbase.grid/${encodeURIComponent(accountId)}/${workspaceId}/${entity}`;
+const prefsPrefix = (owner: string) =>
+  `kitbase.grid/${encodeURIComponent(owner)}/`;
+
+/**
+ * C05-309: preferences used to be keyed by email. Move every key of that
+ * person to the account id; an existing id key wins, and the email key is
+ * removed so no PII stays in localStorage.
+ */
+export function migrateLegacyPrefs(accountId: string, legacyOwner: string) {
+  if (!accountId || !legacyOwner || accountId === legacyOwner) return;
+  try {
+    const storage = window.localStorage;
+    const legacy = prefsPrefix(legacyOwner);
+    const oldKeys: string[] = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (key?.startsWith(legacy)) oldKeys.push(key);
+    }
+    for (const oldKey of oldKeys) {
+      const newKey = `kitbase.grid/${encodeURIComponent(accountId)}/${oldKey.slice(legacy.length)}`;
+      if (storage.getItem(newKey) === null) {
+        const raw = storage.getItem(oldKey);
+        if (raw !== null) storage.setItem(newKey, raw);
+      }
+      storage.removeItem(oldKey);
+    }
+  } catch {
+    // Storage blocked or full: the grid still works for this visit.
+  }
+}
 
 export function parsePrefs(raw: string | null): GridPrefs {
   if (!raw) return emptyPrefs();

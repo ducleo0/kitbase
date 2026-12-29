@@ -188,6 +188,8 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
   it('AC1/2/4/6 creates only valid normalized workspaces, owner membership and no installed modules', async () => {
     expect((await call('/api/me', 2)).status).toBe(200);
     expect(await (await call('/api/me', 2)).json()).toMatchObject({
+      accountId: sessionAt(2).actor.accountId,
+      email: sessionAt(2).actor.email,
       workspaces: [],
       lastWorkspaceId: null,
     });
@@ -259,9 +261,12 @@ describe('C01-S03 real Postgres + session + CommandBus', () => {
       ).status,
     ).toBe(409);
     const overview = (await (await call('/api/me')).json()) as {
+      accountId: string;
       workspaces: { id: string; role: string }[];
       lastWorkspaceId: string;
     };
+    expect(overview.accountId).toBe(sessionAt(0).actor.accountId);
+    expect(overview.accountId).not.toBe(sessionAt(1).actor.accountId);
     expect(overview.workspaces).toHaveLength(2);
     expect(
       overview.workspaces.every((workspace) => workspace.role === 'owner'),

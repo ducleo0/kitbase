@@ -346,6 +346,49 @@ test('C05-309: total count reads as "Tất cả, N bản ghi"', async ({ page })
   );
 });
 
+test('C05-309: phone cards keep the default columns when desktop hid one', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Bảng lưới chỉ từ 768px');
+  const workspaceId = await setup(page);
+  await page.goto(`/w/${workspaceId}/collections/contacts.contact`);
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  await page
+    .getByRole('button', { name: vi['admin.columns'], exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: vi['admin.columns_title'] });
+  await dialog
+    .getByRole('checkbox', { name: new RegExp(vi['contacts.field.phone']) })
+    .uncheck();
+  await dialog
+    .getByRole('button', { name: vi['common.close'], exact: true })
+    .click();
+  await expect
+    .poll(async () => (await heads(page)).map((text) => text.trim()))
+    .toEqual([vi['contacts.field.name'], vi['contacts.field.email']]);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  const card = page.locator('.collection-row').first();
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('0901234567');
+  await expect(card).not.toContainText('Ghi chú ẩn');
+  const hidden = await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('kitbase.grid/'))
+      .flatMap((key) => {
+        const raw = localStorage.getItem(key);
+        const parsed = raw ? (JSON.parse(raw) as { hidden?: string[] }) : {};
+        return parsed.hidden ?? [];
+      }),
+  );
+  expect(hidden).toContain('phone');
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect
+    .poll(async () => (await heads(page)).map((text) => text.trim()))
+    .toEqual([vi['contacts.field.name'], vi['contacts.field.email']]);
+});
+
 test('C05-309: pointer resize saves, clamps to min and cancels cleanly', async ({
   page,
 }) => {

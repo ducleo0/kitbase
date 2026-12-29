@@ -1311,7 +1311,8 @@ export function WorkspaceApp({
                             icon={module?.icon}
                             key={`${context.workspace.id}/${entity}/${String(detailRevision)}`}
                             workspaceId={context.workspace.id}
-                            owner={overview?.email ?? ''}
+                            owner={overview?.accountId ?? overview?.email ?? ''}
+                            legacyOwner={overview?.email}
                             extraColumns={detail?.columns}
                             view={view}
                             memories={listMemories.current}

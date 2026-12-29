@@ -35,6 +35,7 @@ import {
   emptyPrefs,
   loadPrefs,
   maxColumnWidth,
+  migrateLegacyPrefs,
   minColumnWidth,
   moveField,
   prefsKey,
@@ -369,6 +370,7 @@ export interface RowAction {
 export function CollectionList({
   workspaceId,
   owner,
+  legacyOwner,
   extraColumns,
   view,
   memories,
@@ -387,6 +389,8 @@ export function CollectionList({
   workspaceId: string;
   /** Person key for the browser-only column settings (ADR-024 §4). */
   owner: string;
+  /** C05-309: old email key, moved to `owner` on first load. */
+  legacyOwner?: string | undefined;
   /** Detail-view columns; those missing from the list start hidden (T17). */
   extraColumns?: Column[] | undefined;
   view: View;
@@ -446,7 +450,10 @@ export function CollectionList({
   );
   const [viewMenu, setViewMenu] = useState(false);
   const storageKey = prefsKey(owner, workspaceId, view.entity);
-  const [prefs, setPrefs] = useState<GridPrefs>(() => loadPrefs(storageKey));
+  const [prefs, setPrefs] = useState<GridPrefs>(() => {
+    if (legacyOwner) migrateLegacyPrefs(owner, legacyOwner);
+    return loadPrefs(storageKey);
+  });
   const [columnMenu, setColumnMenu] = useState(false);
   const [columnBox, setColumnBox] = useState<CSSProperties>();
   const columnButton = useRef<HTMLButtonElement>(null);
@@ -509,16 +516,20 @@ export function CollectionList({
       target.focus();
     }
   }, [customFields]);
+  const wide = useWide();
+  // C05-309: phone cards use the default hidden columns, never the desktop choice.
+  const columnPrefs: GridPrefs = wide
+    ? prefs
+    : { widths: prefs.widths, order: prefs.order };
   const resolved = resolveColumns<Column>(
     [...(view.columns ?? []), ...customFields.map(customColumn)],
     extraColumns ?? [],
     view.titleField,
-    prefs,
+    columnPrefs,
   );
   const columns = resolved.visible;
   const title = resolved.all[0];
   // C05-S18 (T6–T8): cells that edit, rows that left the conditions.
-  const wide = useWide();
   const editing = schema
     ? cellEditing(view, resolved.all, editForm, wide)
     : undefined;
