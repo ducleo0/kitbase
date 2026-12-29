@@ -553,7 +553,7 @@ initial?: {
 - **Cột tính ra** (tổng tiền, có thể bán, còn nợ, trạng thái thanh toán) là **cột lưu thật**, khai `derived` (mục 3.1): cột sinh của Postgres khi chỉ dựa vào cùng dòng, hoặc do lệnh duy trì khi dựa vào dòng khác. Vì là cột thật nên lọc, sắp, bộ lọc có tên dùng như cột thường; không thêm biểu thức tính lúc đọc.
 - Điều kiện so hai cột hoặc so với cấu hình (sắp hết, chưa thu đủ, thu thừa) được lưu sẵn thành cột `enum`/`bool` `derived`, để bộ lọc có tên vẫn chỉ so cột với hằng (ADR-019 §1 giữ nguyên).
 - **Nguồn cho `form.prefill` (làm rõ #310).** Số điền sẵn của hộp lệnh lấy từ cột lưu thật như trên, do module khai và duy trì. Cột "số còn phải thu" của Đơn hàng (= tổng tiền − đã thu, `money`, `derived`, lệnh của `orders` duy trì) thuộc story đơn hàng: S07 (tổng tiền) và S10 (đã thu, trạng thái thanh toán, ca "Chưa thu đủ"); tên cột đặt ở story đó. "Còn nợ" của phiếu nhập thuộc S15. Lõi (K01-P5) không thêm cột hay phép tính nào.
-- **Thứ tự cột "số còn phải thu" (làm rõ 25/12/2026).** Giao đi (S09) dùng `prefill` tiền thu hộ ← số còn phải thu, nên cột này phải có trước khi S09 code. Đề xuất cho PM: S06 tạo cột `payment_status` (mặc định Chưa thanh toán, vì S06 ca 1 và ca 9 đã cần); S10 thêm `paid_amount` và cột còn phải thu (`derived`; công thức đầy đủ gồm trả hàng, huỷ, thu thừa ở §13.2, chốt 29/12/2026, thay cho `total − paid`); S10 làm **trước** S09 (hai story cùng sửa module `orders` nên vốn phải nối tiếp). Nếu PM giữ S09 trước S10 thì S09 tạo hai cột đó với `paid_amount = 0`, S10 duy trì.
+- **Thứ tự cột "số còn phải thu" (làm rõ 25/12/2026).** Giao đi (S09) dùng `prefill` tiền thu hộ ← số còn phải thu, nên cột này phải có trước khi S09 code. Đề xuất cho PM: S06 tạo cột `payment` (mặc định Chưa thanh toán, vì S06 ca 1 và ca 9 đã cần); S10 thêm `paid_amount` và cột còn phải thu (`derived`; công thức đầy đủ gồm trả hàng, huỷ, thu thừa ở §13.2, chốt 29/12/2026, thay cho `total − paid`); S10 làm **trước** S09 (hai story cùng sửa module `orders` nên vốn phải nối tiếp). Nếu PM giữ S09 trước S10 thì S09 tạo hai cột đó với `paid_amount = 0`, S10 duy trì.
 - **Tra cứu chứng từ dưới RLS (làm rõ 25/12/2026, cùng nguyên nhân làm rõ GIN ở ADR-021).** Dưới vai `kitbase_app`, điều kiện `LIKE` của tìm `q` và `@>` không được đưa vào index; phép `=` trên `text`, `uuid` thì có (hàm `LEAKPROOF`). Bảng đơn của shop vài trăm đơn mỗi ngày vượt 50.000 dòng/workspace (fixture ADR-009) trong khoảng nửa năm tới một năm. Vì vậy: tra theo **mã chứng từ** và **mã vận đơn** phải có đường lọc `eq` trên cột có index btree `(workspace_id, <cột>)` (mã chứng từ đã unique); `q` chỉ là đường phụ cho tên, SĐT. Story có `q` trên chứng từ (S06 ca 9, S09 ca 7) đo p95 bằng câu SQL thật của bộ chạy dưới `kitbase_app` ở 200.000 đơn/workspace, ghi số vào PR; vượt mục tiêu ADR-009 §8 thì báo Tech Lead trước khi merge. Không dùng index trigram để biện minh hiệu năng (không dùng được dưới RLS).
 - `address`, `json` vẫn bị từ chối.
 
@@ -683,7 +683,7 @@ Mục 12 đã chốt `paid_amount = Σ order_payment`, và §1 chốt dòng hoà
 | `returned_amount` | `least(total, greatest(V, R − O))` ở đơn Hoàn thành, 0 ở trạng thái khác; V, R, O ở dưới. Mặc định 0, **tạo sẵn ở S10** để công thức không phải viết lại ở S12 |
 | `refunded_amount` | Tổng tiền đã hoàn = Σ phần âm của `order_payment`, ghi số dương |
 | Phải trả thật `net` (không cần lưu) | 0 khi đơn Đã huỷ; còn lại `total − returned_amount` |
-| Còn phải thu | `greatest(0, net − paid_amount)`; riêng khi `payment_status = refunded` thì 0 |
+| Còn phải thu | `greatest(0, net − paid_amount)`; riêng khi `payment = refunded` thì 0 |
 | Thu thừa (cột của S10 ca 4) | `greatest(0, paid_amount − net)` |
 | `settlement` (`enum`) | `owing` khi còn phải thu > 0; `refund_due` khi thu thừa > 0 **và** đơn Hoàn thành hoặc Đã huỷ; còn lại `settled` |
 
@@ -691,7 +691,7 @@ Mục 12 đã chốt `paid_amount = Σ order_payment`, và §1 chốt dòng hoà
 - `settlement` cần có vì `availableWhen` và bộ lọc có tên chỉ so một cột với hằng: Thu tiền hiện khi `owing`, Hoàn tiền khi `refund_due`, "Chưa thu đủ" là `owing`.
 - Đơn Mới, Đã xác nhận, Đang giao, Hoàn về có thu thừa: Thu thừa vẫn hiện số, nhưng `settlement = settled` nên không có nút Hoàn tiền rồi bị từ chối. **Chưa cho hoàn sớm** vì đơn còn sửa được: hoàn 80.000 ₫ xong rồi thêm hàng thì khách lại nợ, và phần đã hoàn bị hiểu nhầm là giảm giá khi trả hàng. Cần trả tiền ngay thì hoàn tác lần thu rồi ghi lại đúng số.
 
-**`payment_status`**, xét từ trên xuống: `refunded` khi đã thu = 0, từng hoàn tiền, **và** đơn Đã huỷ, hoặc đã trả hết mọi dòng, hoặc không còn phải thu; `unpaid` khi đã thu = 0; `paid` khi đã thu ≥ `total − returned_amount`; còn lại `partial`. Đơn Đã huỷ vì vậy giữ trạng thái đúng số đã thu trước khi huỷ, không tự thành "Đã thanh toán".
+**`payment`** (trạng thái thanh toán của đơn, tên cột theo S06, nhãn `orders.payment.*`), xét từ trên xuống: `refunded` khi đã thu = 0, từng hoàn tiền, **và** đơn Đã huỷ, hoặc đã trả hết mọi dòng, hoặc không còn phải thu; `unpaid` khi đã thu = 0; `paid` khi đã thu ≥ `total − returned_amount`; còn lại `partial`. Đơn Đã huỷ vì vậy giữ trạng thái đúng số đã thu trước khi huỷ, không tự thành "Đã thanh toán".
 
 **`returned_amount` (chốt 29/12/2026).** Ba số, đều tính trên cả đơn:
 
@@ -707,7 +707,7 @@ Hai cách đã xét và bỏ: lấy số lớn hơn theo **từng phiếu** (đ�
 
 **Kiểm bằng ví dụ** (nghìn đồng). Trừ khi ghi khác: 2 × 150, không giảm giá, phí giao 20, tổng 320.
 
-| Trường hợp | Đã thu | `returned_amount` | Còn phải thu | Thu thừa | `payment_status` | `settlement` |
+| Trường hợp | Đã thu | `returned_amount` | Còn phải thu | Thu thừa | `payment` | `settlement` |
 |---|---|---|---|---|---|---|
 | Thu đủ, trả 1, hoàn 0 | 320 | 150 | 0 | 150 | `paid` | `refund_due` |
 | Thu đủ, trả 1, hoàn 100 | 220 | 150 | 0 | 50 | `paid` | `refund_due` |

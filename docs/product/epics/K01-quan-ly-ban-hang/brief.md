@@ -181,7 +181,7 @@ Giảm giá từng dòng (`price_promotion`) không có ở bản đầu: giảm
 | Mã phiếu | `text` | Tự tăng, tiền tố "TH" |
 | Đơn gốc | `ref` → `sales_order` | Đơn Hoàn thành |
 | Dòng trả | bảng `return_line`: dòng đơn gốc, số lượng trả, nhập lại kho (có/không) | Số lượng ≤ đã mua − đã trả trước đó |
-| Tiền hoàn khách | `money` | Mặc định = tổng đơn giá × số lượng trả; sửa được, không vượt số đã thu |
+| Tiền hoàn khách | `money` | Mặc định = giá trị hàng trả đã trừ phần giảm giá (ADR-026 §13.2), không quá số đã thu; sửa được, không vượt số đã thu |
 | Lý do | `enum` + `text` | Lỗi hàng · Sai mẫu, size · Khách đổi ý · Khác |
 
 Đổi hàng = phiếu trả + đơn mới; không có luồng đổi riêng (N73).
@@ -365,7 +365,7 @@ Shop "Tiệm Lan" bán áo. Chị Lan (Chủ), bạn Hoa (Nhân viên). Dữ li�
 
 ## Bàn giao
 
-- **22 story** trong [stories.md](stories.md): 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 4 story lõi P1–P4 (`size:core`, ADR-026 §11). S18 giữ (Q5 = b).
+- **25 story** trong [stories.md](stories.md): 18 story nghiệp vụ (16 `size:core`, 2 `size:routine`: S05, S13) và 7 story lõi P1–P4, P6–P8 (`size:core`, ADR-026 §11). S18 giữ (Q5 = b).
 - Cần: ADR-026 (Tech Lead), UX luồng K01, UX-lite khoá chữ.
 - Issue: tạo 24/12/2026 (danh sách ở đầu `stories.md`). Story `status:draft` tới khi ADR-026, UX luồng K01 và khoá chữ tương ứng xong.
 
