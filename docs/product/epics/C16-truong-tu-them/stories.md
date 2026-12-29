@@ -204,7 +204,7 @@ Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/
 
 **Agent:** không thêm.
 **Ngoài phạm vi:** lọc theo khoảng ngày (K01-P8, chỉ cho cột module khai).
-**Chờ chốt trước khi `status:ready`:** thiết kế đã duyệt (T3, T29) có một nút **Lọc** mở danh sách trường, nhưng danh sách hiện nay (C05-S07, K01-P1) vẫn xếp mỗi bộ lọc của module thành một nút rời, chưa có nút **Lọc**. (a) Đề xuất: S08 làm nút **Lọc** theo T3 cho cả bộ lọc của module và trường tự thêm, bỏ hàng nút rời; chia hai PR (khung Lọc và chip, rồi trường tự thêm). (b) Nút **Lọc** chỉ chứa trường tự thêm, giữ hàng nút rời: ít việc hơn, nhưng một màn có hai cách lọc và lệch thiết kế đã duyệt.
+**Đã chốt 29/12/2026** ([quyết định trên #272](https://github.com/ducleo0/kitbase/issues/272)): theo thiết kế đã duyệt T3, T29, S08 làm **một nút Lọc** cho cả bộ lọc của module và trường tự thêm, bỏ hàng nút rời của C05-S07, K01-P1. Chia hai PR: khung Lọc và chip, rồi trường tự thêm. K01-P8 thêm khoảng ngày vào cùng nút này.
 **Phụ thuộc:** S06, S07 (ô chọn Relation), C05-S16; flow C05 T3, T29, T30. Làm trước K01-P8. **Size:** routine.
 
 ---
