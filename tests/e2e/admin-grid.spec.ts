@@ -3,6 +3,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
 import {
+  maxColumnWidth,
+  minColumnWidth,
+} from '../../apps/admin/src/grid-prefs.js';
+import {
   expectNoOverflow,
   jsonHeaders,
   loginByUI,
@@ -222,4 +226,188 @@ test('C05-S15 AC3, AC5: view bar, URL carries view and sort but not the search',
       .getByRole('button', { name: new RegExp(vi['tasks.due.overdue']) }),
   ).toBeVisible();
   await expectNoOverflow(other);
+});
+
+test('C05-309: Cột is a non-modal popover anchored under its button', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Bảng lưới chỉ từ 768px');
+  const workspaceId = await setup(page);
+  await page.goto(`/w/${workspaceId}/collections/contacts.contact`);
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  const trigger = page.getByRole('button', {
+    name: vi['admin.columns'],
+    exact: true,
+  });
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const popover = page.getByRole('dialog', {
+    name: vi['admin.columns_title'],
+  });
+  await expect(popover).toBeVisible();
+  await expect(page.locator('dialog:modal')).toHaveCount(0);
+  await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
+  await expect(popover).not.toHaveAttribute('aria-modal', 'true');
+  await expect
+    .poll(() => popover.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  const triggerBox = await trigger.boundingBox();
+  const popBox = await popover.boundingBox();
+  expect(triggerBox).not.toBeNull();
+  expect(popBox).not.toBeNull();
+  if (!triggerBox || !popBox) return;
+  expect(popBox.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
+  expect(popBox.y - (triggerBox.y + triggerBox.height)).toBeLessThanOrEqual(12);
+  expect(Math.abs(popBox.x - triggerBox.x)).toBeLessThanOrEqual(16);
+  const viewport = page.viewportSize() ?? { width: 1280, height: 800 };
+  expect(popBox.x).toBeGreaterThanOrEqual(0);
+  expect(popBox.x + popBox.width).toBeLessThanOrEqual(viewport.width);
+  expect(popBox.y + popBox.height).toBeLessThanOrEqual(viewport.height);
+
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+  await trigger.click();
+  await expect(popover).toBeVisible();
+  await page.locator('.collection-page h1').click();
+  await expect(popover).toHaveCount(0);
+
+  await trigger.click();
+  await expect(popover).toBeVisible();
+  await trigger.click();
+  await expect(popover).toHaveCount(0);
+
+  await trigger.click();
+  await expect(popover).toBeVisible();
+  await popover
+    .getByRole('button', { name: vi['common.close'], exact: true })
+    .click();
+  await expect(popover).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(popover).toBeVisible();
+  await popover
+    .getByRole('button', { name: vi['common.close'], exact: true })
+    .focus();
+  await page.keyboard.press('Tab');
+  await expect(popover).toHaveCount(0);
+  await expectNoOverflow(page);
+});
+
+test('C05-309: total count reads as "Tất cả, N bản ghi"', async ({ page }) => {
+  test.skip(!wide(page), 'Bảng lưới chỉ từ 768px');
+  const workspaceId = await setup(page);
+  await page.goto(`/w/${workspaceId}/collections/contacts.contact`);
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  const bar = page.getByRole('group', { name: vi['admin.views'] });
+  const plain = bar.locator('.collection-view-text');
+  await expect(plain.locator('.collection-count')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  const spoken = await plain.evaluate((el) => {
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => {
+      node.remove();
+    });
+    return clone.textContent.replace(/\s+/g, ' ').trim();
+  });
+  expect(spoken).toBe(
+    `${vi['admin.all']}, ${vi['admin.count'].replace('{count}', '1')}`,
+  );
+
+  await page.goto(`/w/${workspaceId}/collections/tasks.task`);
+  const allButton = bar.getByRole('button', {
+    name: new RegExp(`^${vi['admin.all']}, `),
+  });
+  await expect(allButton).toHaveAccessibleName(
+    new RegExp(`^${vi['admin.all']}, \\d+ bản ghi$`),
+  );
+  await expect(allButton.locator('.collection-count')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+  await allButton.click();
+  await page
+    .getByRole('menu', { name: vi['admin.views'] })
+    .getByRole('menuitemradio', { name: vi['tasks.due.overdue'] })
+    .click();
+  await expect.poll(() => page.url()).toContain('view=overdue');
+  const overdueButton = bar.getByRole('button', {
+    name: new RegExp(`^${vi['tasks.due.overdue']}, `),
+  });
+  await expect(overdueButton).toHaveAccessibleName(
+    new RegExp(`^${vi['tasks.due.overdue']}, \\d+ bản ghi$`),
+  );
+});
+
+test('C05-309: pointer resize saves, clamps to min and cancels cleanly', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Bảng lưới chỉ từ 768px');
+  const workspaceId = await setup(page);
+  await page.goto(`/w/${workspaceId}/collections/contacts.contact`);
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  const phone = () =>
+    page.getByRole('separator', {
+      name: vi['admin.resize_column'].replace(
+        '{field}',
+        vi['contacts.field.phone'],
+      ),
+    });
+  const gridCols = () =>
+    page
+      .locator('.collection-grid')
+      .evaluate((el) =>
+        (el as HTMLElement).style.getPropertyValue('--grid-cols'),
+      );
+  const drag = async (dx: number, end: 'up' | 'cancel' = 'up') => {
+    const box = await phone().boundingBox();
+    if (!box) throw new Error('missing resize handle');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 5 });
+    if (end === 'cancel') {
+      await phone().dispatchEvent('pointercancel', {
+        pointerId: 1,
+        bubbles: true,
+      });
+    }
+    await page.mouse.up();
+  };
+  await expect(phone()).toHaveAttribute(
+    'aria-valuemin',
+    String(minColumnWidth),
+  );
+  await expect(phone()).toHaveAttribute(
+    'aria-valuemax',
+    String(maxColumnWidth),
+  );
+  const before = Number(await phone().getAttribute('aria-valuenow'));
+  await drag(60);
+  await expect(phone()).toHaveAttribute('aria-valuenow', String(before + 60));
+  await page.reload();
+  await expect(phone()).toHaveAttribute('aria-valuenow', String(before + 60));
+
+  await drag(40, 'cancel');
+  expect(await gridCols()).toContain(`${String(before + 60)}px`);
+  expect(await gridCols()).not.toContain(`${String(before + 100)}px`);
+  await expect(phone()).toHaveAttribute('aria-valuenow', String(before + 60));
+  await page.reload();
+  await expect(phone()).toHaveAttribute('aria-valuenow', String(before + 60));
+
+  await drag(20);
+  await expect(phone()).toHaveAttribute('aria-valuenow', String(before + 80));
+  await drag(-500);
+  await expect(phone()).toHaveAttribute(
+    'aria-valuenow',
+    String(minColumnWidth),
+  );
 });

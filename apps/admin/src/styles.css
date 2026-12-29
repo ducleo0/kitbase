@@ -1185,6 +1185,27 @@ h1 {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.column-popover {
+  position: fixed;
+  z-index: var(--kb-z-popover);
+  width: var(--kb-w-panel);
+  max-width: calc(100vw - var(--kb-space-4));
+  padding: var(--kb-space-4);
+  overflow: auto;
+  background: var(--kb-surface-overlay);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-md);
+  box-shadow: var(--kb-shadow-pop);
+}
+.column-popover-title {
+  margin: 0 0 var(--kb-space-2);
+  font-size: var(--kb-text-md);
+  font-weight: var(--kb-weight-semibold);
+}
+.column-popover p {
+  margin: var(--kb-space-2) 0;
+  color: var(--kb-text-muted);
+}
 .column-menu {
   list-style: none;
   margin: 0 0 var(--kb-space-3);
