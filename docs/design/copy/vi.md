@@ -812,7 +812,7 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `sales.overview.period.month` | Tháng này |
 | `sales.overview.sales` | Bán hàng |
 | `sales.overview.revenue` | Doanh thu |
-| `sales.overview.revenue_hint` | Tổng tiền đơn hoàn thành, đã trừ tiền hoàn khách. |
+| `sales.overview.revenue_hint` | Tổng tiền đơn hoàn thành, đã trừ giá trị hàng trả. |
 | `sales.overview.orders_done` | Đơn hoàn thành |
 | `sales.overview.collected` | Tiền đã thu |
 | `sales.overview.todo` | Cần xử lý |
@@ -1232,6 +1232,20 @@ Lõi P1 đến P4 (`admin.*`, chữ chung cho module khác dùng lại, không n
 | `admin.line_remove` | Bỏ dòng {n} |
 | `admin.line_remove_named` | Bỏ {name} |
 | `admin.lines_empty` | Chưa có dòng nào. |
+| `admin.range` | Khoảng thời gian |
+| `admin.range_today` | Hôm nay |
+| `admin.range_week` | 7 ngày |
+| `admin.range_month` | Tháng này |
+| `admin.range_custom` | Chọn khoảng ngày |
+| `admin.range_from` | Từ ngày |
+| `admin.range_to` | Đến ngày |
+| `admin.range_value` | {from} đến {to} |
+| `admin.range_since` | Từ {from} |
+| `admin.range_until` | Đến {to} |
+| `admin.range_invalid` | Từ ngày phải trước hoặc bằng Đến ngày. |
+| `admin.figures_as_of` | Số liệu lúc {time} ngày {date} |
+| `admin.figures_error` | Chưa tải được số liệu. Kiểm tra kết nối rồi thử lại. |
+| `admin.figure_open` | Mở danh sách {name}: {value} |
 | `admin.quote_loading` | Đang tính lại tiền… |
 | `admin.quote_error` | Chưa tính được tiền. Kiểm tra kết nối. Khi bạn lưu, tiền sẽ được tính lại. |
 | `admin.action_conflict` | Chưa làm được vì {name} đã chuyển sang {status}. Tải lại trang rồi thử lại. |
@@ -1491,6 +1505,17 @@ Bổ sung khi soát trước K01-S11 đến S18 (`flows/K01.md` mục "Soát tr�
 | `orders.method.cash` | Tiền mặt |
 | `orders.method.bank` | Chuyển khoản |
 | `orders.error.order_not_found` | Không tìm thấy đơn. Tải lại danh sách rồi thử lại. |
+| `orders.field.settlement` | Tình trạng thu tiền |
+| `orders.settlement.owing` | Chưa thu đủ |
+| `orders.settlement.refund_due` | Cần hoàn tiền |
+| `orders.settlement.settled` | Đã đủ |
+| `orders.field.returned` | Giá trị hàng trả |
+| `orders.error.transfer_over` | Số tiền chuyển khoản không được lớn hơn tổng tiền. |
+| `orders.error.refund_over_due` | Chỉ hoàn được phần thu thừa của đơn. Xem Thu thừa ở khối Tiền. |
+| `orders.error.nothing_to_refund` | Đơn không có tiền thu thừa để hoàn. Khách trả hàng thì dùng Trả hàng. |
+| `orders.error.later_return_exists` | Chưa hoàn tác được vì đơn đã có phiếu trả hoặc lần hoàn tiền sau phiếu này. Hoàn tác lần mới nhất trước. |
+| `orders.error.payment_refunded` | Chưa hoàn tác được vì tiền của lần thu này đã hoàn cho khách. Hoàn tác lần hoàn tiền trước. |
+| `permissions.orders.view_revenue` | Xem doanh thu và tiền đã thu |
 | `orders.return.code` | Mã phiếu trả |
 | `orders.return.order` | Đơn gốc |
 | `orders.return.returned_at` | Thời điểm trả |
@@ -1540,12 +1565,12 @@ Bổ sung khi soát trước K01-S11 đến S18 (`flows/K01.md` mục "Soát tr�
 | `cashbook.error.entry_not_found` | Không tìm thấy khoản thu chi. Tải lại danh sách rồi thử lại. |
 | `cashbook.error.nothing_to_update` | Chọn ít nhất một thông tin cần cập nhật. |
 | `cashbook.error.note_too_long` | Ghi chú không được quá 5.000 ký tự. |
-| `cashbook.error.date_range` | Từ ngày phải trước hoặc bằng Đến ngày. |
 
 - Lời từ chối tra theo module của mã (`purchasing.qty` ra `purchasing.error.qty`), nên Nhập hàng và Thu chi có câu riêng dù cùng chữ với `orders.error.*`, `contacts.error.*`. Bốn dòng "Số điện thoại hoặc email sai", "Số lượng không hợp lệ", "Số tiền không hợp lệ", "Ngày ở tương lai" ở bảng "Dùng khoá có sẵn" chỉ còn đúng cho Đơn hàng (và Liên hệ).
 - Giả định: giới hạn địa chỉ 500, ghi chú 5.000 ký tự của nhà cung cấp, phiếu nhập, thu chi lấy theo Đơn hàng và Liên hệ; tiêu chí chưa ghi số.
 - Bỏ chỗ trống theo quyết định B2 (25/12/2026): `orders.error.return_qty`, `orders.error.refund_over`, `purchasing.error.pay_over`, `purchasing.error.prepay_over`, `purchasing.error.not_draft`, `purchasing.error.undo_conflict`, `purchasing.cancel.body`.
 - Admin tự sinh không dùng, giữ cho agent và demo: `orders.return.done` (`{code}` của form cha là mã đơn, không phải mã phiếu trả), `orders.return.refund_hint`, `orders.return.submit`, `orders.pay.short`, `orders.submit_counter`, `orders.done.change`, `purchasing.done.pay`, `purchasing.pay.submit`, `purchasing.pay.hint`, `purchasing.done.receive_body`, `purchasing.done.receive_paid`, `purchasing.cancel.blocked`, `purchasing.cancel.negative`, `cashbook.done`, `cashbook.save`, `cashbook.edit_title`, `cashbook.linked_note`, `cashbook.open_ref`, `cashbook.error.linked`.
+- Khoá chung cho hợp đồng ADR-026 §9 (K01-P8, S18): `admin.range*` cho lọc theo ngày và bộ chọn kỳ, `admin.figure*` cho dải số và Trang chính. `sales.overview.period.*`, `sales.overview.as_of`, `load_error`, `open`, `cashbook.field.from`, `cashbook.field.to`, `cashbook.period.custom` cùng chữ, chỉ còn cho demo. Thu thừa dùng `orders.field.overpaid`, khai số dư đầu dùng `cashbook.opening.*`, tiêu đề Trang chính dùng `nav.home`: đã có, không thêm.
 - #298: `admin.line_add` thay `admin.create` ở nút thêm dòng khi form không có ô chọn hàng; `admin.line_remove` là nhãn trình đọc của nút bỏ dòng, thay cặp `admin.remove_choice` + `admin.line_title`; dòng đã có tên món thì dùng `admin.line_remove_named`; `admin.lines_empty` là câu của bảng chưa có dòng. `admin.lines_min` chỉ còn là câu lỗi khi lưu. Bốn khoá cũ vẫn giữ vì chỗ khác đang dùng.
 
 Dùng khoá có sẵn, không thêm khoá mới (cùng chữ, một nơi giữ):
