@@ -24,6 +24,7 @@ Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nh�
 16. [Quay về bản trước khi nâng cấp](#quay-về-bản-trước-khi-nâng-cấp)
 17. [Dọn bản cũ](#dọn-bản-cũ)
 18. [Tình trạng và gói dấu vết lỗi](#tình-trạng-và-gói-dấu-vết-lỗi)
+19. [Phụ lục: biên bản diễn tập vận hành](#phụ-lục-biên-bản-diễn-tập-vận-hành)
 
 ## 1. Máy chủ tối thiểu
 
@@ -261,25 +262,103 @@ Biên bản này chứa thông tin của bản cài, giữ riêng, không dán v
 
 Bắt đầu bằng `./kitbase status` và `./kitbase logs --tail 100`. Nhật ký không in bí mật hay địa chỉ email của người dùng.
 
+### Chủ báo không vào được, và bốn lỗi thường gặp khác
+
+Mọi lệnh dưới đây chạy trong `/opt/kitbase`.
+
+#### Chủ báo không đăng nhập được
+
+Làm theo thứ tự, mục tiêu trong 5 phút biết phần nào hỏng.
+
+1. Hỏi Chủ thấy gì: trang không mở; mở được nhưng không nhận mã; hay báo lỗi gì. Tự mở `https://<tên miền>` bằng điện thoại dùng 4G/5G.
+2. Chạy `./kitbase status`, đọc phần `WARNINGS`.
+3. Chạy `./kitbase report` để gom dấu vết **trước khi sửa gì**; file nằm trong `/opt/kitbase/reports`.
+4. Tra bảng "Status báo → Phần hỏng → Làm gì" dưới đây.
+5. Vẫn không được: gửi file report cho đội hỗ trợ.
+
+**Status báo → Phần hỏng → Làm gì**
+
+| Status báo                                        | Phần hỏng               | Làm gì                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status.service_down` kèm tên dịch vụ             | Dịch vụ đó              | Chạy `./kitbase up`, rồi `./kitbase logs <dịch vụ> --tail 100`. Tên dịch vụ lệnh in ra: `web and API (api)`, `background jobs (workers)`, `database (postgres)`, `HTTPS (caddy)`, `backup service (backup)`; tham số `<dịch vụ>` là `api`, `workers`, `postgres`, `caddy` hoặc `backup` |
+| `status.database_unreadable`                      | Database                | Chạy `./kitbase up`, `./kitbase logs postgres --tail 100`                                                                                                                                                                                                                               |
+| `status.https_down` hoặc `status.cert_expiring`   | HTTPS                   | Xem mục "Chứng chỉ HTTPS sắp hết hạn" bên dưới                                                                                                                                                                                                                                          |
+| `No warnings.` nhưng không mở được trang          | Tên miền hoặc cổng mạng | Xem mục "Tên miền chưa trỏ đúng", "Cổng mạng bị chặn"                                                                                                                                                                                                                                   |
+| `No warnings.`, trang mở được nhưng không nhận mã | Email                   | Chạy `./kitbase mail-test <email của Chủ>`, xem mục "Email không gửi được"                                                                                                                                                                                                              |
+| Màn báo "Bản cài này chỉ dành cho người được mời" | Chủ gõ sai email        | Dùng đúng email đã đăng ký                                                                                                                                                                                                                                                              |
+| Báo thử lại sau                                   | Nhiều người cùng thử    | Chờ rồi thử lại; xem mục "Nhiều người cùng bị báo thử lại sau dù mỗi người chỉ thử ít lần"                                                                                                                                                                                              |
+
+#### Sao lưu thất bại vì ổ đầy
+
+**Dấu hiệu:** `./kitbase backup` in `backup: backup.disk_low: ...`; `./kitbase status` có `! status.disk_low` và/hoặc `! status.backup_stale`; dòng `Last failed:` kèm `(code backup.disk_low)`. Không bản cũ nào bị xoá khi sao lưu lỗi.
+
+**Cách sửa:**
+
+1. Chạy `df -h` xem ổ nào đầy.
+2. Chép bản sao lưu ra ngoài (xem mục ["Chép bản sao lưu ra khỏi máy chủ"](#chép-bản-sao-lưu-ra-khỏi-máy-chủ)) rồi chạy `./kitbase cleanup --manual`: lệnh xoá bản `-manual`, `pre-upgrade`, `pre-restore` cũ, mỗi loại giữ 2 bản mới nhất; lệnh liệt kê trước và bắt gõ tên miền.
+3. Còn thiếu chỗ thì gắn thêm ổ hoặc tăng ổ, đặt `KITBASE_BACKUP_DIR` là đường dẫn tuyệt đối trên ổ đó, tạo sẵn thư mục thuộc tài khoản chạy `./kitbase`:
+
+   ```sh
+   sudo mkdir -p /mnt/o-sao-luu/kitbase && sudo chown "$USER" /mnt/o-sao-luu/kitbase
+   ```
+
+   rồi chạy `./kitbase up`. Bản cũ ở thư mục cũ không tự chuyển theo, giữ nguyên thư mục cũ (cần cho `rollback`).
+
+4. Chạy `./kitbase backup` phải thành công, rồi chạy `./kitbase status`.
+
+#### Cập nhật dừng giữa chừng (mất SSH, máy tắt, Ctrl+C)
+
+**Dấu hiệu:** lệnh `upgrade` không in dòng `Upgrade finished`; người dùng không vào được; `./kitbase status` có `! status.service_down`; file log mới nhất `reports/upgrade-<thời điểm>.log` không tới bước cuối.
+
+**Cách sửa:**
+
+1. Đợi khoảng một phút; chạy `cd /opt/kitbase && ./kitbase status`, xem dòng `Version:`; xem log bằng `sudo tail -n 20 /opt/kitbase/reports/upgrade-*.log`.
+2. `Version` vẫn là bản **cũ**: chạy `./kitbase up` để chạy lại bản cũ, kiểm `./kitbase status`, rồi chạy lại `sudo ./kitbase upgrade` từ thư mục gói mới đã giải nén.
+3. `Version` đã là bản **mới** mà Kitbase không chạy: chạy `./kitbase up`; vẫn không được thì `sudo ./kitbase rollback` (xem mục "Quay về bản trước khi nâng cấp"; thay đổi sau khi nâng sẽ mất).
+4. Lệnh in mã `upgrade.*` thì tra bảng ở mục "Cập nhật phiên bản".
+
+#### Việc nền ngừng
+
+**Dấu hiệu:** `! status.service_down: background jobs (workers) is not running.`; hoặc lời mời không tới nơi, phần `Unresolved background job failures` khác `none`.
+
+**Cách sửa:**
+
+1. Chạy `./kitbase up`.
+2. Chạy `./kitbase status`.
+3. Vẫn hỏng thì chạy `./kitbase logs workers --tail 100`, `./kitbase jobs`, `./kitbase report` rồi gửi đội hỗ trợ.
+
+#### Chứng chỉ HTTPS sắp hết hạn
+
+**Dấu hiệu:** `! status.cert_expiring: HTTPS certificate expires in <N> days.` (dưới 14 ngày); dòng `HTTPS certificate:` cho ngày hết hạn. Caddy tự gia hạn, còn cảnh báo nghĩa là gia hạn đang lỗi.
+
+**Cách sửa:**
+
+1. Chạy `./kitbase logs caddy --tail 100`.
+2. Kiểm tên miền còn trỏ đúng (`dig +short <tên miền>`), cổng 80 và 443 còn mở.
+3. Chạy `./kitbase down` rồi `./kitbase up` (dừng khoảng một phút, giữ nguyên dữ liệu).
+4. Chạy `./kitbase status`; còn cảnh báo thì gửi file report.
+
+Không xoá volume `caddy-data`.
+
 ### Mã trong tình trạng và gói dấu vết lỗi
 
 `./kitbase status` in các dòng `! <mã>: ...` khi có vấn đề; các mã đó và mã của `./kitbase report` được giải nghĩa như sau (xem thêm mục "Tình trạng và gói dấu vết lỗi"):
 
-| Mã                            | Nghĩa                                                           | Cách xử lý                                                                                                                          |
-| ----------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `status.service_down`         | Một dịch vụ không chạy (mã nêu rõ dịch vụ)                      | Chạy `./kitbase up`; xem `./kitbase logs <dịch vụ> --tail 100`; còn lỗi thì gửi file report                                         |
-| `status.database_unreadable`  | Không đọc được database                                         | Chạy `./kitbase up`, xem `./kitbase logs postgres --tail 100`; còn lỗi thì gửi file report                                          |
-| `status.https_down`           | Không đọc được chứng chỉ HTTPS trong khi Caddy đang chạy        | Xem `./kitbase logs caddy --tail 100`; kiểm tên miền và cổng 80/443                                                                 |
-| `status.cert_expiring`        | Chứng chỉ HTTPS sắp hết hạn (dưới 14 ngày)                      | Caddy tự gia hạn; kiểm tên miền và cổng 80/443; còn cảnh báo thì gửi file report                                                    |
-| `status.backup_stale`         | Chưa có bản sao lưu thành công gần đây                          | Chạy `./kitbase backup`; lỗi thì xem bảng ở mục "Sao lưu"                                                                           |
-| `status.disk_low`             | Ổ chứa thư mục sao lưu gần đầy                                  | Giải phóng chỗ hoặc đặt `KITBASE_BACKUP_DIR` sang ổ khác rồi `./kitbase up`                                                         |
-| `custom.scale`                | Một doanh nghiệp có bảng với trường tự thêm vượt mức hỗ trợ     | Dữ liệu không hỏng; lọc hoặc sắp xếp theo trường tự thêm trên bảng đó có thể chậm dần; gửi file `./kitbase report` cho nhà cung cấp |
-| `alert.<loại>`                | Cảnh báo đang mở loại `<loại>`                                  | Xem chi tiết trong `./kitbase status` và `./kitbase logs --tail 100`; còn mở thì gửi file report                                    |
-| `status.offsite_not_declared` | Chưa khai báo đã chép bản sao lưu ra khỏi máy chủ               | Chép một bản ra nơi khác, đặt `KITBASE_OFFSITE_CONFIGURED=yes` trong `kitbase.env`, chạy `./kitbase status`                         |
-| `status.drill_due`            | Chưa diễn tập khôi phục trong 35 ngày                           | Chạy `./kitbase restore --drill <file>` với một bản sao lưu                                                                         |
-| `status.render_unavailable`   | Không hiển thị được bảng tình trạng, chỉ in danh sách container | Chạy `./kitbase up`; còn lỗi thì gửi file report cho nhà cung cấp                                                                   |
-| `report.failed`               | Không tạo được gói dấu vết lỗi                                  | Kiểm chỗ trống và quyền của `/opt/kitbase/reports`, rồi chạy lại `./kitbase report`                                                 |
-| `report.filter_failed`        | Không lọc được nhật ký để đưa vào gói                           | Chạy lại `./kitbase report`; vẫn lỗi thì gửi kết quả `./kitbase status` cho nhà cung cấp                                            |
+| Mã                            | Nghĩa                                                           | Cách xử lý                                                                                                                                                                                           |
+| ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status.service_down`         | Một dịch vụ không chạy (mã nêu rõ dịch vụ)                      | Chạy `./kitbase up`; xem `./kitbase logs <dịch vụ> --tail 100`; còn lỗi thì gửi file report                                                                                                          |
+| `status.database_unreadable`  | Không đọc được database                                         | Chạy `./kitbase up`, xem `./kitbase logs postgres --tail 100`; còn lỗi thì gửi file report                                                                                                           |
+| `status.https_down`           | Không đọc được chứng chỉ HTTPS trong khi Caddy đang chạy        | Xem `./kitbase logs caddy --tail 100`; kiểm tên miền và cổng 80/443                                                                                                                                  |
+| `status.cert_expiring`        | Chứng chỉ HTTPS sắp hết hạn (dưới 14 ngày)                      | Caddy tự gia hạn; kiểm tên miền và cổng 80/443; còn cảnh báo thì gửi file report                                                                                                                     |
+| `status.backup_stale`         | Chưa có bản sao lưu thành công gần đây                          | Chạy `./kitbase backup`; lỗi thì xem bảng ở mục "Sao lưu"                                                                                                                                            |
+| `status.disk_low`             | Ổ chứa thư mục sao lưu gần đầy                                  | Giải phóng chỗ hoặc đặt `KITBASE_BACKUP_DIR` sang ổ khác rồi `./kitbase up`                                                                                                                          |
+| `custom.scale`                | Một doanh nghiệp có bảng với trường tự thêm vượt mức hỗ trợ     | Dữ liệu không hỏng; lọc hoặc sắp xếp theo trường tự thêm trên bảng đó có thể chậm dần; gửi file `./kitbase report` cho nhà cung cấp                                                                  |
+| `alert.<loại>`                | Cảnh báo đang mở loại `<loại>`                                  | Xem chi tiết trong `./kitbase status` và `./kitbase logs --tail 100`; còn mở thì gửi file report                                                                                                     |
+| `status.offsite_not_declared` | Chưa khai báo đã chép bản sao lưu ra khỏi máy chủ               | Chép một bản ra nơi khác, đặt `KITBASE_OFFSITE_CONFIGURED=yes` trong `kitbase.env`, chạy `./kitbase status`                                                                                          |
+| `status.drill_due`            | Chưa diễn tập khôi phục trong 35 ngày                           | Chạy `./kitbase restore --drill <file>` với một bản sao lưu                                                                                                                                          |
+| `status.render_unavailable`   | Không hiển thị được bảng tình trạng, chỉ in danh sách container | Chạy `./kitbase up`; còn lỗi thì gửi file report cho nhà cung cấp                                                                                                                                    |
+| `report.failed`               | Không tạo được gói dấu vết lỗi                                  | Kiểm chỗ trống; nếu trước đó đã chạy `sudo ./kitbase upgrade` hay `rollback`, thư mục `reports` có thể thuộc root: chạy `sudo chown -R "$USER" /opt/kitbase/reports` rồi chạy lại `./kitbase report` |
+| `report.filter_failed`        | Không lọc được nhật ký để đưa vào gói                           | Chạy lại `./kitbase report`; vẫn lỗi thì gửi kết quả `./kitbase status` cho nhà cung cấp                                                                                                             |
 
 ### Thiếu hoặc sai cấu hình
 
@@ -715,3 +794,104 @@ Quy tắc (ADR-022 §1, C15-S05 tiêu chí 7): đỉnh RAM **> 1,4 GB (1434 MB)*
 | Đỉnh RAM vượt 1,4 GB? Đã nâng mức tối thiểu?             |     |
 | Các chỗ vướng đã sửa vào hướng dẫn (liệt kê)             |     |
 | Phần đã diễn tập lại sau khi sửa và kết quả (tiêu chí 3) |     |
+
+---
+
+## Phụ lục: biên bản diễn tập vận hành
+
+Dùng cho diễn tập C14-S07 (issue #223). Người diễn tập là người **không viết code Kitbase**, chỉ làm theo hướng dẫn; người quan sát chỉ ghi. Dán biên bản đã điền vào issue #223. **Issue công khai: không ghi tên miền thật, địa chỉ IP, email, mật khẩu, tên người hay dữ liệu khách**; ghi vai (người diễn tập, người quan sát).
+
+### Thông tin chung
+
+| Mục                               | Ghi |
+| --------------------------------- | --- |
+| Ngày                              |     |
+| Vai người tham gia                |     |
+| Cấu hình máy chủ (vCPU / RAM / ổ) |     |
+| Phiên bản cũ                      |     |
+| Phiên bản mới                     |     |
+| Dung lượng bản sao lưu            |     |
+
+### A. Nâng phiên bản
+
+Đạt: xong ≤ 15 phút, Chủ không dùng được ≤ 10 phút.
+
+Chuẩn bị: bản cài phiên bản trước có dữ liệu mẫu đủ loại (từ hai doanh nghiệp, hai vai, liên hệ, việc mọi trạng thái, lời mời đang chờ, nhật ký có dòng đã hoàn tác).
+
+| #   | Bước                                                 | Phút | Chỗ phải hỏi | Sửa gì |
+| --- | ---------------------------------------------------- | ---- | ------------ | ------ |
+| 1   | Báo Chủ và chọn giờ                                  |      |              |        |
+| 2   | Chạy `./kitbase status`                              |      |              |        |
+| 3   | Tải gói và kiểm `sha256sum`                          |      |              |        |
+| 4   | Giải nén gói mới                                     |      |              |        |
+| 5   | Chạy `sudo ./kitbase upgrade --check`                |      |              |        |
+| 6   | Chạy `sudo ./kitbase upgrade`                        |      |              |        |
+| 7   | Chạy `./kitbase status`; Chủ đăng nhập, kiểm dữ liệu |      |              |        |
+
+Kết quả:
+
+| Mục                      | Ghi |
+| ------------------------ | --- |
+| Tổng phút                |     |
+| Phút Chủ không dùng được |     |
+
+### B. Khôi phục lên máy chủ trống
+
+Đạt: ≤ 45 phút tới khi Chủ đăng nhập trên điện thoại qua HTTPS, đúng dữ liệu lúc sao lưu.
+
+| #   | Bước                                                               | Phút | Chỗ phải hỏi | Sửa gì |
+| --- | ------------------------------------------------------------------ | ---- | ------------ | ------ |
+| 1   | Dựng máy chủ và cài Docker                                         |      |              |        |
+| 2   | Tải gói, kiểm `sha256sum -c SHA256SUMS`                            |      |              |        |
+| 3   | Trỏ tên miền                                                       |      |              |        |
+| 4   | `./kitbase init` và điền cấu hình                                  |      |              |        |
+| 5   | Chép bản sao lưu từ nơi lưu ngoài máy (không lấy từ máy đang chạy) |      |              |        |
+| 6   | Chạy restore                                                       |      |              |        |
+| 7   | Chủ đăng nhập                                                      |      |              |        |
+| 8   | Đối chiếu dữ liệu                                                  |      |              |        |
+
+Kết quả:
+
+| Mục                     | Ghi |
+| ----------------------- | --- |
+| Tổng phút               |     |
+| Thời điểm bản sao lưu   |     |
+| Dữ liệu đúng (có/không) |     |
+
+### C. Chủ không vào được
+
+Đạt: ≤ 5 phút nói đúng phần hỏng và gom xong file dấu vết lỗi.
+
+Ghi chú: QA dừng một phần (việc nền hoặc database) mà không báo người diễn tập.
+
+| Mục                     | Ghi |
+| ----------------------- | --- |
+| Giờ nhận tin            |     |
+| Giờ nói được phần hỏng  |     |
+| Phần người diễn tập nói |     |
+| Phần thực sự bị dừng    |     |
+| Giờ có file report      |     |
+| Tổng phút               |     |
+| Chỗ phải hỏi            |     |
+
+### D. Lệnh QA chưa chạy được ngoài máy chủ thật
+
+| Lệnh                                                                | Chạy được? | Ghi chú |
+| ------------------------------------------------------------------- | ---------- | ------- |
+| Xin chứng chỉ thật khi `./kitbase up`                               |            |         |
+| `./kitbase mail-test` gửi qua nhà cung cấp email thật               |            |         |
+| `rsync`/`scp` chép bản sao lưu                                      |            |         |
+| `sudo ./kitbase upgrade --check` và `upgrade` từ bản phát hành thật |            |         |
+| `sudo ./kitbase rollback`                                           |            |         |
+| Khởi động lại máy chủ                                               |            |         |
+
+### Kết luận
+
+| Mục                               | Ghi |
+| --------------------------------- | --- |
+| A đạt?                            |     |
+| B đạt?                            |     |
+| C đạt?                            |     |
+| Mọi lệnh gõ nguyên văn chạy được? |     |
+| Chỗ vướng đã sửa                  |     |
+| Phần đã diễn tập lại và kết quả   |     |
