@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng module Kho
 
+## 1.0.1 · FIX-LEDGER-ORDER
+
+- Bản vá thứ tự sổ: `applyMovements` lấy `created_at` của `inventory.stock_movement` từ đồng hồ database sau khi đã khoá `stock_level` (đơn điệu tăng theo từng biến thể, mốc chung cho một batch) thay vì `ctx.now()` chụp lúc bắt đầu lệnh. Lệnh bắt đầu sớm hơn nhưng chờ khoá sẽ ghi sổ sau lệnh đã commit trước; sổ đọc theo `created_at DESC, id DESC` khớp thứ tự áp dụng và `on_hand_after`/`reserved_after` liền mạch. Không đổi hợp đồng, bảng hay index.
+
 ## 1.0.0 · K01-S04
 
 - Module mới `inventory` (`@kitbase/mod-inventory`), phụ thuộc `catalog ^1.2.0` (ADR-026 §2). Icon `warehouse`.

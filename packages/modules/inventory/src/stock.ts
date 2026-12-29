@@ -235,6 +235,39 @@ export async function applyMovements(
   for (const id of activeVariantIds)
     if (!levels.has(id)) return ctx.reject(inventoryRejections.variantNotFound);
 
+  // The ledger order must follow the lock order, not the command start time:
+  // a command that started earlier can take the stock locks after a later
+  // command committed. Stamp rows from the database clock read while the
+  // locks are held, strictly increasing per variant. Rows of the same batch
+  // share the stamp and fall back to the uuid v7 id tiebreak, which only
+  // orders rows inside that batch.
+  const stampRows = await sql<{ variant_id: string; at: Date | string }>`
+    select
+      v.variant_id,
+      greatest(
+        clock_timestamp(),
+        coalesce(
+          (
+            select max(m.created_at)
+            from inventory.stock_movement m
+            where m.workspace_id = ${ctx.workspaceId}
+              and m.variant_id = v.variant_id
+          ),
+          '-infinity'::timestamptz
+        ) + interval '1 microsecond'
+      ) as at
+    from unnest(array[${sql.join(
+      activeVariantIds.map((id) => sql`${id}::uuid`),
+    )}]) as v(variant_id)`.execute(ctx.db);
+  const stampByVariant = new Map(
+    stampRows.rows.map((row) => [row.variant_id, row.at]),
+  );
+  const ledgerStamp = (variantId: string): Date | string => {
+    const at = stampByVariant.get(variantId);
+    if (at === undefined) throw new Error('Missing ledger timestamp');
+    return at;
+  };
+
   const running = new Map<string, { onHand: number; reserved: number }>();
   for (const [id, row] of levels)
     running.set(id, { onHand: row.on_hand, reserved: row.reserved });
@@ -322,7 +355,7 @@ export async function applyMovements(
         reverses_movement_id: entry.entry.reversesMovementId,
         note: options.note ?? null,
         actor_member_id: memberId,
-        created_at: now,
+        created_at: ledgerStamp(entry.entry.variantId),
       })),
     )
     .execute();
