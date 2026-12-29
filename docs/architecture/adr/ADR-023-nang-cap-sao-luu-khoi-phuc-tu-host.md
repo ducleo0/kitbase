@@ -1,7 +1,7 @@
 # ADR-023 · Nâng phiên bản, sao lưu và khôi phục bản tự host (C14)
 
 Trạng thái: **đã duyệt** 23/12/2026 (chat chính duyệt theo uỷ quyền của product owner, sau lượt soát độc lập của Tech Lead ở PR #212). P1–P5 đã chốt, xem mục "Quyết định của product owner".
-Ngày: 23/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` và spec C14 (PR #209) · làm rõ 24/12/2026 theo PR #228 (§6 ai nhận mật khẩu `kitbase_backup`, §8 ai dọn `ops_run`; không đổi hướng) · làm rõ 25/12/2026 theo PR #279 (§7 thứ tự bước 4–5: dừng dịch vụ rồi mới sao lưu `pre-restore`; không đổi hướng)
+Ngày: 23/12/2026 · soát lại 23/12/2026 theo `main` tại `f29b1b8` và spec C14 (PR #209) · làm rõ 24/12/2026 theo PR #228 (§6 ai nhận mật khẩu `kitbase_backup`, §8 ai dọn `ops_run`; không đổi hướng) · làm rõ 25/12/2026 theo PR #279 (§7 thứ tự bước 4–5: dừng dịch vụ rồi mới sao lưu `pre-restore`; không đổi hướng) · **sửa 29/12/2026 theo issue #347** (§2 bước 1 cách nhận biết dữ liệu mới hơn, §3 thêm quy tắc 8–11 về thứ tự migration, §4, §10; quyết định A2, E2 giữ nguyên)
 Issue: #167 · Nguồn: PDR-005, `docs/product/roadmap.md` §2 M2, §3; spec C14 `docs/product/epics/C14-van-hanh-tu-host/` (PR #209: mục "Quyết định" C14-Q1–Q5, N56–N62)
 Dựa trên: ADR-022 (đóng gói và cài đặt, **đã duyệt** 23/12/2026, PR #172). Điểm dùng tới ghi ở mục "Điểm dùng từ ADR-022".
 Bổ sung: ADR-003 §3 (role `kitbase_backup`, ngoại lệ `BYPASSRLS` có giới hạn), ADR-016 §5–§6 (trả lời phần giao cho C14, bỏ `kitbase_registry`), ADR-017 §5 (báo động chỉ đọc trên máy, không gửi ra ngoài ở C14), ADR-022 §1 (dịch vụ thứ sáu `backup`), §4 (biến mới). Thay phần "sao lưu" của ADR-008 (giữ chỗ, chưa viết) cho bản tự host.
@@ -141,7 +141,7 @@ Chỉ một thao tác vận hành chạy tại một thời điểm: `upgrade`, 
 
 | Bước | Làm gì | Lỗi thì |
 |---|---|---|
-| 1. Kiểm trước | Kiểm `SHA256SUMS`. Chạy `check-config` của image mới trên `kitbase.env` hiện tại (sau khi tự sinh bí mật mới trong bộ nhớ). Chạy `migrate --plan` của image mới **chỉ đọc** trên database đang dùng: danh sách migration đã chạy phải là phần đầu của `release.json.migrations` (không thì dữ liệu mới hơn bản này → `upgrade.data_newer`); bản đang chạy ≥ `minUpgradeFrom` (§4); kiểm module (§5). Dung lượng trống ≥ 2 × kích thước database + kích thước image + 1 GB. Docker, Compose đủ phiên bản. Bản mới trùng bản đang chạy thì in "đã ở phiên bản này", thoát mã 0, không sao lưu, không đổi gì (S04 ca 9). Đạt hết thì in kế hoạch (bản cũ → bản mới, thời gian dừng ước tính) và **đòi xác nhận**; không xác nhận thì thoát | Dừng, in mã lỗi. **Chưa đổi gì**, Kitbase vẫn chạy |
+| 1. Kiểm trước | Kiểm `SHA256SUMS`. Chạy `check-config` của image mới trên `kitbase.env` hiện tại (sau khi tự sinh bí mật mới trong bộ nhớ). Chạy `migrate --plan` của image mới **chỉ đọc** trên database đang dùng: mọi migration đã chạy phải có trong danh sách migration của image mới; có tên lạ thì dữ liệu mới hơn bản này → `upgrade.data_newer`; migration mới chen giữa các migration đã chạy là bình thường (§3.8); bản đang chạy ≥ `minUpgradeFrom` (§4); kiểm module (§5). Dung lượng trống ≥ 2 × kích thước database + kích thước image + 1 GB. Docker, Compose đủ phiên bản. Bản mới trùng bản đang chạy thì in "đã ở phiên bản này", thoát mã 0, không sao lưu, không đổi gì (S04 ca 9). Đạt hết thì in kế hoạch (bản cũ → bản mới, thời gian dừng ước tính) và **đòi xác nhận**; không xác nhận thì thoát | Dừng, in mã lỗi. **Chưa đổi gì**, Kitbase vẫn chạy |
 | 2. Chuẩn bị | `docker load` image Kitbase mới nếu chưa có; `docker pull` Postgres, Caddy theo digest trong `release.json` nếu đổi. Ghi bí mật mới vào `kitbase.env` (bản cũ chép thành `kitbase.env.bak-<thời điểm>`, `600`) | Như trên |
 | 3. Dừng | Dừng `caddy`, `api`, `workers` (workers dừng êm tối đa 25 giây như ADR-017 §6), `backup`. Ngắt kết nối còn lại tới database `kitbase` | Bật lại bản cũ |
 | 4. Sao lưu | Sao lưu loại `pre-upgrade` (§6) bằng image Postgres đang chạy, kiểm file | Bật lại bản cũ, `upgrade.backup_failed` |
@@ -176,14 +176,39 @@ Từ bản tự host đầu tiên có khách, migration phải chạy được t
 5. **Không phụ thuộc thứ tự dữ liệu hay tên do khách đặt**; không đọc, sửa khoá trong `custom` (ADR-021 §8).
 6. **Việc nền và sự kiện đang chờ** được giữ qua lần nâng (pg-boss nằm trong database). Code mới phải đọc được payload việc và phiên bản sự kiện do mọi bản ≥ `minUpgradeFrom` tạo ra (ADR-004 §2 đã có phiên bản sự kiện; payload việc của nền tảng giữ tương thích theo cùng quy tắc).
 7. **Thời gian:** story có migration tạo index hoặc viết lại bảng tự đo trên fixture lớn (§10) và phải xong trong 2 phút trên máy CI. Quá thì story phải nêu cách khác. Đây là việc của story đó, không thuộc kiểm trước phát hành của C14-S08.
+8. **Migration đã chạy so theo tập tên, không theo vị trí** (sửa 29/12/2026, #347). Migration lõi đánh số `0xxx`, module từ `1xxx`, nên migration lõi mới luôn đứng trước migration module đã chạy. `Migrator` bật `allowUnorderedMigrations: true`; phần đang chờ = danh sách của bản code trừ các tên đã chạy, chạy theo thứ tự tên, vẫn trong một transaction (§3.2).
+
+   | Database so với bản code | Kết quả ở `migrate plan` | Kết quả ở `migrate` (nâng, khôi phục, diễn tập, quay về) |
+   |---|---|---|
+   | Có ít nhất một migration đã chạy mà bản code không có (kể cả khi đồng thời còn thiếu migration khác) | `upgrade.data_newer` | Kysely từ chối `previously executed migration … is missing`, không ghi gì |
+   | Mọi migration đã chạy đều có trong bản code, còn thiếu một số, ở bất kỳ vị trí nào | Cho qua, liệt kê phần còn thiếu | Chạy phần còn thiếu |
+   | Hai tập bằng nhau | Cho qua, 0 migration | `Database is up to date` |
+
+   **Không tắt lại lựa chọn này.** Database đã nâng theo cách trên có lịch sử không theo thứ tự tên; bản code kiểm thứ tự chặt sẽ không migrate được nó nữa (đã thử thật). Mọi bản phát hành có gói cài phải có bản sửa #347, nên #347 phải xong **trước `v0.5.0`**.
+9. **Đánh số.** Lõi `0001`–`0999`, module `1001`–`9999`, đúng bốn chữ số. Trong **cùng một nguồn** (lõi, hoặc một module), migration mới có số lớn hơn mọi số đã có của nguồn đó và không trùng số. Giữa các module không bắt buộc tăng chung (`1001_catalog` ra sau `1009_task_relation_target` là hợp lệ). Không đổi tên, không sửa nội dung migration đã phát hành.
+10. **Phụ thuộc.** Migration lõi không được nhắc tới bảng, schema hay module cụ thể. Migration module chỉ dựa vào lõi, vào migration trước của chính nó và của module trong `dependsOn`; thứ nó dựa vào phải có **tên đứng trước**. Nhờ vậy, cài mới chạy được thì nâng cấp cũng đủ thứ cần: khi tới lượt một migration, mọi tên đứng trước nó hoặc đã chạy từ bản cũ, hoặc vừa chạy xong.
+11. **Kết quả nâng cấp phải giống hệt cài mới.** Điều quy tắc 10 không bảo đảm: migration lõi mới có thể chạy khi bảng module **đã tồn tại**, trong khi cài mới thì bảng chưa có. Migration lõi đổi hàm "đóng dấu" lên bảng (`register_business_table`, `register_tenant_table`, `register_relation_target`) hoặc quyền mặc định thì phải tự áp thay đổi cho mọi bảng đã đăng ký, bằng cách duyệt catalog Postgres (không ghi tên bảng). Đã thử thật: chỉ đổi thân `register_relation_target` thì nâng cấp báo thành công nhưng `contacts.contact`, `tasks.task` vẫn giữ trigger cũ, tức thiếu bảo vệ mà không ai biết. Kiểm tự động ở §10 bắt trường hợp này.
+
+*Kết quả soát migration lõi `0022`–`0027` (29/12/2026, `main` tại `b046bdd`).* Với từng file, dựng database có đúng mọi migration đã có trên `main` ngay trước khi file đó vào, rồi migrate lên hiện tại bằng runner đã sửa thử; so `pg_dump --schema-only` và định nghĩa hàng đợi pg-boss với database cài mới.
+
+| File | Đụng tới thứ có sẵn | Migration module đã chạy trước | Kết quả |
+|---|---|---|---|
+| `0022_ops_run` | Không; bảng mới | 6 | An toàn, schema giống hệt cài mới |
+| `0023_document_sequence` | Không; bảng mới, gọi `register_tenant_table` | 6 | An toàn, giống hệt |
+| `0024_custom_field` | Sửa thân `register_business_table`, chỉ thêm hai bảng `platform` vào danh sách ngoại lệ; dấu trên bảng module không đổi. Dựa vào chữ do `0010` ghi, `0010` luôn chạy trước | 8 | An toàn, giống hệt |
+| `0025_relation_target` | Thay `referencing_entities` (lõi, cùng chữ ký), dò bảng lúc chạy chứ không lúc migrate; hàm mới chỉ được module gọi từ `1008`, `1009` | 12 | An toàn, giống hệt |
+| `0026_custom_scale_queue` | Không; thêm một hàng đợi | 14 | An toàn, giống hệt |
+| `0027_append_only` | Không; hàm mới, `1001_inventory` gọi sau | 14 | An toàn, giống hệt |
+
+Không file nào cần sửa.
 
 ### 4. Nhảy nhiều phiên bản (câu 2)
 
-- Được nhảy thẳng từ **mọi bản ≥ `minUpgradeFrom`** của bản mới. Migration là một chuỗi thẳng nên nhảy v0.5 → v0.9 (khi `minUpgradeFrom` cho phép) là chạy toàn bộ migration còn thiếu trong một transaction (§3.2).
+- Được nhảy thẳng từ **mọi bản ≥ `minUpgradeFrom`** của bản mới. Bản mới chứa đủ migration của mọi bản trước (§3.1) nên nhảy v0.5 → v0.9 (khi `minUpgradeFrom` cho phép) là chạy toàn bộ migration còn thiếu trong một transaction (§3.2).
 - **`minUpgradeFrom` không được thấp hơn bản thấp nhất mà CI đã kiểm nâng thẳng lên bản mới** (§10). C14-S08 bản đầu chỉ kiểm nâng từ **bản phát hành ngay trước** (spec C14 để kiểm nhiều điểm xuất phát ra ngoài S08), nên `minUpgradeFrom` = bản ngay trước. Muốn hạ xuống (cho nhảy nhiều bản) thì thêm điểm xuất phát vào kiểm CI trước (fixture của từng bản), rồi mới hạ. Mức này cũng nâng lên khi một bản cần bước chuyển đổi đòi bản trung gian.
 - Bản đang chạy thấp hơn `minUpgradeFrom`: `upgrade` từ chối `upgrade.too_old` ở bước 1, **trước khi sao lưu hay đổi gì**, in bản trung gian cần nâng lên trước (S04 ca 6); ghi chú nâng cấp ghi "nâng lên vX trước". Gói cũ vẫn tải được nên người cài nâng lần lượt.
 - **Không hạ phiên bản** (`upgrade.downgrade`). Muốn quay về bản cũ dùng `rollback` (§2) hoặc khôi phục bản sao lưu (§7).
-- Nhận diện bản đang chạy: `release.json` trong thư mục cài; đối chiếu với danh sách migration đã chạy trong database. Lệch nhau (ví dụ ai đó chép đè file) thì tin database và báo `upgrade.version_mismatch`.
+- Nhận diện bản đang chạy: `release.json` trong thư mục cài; đối chiếu với danh sách migration đã chạy trong database (so theo tập tên, §3.8). Lệch nhau (ví dụ ai đó chép đè file) thì tin database và báo `upgrade.version_mismatch`.
 - Bản trước `v0.5.0` (dùng thử trên máy dev) không nâng bằng `upgrade`; theo PDR-005 chưa có dữ liệu thật trên các bản đó.
 
 ### 5. Snapshot module, kit và đổi major (câu 3, trả lời ADR-016 §5–§6)
@@ -345,6 +370,7 @@ Khi mở lại N59, hướng đã thấy: `./kitbase rotate <TÊN_BIẾN>` sinh 
 
 - **Nâng từ bản trước (C14-S08, chặn phát hành):** cài bản phát hành ngay trước từ gói cài, dựng dữ liệu mẫu đủ loại (vài workspace, đủ module, có việc nền đang chờ), chạy `upgrade` lên bản mới, rồi kiểm khởi động, bộ test cách ly workspace (ADR-003 T1–T3) và một luồng đọc/ghi qua lệnh. Đây là điểm xuất phát duy nhất ở bản đầu, nên `minUpgradeFrom` = bản ngay trước (§4).
 - **Nhiều điểm xuất phát (sau C14):** muốn hạ `minUpgradeFrom` thì mỗi bản phát hành lưu một fixture database bằng dữ liệu giả (`tests/upgrade/fixtures/<phiên bản>.dump`); CI khôi phục từng fixture ≥ `minUpgradeFrom` và kiểm như trên.
+- **Thứ tự migration (mọi PR, `tests/contract`, #347):** danh sách migration của bản phát hành gần nhất (tên và SHA-256) nằm trong repo. Kiểm (a) file đã phát hành còn nguyên tên và nội dung; (b) file mới theo quy tắc đánh số §3.9; (c) dựng database bằng đúng bộ migration của bản đó, nạp dữ liệu giả, migrate lên hiện tại: dữ liệu giữ nguyên, chạy lần hai không đổi gì, `pg_dump --schema-only` **giống hệt** database cài mới (§3.11). Điểm đầu tiên là `v0.4.0`. Mỗi bản phát hành thêm danh sách của mình. Kiểm này không thay kiểm nâng bằng gói cài thật ở trên.
 - **Fixture lớn:** khoảng 200.000 dòng trên các bảng chính; dùng cho story có migration nặng theo §3.7, không thuộc S08.
 - **Quay về:** migration cố ý lỗi giữa chuỗi → không có gì commit; lỗi ở bước đăng ký snapshot và ở bước khoẻ → quay về, database đúng như trước (so số dòng và danh sách migration).
 - **Sao lưu – khôi phục (C14-S08, chặn phát hành):** dữ liệu mẫu đủ loại → sao lưu → khôi phục vào cụm Postgres mới chỉ có `kitbase.env` mới → số dòng mọi bảng khớp, RLS và quyền role giống bản gốc (T1, T2), phiên và mã đăng nhập bị thu hồi. Khi lệch chỉ in tên bảng và số dòng, không in giá trị.
@@ -384,6 +410,7 @@ Khi mở lại N59, hướng đã thấy: `./kitbase rotate <TÊN_BIẾN>` sinh 
 - Lúc nâng cần dung lượng trống khoảng 2 lần database.
 - Mất tối đa 24 giờ dữ liệu khi máy còn chạy; máy hỏng hẳn thì mất tới lần người cài chép bản sao ra ngoài gần nhất (nhịp tối thiểu mỗi tuần).
 - Nhảy nhiều bản bị giới hạn bởi kiểm CI: bản đầu chỉ nâng thẳng từ bản ngay trước; bỏ nhiều bản thì nâng lần lượt.
+- **Migration lõi viết khó hơn một chút:** phải đúng cả khi bảng module chưa có (cài mới) lẫn đã có (nâng cấp), xem §3.10–§3.11.
 - **Từ bản tự host đầu tiên, Dev không được đổi major module** cho tới khi có ADR chuyển đổi. Thay đổi phá hợp đồng phải viết lại thành tương thích.
 - Khôi phục áp cho cả bản cài; không khôi phục riêng một workspace.
 - Thêm một role `BYPASSRLS` chỉ đọc; phải giữ chặt mật khẩu của nó như bản sao lưu.

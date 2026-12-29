@@ -27,7 +27,7 @@ packages/modules/orders/
                         dependencies: @kitbase/sdk, @kitbase/mod-customers, @kitbase/mod-catalog, @kitbase/mod-pricing
   CHANGELOG.md          bắt buộc khi đổi hợp đồng (ADR-005 §4)
   migrations/
-    20261105T0900_orders_init.sql
+    1010_orders.sql
   src/
     contract.ts         tên + schema zod của lệnh, truy vấn, sự kiện công khai; kiểu xuất ra ngoài
     manifest.ts         defineModule({...})
@@ -536,7 +536,7 @@ Lõi thêm `query(name, input)` vào bối cảnh của truy vấn tự viết (
 ### 4.1 Migration (cấu trúc thật)
 
 ```sql
--- packages/modules/orders/migrations/20261105T0900_orders_init.sql
+-- packages/modules/orders/migrations/1010_orders.sql
 CREATE SCHEMA IF NOT EXISTS orders;
 
 CREATE TABLE orders.sales_order (
