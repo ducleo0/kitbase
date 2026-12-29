@@ -238,14 +238,16 @@ export async function applyMovements(
   // The ledger order must follow the lock order, not the command start time:
   // a command that started earlier can take the stock locks after a later
   // command committed. Stamp rows from the database clock read while the
-  // locks are held, strictly increasing per variant. Rows of the same batch
+  // locks are held, strictly increasing per variant. Whole milliseconds, so
+  // the stamp survives the JS Date round trip and the keyset cursor exactly.
+  // Rows of the same batch
   // share the stamp and fall back to the uuid v7 id tiebreak, which only
   // orders rows inside that batch.
   const stampRows = await sql<{ variant_id: string; at: Date | string }>`
     select
       v.variant_id,
       greatest(
-        clock_timestamp(),
+        date_trunc('milliseconds', clock_timestamp()),
         coalesce(
           (
             select max(m.created_at)
@@ -254,7 +256,7 @@ export async function applyMovements(
               and m.variant_id = v.variant_id
           ),
           '-infinity'::timestamptz
-        ) + interval '1 microsecond'
+        ) + interval '1 millisecond'
       ) as at
     from unnest(array[${sql.join(
       activeVariantIds.map((id) => sql`${id}::uuid`),
