@@ -1511,10 +1511,6 @@ export const vi = {
   'cashbook.error.category': 'Chọn hạng mục trong danh sách.',
   'cashbook.error.linked':
     'Khoản này gắn với {ref} nên không sửa hay xoá ở đây được. Mở {ref} để xử lý.',
-  'orders.payment_status.unpaid': 'Chưa thanh toán',
-  'orders.payment_status.partial': 'Thanh toán một phần',
-  'orders.payment_status.paid': 'Đã thanh toán',
-  'orders.payment_status.refunded': 'Đã hoàn tiền',
   'orders.method.cash': 'Tiền mặt',
   'orders.method.bank': 'Chuyển khoản',
   'orders.error.order_not_found':

@@ -93,7 +93,7 @@ flowchart LR
 | S15 | S14, S10, **P7** | Đã chốt (B13, B14, B19) | ADR-026 §13.1, §13.5 |
 | S16 | S10, P7, **P8** | Đã chốt (B15, B19) | ADR-026 §9.1, §9.2, §13.6 |
 | S17 | S09, S12 (giá trị hàng trả), **P8** | Đã chốt (B16, B17) | ADR-026 §9.4, §13.6 |
-| S18 | S11, S12, S15, S16, S17, **P8** | Đã chốt (Luồng 10, PR #323) | ADR-026 §9.1, §9.3, §13.7; `module-manifest.md` §6.2 |
+| S18 | S11, S12, S15, S16, S17, **P8** | Đã chốt (Luồng 8, PR #286) | ADR-026 §9.1, §9.3, §13.7; `module-manifest.md` §6.2 |
 
 - Mỗi đợt xong thì product owner test trên máy được: đợt 1 quản lý hàng và tồn; đợt 2 bán online và tại quầy; đợt 3 nhập hàng; đợt 4 trả hàng, sổ quỹ.
 - Mọi story là lát dọc: lệnh, truy vấn, khai báo màn trên admin tự sinh (danh sách, chi tiết, form, bảng theo trạng thái khi có), khoá chữ, test. Màn theo mẫu C05 / #232 đã duyệt không làm prototype riêng.
@@ -691,5 +691,5 @@ Lý do chọn được (bắt buộc chọn, theo demo đã duyệt #275): Kiể
 **Agent:** các số liệu là công cụ đọc ("hôm nay bán được bao nhiêu").
 **Ngoài phạm vi:** biểu đồ, so sánh kỳ trước, lãi gộp (N69), xuất Excel (N15).
 **Phụ thuộc:** S11, S12, S15, S16, S17, **K01-P8** (module khai số). Phần Trang chính do kit xếp (`home`) làm trong story này.
-**Đọc trước khi code:** ADR-026 §9.1, §9.3, §13.7; `module-manifest.md` §3.11, §6.2; `flows/K01.md` Luồng 10 và mục "Soát trước S11 đến S18" bảng A dòng S18; comment Tech Lead ở #257. **Size:** core (tiền).
+**Đọc trước khi code:** ADR-026 §9.1, §9.3, §13.7; `module-manifest.md` §3.11, §6.2; `flows/K01.md` Luồng 8 và mục "Soát trước S11 đến S18" bảng A dòng S18; comment Tech Lead ở #257. **Size:** core (tiền).
 **Sửa 29/12/2026:** ca 1 trừ giá trị hàng trả thay vì tiền đã hoàn và ghi rõ tính theo ngày nào, có phí giao hay không; ca 2 sửa câu Given bị thiếu.

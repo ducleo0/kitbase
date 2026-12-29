@@ -1498,10 +1498,6 @@ Bổ sung khi soát trước K01-S11 đến S18 (`flows/K01.md` mục "Soát tr�
 
 | Khoá | Chữ |
 |---|---|
-| `orders.payment_status.unpaid` | Chưa thanh toán |
-| `orders.payment_status.partial` | Thanh toán một phần |
-| `orders.payment_status.paid` | Đã thanh toán |
-| `orders.payment_status.refunded` | Đã hoàn tiền |
 | `orders.method.cash` | Tiền mặt |
 | `orders.method.bank` | Chuyển khoản |
 | `orders.error.order_not_found` | Không tìm thấy đơn. Tải lại danh sách rồi thử lại. |
