@@ -7,6 +7,7 @@ Làm rõ (25/12/2026, #310, người dùng chọn theo đề xuất UX): §6 th�
 Làm rõ (25/12/2026, #241, **đã duyệt** 25/12/2026, PR #325): §6.7 thêm **dòng giá trị** (`form.lines` không có bảng con) với kiểu ô `text_list`, `quote` trả thêm `notices`, `form.placement: 'menu'`; form `action` có `lines` mở thành trang (§6, §6.2, §6.6, §6.7). Cho form Thuộc tính của K01-S02 (demo đã duyệt ở PR #323). Thêm khoá tuỳ chọn vào khối `form` 1.4, không đổi Lớp lệnh, quyền, dữ liệu lõi hay form đã có.
 Làm rõ (25/12/2026, soát trước K01-S04..S10): §2.5 thêm hình dạng `catalog.resolve_variants` và danh sách sự kiện bản chép nghe (§2.6); §7 thêm luật tra cứu chứng từ dưới RLS và thứ tự cột "số còn phải thu". Đọc rõ phần ADR đã duyệt, không đổi hướng quyết định. Các chỗ cần quyết định mới ghi ở issue story (#243, #245–#249), không nằm ở đây.
 Làm rõ (25/12/2026, K01-P6; người dùng duyệt hướng nhóm C trên PR #334 theo đề xuất ở #245–#247 và `flows/K01.md` B1, B4, B5; chi tiết duyệt khi merge PR làm rõ): §6.8 thêm `lines.picker` (ô chọn hàng nhiều món), `defaults` cấp đầu của `quote`, `form.doneKey`, form sửa nhận `availableWhen` và `placement: 'menu'`, form `action` không ô chạy ngay kèm Hoàn tác (§6, §6.2, §6.6, §6.7, §6.8, §11). Chỉ là metadata của admin và một hình output của truy vấn module; không đổi Lớp lệnh, quyền, dữ liệu lõi hay form đã có.
+Làm rõ (29/12/2026, soát trước K01-S11..S18, trả lời H1–H12 của UX ở PR #364; chi tiết duyệt khi merge PR làm rõ): §6.9 form có bản ghi cha và form tạo (`availableWhen`, `placement`, `lines.initial`, nút trên danh sách, giá trị sẵn khi mở); §9 chốt hợp đồng Tổng quan và dải số; §9.4 khối liên quan sang module khác; §13 hợp đồng giữa module cho S11–S18; §2.4 thêm chỗ khoá sản phẩm; §3.3, §6.6, §11 cập nhật theo. Chỉ thêm khoá tuỳ chọn cho admin và kit, không đổi Lớp lệnh, quyền hay form đã có.
 Ngày: 2026-12-24
 Nguồn: [issue #274](https://github.com/ducleo0/kitbase/issues/274), [brief K01](../../product/epics/K01-quan-ly-ban-hang/brief.md) mục "Cổng kỹ thuật" 1–6, [stories K01](../../product/epics/K01-quan-ly-ban-hang/stories.md); nền `origin/main` tại `877621b`.
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §3/§4/§8 (bổ sung), [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-004](ADR-004-outbox-su-kien-hang-doi.md)/[ADR-017](ADR-017-chuyen-phat-su-kien-viec-nen-c04.md) (subscriber), [ADR-005](ADR-005-manifest-module-kit.md) C3, [ADR-009](ADR-009-truy-van-api-doc.md) §6/§7, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md), [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md), [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §2–§7 (bổ sung), [ADR-024](ADR-024-bang-luoi-admin-sua-tren-o.md), [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md).
@@ -160,7 +161,7 @@ Lệnh tay của Kho (khai tồn ban đầu, điều chỉnh, kiểm kho) là l�
 
 #### 2.4 Thứ tự khoá (chống deadlock)
 
-Mọi lệnh K01 khoá theo đúng thứ tự: **(1)** bản ghi chứng từ gốc (`ctx.lock`) → **(2)** dãy số của chứng từ (DH, TH, PN) → **(3)** dòng `stock_level` theo `variant_id` tăng dần → **(4)** dãy số thu chi (PT, PC) → **(5)** dòng tổng dồn khác (`supplier`, `customer_stats`). Cấp số PT/PC **sau** khi đổi tồn. Nếu vẫn có deadlock thì ADR-002 §3 bước 8 chạy lại cả lô; test song song phải chứng minh không có lỗi cho người dùng trong các cặp: hai đơn cùng biến thể, đơn + phiếu nhập cùng biến thể, bán tại quầy + thu tiền đơn khác.
+Mọi lệnh K01 khoá theo đúng thứ tự: **(1)** bản ghi chứng từ gốc (`ctx.lock`) → **(2)** dãy số của chứng từ (DH, TH, PN) → **(3)** dòng `stock_level` theo `variant_id` tăng dần → **(3b)** với phiếu nhập: dòng `product` rồi `variant` của `catalog`, mỗi loại theo id tăng dần (làm rõ 29/12/2026, §13.4) → **(4)** dãy số thu chi (PT, PC) → **(5)** dòng tổng dồn khác (`supplier`, `customer_stats`). Cấp số PT/PC **sau** khi đổi tồn. Nếu vẫn có deadlock thì ADR-002 §3 bước 8 chạy lại cả lô; test song song phải chứng minh không có lỗi cho người dùng trong các cặp: hai đơn cùng biến thể, đơn + phiếu nhập cùng biến thể, bán tại quầy + thu tiền đơn khác.
 
 #### 2.5 Màn "Tồn kho" và bản chép thông tin biến thể
 
@@ -225,7 +226,8 @@ Tên cũ của mục là "Chỉ lệnh cấp trên cùng dựng lệnh ngược"
 | Xác nhận, giao đi, hoàn về, giao lại, khách nhận, huỷ | Đưa trạng thái về như cũ và gọi `move_stock` với số chênh ngược; bước đảo làm giảm "có thể bán" dùng `check: 'available'` | Trạng thái đơn hoặc dòng đơn đã đổi sau đó (kiểm xung đột thường); hoặc không đủ hàng để giữ lại |
 | Tạo đơn, tạo phiếu nhập | Xoá chứng từ (mã bỏ trống) | Chứng từ đã đổi (kiểm xung đột), hoặc còn `order_payment`/`receipt_payment` trỏ tới (khoá ngoại → `command.reference_conflict`, ADR-018 §4) |
 | Ghi thu/chi gắn chứng từ | Xoá dòng thanh toán và gọi lồng `cashbook.remove_linked_entry`; tính lại `paid_amount`, trạng thái thanh toán | Khoản thu chi đã bị đổi (chỉ module chứng từ đổi được) |
-| Bán tại quầy, phiếu trả | Đảo cả đơn/phiếu, khoản thu chi và dòng sổ trong một lô | Như hai dòng trên (S11 ca 6, S12 ca 7) |
+| Bán tại quầy, phiếu trả | Đảo cả đơn/phiếu, khoản thu chi và dòng sổ trong một lô | Như hai dòng trên (S11 ca 6, S12 ca 7). Phiếu trả có nhập lại kho: đảo dùng `check: 'available'`, nên bị từ chối khi hàng nhập lại đã bán |
+| Nhập kho phiếu nhập | Đảo dòng sổ như dòng đầu bảng, trả giá vốn cũ (§13.4), xoá khoản trả trước, phiếu về Nháp | Như dòng đầu bảng; hoặc sản phẩm, biến thể đã sửa sau đó; hoặc phiếu có lần trả tiền khác |
 
 Mọi bước tạo `docref` ở module khác đều đồng thời đổi một cột không `derived` của chứng từ (trạng thái) hoặc tạo dòng con có khoá ngoại (dòng thanh toán). Nhờ vậy hoàn tác **tạo** chứng từ luôn bị chặn đúng lúc bằng cơ chế có sẵn, không cần dò `docref` ngược.
 
@@ -356,6 +358,8 @@ Mọi khoá mới vào phần admin của `contract_hash`. Bổ sung bảng ADR-
 | Cạnh chuyển | Thêm `form` cho cạnh mới | Thêm, bỏ, đổi `form` của cạnh đã có |
 | Dòng giá trị (§6.7) | Thêm form có dòng giá trị (form `key` mới); thêm ô tuỳ chọn vào `fields`; thêm, đổi, bỏ `labels`, `hints`, `keys` (chữ); thêm `notices` vào output `quote`; thêm hoặc bỏ `placement` | Bỏ hoặc đổi `lines.input`, `lines.query`; bỏ ô; đổi kiểu ô (`text` ↔ `text_list`); giảm `max` |
 | Chọn hàng (§6.8) | Thêm `lines.picker`; thêm, đổi, bỏ `picker.columns`, `picker.status`, `picker.keys` (hiển thị) | Bỏ `picker`; đổi `picker.input`, `picker.quantityInput`, `picker.query` |
+| Form có cha và form tạo (§6.9) | Thêm, đổi, bỏ `availableWhen`, `placement` của form có `parent`; thêm `lines.initial` vào form `key` mới | Bỏ `lines.initial`; đổi `initial.query`, `initial.input`, `initial.quantityInput` |
+| Số và khối liên quan (§9) | Thêm, đổi, bỏ `admin.figures`, `figures` của danh sách, `relatedTo`, `openRef` (hiển thị). Kit chọn số nào thì bỏ số đó là đổi làm hỏng kit: bump major hoặc sửa kit cùng PR | Bỏ một khoá `admin.figures` mà kit đang dùng |
 | Giá trị đầu, toast, sửa theo trạng thái, chạy ngay (§6.8) | Thêm hoặc bỏ `defaults` cấp đầu trong output `quote`; thêm, đổi, bỏ `doneKey`; thêm, đổi, bỏ `availableWhen`, `placement` của form `edit`; thêm form `action` có `key` mới không ô (chạy ngay); thêm hoặc bỏ ô, `bodyKey` của form `action` (chuyển giữa chạy ngay và mở hộp) | Không có khoá riêng: đổi input của lệnh theo luật semver của lệnh |
 
 Trên điện thoại, dòng hiện thành thẻ xếp dọc, ô chọn hàng mở toàn màn. Cách trình bày do UX #275 quyết trong khuôn hợp đồng này; nhu cầu ngoài khuôn (quét mã vạch, kéo thả dòng) phải quay lại Tech Lead trước khi code.
@@ -509,6 +513,39 @@ output: {
 
 **Không thuộc P6:** toast có số (nhóm D: S08 ca 7 kiểm ở kết quả lệnh); lời từ chối có tham số (nhóm B chọn phương án b); tông và icon cho cột `enum` nói chung (chip trạng thái đơn, danh sách Kho). `status` ở đây chỉ dùng trong picker; tông trạng thái chung nếu cần thì là làm rõ riêng.
 
+#### 6.9 Form có bản ghi cha và form tạo (làm rõ 29/12/2026, lõi K01-P7)
+
+**Vấn đề.** Soát trước S11–S18 (UX, PR #364, H2–H8) thấy cùng một nhóm thiếu lặp ở S10, S11, S12, S14, S15, S16. Gom vào **một** story lõi K01-P7. Luật validator ở `module-manifest.md` §3.10.
+
+**A. `availableWhen`, `placement: 'menu'` cho form `create` có `parent` (H5).** Cùng nghĩa với form `action` (§6.3, §6.8 D), nhưng `availableWhen.field` là cột `enum` của **bản ghi cha**. Chỉ khai được khi bảng cha thuộc chính module và view `detail` của bảng cha đọc cột đó. Lệnh vẫn kiểm trạng thái. Dùng cho Thu tiền (S10), Trả hàng và Hoàn tiền (S12), Trả tiền (S15).
+
+**B. Dòng dựng sẵn `lines.initial` (H7).** Cho form `create` có `parent` và dòng bảng (§6.1): form mở ra với đủ các dòng lấy từ một truy vấn, người dùng chỉ sửa số.
+
+```ts
+initial?: {
+  query: QueryName;        // truy vấn công khai, không phải danh sách, của chính module, cùng khoá quyền với view
+  input: string;           // ô của phần tử dòng giữ id dòng gốc, ví dụ 'orderLineId'; hiện title, chỉ đọc
+  quantityInput: string;   // ô số nguyên, dạng bớt / ô số / thêm, từ 0
+};
+// Truy vấn: input { [parent.input]: UUID }
+// output { lines: Array<{ title: string; values: Record<ô của phần tử, giá trị> }> }   // 0–100 dòng
+```
+
+- Không thêm, không bỏ dòng; không dùng chung với `picker`. Admin gửi **mọi** dòng, kể cả số 0; **lệnh** bỏ dòng 0 và từ chối khi không còn dòng nào. Nhờ vậy chỉ số dòng trong lỗi (§6.5) luôn khớp màn.
+- Số chỉ đọc của dòng (đã mua, đã trả, còn trả được) đi qua `quote.lines[].values` như §6.2.
+- Truy vấn trả mảng rỗng: hiện `admin.lines_empty`, nút lưu vẫn bấm được và lệnh trả lý do (ví dụ `orders.return_done`).
+- Ô `bool` trong dòng dựng thành ô chọn, như ô đầu form (H8).
+
+**C. Nút cho form tạo có `key` (H3).** Trang danh sách của bảng có một nút cho mỗi form `create` không `parent`: form không `key` là nút chính, form có `key` là nút viền cạnh nó, theo thứ tự khai trong `admin.views`, chữ là `labelKey` (form không khai thì chữ chung như nay). Form `create` có `key` và không `parent` vì vậy **bắt buộc** `labelKey`. Nút lưu của trang tạo cũng dùng `labelKey` khi có.
+
+**D. Giá trị sẵn khi mở form (H4).** Form `create` mà output `quote` có khai `defaults` cấp đầu (§6.8 B) thì admin gọi `quote` ngay khi mở, không đợi lần sửa đầu. Ngày hôm nay, Tiền mặt, tiền hoàn đi đường này; không thêm khoá "giá trị mặc định" riêng.
+
+**E. Khối liên quan hiện cột (H2).** Mỗi dòng của khối liên quan hiện `columns` của view `list` của bảng con (điện thoại: dòng hai tầng), thay cho chỉ một chữ `titleField`. Không thêm khoá manifest; metadata `related[]` thêm `columns`.
+
+**F. Ô không phải thông tin của chứng từ (H6): lưu cột, không thêm loại ô mới.** Khách đưa, tiền thối, trả trước, phương thức là cột thật của đơn hoặc phiếu (tên ở §13.2, §13.5). Lý do: đó là việc đã xảy ra, cần xem lại và in lại được; hợp đồng form giữ một luật "mỗi ô gắn một cột".
+
+**G. Hạng mục chỉ hiện giá trị chọn được (H10): không cần việc lõi.** Admin đã lấy danh sách lựa chọn từ `enum` của **input lệnh**, không phải của cột. Lệnh khai đúng tập được chọn là đủ.
+
 ### 7. Tiền, số, đúng/sai và cột suy ra trên admin (cổng 5, bổ sung ADR-019 §5)
 
 - Allowlist admin thêm `int`, `money`, `bool` cho cột module: hiển thị, ô nhập, lọc, sắp. Dùng **chung renderer và ô nhập** với trường tự thêm Number (`scale` 0), Currency, Boolean của C16 (ADR-025 bước 6); story nào làm trước thì dựng, story sau dùng lại. Tiền là số nguyên đồng (luật 7), hiển thị theo mẫu UX của C16.
@@ -516,7 +553,7 @@ output: {
 - **Cột tính ra** (tổng tiền, có thể bán, còn nợ, trạng thái thanh toán) là **cột lưu thật**, khai `derived` (mục 3.1): cột sinh của Postgres khi chỉ dựa vào cùng dòng, hoặc do lệnh duy trì khi dựa vào dòng khác. Vì là cột thật nên lọc, sắp, bộ lọc có tên dùng như cột thường; không thêm biểu thức tính lúc đọc.
 - Điều kiện so hai cột hoặc so với cấu hình (sắp hết, chưa thu đủ, thu thừa) được lưu sẵn thành cột `enum`/`bool` `derived`, để bộ lọc có tên vẫn chỉ so cột với hằng (ADR-019 §1 giữ nguyên).
 - **Nguồn cho `form.prefill` (làm rõ #310).** Số điền sẵn của hộp lệnh lấy từ cột lưu thật như trên, do module khai và duy trì. Cột "số còn phải thu" của Đơn hàng (= tổng tiền − đã thu, `money`, `derived`, lệnh của `orders` duy trì) thuộc story đơn hàng: S07 (tổng tiền) và S10 (đã thu, trạng thái thanh toán, ca "Chưa thu đủ"); tên cột đặt ở story đó. "Còn nợ" của phiếu nhập thuộc S15. Lõi (K01-P5) không thêm cột hay phép tính nào.
-- **Thứ tự cột "số còn phải thu" (làm rõ 25/12/2026).** Giao đi (S09) dùng `prefill` tiền thu hộ ← số còn phải thu, nên cột này phải có trước khi S09 code. Đề xuất cho PM: S06 tạo cột `payment_status` (mặc định Chưa thanh toán, vì S06 ca 1 và ca 9 đã cần); S10 thêm `paid_amount` và cột còn phải thu (cột sinh của Postgres `total − paid`, `derived`); S10 làm **trước** S09 (hai story cùng sửa module `orders` nên vốn phải nối tiếp). Nếu PM giữ S09 trước S10 thì S09 tạo hai cột đó với `paid_amount = 0`, S10 duy trì.
+- **Thứ tự cột "số còn phải thu" (làm rõ 25/12/2026).** Giao đi (S09) dùng `prefill` tiền thu hộ ← số còn phải thu, nên cột này phải có trước khi S09 code. Đề xuất cho PM: S06 tạo cột `payment_status` (mặc định Chưa thanh toán, vì S06 ca 1 và ca 9 đã cần); S10 thêm `paid_amount` và cột còn phải thu (`derived`; công thức đầy đủ gồm trả hàng, huỷ, thu thừa ở §13.2, chốt 29/12/2026, thay cho `total − paid`); S10 làm **trước** S09 (hai story cùng sửa module `orders` nên vốn phải nối tiếp). Nếu PM giữ S09 trước S10 thì S09 tạo hai cột đó với `paid_amount = 0`, S10 duy trì.
 - **Tra cứu chứng từ dưới RLS (làm rõ 25/12/2026, cùng nguyên nhân làm rõ GIN ở ADR-021).** Dưới vai `kitbase_app`, điều kiện `LIKE` của tìm `q` và `@>` không được đưa vào index; phép `=` trên `text`, `uuid` thì có (hàm `LEAKPROOF`). Bảng đơn của shop vài trăm đơn mỗi ngày vượt 50.000 dòng/workspace (fixture ADR-009) trong khoảng nửa năm tới một năm. Vì vậy: tra theo **mã chứng từ** và **mã vận đơn** phải có đường lọc `eq` trên cột có index btree `(workspace_id, <cột>)` (mã chứng từ đã unique); `q` chỉ là đường phụ cho tên, SĐT. Story có `q` trên chứng từ (S06 ca 9, S09 ca 7) đo p95 bằng câu SQL thật của bộ chạy dưới `kitbase_app` ở 200.000 đơn/workspace, ghi số vào PR; vượt mục tiêu ADR-009 §8 thì báo Tech Lead trước khi merge. Không dùng index trigram để biện minh hiệu năng (không dùng được dưới RLS).
 - `address`, `json` vẫn bị từ chối.
 
@@ -524,9 +561,52 @@ output: {
 
 Thêm `shopping-bag`, `receipt`, `warehouse`, `truck`, `wallet` vào union `ModuleIconName` là **minor** theo ADR-019 §7, không cần ADR. Thứ tự: UX thêm vào KI8 (`docs/design/components/icons.md`) trước, Dev cập nhật union và test SDK trong cùng PR với module đầu tiên dùng icon đó.
 
-### 9. Tổng quan (S18): hướng, chưa chốt hợp đồng
+### 9. Dải số, Tổng quan và khối liên quan sang module khác (chốt 29/12/2026; thay bản "hướng, chưa chốt")
 
-Hướng đề xuất để UX thiết kế: một kiểu view "bảng số" (`kind: 'summary'`) do **kit** chọn các ô, mỗi ô trỏ một truy vấn tự viết của module trả một con số cho khoảng ngày, kèm view và bộ lọc có tên mở ra khi bấm. Ô của module người xem không có quyền thì không hiện, nên Nhân viên tự động không thấy doanh thu, tồn quỹ, công nợ (S18 ca 5). Kit chỉ chọn và sắp ô, không có logic. Hợp đồng chi tiết viết thành mục bổ sung của ADR này khi UX S18 xong; S18 ở đợt 4 nên không chặn đợt 1–3.
+Bản trước định thêm kiểu view `kind: 'summary'`. Bản chốt nhẹ hơn: module khai **từng con số** một lần, rồi con số đó dùng được ở hai chỗ là đầu danh sách (S16) và Trang chính do kit xếp (S18). Luật validator ở `module-manifest.md` §3.11, §6.2.
+
+#### 9.1 Module khai con số
+
+```ts
+admin.figures?: Record<string, {
+  labelKey: I18nKey; hintKey?: I18nKey;
+  kind: 'int' | 'money';
+  query: QueryName;        // truy vấn công khai tự viết của chính module; quyền của số = quyền của truy vấn
+  field: string;           // trường số nguyên trong output
+  period?: true;           // có: input { from?, to? }; không: input {}
+  open?: { entity: EntityName; namedFilter?: string };   // danh sách mở ra khi bấm, cùng module
+}>;
+```
+
+- Một truy vấn được phục vụ nhiều số; admin gộp, mỗi truy vấn chạy một lần cho một kỳ.
+- `from`, `to` là ngày `YYYY-MM-DD` **theo giờ Việt Nam**, gồm cả hai đầu. Truy vấn đổi sang nửa khoảng UTC `[from 00:00 +07, to + 1 ngày 00:00 +07)`, dùng một hàm chung của SDK (§13.7).
+- Người xem thiếu quyền, hoặc module tắt: số đó **không có** trong metadata, không phải bằng 0. Không có dữ liệu: truy vấn trả 0, không trả `null`.
+
+#### 9.2 Đầu danh sách và lọc theo ngày (H9, lõi K01-P8)
+
+- View `list` nhận `figures?: { keys: string[]; dateField?: string; prompt?: { query, field, bodyKey, form: { entity, key? } } }`. Dải số hiện trên danh sách. Số có `period` theo khoảng ngày **đang lọc trên `dateField`**; không lọc ngày thì tính mọi ngày. Các bộ lọc khác không đổi dải số.
+- `prompt`: khi trường đúng/sai `field` của truy vấn là `true` thì hiện câu `bodyKey` và một nút mở form `create` đó, chỉ với người có quyền chạy lệnh. Dùng cho "Khai số dư đầu".
+- Lọc danh sách nhận cột `date`, `datetime`: Hôm nay, 7 ngày (hôm nay và 6 ngày trước), Tháng này, Chọn khoảng ngày. Admin dịch ra `gte`/`lte` đã có trong lớp truy vấn (cột `datetime` theo ngày Việt Nam), giữ trong đường dẫn như bộ lọc khác. Không thêm toán tử.
+
+#### 9.3 Trang chính do kit xếp (H12, làm trong S18)
+
+```ts
+// manifest kit
+home?: {
+  titleKey: I18nKey; emptyKey?: I18nKey;
+  actions?: Array<{ entity: EntityName; key?: string }>;     // tối đa 3 form 'create' không parent: Tạo đơn, Bán tại quầy
+  blocks: Array<{ labelKey: I18nKey; layout: 'tiles' | 'list'; period?: true; figures: `${ModuleId}.${string}`[] }>;
+};
+```
+
+- Kit chỉ chọn và xếp, không có logic. Đọc từ kit **trong bản code đang chạy**, như `moduleOrder` (`module-manifest.md` §6.1), nên workspace đã cài nhận được sau khi cập nhật.
+- Khối `period` có bộ chọn Hôm nay (mặc định), 7 ngày, Tháng này; đổi kỳ chỉ tải lại khối đó. Mỗi khối tải và báo lỗi riêng. Khối không còn số nào thì ẩn. Không còn khối nào, hoặc kit không khai `home`: giữ Trang chính hiện nay.
+- S18 ca 5 đạt nhờ quyền của từng truy vấn, không có luật riêng cho Nhân viên. Doanh thu, tiền đã thu dùng khoá riêng `orders.view_revenue`, vì Nhân viên đã có khoá xem đơn.
+
+#### 9.4 Khối liên quan sang module khác (H11, lõi K01-P8)
+
+- `admin.relatedTo?: Array<{ entity: EntityName; table: string; labelKey?: I18nKey }>`: module phụ thuộc gắn danh sách **của mình** vào trang chi tiết của bảng thuộc module nó `dependsOn`. Ví dụ Đơn hàng gắn `sales_order` vào `contacts.contact`. Module đích không biết gì; người xem thiếu quyền xem danh sách đó, hoặc module tắt, thì khối không có.
+- View `list` nhận `openRef?: <cột ref>`: tiêu đề dòng là tiêu đề của bản ghi được trỏ và bấm dòng mở bản ghi đó, không mở dòng thống kê. Dùng cho "Khách đã mua" (`contact_id`); bảng này không cần `titleField`.
 
 ### 10. Sự kiện tối thiểu
 
@@ -553,10 +633,14 @@ Phần lõi tách thành story riêng đứng trước story K01 dùng nó (brie
 | **K01-P3** · Form có dòng con và tính thử | Mục 6.1, 6.2, 6.4, 6.5 | S06, S12, S14 | core |
 | **K01-P4** · Form thao tác, form tạo từ bản ghi cha | Mục 6.3 | S08, S09, S10 | core |
 | **K01-P6** · Chọn hàng, giá trị đầu chứng từ, toast riêng, sửa theo trạng thái, lệnh chạy ngay (thêm 25/12/2026) | Mục 6.8 | S06 (picker, `doneKey`), S07 (`defaults` cấp đầu), S08–S10 (form sửa theo trạng thái, lệnh chạy ngay, `doneKey`) | core |
+| **K01-P7** · Form có bản ghi cha và form tạo (thêm 29/12/2026) | Mục 6.9 A–E | S07 (D: kênh gần nhất có sẵn khi mở form), S10 (A: Thu tiền theo trạng thái; D: ngày, phương thức), S11, S12, S15; S14, S16 dùng C, D, E | core |
+| **K01-P8** · Dải số, lọc theo ngày, khối liên quan sang module khác (thêm 29/12/2026) | Mục 9.1, 9.2, 9.4 | S16, S17, S18 | core |
+
+P7 và P8 cùng sửa `apps/admin` và metadata workspace nên làm nối tiếp. Mục 9.3 làm trong S18. P7 làm **ngay sau S06, trước S07**: S07 và S10 cũng gặp các thiếu này, và cả ba cùng sửa `record-form.tsx`. S06 không chờ P7: trong lúc chưa có, nút tạo dùng chữ chung và khối dòng đơn chỉ hiện tên món. Thứ tự đề xuất cho đợt 2–4: S06 → P7 → S07 → S08 → S10 → S09 → S11 → S12 và S13 → S14 → S15 (hai nhánh song song, khác module) → P8 → S16, S17 → S18.
 
 Thứ tự: P1 → S01–S03 (song song P2) → S04 sau P2 → P3 → S06, S07 → P4 → S08–S11. P3 làm được song song S04, S05. UX #275 thiết kế theo mục 6 trước khi P3 code. P6 đứng trước S06; P6 sửa cùng `record-picker.tsx`, `record-lines.tsx`, `record-form.tsx` với C16-S07 (#271) nên hai story làm nối tiếp, không song song. Tech Lead cập nhật `module-manifest.md` (chuẩn 1.4: `derived`, `autoNumber`, `docref`, khối `form` mới) khi P2/P3 bắt đầu.
 
-Migration: chỉ thêm (bảng `platform.document_sequence`; schema module mới). Không đổi bảng đã có, không backfill; nâng cấp bản tự host an toàn theo ADR-023.
+Migration: chỉ thêm (bảng `platform.document_sequence`; schema module mới). Không đổi bảng đã có, không backfill; nâng cấp bản tự host an toàn theo ADR-023. Ngoại lệ (29/12/2026): migration tạo `customer_stats` của S17 điền số liệu từ đơn đã có (§13.6).
 
 ### 12. Bằng chứng bắt buộc (Dev/QA, Postgres thật)
 
@@ -570,12 +654,177 @@ Migration: chỉ thêm (bảng `platform.document_sequence`; schema module mới
 - **Log:** không có tên người nhận, SĐT, địa chỉ, ghi chú, người nộp/nhận của fixture (luật 6).
 - **Hiệu năng:** `quote` p95 < 150 ms (đơn 20 dòng); xác nhận đơn 20 dòng < 300 ms; danh sách Tồn kho p95 theo ADR-009 §8 trên 5.000 biến thể.
 
+### 13. Hợp đồng chốt cho S11 đến S18 (làm rõ 29/12/2026)
+
+Tên lệnh, bảng, cột là đề xuất; Dev được đổi tên miễn giữ hợp đồng. Riêng cột `enum` phải đúng tên vì chữ tra theo tên cột (`flows/K01.md`, PR #364). Mọi lệnh ngược đi theo §3.
+
+#### 13.1 Khoản thu chi gắn chứng từ (dựng ở S10, dùng lại ở S11, S12, S15)
+
+```ts
+// cashbook.record_linked_entry · internal, inverse: caller
+input:  { direction: 'in' | 'out'; category: 'order' | 'refund' | 'supplier'; method: 'cash' | 'bank';
+          amount: int /* > 0 */; entryDate: Date; source: DocRef; party?: string;
+          restore?: { entryId: UUID; code: string } }   // chỉ khi ctx.source.kind === 'undo': làm lại giữ mã PT/PC cũ
+output: { entryId: UUID; code: string }                 // cả hai nằm trong audit.output
+// cashbook.remove_linked_entry · internal, inverse: caller
+input:  { entryId: UUID }                               // từ chối khi source của khoản không thuộc ctx.callerModule
+```
+
+Mỗi lần gọi đi đôi với một dòng thanh toán ở module chứng từ, `cash_entry_id` trỏ về khoản (§1).
+
+#### 13.2 Tiền của đơn sau khi trả hàng (S10, S12) và bán tại quầy (S11)
+
+Mục 12 đã chốt `paid_amount = Σ order_payment`, và §1 chốt dòng hoàn tiền mang dấu âm. Vậy "đã thu" là số **ròng**, sau khi trừ mọi lần hoàn (S12 ca 1: 320.000 ₫ hoàn 150.000 ₫, còn 170.000 ₫). Phần dưới là phần ADR chưa ghi: trả hàng làm số phải thu đổi ra sao. Một hàm của `orders` tính tất cả; mọi lệnh đổi tiền của đơn gọi hàm đó.
+
+**Các cột** (`money`, `derived`, không cột nào âm):
+
+| Cột | Cách tính |
+|---|---|
+| `returned_amount` | `least(total, greatest(V, R − O))` ở đơn Hoàn thành, 0 ở trạng thái khác; V, R, O ở dưới. Mặc định 0, **tạo sẵn ở S10** để công thức không phải viết lại ở S12 |
+| `refunded_amount` | Tổng tiền đã hoàn = Σ phần âm của `order_payment`, ghi số dương |
+| Phải trả thật `net` (không cần lưu) | 0 khi đơn Đã huỷ; còn lại `total − returned_amount` |
+| Còn phải thu | `greatest(0, net − paid_amount)`; riêng khi `payment_status = refunded` thì 0 |
+| Thu thừa (cột của S10 ca 4) | `greatest(0, paid_amount − net)` |
+| `settlement` (`enum`) | `owing` khi còn phải thu > 0; `refund_due` khi thu thừa > 0 **và** đơn Hoàn thành hoặc Đã huỷ; còn lại `settled` |
+
+- Hiệu âm **không** lưu và không hiện thành số âm: Còn phải thu hiện 0 ₫, phần dư nằm ở Thu thừa.
+- `settlement` cần có vì `availableWhen` và bộ lọc có tên chỉ so một cột với hằng: Thu tiền hiện khi `owing`, Hoàn tiền khi `refund_due`, "Chưa thu đủ" là `owing`.
+- Đơn Mới, Đã xác nhận, Đang giao, Hoàn về có thu thừa: Thu thừa vẫn hiện số, nhưng `settlement = settled` nên không có nút Hoàn tiền rồi bị từ chối. **Chưa cho hoàn sớm** vì đơn còn sửa được: hoàn 80.000 ₫ xong rồi thêm hàng thì khách lại nợ, và phần đã hoàn bị hiểu nhầm là giảm giá khi trả hàng. Cần trả tiền ngay thì hoàn tác lần thu rồi ghi lại đúng số.
+
+**`payment_status`**, xét từ trên xuống: `refunded` khi đã thu = 0, từng hoàn tiền, **và** đơn Đã huỷ, hoặc đã trả hết mọi dòng, hoặc không còn phải thu; `unpaid` khi đã thu = 0; `paid` khi đã thu ≥ `total − returned_amount`; còn lại `partial`. Đơn Đã huỷ vì vậy giữ trạng thái đúng số đã thu trước khi huỷ, không tự thành "Đã thanh toán".
+
+**`returned_amount` (chốt 29/12/2026).** Ba số, đều tính trên cả đơn:
+
+- **V**, giá trị hàng đã trả sau giảm giá. Gọi S là tiền hàng, D là giảm giá cả đơn (giảm theo % dùng số tiền đã tính), G là tiền hàng theo đơn giá của **mọi** món đã trả. `V = G − floor(D × G / S)`; **S = 0** (mọi món giá 0 ₫) thì V = 0, không chia. Nhân trước rồi mới chia, bằng số nguyên lớn. Tính cộng dồn nên trả bao nhiêu lần cũng không lệch đồng nào: ba món 100.000 ₫, giảm 100.000 ₫, trả từng món ra 66.667, 66.667, 66.666.
+- **R**, **mọi** tiền đã hoàn, trên phiếu trả lẫn `refund_order` (= `refunded_amount`).
+- **O**, tiền khách trả thừa từ trước = `greatest(0, Σ tiền thu gộp − total)`. Hoàn phần này không phải là giảm giá cho khách.
+
+Nghĩa: người bán hoàn nhiều hơn giá trị hàng trả (làm tròn, hoàn cả phí giao, xin lỗi khách) thì phần hơn coi như bớt tiền cho khách, khách không nợ lại. Hoàn ít hơn thì khách còn được nhận tiếp. V không gồm phí giao; hoàn phí giao vào `returned_amount` qua R. `refund_order` không bao giờ làm đổi `returned_amount`.
+
+**Giá trị của từng phiếu trả** (lưu trên `sales_return`, `derived`) = phần `returned_amount` tăng thêm khi lập phiếu, không âm. Tổng các phiếu còn hiệu lực luôn bằng `returned_amount`.
+
+Hai cách đã xét và bỏ: lấy số lớn hơn theo **từng phiếu** (đếm trùng khi phiếu 1 hoàn 0, phiếu 2 hoàn cho cả hai); chỉ cộng tiền hoàn **trên phiếu trả** và không trừ O (hai dòng "phản ví dụ" ở bảng dưới).
+
+**Kiểm bằng ví dụ** (nghìn đồng). Trừ khi ghi khác: 2 × 150, không giảm giá, phí giao 20, tổng 320.
+
+| Trường hợp | Đã thu | `returned_amount` | Còn phải thu | Thu thừa | `payment_status` | `settlement` |
+|---|---|---|---|---|---|---|
+| Thu đủ, trả 1, hoàn 0 | 320 | 150 | 0 | 150 | `paid` | `refund_due` |
+| Thu đủ, trả 1, hoàn 100 | 220 | 150 | 0 | 50 | `paid` | `refund_due` |
+| Thu đủ, trả 1, hoàn 150 | 170 | 150 | 0 | 0 | `paid` | `settled` |
+| Thu đủ, trả 1, hoàn 320 | 0 | 320 | 0 | 0 | `refunded` | `settled` |
+| Thu đủ, trả hết, hoàn 300 (giữ phí giao) | 20 | 300 | 0 | 0 | `paid` | `settled` |
+| Thu đủ, trả hết, hoàn 320 (như S12 ca 6) | 0 | 320 | 0 | 0 | `refunded` | `settled` |
+| Chưa thu, trả hết | 0 | 300 | 20 (phí giao) | 0 | `unpaid` | `owing` |
+| Chưa thu, trả hết, đơn không phí giao | 0 | 300 | 0 | 0 | `unpaid` | `settled` |
+| Thu 100, trả 1, hoàn 0 | 100 | 150 | 70 | 0 | `partial` | `owing` |
+| Thu 200, trả 1, hoàn 0 | 200 | 150 | 0 | 30 | `paid` | `refund_due` |
+| Thu 100 rồi huỷ đơn | 100 | 0 | 0 | 100 | `partial` | `refund_due` |
+| Huỷ rồi hoàn 100 (S12 ca 9) | 0 | 0 | 0 | 0 | `refunded` | `settled` |
+| Đơn DH000012 của brief: giảm 10, phí giao 30, tổng 320; trả 1, hoàn 150 (S12 ca 1). V = 145 | 170 | 150 | 0 | 0 | `paid` | `settled` |
+| Hai phiếu: trả 1 hoàn 0, rồi trả 1 hoàn 300 | 20 | 300 | 0 | 0 | `paid` | `settled` |
+| Đã thu 400, sửa đơn còn 320, **chưa** hoàn thành | 400 | 0 | 0 | 80 | `paid` | `settled` |
+| Phản ví dụ 1: đơn trên hoàn thành, trả 1, hoàn 230 (150 + 80 thừa). Không trừ O thì ra 230 và Thu thừa ảo 80 | 170 | 150 | 0 | 0 | `paid` | `settled` |
+| Phản ví dụ 2: 3 × 100, thu 300; trả 1 hoàn 0, `refund_order` 100, trả 1 hoàn 130. Bỏ sót `refund_order` thì ra 200 và nợ ảo 30 | 70 | 230 | 0 | 0 | `paid` | `settled` |
+| Mọi món giá 0, phí giao 20, chưa thu, trả hết | 0 | 0 | 20 (phí giao) | 0 | `unpaid` | `owing` |
+
+**Hoàn tác, từ mới tới cũ.** Bỏ dòng liên quan rồi **tính lại** bằng cùng hàm. Không cộng trừ ngược. Bị từ chối khi:
+
+| Hoàn tác | Đơn đã có sau bước đó | Mã từ chối |
+|---|---|---|
+| Phiếu trả | Phiếu trả hoặc lần hoàn tiền | `orders.later_return_exists` |
+| Lần thu tiền | Lần hoàn tiền > 0 (trên phiếu trả hoặc `refund_order`) | `orders.payment_refunded` |
+| `refund_order` | Phiếu trả hoặc lần hoàn tiền | `orders.later_refund_exists` |
+| Bước Hoàn thành (giao thành công, khách nhận tại chỗ), bước Huỷ | Phiếu trả hoặc lần hoàn tiền | `orders.later_refund_exists` |
+
+Lần thu ghi sau không chặn. Phiếu trả có hàng nhập lại đã bán: `inventory.insufficient_stock` (§3.3). Các luật này bắt buộc: bỏ chúng thì tổng giá trị phiếu không còn khớp `returned_amount`. Hai mã đầu có chữ ở PR #364; `orders.later_refund_exists` cần UX thêm.
+
+- **Bán tại quầy** `orders.create_counter_sale`: `sales_order` thêm cột `method`, `tendered_amount` (khách đưa), `change_amount` (`derived`). Thực thu = `min(khách đưa, tổng)`; để trống khách đưa = thu đủ; 0 = nợ cả, không tạo dòng thanh toán. Chuyển khoản lớn hơn tổng thì từ chối. Khoá: DH → tồn (`check: 'available'`, lý do bán tại quầy) → PT → `customer_stats` (từ khi có S17).
+
+#### 13.3 Phiếu trả và hoàn tiền (S12)
+
+- Bảng `sales_return` (đơn gốc, `return_reason`, `refund_amount`, `method`, ghi chú `pii`), `return_line` (dòng đơn, số lượng, nhập lại kho, thành tiền theo đơn giá; `derived`: đã mua, đã trả trước đó, còn trả được). Lệnh khoá **đơn** trước rồi mới cấp TH, nên hai phiếu trả cùng đơn không vượt số đã mua.
+- Khoá: đơn → TH → tồn (`check: 'none'`, chỉ dòng có nhập lại kho) → PC → `customer_stats`. Khoản chi có `source` là phiếu trả; đơn mở được từ phiếu trả (ca 1 "gắn phiếu trả và đơn"). Dòng `order_payment` âm có `return_id`.
+- `refund_order` chỉ chạy ở đơn Hoàn thành hoặc Đã huỷ; trạng thái khác trả `orders.refund_not_closed` (chỉ gặp qua API, agent, vì nút không hiện; cần UX thêm chữ). Tiền hoàn trên phiếu trả tối đa bằng số đã thu (S12 ca 4).
+- Hoàn tiền không kèm trả hàng là lệnh riêng `orders.refund_order` (form có cha trên `order_payment`, `key: 'refund'`), `source` là đơn, tối đa bằng Thu thừa. **Đã chốt 29/12/2026:** làm được ở đơn Hoàn thành khi khách trả thừa hoặc "hoàn sau", không chỉ đơn Đã huỷ. Form khai `availableWhen: { field: 'settlement', in: ['refund_due'] }` và `prefill` số tiền ← Thu thừa. Một điều kiện phủ cả hai: đơn Đã huỷ có phải trả thật = 0 nên Thu thừa = toàn bộ số đã thu.
+- Hai lệnh dùng khoá quyền mới `orders.refund`, kit không cấp cho Nhân viên.
+
+#### 13.4 Nhập kho và giá vốn (S14)
+
+- `catalog.set_cost_from_receipt` · internal, `inverse: caller`: `{ lines: Array<{ variantId, unitCost }> }` (đã gộp, dòng cuối thắng) → `{ snapshotId }`. Khoá `product` rồi `variant` theo id tăng dần, lưu giá cũ vào `variant_snapshot`, ghi giá mới ở biến thể và bản chép trên sản phẩm, **tăng `revision`**. Lệnh ngược dùng `catalog.restore_cost_from_receipt { snapshotId }`.
+- Tăng `revision` là bắt buộc: giá vốn cố ý không nằm trong nhật ký, nên kiểm xung đột hoàn tác chỉ thấy lần sửa sau nhờ `revision`.
+- Giá nhập, tổng tiền hàng của phiếu cũng không khai trong `audit.input`/`output` và cột nhật ký của `catalog`.
+- Khoá của Nhập kho: phiếu → tồn → sản phẩm, biến thể (3b) → PC (S15) → nhà cung cấp. Lập phiếu: PN.
+- Huỷ phiếu đã nhập gọi `move_stock` số âm, `check: 'none'`; output lệnh có `negativeVariantIds` cho ca 4. Phiếu có lần trả tiền thì từ chối.
+- Picker `purchasing.pick_variants` bọc `catalog.pick_variants` và đọc giá vốn qua `catalog.search_variants_with_cost` (quyền người xem). Người lập phiếu vì vậy cần khoá xem giá vốn.
+
+#### 13.5 Công nợ nhà cung cấp (S13–S15)
+
+- `purchase_receipt`: `paid_amount`, còn nợ, và `payment_status` (`none`, `owing`, `paid`; cột sinh) tạo ở **S14** với đã trả = 0; S15 chỉ duy trì. `supplier.owing_amount` (`derived`, tạo ở S13) **tính lại** từ các phiếu của nhà cung cấp trong mọi lệnh đổi phiếu đã nhập, sau khi khoá dòng nhà cung cấp.
+- Trả trước: S15 thêm cột `prepaid_amount`, `method` và hai ô vào form Nhập kho. Một lần lưu tạo cả dòng `receipt_payment` và khoản chi.
+
+#### 13.6 Sổ quỹ (S16) và số liệu khách (S17)
+
+- `cash_entry.entry_kind` (`manual`, `linked`; cột sinh theo `source_id`) quyết định lối sửa. Một lệnh `cashbook.record_entry`: hạng mục quyết định Thu hay Chi, input chỉ nhận hạng mục ghi tay (§6.9 G). Bỏ khoản ghi tay bằng Hoàn tác; v1 không có lệnh xoá.
+- `opening_balance`: một dòng mỗi workspace (unique `workspace_id`), khai lần hai bị chặn kể cả khi hai người bấm cùng lúc.
+- `cashbook.balances` cộng trực tiếp từ sổ (số dư đầu + thu − chi). Chỉ chuyển sang bảng cộng dồn khi p95 > 300 ms ở 200.000 khoản.
+- `orders.customer_stats`: khoá là `contact_id`; số đơn Hoàn thành, tổng mua = Σ(`total − returned_amount`) của các đơn đó (§13.7), lần mua gần nhất = `max(completed_at)`. Mọi lệnh đổi các số này gọi **một** hàm: tạo dòng nếu thiếu, khoá dòng, rồi mới tính lại (đọc trước khi khoá sẽ mất cập nhật khi hai đơn cùng khách hoàn thành cùng lúc). Không xoá dòng khi về 0; danh sách "Khách đã mua" chỉ lấy dòng có số đơn > 0. Đổi khách của đơn thì tính lại cả hai khách, khoá theo id tăng dần. Lệnh ngược tạo đơn kèm liên hệ mới xoá dòng 0 trước khi xoá liên hệ.
+- Migration S17 điền số liệu từ đơn đã có, một câu `INSERT … SELECT`, vì workspace dùng S09 trước S17 đã có đơn hoàn thành.
+
+#### 13.7 Truy vấn số và hàm dùng chung
+
+| Truy vấn | Quyền | Trả |
+|---|---|---|
+| `orders.sales_summary { from?, to? }` | `orders.view_revenue` (mới, kit không cấp cho Nhân viên) | doanh thu, số đơn Hoàn thành, tiền đã thu |
+| `orders.todo_counts {}` | xem đơn | Chờ xác nhận, Đang giao, Hoàn về, Chưa thu đủ |
+| `inventory.stock_counts {}` | xem tồn | Sắp hết, Hết hàng |
+| `cashbook.balances {}`, `cashbook.period_totals { from?, to? }` | xem sổ quỹ | tồn tiền mặt, chuyển khoản, đã khai số dư đầu; tổng thu, tổng chi |
+| `purchasing.debt_total {}` | xem nhập hàng | tổng còn nợ |
+
+- **Đã chốt 29/12/2026** (quyết định ở PR #364): doanh thu của kỳ = Σ(`total − returned_amount`) của đơn Hoàn thành có `completed_at` trong kỳ, cùng công thức với "tổng mua" ở S17. Trả hàng sau này làm giảm doanh thu của kỳ đơn hoàn thành, không phải kỳ trả hàng. Doanh thu của một đơn không bao giờ âm. Tiền đã thu = tổng có dấu các dòng thanh toán đơn có ngày trong kỳ.
+- **Phí giao:** `total` gồm phí giao, khớp tiêu chí: S18 ca 1 lấy "tổng tiền đơn", S17 ca 1 cộng 320.000 ₫ (đã gồm phí giao 30.000 ₫ của DH000012). Trả hết hàng mà giữ phí giao thì doanh thu còn phí giao; hoàn cả phí giao thì còn 0.
+- **Khớp ví dụ của tiêu chí:** DH000012 trả một áo, hoàn 150.000 ₫, tổng mua và doanh thu của đơn còn 170.000 ₫ (S17 ca 2, S18 ca 1). Khác chữ "trừ số đã hoàn" ở hai trường hợp có chủ ý: hàng trả mà chưa hoàn đủ tiền vẫn trừ đủ giá trị hàng; hoàn tiền khách trả thừa thì không trừ.
+- **Hai hàm chuyển vào SDK một lần**, story nào cần trước thì làm: chuẩn hoá SĐT Việt Nam (đang nằm riêng trong `contacts`; S13 dùng, S07 nếu cần), và ngày Việt Nam (`hôm nay`, khoảng ngày → nửa khoảng UTC; S10, S15, S16, S18). Không module nào chép lại.
+- Workspace cài kit từ phiên bản cũ không tự có module mới (ADR-016): thử S13–S18 trên workspace mới, hoặc bật từng module.
+
+#### 13.8 Test bắt buộc thêm vào mục 12
+
+- Mọi dòng của bảng ví dụ §13.2, gồm đơn DH000012 và hai phản ví dụ.
+- Chuỗi ngẫu nhiên sửa đơn, thu, hoàn thành, huỷ, trả, hoàn, hoàn tác, có giảm giá và phí giao. Sau mỗi bước: không cột nào âm; Còn phải thu và Thu thừa không cùng dương; tổng hoàn không vượt tổng thu; `total − returned_amount ≥ 0`; tổng giá trị phiếu = `returned_amount`; `refund_order` và lần thu không đổi `returned_amount`; `refund_due` chỉ ở đơn Hoàn thành, Đã huỷ. Hoàn tác bước mới nhất ra lại đúng mọi số trước đó.
+- Mỗi dòng của bảng hoàn tác §13.2: bị từ chối đúng mã; hoàn tác từ mới tới cũ thì được.
+- Đơn mọi món giá 0 ₫ (S = 0), có và không có phí giao: trả một phần, trả hết, hoàn tác đều không lỗi chia cho 0, `returned_amount = 0` khi không hoàn tiền.
+- Hoàn tiền: hiện và làm được ở đơn Đã huỷ còn đã thu, và đơn Hoàn thành có Thu thừa; ẩn khi Thu thừa = 0 và ở đơn Mới, Đã xác nhận, Đang giao, Hoàn về dù có Thu thừa; gọi thẳng lệnh ở các trạng thái đó, hoặc nhập quá Thu thừa, thì bị từ chối.
+- Hai phiếu trả song song cùng dòng đơn: tổng trả không vượt số đã mua. Hai lần trả tiền song song cùng phiếu nhập: không vượt còn nợ. Hai lần khai số dư đầu song song: đúng một.
+- Bán tại quầy + nhập kho cùng biến thể, nhập kho + sửa sản phẩm: không deadlock lọt ra người dùng.
+- Chuỗi ngẫu nhiên bán, trả, hoàn, huỷ, nhập, trả nợ, hoàn tác: `customer_stats`, `owing_amount`, tồn quỹ bằng số tính lại từ đầu.
+- Giá vốn, giá nhập của fixture không có trong nhật ký, sự kiện và truy vấn Nhân viên gọi được.
+- Đơn 23:59 và 00:00 giờ Việt Nam rơi đúng ngày.
+
+#### 13.9 Trả lời H1–H12 của UX (`flows/K01.md`, PR #364)
+
+| # | Quyết định | Ở đâu |
+|---|---|---|
+| H1 | Làm, đúng luật UX đề xuất, không thêm khoá manifest | `module-manifest.md` §3.12, việc của #360 |
+| H2 | Làm. Khối liên quan hiện `columns` của view `list` bảng con. Sửa cả metadata workspace, không chỉ admin | §6.9 E, P7 |
+| H3 | Làm. Form `create` có `key`, không `parent` bắt buộc `labelKey` | §6.9 C, P7 |
+| H4 | Làm, chỉ khi output `quote` có khai `defaults` cấp đầu | §6.9 D, P7 |
+| H5 | Làm. Bảng cha phải thuộc cùng module | §6.9 A, P7 |
+| H6 | Làm cách khác: lưu cột thật, không thêm loại ô không cột | §6.9 F, §13.2, §13.5; S11, S15 |
+| H7 | Làm: `lines.initial`. Khác UX một chỗ: dòng để 0 **vẫn gửi**, lệnh tự bỏ, để chỉ số lỗi khớp dòng trên màn | §6.9 B, P7 |
+| H8 | Làm, chỉ admin | §6.9 B, P7 |
+| H9 | Làm: lọc `date`/`datetime`, `figures`, `prompt` của view `list`. Dải số theo khoảng ngày, không theo các bộ lọc khác | §9.1, §9.2, P8 |
+| H10 | Không cần làm: lõi đã lấy lựa chọn từ `enum` của input lệnh | §6.9 G |
+| H11 | Làm cách khác: `admin.relatedTo` tách khỏi `extends`, `openRef` cho dòng danh sách | §9.4, P8 |
+| H12 | Làm cách khác: `admin.figures` và `home` của kit, không thêm `kind: 'summary'`. Đủ ba khối, theo kỳ, lối đi tới danh sách, ẩn theo quyền, lỗi theo khối, hai nút đầu trang | §9.1, §9.3, S18 |
+
+Nhóm B của UX: B11–B17, B19 dựng được nguyên như đề xuất. **B18 (tiền sau trả hàng) theo §13.2:** Còn phải thu không âm, phần dư là Thu thừa; giá trị hàng trả đã trừ giảm giá, và nếu hoàn nhiều hơn thì tính theo số hoàn; "Đã hoàn tiền" khi đã thu về 0 ₫, từng hoàn, và đơn đã huỷ, đã trả hết hàng hoặc không còn phải thu.
+
 ## Hệ quả
 
 **Với product owner:**
 
 - Tạo đơn, phiếu nhập, phiếu trả nằm trên cùng kiểu màn admin như Liên hệ, Công việc; kit sau có chứng từ nhiều dòng mà không phải làm lại.
-- Có thêm 4 story lõi trước khi các story K01 tương ứng code được (mục 11). Đợt 1 bắt đầu sau P1 (S01) và P2 (S04).
+- Có thêm 4 story lõi trước khi các story K01 tương ứng code được (mục 11). Đợt 1 bắt đầu sau P1 (S01) và P2 (S04). Đợt 2–4 thêm hai story lõi P7, P8 (29/12/2026) thay cho sửa lẻ ở từng story S10–S18.
 - Tồn và tiền luôn khớp sổ; hoàn tác một đơn không bị đơn khác chặn, nhưng vẫn bị chặn nếu chính đơn đó đã đi tiếp hoặc hoàn tác làm thiếu hàng cho đơn khác.
 - Biến thể mới hiện ở màn Tồn kho sau vài giây (Q3). Ngưỡng sắp hết mặc định của kit chỉ áp cho biến thể tạo sau khi đổi.
 - Không tắt riêng được Thu chi khi còn dùng Đơn hàng hoặc Nhập hàng (phụ thuộc cứng, ADR-016).

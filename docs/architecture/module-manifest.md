@@ -529,6 +529,78 @@ Metadata workspace của form thêm `doneKey`, `lines.picker` (đúng như khai)
 
 Lõi thêm `query(name, input)` vào bối cảnh của truy vấn tự viết (`defineQuery`), cùng luật kiểm quyền với `ctx.query` của lệnh (ADR-018 A3), để truy vấn chọn và `quote` đọc truy vấn công khai của module phụ thuộc (ADR-026 §6.2, §6.8 A).
 
+### 3.10 Form có bản ghi cha và form tạo 1.4 (ADR-026 §6.9, K01-P7; làm rõ 29/12/2026, chờ hiện thực)
+
+Ví dụ form Trả hàng trên trang đơn:
+
+```ts
+{
+  entity: 'orders.sales_return', kind: 'form', command: 'orders.create_return',
+  fields: ['orderId', 'refundAmount', 'method', 'reason', 'note'],
+  form: {
+    mode: 'create', labelKey: 'orders.cmd.return', doneKey: 'orders.return.done_saved', placement: 'menu',
+    parent: { input: 'orderId', entity: 'orders.sales_order' },
+    availableWhen: { field: 'status', in: ['completed'] },          // cột enum của bản ghi cha
+    bindings: { /* … */ }, idOutput: 'returnId', quote: 'orders.quote_return',
+    lines: {
+      input: 'lines', entity: 'orders.return_line', parentColumn: 'return_id',
+      query: 'orders.list_return_lines', lineIdInput: 'lineId',
+      fields: ['orderLineId', 'quantity', 'restock'], bindings: { /* … */ }, min: 1, max: 100,
+      initial: { query: 'orders.get_returnable_lines', input: 'orderLineId', quantityInput: 'quantity' },
+    },
+  },
+}
+```
+
+| Luật | Lỗi validator |
+|---|---|
+| `availableWhen` trên form không phải `action`, `edit`, hoặc `create` có `parent` | `<view>.availableWhen: requires an action, edit or parent form` |
+| Form có `parent`: bảng cha thuộc module khác; `field` không phải cột `enum` của bảng cha; giá trị ngoài `enumValues`; không view `detail` nào của bảng cha đọc cột đó | `<view>.availableWhen: parent must be in this module` / các chuỗi hiện có của `availableWhen`, xét trên bảng cha |
+| `placement` trên form không phải `action`, `edit`, hoặc `create` có `parent` | `<view>.placement: requires action, edit or parent form` |
+| `lines.initial` trên form không phải `create` có `parent`, trên dòng giá trị, hoặc cùng `picker` | `<lines>.initial: requires a parent create form` / `<lines>.initial: requires table lines` / `<lines>.initial: not with picker` |
+| `initial.input` không thuộc `lines.fields` hoặc không bind vào cột `ref`; `initial.quantityInput` không phải ô số nguyên bind vào cột `int`, hoặc trùng `input` | như `picker.input`, `picker.quantityInput` (§3.9) với tiền tố `<lines>.initial` |
+| `initial.query` không phải truy vấn công khai của module, là truy vấn danh sách, hoặc khác khoá quyền của view | như `picker.query` (§3.9) |
+| Input của truy vấn không phải đúng `{ [parent.input] }`; output không phải `{ lines: { title, values }[] }`, hoặc `values` thiếu `initial.input` | `<lines>.initial.query: input must be { <parent.input> }` / `<lines>.initial.query: output must be { lines: { title, values }[] }` |
+| Form `create` có `key`, không `parent`, thiếu `labelKey` | `<view>.labelKey: required` |
+
+Phần tử dòng số lượng 0 là hợp lệ ở input lệnh khi form có `initial` (lệnh tự bỏ). Metadata workspace: form có `parent` thêm `availableWhen`, `placement`; `lines` thêm `initial`; form `create` thêm cờ cho biết output `quote` có khai `defaults` cấp đầu (admin gọi `quote` khi mở); `related[]` thêm `columns` (cùng hình với `columns` của view `list` bảng con).
+
+### 3.11 Dải số, lọc theo ngày, khối liên quan sang module khác 1.4 (ADR-026 §9, K01-P8; chốt 29/12/2026, chờ hiện thực)
+
+```ts
+admin: {
+  figures: {
+    balance_cash: { labelKey: 'sales.overview.cash', kind: 'money', query: 'cashbook.balances', field: 'cash',
+                    open: { entity: 'cashbook.cash_entry' } },
+    period_in:    { labelKey: 'cashbook.period_in', kind: 'money', query: 'cashbook.period_totals', field: 'in', period: true },
+  },
+  views: [{
+    entity: 'cashbook.cash_entry', kind: 'list', /* … */ filters: ['entry_date', 'category', 'method'],
+    figures: { keys: ['balance_cash', 'balance_bank', 'period_in', 'period_out'], dateField: 'entry_date',
+               prompt: { query: 'cashbook.balances', field: 'needsOpening', bodyKey: 'cashbook.opening.body',
+                         form: { entity: 'cashbook.opening_balance' } } },
+  }],
+  relatedTo: [{ entity: 'contacts.contact', table: 'sales_order', labelKey: 'orders.customer_block.list' }],
+}
+```
+
+| Luật | Lỗi validator |
+|---|---|
+| `figures.<k>.query` không phải truy vấn công khai tự viết của module | `admin.figures.<k>.query: requires a query of the module` |
+| Input khác `{}`; với `period`: khác `{ from?, to? }` kiểu ngày | `admin.figures.<k>.query: input must be {}` / `… input must be { from?, to? }` |
+| `field` không phải số nguyên bắt buộc của output | `admin.figures.<k>.field: requires an integer output field` |
+| `open.entity` không có view `list` trong module; `namedFilter` không có trong view đó | `admin.figures.<k>.open: unknown list` / `… unknown named filter <tên>` |
+| Danh sách: khoá không có trong `admin.figures`; có số `period` mà thiếu `dateField`; `dateField` không phải `date`, `datetime` nằm trong `filters` của view | `<view>.figures.keys.<k>: unknown figure` / `<view>.figures.dateField: required` / `<view>.figures.dateField: requires a date filter of the view` |
+| `prompt`: `field` không phải `bool` bắt buộc; `form` không phải form `create` không `parent` của module | `<view>.figures.prompt.field: requires a boolean output field` / `<view>.figures.prompt.form: unknown create form` |
+| `relatedTo`: `entity` không thuộc module trong `dependsOn`; `table` không thuộc module mình, không có view `list`, hoặc truy vấn danh sách không lọc được theo cột `ref` trỏ về `entity` | `admin.relatedTo.<i>.entity: requires a dependency` / `admin.relatedTo.<i>.table: requires a list filtered by a ref to <entity>` |
+| `openRef` không phải cột `ref` nằm trong `columns` của view `list` | `<view>.openRef: requires a ref column of the list` |
+
+`labelKey`, `hintKey`, `bodyKey` có trong copy, không chỗ trống. Metadata workspace chỉ trả số, `prompt`, `relatedTo` mà người xem có quyền và module đang bật. Mọi khoá mới vào phần admin của `contract_hash`, minor/major theo ADR-026 §6.6.
+
+### 3.12 Mục trên thanh bên (#360, chốt 29/12/2026, chờ hiện thực)
+
+Mỗi bảng có view `list` (hoặc chỉ `kanban`) là một mục trên thanh bên, **trừ** bảng nằm trong `related` của một view `detail` cùng module mà không khai `aggregateRoot: true`. Không thêm khoá manifest: `aggregateRoot` đã nói bảng nào là bản ghi gốc. Bảng bị ẩn vẫn có view, đường dẫn và khối liên quan như thường. Với manifest hiện có: ẩn Biến thể và Sổ biến động tồn; Sản phẩm, Nhóm hàng, Kho, Liên hệ, Công việc giữ nguyên. Với K01 sắp tới: dòng đơn, lần thu, dòng trả, dòng phiếu nhập, lần trả tiền không lên thanh bên; Đơn hàng, Khách đã mua, Phiếu trả, Phiếu nhập, Nhà cung cấp, Thu chi có mục riêng, miễn là chứng từ khai `aggregateRoot`.
+
 ## 4. Ví dụ: module `orders`
 
 > Ví dụ `orders` chỉ minh hoạ cú pháp (ADR-016, `README.md`). Bản 1.1 sửa nó cho khớp ADR-009, ADR-018: khoá ngoại `RESTRICT` và index cho cột `ref`, `titleField`, truy vấn danh sách, `search_text`, `query` trên view, `key`/`permission` trên `extends`.
@@ -897,6 +969,8 @@ Danh sách này là đề xuất, sẽ chốt ở story E02/E06. Thêm, bớt ha
 interface KitManifest<M extends ModuleId> {
   id: KitId; version: SemVer; labelKey: I18nKey;
   modules: Record<M, SemVerRange>;
+  moduleOrder?: M[];                                  // thứ tự hiện trên thanh bên và thẻ kit, §6.1
+  home?: KitHome<M>;                                  // Trang chính, §6.2
   config: { [K in M]?: ModuleConfig<K> };            // kiểu cấu hình suy từ module
   roles: { staff: PermissionKeyOf<M>[] };            // Chủ shop luôn có mọi quyền
   automations: AutomationTemplate<M>[];
@@ -917,6 +991,24 @@ interface AutomationTemplate<M> {
   costWarningKey?: I18nKey;                           // hiện khi bật nếu hành động tốn phí (ZNS)
 }
 ```
+
+### 6.1 Thứ tự module `moduleOrder` (#360, chốt 29/12/2026, chờ hiện thực)
+
+```ts
+moduleOrder?: ModuleId[];   // ví dụ sales: ['orders', 'catalog', 'inventory', 'purchasing', 'cashbook', 'contacts', 'tasks']
+```
+
+`modules` là object, lưu `jsonb` nên không giữ thứ tự khoá; mảng thì giữ. Vì vậy thứ tự khai bằng một mảng riêng.
+
+- **Luật:** không trùng; mọi id có trong `modules`. Lỗi: `moduleOrder.<i>: duplicate module <id>`, `moduleOrder.<i>: unknown module <id>`. Khoá không bắt buộc. Với kit trong repo có khai khoá này, test đòi danh sách đủ mọi module của kit, để thêm module mà quên xếp chỗ là test đỏ.
+- **Sắp:** module có trong danh sách đứng trước theo đúng thứ tự; module không có trong danh sách (kể cả module bật thêm ngoài kit) đứng sau, theo id. Kit không khai: theo id như hiện nay.
+- **Đọc từ kit trong bản code đang chạy**, theo id kit đã cài, không từ snapshot lúc cài. Đây là cách hiển thị, không phải nội dung đã cài. Workspace đã cài kit nhận thứ tự mới ngay sau khi cập nhật Kitbase, không cần cài lại, không migration (ADR-016 không cho đổi phiên bản kit đã cài). Code không còn kit đó: theo id.
+- **Một hàm dùng chung** ở `packages/platform/registry` cho hai nơi: thẻ kit (`applications.ts`) và mảng `modules` của `platform.get_workspace_schema`. Admin giữ nguyên thứ tự nhận được, không tự sắp. `kit-install.ts` **giữ** sắp theo id: đó là thứ tự cài và khoá, không phải thứ tự hiện.
+- **Phiên bản:** thêm hoặc đổi `moduleOrder` là minor của kit và phải tăng phiên bản kit (snapshot cùng phiên bản khác nội dung bị từ chối).
+
+### 6.2 Trang chính `home` (ADR-026 §9.3, chốt 29/12/2026, làm trong K01-S18)
+
+Hình ở ADR-026 §9.3; đọc từ kit trong code đang chạy như §6.1. Validator kit: mỗi `figures[]` là số có thật của module trong `modules`; khối có `period` chỉ chứa số khai `period` và ngược lại; `actions[]` là form `create` không `parent`, tối đa 3; tổng số khoá `figures` không quá 20. Lỗi: `home.blocks.<i>.figures.<j>: unknown figure <khoá>`, `home.blocks.<i>.figures.<j>: period mismatch`, `home.actions.<i>: unknown create form`.
 
 ## 7. Ví dụ: kit `retail`
 
@@ -1065,6 +1157,7 @@ Mọi thay đổi ở bản 1.1 là **tương thích**: thêm trường, không 
 | **1.3 (C16) đang hiện thực** | 23–25/12/2026 | ADR-021 §3–§5, ADR-025 §2, §3.1, §5, §7; làm rõ 25/12/2026 (GIN dưới RLS, đầu ADR-021) | **S01** (PR #290): `TableMeta.custom?: true`, chỉ bảng chính có truy vấn danh sách; cờ vào `contract_hash`. **S02** (PR #304): bảng khai `custom` phải có cột `custom jsonb NOT NULL DEFAULT '{}'`, ràng buộc object ≤ 16 KB đã validate, index `GIN (custom)` `jsonb_ops`, không khai trong `columns` (kể cả bảng snapshot); input `custom` (`customValuesInput` của SDK), `ctx.customFields(entity)`. **S03** (PR #312): truy vấn danh sách trên bảng có `custom` tự sinh `include.custom`, khoá `filter['custom.<key>']` (`eq`, `in` 1–20, `isNull`), `sort.field: 'custom.<key>'`, output `custom?`; mọi phần `custom` trong JSON Schema mang `pii: true` (cờ đúng từng trường ở `customFields`); `get_workspace_schema` thêm `modules[].customFields[<entity>]`; `contract-check` so riêng hai mảnh sinh tự động: thêm minor, bỏ major. Bộ lọc có tên không tham chiếu `custom.<key>`. Lọc `custom` dưới RLS không dùng GIN, ngưỡng 200.000 dòng/workspace. Không migration dữ liệu | S01, S02, S03 đã merge. **S04** (#268, PR #333): `relationTarget`, `platform.register_relation_target` + trigger, nhánh Relation của `referencing_entities`, metadata `modules[].relationTargets` (làm rõ ADR-025 §3.2, 25/12/2026). **S05a** (#328, PR #332): `id` trong `customFields`, truy vấn `platform.list_custom_fields` |
 | **1.4 (phần K01-P2) đã hiện thực** | 24/12/2026 | ADR-026 §3.1, §3.2, §3.4, §4, §5; ADR-002 §4, §8 (sửa cho khớp code) | `ColumnMeta.derived`, `.autoNumber`, kiểu `docref` + `docref.entityColumn`; lọc `docref` `eq` theo `{ entity, id }`, `include.refs` cho `docref`; `inverse: { kind: 'caller' }`, `build({ …, nested })` với `NestedRun { name, depth, input, output, changes }`; `ctx.callerModule`, `ctx.execute(call, { checkPermission })`, `ctx.nextNumber`; `checkDocRefSource`; mã từ chối `command.caller_at_top_level`, `command.invalid_series`, `command.invalid_prefix`, `command.invalid_source`. Bảng lõi `platform.document_sequence` (migration `0023`, chỉ thêm, không backfill). Minor, không migration dữ liệu module | K01-P2 (#281, PR #292). Khối `form` có dòng con, `quote` của ADR-026 §6: K01-P3/P4; form `action`, `parent`, `form.labelKey`, `key` bắt buộc với `action` (§3.7, làm rõ #283): K01-P4 (PR #305); `form.titleKey`, `.tone`, `.bodyKey`, `.prefill` (§3.7, làm rõ #310): K01-P5 (#316); dòng giá trị, ô `text_list`, `quote.notices`, `form.placement` (§3.8, làm rõ #241, đã duyệt PR #325): K01-S02 (#241, PR #320) |
 | **1.4 bổ sung (K01-P6) hướng đã duyệt, chờ hiện thực** | 25/12/2026 | ADR-026 §6.8 (nhóm C trên PR #334; #245–#247, `flows/K01.md` B1, B4, B5) | `lines.picker` (`input`, `quantityInput`, `query` chọn của chính module với hình `{ q?, cursor?, limit? } → { items: { id, title, values }[], nextCursor }`, `columns` ≤ 3, `status`, `keys`); `defaults` cấp đầu trong output `quote` (form `create`); `form.doneKey` (chỗ trống `{code}`, `{name}`); `availableWhen`, `placement: 'menu'` cho form `edit`; form `action` được `fields` rỗng và chạy ngay khi không `lines`, `bodyKey`, `tone`; `query(name, input)` trong bối cảnh truy vấn tự viết. Thêm là minor; bỏ `picker`, đổi `picker.input`/`.quantityInput`/`.query` là major. Không migration | K01-P6 (issue PM tạo), trước K01-S06 |
+| **1.4 bổ sung (29/12/2026) chờ hiện thực** | 29/12/2026 | ADR-026 §6.9, §9; #360; soát trước #250–#257, UX PR #364 | §3.10: `availableWhen`, `placement` cho form có `parent`; `lines.initial`; form `create` có `key` bắt buộc `labelKey`; `related[]` có `columns`. §3.11: `admin.figures`, `figures`/`openRef` của view `list`, `admin.relatedTo`, lọc `date`/`datetime`. §3.12: bảng con không lên thanh bên. Kit: `moduleOrder` (§6.1), `home` (§6.2). Đều tuỳ chọn, trừ `labelKey` của form `create` có `key` (chưa module nào khai form như vậy). Không migration | §3.12, §6.1: #360; §3.10: K01-P7; §3.11: K01-P8; §6.2: K01-S18 |
 | 1.2 bổ sung (C05-S19) đã hiện thực | 25/12/2026 | ADR-024 §2 | View `list` khai `moveWith` (máy cùng luật kanban, `field` trong `columns`, không cần `groupBy`); form `edit` bind vào `field` của máy được kanban hoặc list tham chiếu bị từ chối; metadata workspace trả `board` cho list; `contract_hash` thêm `lists` (entity + query + moveWith). Thêm minor, bỏ/đổi major. Không migration | C05-S19 (#263, PR #326); Công việc 4.6.0 |
 
 **C05-S01 · hiện thực hợp đồng SDK (PR #116, ADR-009 §1, §6, §7, §9; ADR-018 §6):**
