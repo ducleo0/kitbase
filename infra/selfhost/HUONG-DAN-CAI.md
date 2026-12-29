@@ -2,7 +2,7 @@
 
 Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nhập SSH, gõ lệnh, sửa file văn bản). Làm theo thứ tự, cài xong trong khoảng một giờ.
 
-> **Cảnh báo dữ liệu thật.** Bản cài này đã có **sao lưu** (bằng tay và tự động mỗi ngày, mục "Sao lưu"), **khôi phục** (mục "Khôi phục") và **cập nhật phiên bản** (mục "Cập nhật phiên bản"), **chưa có chép bản sao lưu ra khỏi máy chủ** (sẽ có ở giai đoạn M2, epic C14). Cho tới lúc đó, chỉ dùng để thử và đánh giá: **không nhập dữ liệu thật của khách hàng hay doanh nghiệp** (danh bạ khách, đơn hàng, thông tin cá nhân). Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu mất, không lấy lại được.
+> **Cảnh báo dữ liệu thật.** Bản cài này đã có **sao lưu** (bằng tay và tự động mỗi ngày, mục "Sao lưu"), **khôi phục** (mục "Khôi phục") và **cập nhật phiên bản** (mục "Cập nhật phiên bản"). Sao lưu theo lịch tự bật khi `./kitbase up`; kiểm bằng `./kitbase status`. Chép bản sao lưu ra khỏi máy chủ là việc người cài tự làm, xem mục ["Chép bản sao lưu ra khỏi máy chủ"](#chép-bản-sao-lưu-ra-khỏi-máy-chủ). **Chưa nhập dữ liệu thật của khách hàng hay doanh nghiệp khi bản cài chưa bật sao lưu theo lịch và chưa chép được bản sao lưu ra khỏi máy chủ.** Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu có thể mất nếu chưa chép bản sao lưu ra ngoài.
 
 ## Mục lục
 
@@ -15,9 +15,15 @@ Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nh�
 7. [Gửi thử email](#7-gửi-thử-email)
 8. [Đăng nhập lần đầu, tạo doanh nghiệp, mời thành viên, cài bộ Khởi đầu](#8-đăng-nhập-lần-đầu)
 9. [Lệnh dùng hằng ngày](#9-lệnh-dùng-hằng-ngày)
-10. [Khi gặp lỗi](#khi-gặp-lỗi)
-11. [Cập nhật phiên bản](#cập-nhật-phiên-bản)
-12. [Tình trạng và gói dấu vết lỗi](#tình-trạng-và-gói-dấu-vết-lỗi)
+10. [Việc định kỳ và biên bản bàn giao](#9b-việc-định-kỳ-và-biên-bản-bàn-giao)
+11. [Khi gặp lỗi](#khi-gặp-lỗi)
+12. [Sao lưu](#sao-lưu)
+13. [Chép bản sao lưu ra khỏi máy chủ](#chép-bản-sao-lưu-ra-khỏi-máy-chủ)
+14. [Khôi phục](#khôi-phục)
+15. [Cập nhật phiên bản](#cập-nhật-phiên-bản)
+16. [Quay về bản trước khi nâng cấp](#quay-về-bản-trước-khi-nâng-cấp)
+17. [Dọn bản cũ](#dọn-bản-cũ)
+18. [Tình trạng và gói dấu vết lỗi](#tình-trạng-và-gói-dấu-vết-lỗi)
 
 ## 1. Máy chủ tối thiểu
 
@@ -222,6 +228,35 @@ Chạy trong `/opt/kitbase`:
 
 **Không bao giờ** chạy `docker compose down -v`, `docker volume rm` hay `docker system prune --volumes`: sẽ xoá database (`postgres-data`) và chứng chỉ HTTPS (`caddy-data`). Mất chứng chỉ thì phải xin lại, mà Let's Encrypt giới hạn số lần xin mỗi tuần. Không dùng `docker compose config` vì lệnh này in ra bí mật.
 
+## 9b. Việc định kỳ và biên bản bàn giao
+
+| Nhịp                 | Việc                                                        | Ghi                                                                                      |
+| -------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Mỗi tuần (tối thiểu) | Chạy `./kitbase status`, đọc phần `WARNINGS` và `Reminders` | Bản cài không tự gửi cảnh báo ra ngoài, nên sao lưu hỏng chỉ thấy khi có người chạy lệnh |
+| Mỗi tuần (tối thiểu) | Chép bản sao lưu ra khỏi máy chủ                            | Xem mục "Chép bản sao lưu ra khỏi máy chủ"                                               |
+| Mỗi tháng            | `./kitbase restore --drill <file>` với bản mới nhất         | Lệnh tình trạng nhắc khi quá 35 ngày                                                     |
+| Sau mỗi lần cập nhật | Chạy `./kitbase status`                                     |                                                                                          |
+
+### Biên bản bàn giao
+
+| Mục                                                      | Ghi |
+| -------------------------------------------------------- | --- |
+| Ngày bàn giao                                            |     |
+| Người chịu trách nhiệm vận hành                          |     |
+| Tên miền                                                 |     |
+| Email quản trị (`KITBASE_ADMIN_EMAIL`)                   |     |
+| Nhà cung cấp máy chủ                                     |     |
+| Nhà cung cấp email (SMTP, không ghi mật khẩu)            |     |
+| Thư mục sao lưu                                          |     |
+| Nơi chép ra ngoài và ai chép                             |     |
+| Nhịp chép (tối thiểu mỗi tuần một lần, thứ mấy)          |     |
+| Nhịp kiểm `status` (tối thiểu mỗi tuần một lần, thứ mấy) |     |
+| Ngày chép ra ngoài đầu tiên                              |     |
+
+Biên bản này chứa thông tin của bản cài, giữ riêng, không dán vào issue công khai.
+
+**Bí mật:** bản này chưa có lệnh đổi mật khẩu database hay khoá bí mật; không sửa các dòng do `init` sinh sau lần chạy đầu (mục 5).
+
 ## Khi gặp lỗi
 
 Bắt đầu bằng `./kitbase status` và `./kitbase logs --tail 100`. Nhật ký không in bí mật hay địa chỉ email của người dùng.
@@ -348,16 +383,46 @@ Kitbase tự sao lưu mỗi ngày lúc 03:00 giờ Việt Nam, không cần ai c
 | `backup.config`         | `KITBASE_BACKUP_HOURS` hoặc `KITBASE_BACKUP_KEEP` sai dạng             | Sửa theo ví dụ ở mục 5, `./kitbase check` rồi `./kitbase up`                                                              |
 | `backup.dir_unwritable` | Không ghi được vào thư mục sao lưu                                     | Kiểm `KITBASE_BACKUP_DIR` có tồn tại và thuộc người chạy lệnh                                                             |
 
-Chép bản sao lưu ra khỏi máy chủ chưa có ở bản này; xem cảnh báo đầu hướng dẫn. Cập nhật phiên bản: xem mục "Cập nhật phiên bản".
+Chép bản sao lưu ra khỏi máy chủ: xem mục ["Chép bản sao lưu ra khỏi máy chủ"](#chép-bản-sao-lưu-ra-khỏi-máy-chủ). Cập nhật phiên bản: xem mục "Cập nhật phiên bản".
+
+## Chép bản sao lưu ra khỏi máy chủ
+
+- Bản sao lưu nằm cùng máy chủ: máy hoặc ổ hỏng thì mất theo. Ổ gắn thêm cùng nhà cung cấp chỉ chống hỏng ổ, không chống mất máy chủ. Kitbase không tự gửi đi đâu. **Nhịp tối thiểu: mỗi tuần một lần**; máy hỏng hẳn thì mất dữ liệu tới lần chép gần nhất. Ghi nơi chép và người chịu trách nhiệm vào biên bản bàn giao (mục 9b).
+- Bản sao lưu chứa toàn bộ dữ liệu khách, không mã hoá: nơi chép ra chỉ người có trách nhiệm vào được; không gửi qua chat, email, không để trong thư mục chia sẻ.
+- Lệnh chạy trên **MÁY KHÁC** (máy của người cài hoặc máy dự phòng), **không chạy trên máy chủ**. Tài khoản `<tài khoản>` là tài khoản SSH đã chạy `./kitbase` (chủ của thư mục sao lưu; file quyền `600` nên tài khoản khác không đọc được).
+
+**Cách 1** (Linux, macOS):
+
+```sh
+mkdir -p ~/kitbase-sao-luu && chmod 700 ~/kitbase-sao-luu
+rsync -av --exclude='.*' --exclude='*.partial' <tài khoản>@app.tiemlan.vn:/opt/kitbase/backups/ ~/kitbase-sao-luu/
+```
+
+Không thêm `--delete`: để máy bên ngoài giữ cả bản cũ đã bị máy chủ tự xoá; tự xoá bớt khi cần.
+
+**Cách 2** (Windows PowerShell, hoặc máy không có rsync):
+
+```powershell
+mkdir kitbase-sao-luu
+scp "<tài khoản>@app.tiemlan.vn:/opt/kitbase/backups/kitbase-*" kitbase-sao-luu/
+```
+
+Nếu đã đặt `KITBASE_BACKUP_DIR` thì thay `/opt/kitbase/backups` bằng thư mục đó.
+
+Kiểm bản đã chép (file không bị cắt cụt): so mã trong trường `"sha256"` của file `.json` với mã của file `.dump`: `sha256sum <tên file>.dump` (Linux), `shasum -a 256 <tên file>.dump` (macOS), `Get-FileHash <tên file>.dump` (PowerShell; chữ hoa thường không quan trọng). Xem mã trong file `.json`: `grep sha256 <tên file>.json` (PowerShell: `Select-String sha256 <tên file>.json`).
+
+Làm xong lần chép đầu: trên máy chủ, đặt `KITBASE_OFFSITE_CONFIGURED=yes` trong `kitbase.env`, chạy `./kitbase status`, dòng phải là `Off-site: declared`. Đây là tự khai: lệnh không kiểm việc chép có thật sự chạy mỗi tuần.
+
+Kèm theo: `kitbase.env` không nằm trong bản sao lưu. Khôi phục lên máy mới không cần file cũ (bí mật mới do `init` sinh), chỉ cần nhớ tên miền, email quản trị và thông tin SMTP (ghi vào biên bản bàn giao, không ghi mật khẩu).
 
 ## Khôi phục
 
 Khôi phục **thay toàn bộ dữ liệu** của bản cài (mọi doanh nghiệp, thành viên, vai trò, liên hệ, việc, nhật ký, module và bộ đã cài) bằng dữ liệu ở thời điểm của một bản sao lưu. Mọi thay đổi sau thời điểm đó mất. Không khôi phục riêng một doanh nghiệp hay một bản ghi được.
 
-Chạy trong `/opt/kitbase`, chép file `.dump` **và** file `.json` cùng tên vào một thư mục trên máy chủ (ví dụ `/root/khoi-phuc/`):
+Chạy trong `/opt/kitbase`, chép file `.dump` **và** file `.json` cùng tên vào một thư mục trên máy chủ (ví dụ `~/khoi-phuc/`):
 
 ```sh
-./kitbase restore /root/khoi-phuc/<tên file>.dump
+./kitbase restore ~/khoi-phuc/<tên file>.dump
 ```
 
 Lệnh làm theo thứ tự:
@@ -372,7 +437,21 @@ Sau khi khôi phục **mọi người đăng nhập lại bằng email**; liên 
 
 **Khôi phục nhầm:** khôi phục lại bản `pre-restore` mà lệnh in ở dòng `Data before the restore`.
 
-**Máy chủ mới (máy cũ hỏng):** dựng máy chủ theo mục 1–5 (cùng phiên bản Kitbase với bản sao lưu, hoặc mới hơn), `./kitbase init`, điền `kitbase.env` (cùng tên miền và email quản trị như cũ; bí mật mới do `init` sinh là được), **không cần** `./kitbase up`, rồi chạy `./kitbase restore <file>`. Chủ doanh nghiệp đăng nhập bằng email như cũ.
+**Máy chủ mới (máy cũ hỏng):**
+
+1. Dựng máy chủ mới theo mục 1, 3, 4 (cùng phiên bản Kitbase với bản sao lưu, hoặc mới hơn).
+2. Đổi bản ghi A của tên miền sang địa chỉ IP máy mới, kiểm `dig +short app.tiemlan.vn` (mục 2).
+3. `./kitbase init` rồi điền `kitbase.env` (mục 5), cùng tên miền và email quản trị như cũ.
+4. Từ **MÁY ĐANG GIỮ** bản sao lưu, chép cả hai file lên:
+
+   ```sh
+   ssh <tài khoản>@app.tiemlan.vn 'mkdir -p -m 700 ~/khoi-phuc'
+   scp ~/kitbase-sao-luu/<tên file>.dump ~/kitbase-sao-luu/<tên file>.json <tài khoản>@app.tiemlan.vn:khoi-phuc/
+   ```
+
+5. Trên máy mới, **không cần** `./kitbase up` trước: `cd /opt/kitbase && ./kitbase restore ~/khoi-phuc/<tên file>.dump`.
+6. Chủ đăng nhập trên điện thoại qua HTTPS, kiểm dữ liệu đúng tới thời điểm sao lưu.
+7. Thiết lập lại việc chép bản sao lưu ra ngoài cho máy mới; xoá `~/khoi-phuc`.
 
 **Diễn tập** (nên làm mỗi tháng một lần với bản sao lưu mới nhất): `./kitbase restore --drill <file>` khôi phục vào một database tạm trong lúc Kitbase vẫn chạy, in thời gian khôi phục, số doanh nghiệp, số bảng, rồi xoá database tạm. Không dừng gì, không đổi dữ liệu.
 
@@ -397,6 +476,8 @@ Lệnh bị dừng giữa chừng (mất SSH, máy tắt) thì Kitbase có thể
 ---
 
 ## Cập nhật phiên bản
+
+**Trước khi cập nhật:** (a) báo Chủ doanh nghiệp trước và chọn giờ ít người dùng (ví dụ buổi tối sau giờ làm), dành khoảng 15 phút, người dùng không vào được tối đa khoảng 10 phút; (b) chạy `./kitbase status` trong `/opt/kitbase`, xử lý hết `WARNINGS` trước; (c) chép bản sao lưu mới nhất ra khỏi máy chủ.
 
 Đội Kitbase giao cho bạn ba file của bản phát hành mới (thay `<v>` bằng số phiên bản mới, ví dụ `0.6.0`), đúng như ba file ở mục 4:
 
