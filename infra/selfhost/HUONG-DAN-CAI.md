@@ -312,7 +312,7 @@ Làm theo thứ tự, mục tiêu trong 5 phút biết phần nào hỏng.
 
 **Cách sửa:**
 
-1. Đợi khoảng một phút; chạy `cd /opt/kitbase && ./kitbase status`, xem dòng `Version:`; xem log bằng `sudo tail -n 20 /opt/kitbase/reports/upgrade-*.log`.
+1. Đợi khoảng một phút; chạy `cd /opt/kitbase && ./kitbase status`, xem dòng `Version:`; xem log bằng `sudo sh -c 'tail -n 20 /opt/kitbase/reports/upgrade-*.log'`.
 2. `Version` vẫn là bản **cũ**: chạy `./kitbase up` để chạy lại bản cũ, kiểm `./kitbase status`, rồi chạy lại `sudo ./kitbase upgrade` từ thư mục gói mới đã giải nén.
 3. `Version` đã là bản **mới** mà Kitbase không chạy: chạy `./kitbase up`; vẫn không được thì `sudo ./kitbase rollback` (xem mục "Quay về bản trước khi nâng cấp"; thay đổi sau khi nâng sẽ mất).
 4. Lệnh in mã `upgrade.*` thì tra bảng ở mục "Cập nhật phiên bản".
