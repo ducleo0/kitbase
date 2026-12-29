@@ -683,6 +683,8 @@ Khoá `admin.demo.*` chỉ phục vụ fixture và khung xem thử; module thậ
 | `admin.multi_max` | Chọn tối đa {max} mục. |
 | `admin.field_moved` | Đã chuyển trường {name} tới vị trí {n} |
 | `admin.field_move_error` | Chưa chuyển được trường {name}. Kiểm tra kết nối rồi thử lại. |
+| `admin.field_order_changed` | Chưa chuyển được vì danh sách trường vừa được đổi ở nơi khác. Đây là thứ tự mới nhất, chuyển lại nếu cần. |
+| `admin.field_undo_stale` | Chưa hoàn tác được vì trường {name} đã được đổi tiếp sau lần này. Dùng Chuyển lên, Chuyển xuống nếu cần. |
 | `admin.custom_too_large` | Các trường tự thêm của bản ghi này đã quá dài. Rút ngắn bớt nội dung rồi lưu. |
 | `admin.demo.twenty_title` | C05: Admin kiểu bảng tính (đề xuất #232) |
 | `admin.demo.retail.kit` | Bán lẻ |
