@@ -680,49 +680,72 @@ Mục 12 đã chốt `paid_amount = Σ order_payment`, và §1 chốt dòng hoà
 
 | Cột | Cách tính |
 |---|---|
-| `returned_amount` | Giá trị hàng đã trả, đã trừ phần giảm giá (dưới). Mặc định 0, **tạo sẵn ở S10** để công thức không phải viết lại ở S12 |
+| `returned_amount` | `least(total, greatest(V, R − O))` ở đơn Hoàn thành, 0 ở trạng thái khác; V, R, O ở dưới. Mặc định 0, **tạo sẵn ở S10** để công thức không phải viết lại ở S12 |
 | `refunded_amount` | Tổng tiền đã hoàn = Σ phần âm của `order_payment`, ghi số dương |
 | Phải trả thật `net` (không cần lưu) | 0 khi đơn Đã huỷ; còn lại `total − returned_amount` |
 | Còn phải thu | `greatest(0, net − paid_amount)`; riêng khi `payment_status = refunded` thì 0 |
 | Thu thừa (cột của S10 ca 4) | `greatest(0, paid_amount − net)` |
-| `settlement` (`enum`) | `owing` khi còn phải thu > 0; `refund_due` khi thu thừa > 0; còn lại `settled` |
+| `settlement` (`enum`) | `owing` khi còn phải thu > 0; `refund_due` khi thu thừa > 0 **và** đơn Hoàn thành hoặc Đã huỷ; còn lại `settled` |
 
 - Hiệu âm **không** lưu và không hiện thành số âm: Còn phải thu hiện 0 ₫, phần dư nằm ở Thu thừa.
 - `settlement` cần có vì `availableWhen` và bộ lọc có tên chỉ so một cột với hằng: Thu tiền hiện khi `owing`, Hoàn tiền khi `refund_due`, "Chưa thu đủ" là `owing`.
+- Đơn Mới, Đã xác nhận, Đang giao, Hoàn về có thu thừa: Thu thừa vẫn hiện số, nhưng `settlement = settled` nên không có nút Hoàn tiền rồi bị từ chối. **Chưa cho hoàn sớm** vì đơn còn sửa được: hoàn 80.000 ₫ xong rồi thêm hàng thì khách lại nợ, và phần đã hoàn bị hiểu nhầm là giảm giá khi trả hàng. Cần trả tiền ngay thì hoàn tác lần thu rồi ghi lại đúng số.
 
-**`payment_status`**, xét từ trên xuống: `refunded` khi đã thu = 0, từng hoàn tiền, **và** đơn Đã huỷ hoặc đã trả hết mọi dòng; `unpaid` khi đã thu = 0; `paid` khi đã thu ≥ `total − returned_amount`; còn lại `partial`. Đơn Đã huỷ vì vậy giữ trạng thái đúng số đã thu trước khi huỷ, không tự thành "Đã thanh toán".
+**`payment_status`**, xét từ trên xuống: `refunded` khi đã thu = 0, từng hoàn tiền, **và** đơn Đã huỷ, hoặc đã trả hết mọi dòng, hoặc không còn phải thu; `unpaid` khi đã thu = 0; `paid` khi đã thu ≥ `total − returned_amount`; còn lại `partial`. Đơn Đã huỷ vì vậy giữ trạng thái đúng số đã thu trước khi huỷ, không tự thành "Đã thanh toán".
 
-**Giá trị hàng trả khi đơn có giảm giá.** Gọi S là tiền hàng, D là giảm giá cả đơn (giảm theo % dùng số tiền đã tính), G là tiền hàng theo đơn giá của **mọi** món đã trả tính đến lần này. `returned_amount = G − floor(D × G / S)`; giá trị của một phiếu trả = phần tăng thêm so với trước phiếu đó. Tính theo số cộng dồn nên trả bao nhiêu lần cũng không lệch đồng nào: trả hết thì ra đúng S − D. **Khi S = 0** (mọi món giá 0 ₫) thì `returned_amount = 0`, không chia; lần trả vẫn ghi số lượng và nhập lại kho như thường. Ví dụ ba món 100.000 ₫, giảm 100.000 ₫, trả từng món một: 66.667, 66.667, 66.666, tổng 200.000 ₫. Nhân trước rồi mới chia, bằng số nguyên lớn. **Phí giao không nằm trong giá trị trả**, khách vẫn chịu; muốn trả cả phí giao thì nhập tiền hoàn cao hơn, tối đa bằng số đã thu.
+**`returned_amount` (chốt 29/12/2026).** Ba số, đều tính trên cả đơn:
 
-**Kiểm bằng ví dụ.** Đơn 2 × 150.000 ₫, không giảm giá, phí giao 20.000 ₫, tổng 320.000 ₫ (nghìn đồng). Đây **không** phải đơn DH000012 của brief; đơn đó có giảm giá, xem dưới bảng.
+- **V**, giá trị hàng đã trả sau giảm giá. Gọi S là tiền hàng, D là giảm giá cả đơn (giảm theo % dùng số tiền đã tính), G là tiền hàng theo đơn giá của **mọi** món đã trả. `V = G − floor(D × G / S)`; **S = 0** (mọi món giá 0 ₫) thì V = 0, không chia. Nhân trước rồi mới chia, bằng số nguyên lớn. Tính cộng dồn nên trả bao nhiêu lần cũng không lệch đồng nào: ba món 100.000 ₫, giảm 100.000 ₫, trả từng món ra 66.667, 66.667, 66.666.
+- **R**, **mọi** tiền đã hoàn, trên phiếu trả lẫn `refund_order` (= `refunded_amount`).
+- **O**, tiền khách trả thừa từ trước = `greatest(0, Σ tiền thu gộp − total)`. Hoàn phần này không phải là giảm giá cho khách.
 
-| Trường hợp | Đã thu | Hàng trả | Còn phải thu | Thu thừa | `payment_status` | `settlement` |
+Nghĩa: người bán hoàn nhiều hơn giá trị hàng trả (làm tròn, hoàn cả phí giao, xin lỗi khách) thì phần hơn coi như bớt tiền cho khách, khách không nợ lại. Hoàn ít hơn thì khách còn được nhận tiếp. V không gồm phí giao; hoàn phí giao vào `returned_amount` qua R. `refund_order` không bao giờ làm đổi `returned_amount`.
+
+**Giá trị của từng phiếu trả** (lưu trên `sales_return`, `derived`) = phần `returned_amount` tăng thêm khi lập phiếu, không âm. Tổng các phiếu còn hiệu lực luôn bằng `returned_amount`.
+
+Hai cách đã xét và bỏ: lấy số lớn hơn theo **từng phiếu** (đếm trùng khi phiếu 1 hoàn 0, phiếu 2 hoàn cho cả hai); chỉ cộng tiền hoàn **trên phiếu trả** và không trừ O (hai dòng "phản ví dụ" ở bảng dưới).
+
+**Kiểm bằng ví dụ** (nghìn đồng). Trừ khi ghi khác: 2 × 150, không giảm giá, phí giao 20, tổng 320.
+
+| Trường hợp | Đã thu | `returned_amount` | Còn phải thu | Thu thừa | `payment_status` | `settlement` |
 |---|---|---|---|---|---|---|
 | Thu đủ, trả 1, hoàn 0 | 320 | 150 | 0 | 150 | `paid` | `refund_due` |
 | Thu đủ, trả 1, hoàn 100 | 220 | 150 | 0 | 50 | `paid` | `refund_due` |
 | Thu đủ, trả 1, hoàn 150 | 170 | 150 | 0 | 0 | `paid` | `settled` |
-| Thu đủ, trả 1, hoàn 320 | 0 | 150 | 170 | 0 | `unpaid` | `owing` |
+| Thu đủ, trả 1, hoàn 320 | 0 | 320 | 0 | 0 | `refunded` | `settled` |
 | Thu đủ, trả hết, hoàn 300 (giữ phí giao) | 20 | 300 | 0 | 0 | `paid` | `settled` |
-| Thu đủ, trả hết, hoàn 320 (như S12 ca 6) | 0 | 300 | 0 | 0 | `refunded` | `settled` |
+| Thu đủ, trả hết, hoàn 320 (như S12 ca 6) | 0 | 320 | 0 | 0 | `refunded` | `settled` |
 | Chưa thu, trả hết | 0 | 300 | 20 (phí giao) | 0 | `unpaid` | `owing` |
 | Chưa thu, trả hết, đơn không phí giao | 0 | 300 | 0 | 0 | `unpaid` | `settled` |
 | Thu 100, trả 1, hoàn 0 | 100 | 150 | 70 | 0 | `partial` | `owing` |
 | Thu 200, trả 1, hoàn 0 | 200 | 150 | 0 | 30 | `paid` | `refund_due` |
 | Thu 100 rồi huỷ đơn | 100 | 0 | 0 | 100 | `partial` | `refund_due` |
 | Huỷ rồi hoàn 100 (S12 ca 9) | 0 | 0 | 0 | 0 | `refunded` | `settled` |
+| Đơn DH000012 của brief: giảm 10, phí giao 30, tổng 320; trả 1, hoàn 150 (S12 ca 1). V = 145 | 170 | 150 | 0 | 0 | `paid` | `settled` |
+| Hai phiếu: trả 1 hoàn 0, rồi trả 1 hoàn 300 | 20 | 300 | 0 | 0 | `paid` | `settled` |
+| Đã thu 400, sửa đơn còn 320, **chưa** hoàn thành | 400 | 0 | 0 | 80 | `paid` | `settled` |
+| Phản ví dụ 1: đơn trên hoàn thành, trả 1, hoàn 230 (150 + 80 thừa). Không trừ O thì ra 230 và Thu thừa ảo 80 | 170 | 150 | 0 | 0 | `paid` | `settled` |
+| Phản ví dụ 2: 3 × 100, thu 300; trả 1 hoàn 0, `refund_order` 100, trả 1 hoàn 130. Bỏ sót `refund_order` thì ra 200 và nợ ảo 30 | 70 | 230 | 0 | 0 | `paid` | `settled` |
+| Mọi món giá 0, phí giao 20, chưa thu, trả hết | 0 | 0 | 20 (phí giao) | 0 | `unpaid` | `owing` |
 
-Có giảm giá: hàng 2 × 150.000 và 1 × 100.000, giảm 40.000, phí giao 20.000, tổng 380.000 ₫. Trả một món 150.000: phần giảm 15.000, giá trị trả 135.000, phải trả thật còn 245.000 ₫.
+**Hoàn tác, từ mới tới cũ.** Bỏ dòng liên quan rồi **tính lại** bằng cùng hàm. Không cộng trừ ngược. Bị từ chối khi:
 
-**Đơn DH000012 của brief (S12 ca 1), điểm còn mở.** Hàng 2 × 150.000, giảm 10.000, phí giao 30.000, tổng 320.000 ₫. Trả một món: giá trị trả = 150.000 − 5.000 = **145.000 ₫**, nhưng tiêu chí cho hoàn 150.000 ₫. Đã thu còn 170.000 ₫, phải trả thật 175.000 ₫, nên theo công thức trên đơn còn phải thu 5.000 ₫, `partial`, `owing`, và nằm trong "Chưa thu đủ". Tiền hoàn cao hơn giá trị trả (kể cả hoàn phí giao) luôn ra kết quả này khi chưa trả hết hàng. Đề xuất của Tech Lead, **chưa quyết**: giá trị của một phiếu trả = số lớn hơn giữa giá trị hàng trả và tiền hoàn trên phiếu đó; khi đó ca 1 ra Đã thanh toán, còn phải thu 0. Chốt trước khi code S12.
+| Hoàn tác | Đơn đã có sau bước đó | Mã từ chối |
+|---|---|---|
+| Phiếu trả | Phiếu trả hoặc lần hoàn tiền | `orders.later_return_exists` |
+| Lần thu tiền | Lần hoàn tiền > 0 (trên phiếu trả hoặc `refund_order`) | `orders.payment_refunded` |
+| `refund_order` | Phiếu trả hoặc lần hoàn tiền | `orders.later_refund_exists` |
+| Bước Hoàn thành (giao thành công, khách nhận tại chỗ), bước Huỷ | Phiếu trả hoặc lần hoàn tiền | `orders.later_refund_exists` |
 
-**Hoàn tác.** Hoàn tác phiếu trả bỏ dòng trả và dòng tiền âm rồi **tính lại** bằng cùng hàm, nên mọi số về đúng như trước phiếu. Chỉ hoàn tác từ mới tới cũ: đơn đã có phiếu trả hoặc lần hoàn tiền **sau** thì từ chối, vì giá trị phiếu sau tính trên phiếu trước. Lần thu tiền ghi sau không chặn. Hoàn tác một lần **thu** bị từ chối khi làm đã thu < 0 (tiền đó đã hoàn cho khách); S10 kiểm sẵn điều này.
+Lần thu ghi sau không chặn. Phiếu trả có hàng nhập lại đã bán: `inventory.insufficient_stock` (§3.3). Các luật này bắt buộc: bỏ chúng thì tổng giá trị phiếu không còn khớp `returned_amount`. Hai mã đầu có chữ ở PR #364; `orders.later_refund_exists` cần UX thêm.
 
 - **Bán tại quầy** `orders.create_counter_sale`: `sales_order` thêm cột `method`, `tendered_amount` (khách đưa), `change_amount` (`derived`). Thực thu = `min(khách đưa, tổng)`; để trống khách đưa = thu đủ; 0 = nợ cả, không tạo dòng thanh toán. Chuyển khoản lớn hơn tổng thì từ chối. Khoá: DH → tồn (`check: 'available'`, lý do bán tại quầy) → PT → `customer_stats` (từ khi có S17).
 
 #### 13.3 Phiếu trả và hoàn tiền (S12)
 
-- Bảng `sales_return` (đơn gốc, `return_reason`, `refund_amount`, `method`, ghi chú `pii`), `return_line` (dòng đơn, số lượng, nhập lại kho, giá trị; `derived`: đã mua, đã trả trước đó, còn trả được). Lệnh khoá **đơn** trước rồi mới cấp TH, nên hai phiếu trả cùng đơn không vượt số đã mua.
+- Bảng `sales_return` (đơn gốc, `return_reason`, `refund_amount`, `method`, ghi chú `pii`), `return_line` (dòng đơn, số lượng, nhập lại kho, thành tiền theo đơn giá; `derived`: đã mua, đã trả trước đó, còn trả được). Lệnh khoá **đơn** trước rồi mới cấp TH, nên hai phiếu trả cùng đơn không vượt số đã mua.
 - Khoá: đơn → TH → tồn (`check: 'none'`, chỉ dòng có nhập lại kho) → PC → `customer_stats`. Khoản chi có `source` là phiếu trả; đơn mở được từ phiếu trả (ca 1 "gắn phiếu trả và đơn"). Dòng `order_payment` âm có `return_id`.
+- `refund_order` chỉ chạy ở đơn Hoàn thành hoặc Đã huỷ; trạng thái khác trả `orders.refund_not_closed` (chỉ gặp qua API, agent, vì nút không hiện; cần UX thêm chữ). Tiền hoàn trên phiếu trả tối đa bằng số đã thu (S12 ca 4).
 - Hoàn tiền không kèm trả hàng là lệnh riêng `orders.refund_order` (form có cha trên `order_payment`, `key: 'refund'`), `source` là đơn, tối đa bằng Thu thừa. **Đã chốt 29/12/2026:** làm được ở đơn Hoàn thành khi khách trả thừa hoặc "hoàn sau", không chỉ đơn Đã huỷ. Form khai `availableWhen: { field: 'settlement', in: ['refund_due'] }` và `prefill` số tiền ← Thu thừa. Một điều kiện phủ cả hai: đơn Đã huỷ có phải trả thật = 0 nên Thu thừa = toàn bộ số đã thu.
 - Hai lệnh dùng khoá quyền mới `orders.refund`, kit không cấp cho Nhân viên.
 
@@ -758,17 +781,19 @@ Có giảm giá: hàng 2 × 150.000 và 1 × 100.000, giảm 40.000, phí giao 2
 | `cashbook.balances {}`, `cashbook.period_totals { from?, to? }` | xem sổ quỹ | tồn tiền mặt, chuyển khoản, đã khai số dư đầu; tổng thu, tổng chi |
 | `purchasing.debt_total {}` | xem nhập hàng | tổng còn nợ |
 
-- **Đã chốt 29/12/2026** (quyết định ở PR #364): doanh thu của kỳ = Σ(`total − returned_amount`) của đơn Hoàn thành có `completed_at` trong kỳ, cùng công thức với "tổng mua" ở S17. Trả hàng sau này làm giảm doanh thu của kỳ đơn hoàn thành, không phải kỳ trả hàng. Tiền đã thu = tổng có dấu các dòng thanh toán đơn có ngày trong kỳ.
-- **Phí giao:** `total` gồm phí giao, khớp tiêu chí: S18 ca 1 lấy "tổng tiền đơn", S17 ca 1 cộng 320.000 ₫ (đã gồm phí giao 30.000 ₫ của DH000012). `returned_amount` không gồm phí giao, nên đơn trả hết hàng vẫn còn phí giao trong doanh thu, kể cả khi đã hoàn cả phí giao.
-- **Chỗ lệch chữ tiêu chí:** S17 ca 2 và S18 ca 1 viết "trừ số đã hoàn". Với DH000012 hoàn 150.000 ₫, công thức chốt trừ 145.000 ₫ (tổng mua đơn này 175.000 ₫, theo chữ tiêu chí là 170.000 ₫). Đề xuất đang mở ở §13.2 làm hai số bằng nhau; nếu không nhận đề xuất đó thì PM sửa số trong tiêu chí.
+- **Đã chốt 29/12/2026** (quyết định ở PR #364): doanh thu của kỳ = Σ(`total − returned_amount`) của đơn Hoàn thành có `completed_at` trong kỳ, cùng công thức với "tổng mua" ở S17. Trả hàng sau này làm giảm doanh thu của kỳ đơn hoàn thành, không phải kỳ trả hàng. Doanh thu của một đơn không bao giờ âm. Tiền đã thu = tổng có dấu các dòng thanh toán đơn có ngày trong kỳ.
+- **Phí giao:** `total` gồm phí giao, khớp tiêu chí: S18 ca 1 lấy "tổng tiền đơn", S17 ca 1 cộng 320.000 ₫ (đã gồm phí giao 30.000 ₫ của DH000012). Trả hết hàng mà giữ phí giao thì doanh thu còn phí giao; hoàn cả phí giao thì còn 0.
+- **Khớp ví dụ của tiêu chí:** DH000012 trả một áo, hoàn 150.000 ₫, tổng mua và doanh thu của đơn còn 170.000 ₫ (S17 ca 2, S18 ca 1). Khác chữ "trừ số đã hoàn" ở hai trường hợp có chủ ý: hàng trả mà chưa hoàn đủ tiền vẫn trừ đủ giá trị hàng; hoàn tiền khách trả thừa thì không trừ.
 - **Hai hàm chuyển vào SDK một lần**, story nào cần trước thì làm: chuẩn hoá SĐT Việt Nam (đang nằm riêng trong `contacts`; S13 dùng, S07 nếu cần), và ngày Việt Nam (`hôm nay`, khoảng ngày → nửa khoảng UTC; S10, S15, S16, S18). Không module nào chép lại.
 - Workspace cài kit từ phiên bản cũ không tự có module mới (ADR-016): thử S13–S18 trên workspace mới, hoặc bật từng module.
 
 #### 13.8 Test bắt buộc thêm vào mục 12
 
-- Mọi dòng của bảng ví dụ §13.2, và chuỗi trả nhiều lần có giảm giá lẻ đồng: tổng giá trị trả = tiền hàng − giảm giá khi trả hết; hoàn tác từng phiếu từ mới tới cũ ra lại đúng từng số trước đó.
-- Đơn mọi món giá 0 ₫ (S = 0), có và không có phí giao: trả một phần, trả hết, hoàn tác đều không lỗi chia cho 0, `returned_amount = 0`. Đơn DH000012 của brief đúng từng số ở §13.2.
-- Hoàn tiền: hiện và làm được ở đơn Đã huỷ còn đã thu, và đơn Hoàn thành có Thu thừa; ẩn và bị từ chối khi Thu thừa = 0 hoặc nhập quá Thu thừa.
+- Mọi dòng của bảng ví dụ §13.2, gồm đơn DH000012 và hai phản ví dụ.
+- Chuỗi ngẫu nhiên sửa đơn, thu, hoàn thành, huỷ, trả, hoàn, hoàn tác, có giảm giá và phí giao. Sau mỗi bước: không cột nào âm; Còn phải thu và Thu thừa không cùng dương; tổng hoàn không vượt tổng thu; `total − returned_amount ≥ 0`; tổng giá trị phiếu = `returned_amount`; `refund_order` và lần thu không đổi `returned_amount`; `refund_due` chỉ ở đơn Hoàn thành, Đã huỷ. Hoàn tác bước mới nhất ra lại đúng mọi số trước đó.
+- Mỗi dòng của bảng hoàn tác §13.2: bị từ chối đúng mã; hoàn tác từ mới tới cũ thì được.
+- Đơn mọi món giá 0 ₫ (S = 0), có và không có phí giao: trả một phần, trả hết, hoàn tác đều không lỗi chia cho 0, `returned_amount = 0` khi không hoàn tiền.
+- Hoàn tiền: hiện và làm được ở đơn Đã huỷ còn đã thu, và đơn Hoàn thành có Thu thừa; ẩn khi Thu thừa = 0 và ở đơn Mới, Đã xác nhận, Đang giao, Hoàn về dù có Thu thừa; gọi thẳng lệnh ở các trạng thái đó, hoặc nhập quá Thu thừa, thì bị từ chối.
 - Hai phiếu trả song song cùng dòng đơn: tổng trả không vượt số đã mua. Hai lần trả tiền song song cùng phiếu nhập: không vượt còn nợ. Hai lần khai số dư đầu song song: đúng một.
 - Bán tại quầy + nhập kho cùng biến thể, nhập kho + sửa sản phẩm: không deadlock lọt ra người dùng.
 - Chuỗi ngẫu nhiên bán, trả, hoàn, huỷ, nhập, trả nợ, hoàn tác: `customer_stats`, `owing_amount`, tồn quỹ bằng số tính lại từ đầu.
@@ -792,7 +817,7 @@ Có giảm giá: hàng 2 × 150.000 và 1 × 100.000, giảm 40.000, phí giao 2
 | H11 | Làm cách khác: `admin.relatedTo` tách khỏi `extends`, `openRef` cho dòng danh sách | §9.4, P8 |
 | H12 | Làm cách khác: `admin.figures` và `home` của kit, không thêm `kind: 'summary'`. Đủ ba khối, theo kỳ, lối đi tới danh sách, ẩn theo quyền, lỗi theo khối, hai nút đầu trang | §9.1, §9.3, S18 |
 
-Nhóm B của UX: B11–B17, B19 dựng được nguyên như đề xuất. **B18 (tiền sau trả hàng) lệch ba chỗ, theo §13.2:** hiệu âm là 0 ở Còn phải thu và sang Thu thừa; giá trị hàng trả đã trừ phần giảm giá; "đã thu về 0 ₫ thì Đã hoàn tiền" chỉ đúng khi đơn đã huỷ hoặc đã trả hết hàng, nếu không thì đơn còn nợ mà bị báo xong.
+Nhóm B của UX: B11–B17, B19 dựng được nguyên như đề xuất. **B18 (tiền sau trả hàng) theo §13.2:** Còn phải thu không âm, phần dư là Thu thừa; giá trị hàng trả đã trừ giảm giá, và nếu hoàn nhiều hơn thì tính theo số hoàn; "Đã hoàn tiền" khi đã thu về 0 ₫, từng hoàn, và đơn đã huỷ, đã trả hết hàng hoặc không còn phải thu.
 
 ## Hệ quả
 
