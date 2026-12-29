@@ -2,7 +2,7 @@
 
 Dành cho người biết dùng máy chủ Linux ở mức cơ bản (đăng nhập SSH, gõ lệnh, sửa file văn bản). Làm theo thứ tự, cài xong trong khoảng một giờ.
 
-> **Cảnh báo dữ liệu thật.** Bản cài này đã có **sao lưu** (bằng tay và tự động mỗi ngày, mục "Sao lưu"), **khôi phục** (mục "Khôi phục") và **cập nhật phiên bản** (mục "Cập nhật phiên bản"). Sao lưu theo lịch tự bật khi `./kitbase up`; kiểm bằng `./kitbase status`. Chép bản sao lưu ra khỏi máy chủ là việc người cài tự làm, xem mục ["Chép bản sao lưu ra khỏi máy chủ"](#chép-bản-sao-lưu-ra-khỏi-máy-chủ). **Chưa nhập dữ liệu thật của khách hàng hay doanh nghiệp khi bản cài chưa bật sao lưu theo lịch và chưa chép được bản sao lưu ra khỏi máy chủ.** Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu có thể mất nếu chưa chép bản sao lưu ra ngoài.
+> **Cảnh báo dữ liệu thật.** Bản cài này đã có **sao lưu** (bằng tay và tự động mỗi ngày, mục "Sao lưu"), **khôi phục** (mục "Khôi phục") và **cập nhật phiên bản** (mục "Cập nhật phiên bản"). Sao lưu theo lịch tự bật khi `./kitbase up`; kiểm bằng `./kitbase status`. Chép bản sao lưu ra khỏi máy chủ là việc người cài tự làm, xem mục ["Chép bản sao lưu ra khỏi máy chủ"](#chép-bản-sao-lưu-ra-khỏi-máy-chủ). **Khi bản cài chưa bật sao lưu theo lịch và chưa chép được bản sao lưu ra khỏi máy chủ thì không nhập dữ liệu thật của khách hàng hay doanh nghiệp.** Máy chủ hỏng hoặc xoá nhầm ổ đĩa thì dữ liệu có thể mất nếu chưa chép bản sao lưu ra ngoài.
 
 ## Mục lục
 
