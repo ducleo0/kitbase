@@ -1515,6 +1515,8 @@ Bổ sung khi soát trước K01-S11 đến S18 (`flows/K01.md` mục "Soát tr�
 | `orders.error.nothing_to_refund` | Đơn không có tiền thu thừa để hoàn. Khách trả hàng thì dùng Trả hàng. |
 | `orders.error.later_return_exists` | Chưa hoàn tác được vì đơn đã có phiếu trả hoặc lần hoàn tiền sau phiếu này. Hoàn tác lần mới nhất trước. |
 | `orders.error.payment_refunded` | Chưa hoàn tác được vì tiền của lần thu này đã hoàn cho khách. Hoàn tác lần hoàn tiền trước. |
+| `orders.error.later_refund_exists` | Chưa hoàn tác được vì đơn đã có phiếu trả hoặc lần hoàn tiền sau bước này. Hoàn tác lần mới nhất trước. |
+| `orders.error.refund_not_closed` | Chỉ hoàn tiền được cho đơn đã hoàn thành hoặc đã huỷ. |
 | `permissions.orders.view_revenue` | Xem doanh thu và tiền đã thu |
 | `orders.return.code` | Mã phiếu trả |
 | `orders.return.order` | Đơn gốc |
