@@ -16,7 +16,7 @@ import {
   type FormView,
 } from './form-actions.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
-import { toInput } from './record-form.js';
+import { quoteDue, toInput } from './record-form.js';
 
 const id = '00000000-0000-4000-8000-0000000000a1';
 const form = (
@@ -97,6 +97,51 @@ describe('detailActions', () => {
 
   it('offers nothing without a record id', () => {
     expect(detailActions({}, [form({ key: 'x' })], [])).toEqual([]);
+  });
+
+  it('offers a parent form only in the states of availableWhen', () => {
+    const pay = form(
+      {
+        key: 'pay',
+        parent: { input: 'docId', entity: 'sample.doc' },
+        availableWhen: { field: 'state', in: ['open', 'late'] },
+      },
+      { entity: 'sample.payment', formMode: 'create' },
+    );
+    expect(detailActions(record, [], [pay])).toEqual([
+      { view: pay, fixed: { docId: id } },
+    ]);
+    expect(
+      detailActions({ ...record, state: 'late' }, [], [pay])[0]?.view,
+    ).toBe(pay);
+    expect(detailActions({ ...record, state: 'done' }, [], [pay])).toEqual([]);
+    expect(detailActions({ id }, [], [pay])).toEqual([]);
+  });
+
+  it('keeps a parent form without availableWhen in every state', () => {
+    const pay = form(
+      { key: 'pay', parent: { input: 'docId', entity: 'sample.doc' } },
+      { entity: 'sample.payment', formMode: 'create' },
+    );
+    expect(
+      detailActions({ ...record, state: 'done' }, [], [pay])[0]?.view,
+    ).toBe(pay);
+  });
+
+  it('keeps a parent form with placement menu out of the primary slot', () => {
+    const pay = form(
+      {
+        key: 'pay',
+        parent: { input: 'docId', entity: 'sample.doc' },
+        placement: 'menu',
+      },
+      { entity: 'sample.payment', formMode: 'create' },
+    );
+    const offered = detailActions(record, [form({ key: 'ship' })], [pay]);
+    const arranged = arrangeActions(offered);
+    expect(arranged.primary?.view.form?.key).toBe('ship');
+    expect(arranged.more.map((a) => a.view.form?.key)).toEqual(['pay']);
+    expect(arranged.danger).toEqual([]);
   });
 });
 
@@ -438,5 +483,56 @@ describe('edit form by state (K01-P6, ADR-026 §6.8 D)', () => {
       1,
     );
     expect(withMenuEdit([], undefined, [])).toEqual([]);
+  });
+});
+
+describe('quoteDue (K01-P7, ADR-026 §6.9 D)', () => {
+  it('does not price a new form on open without quoteOnOpen', () => {
+    expect(
+      quoteDue({
+        first: true,
+        quoteOnOpen: false,
+        quiet: undefined,
+        signature: '{}',
+      }),
+    ).toBe(false);
+  });
+  it('quotes once on open when quoteOnOpen is declared', () => {
+    expect(
+      quoteDue({
+        first: true,
+        quoteOnOpen: true,
+        quiet: undefined,
+        signature: '{}',
+      }),
+    ).toBe(true);
+  });
+  it('does not quote the defaults the open quote itself applied', () => {
+    expect(
+      quoteDue({
+        first: false,
+        quoteOnOpen: true,
+        quiet: '{"ref":"a"}',
+        signature: '{"ref":"a"}',
+      }),
+    ).toBe(false);
+  });
+  it('quotes again once the user changes something after the open quote', () => {
+    expect(
+      quoteDue({
+        first: false,
+        quoteOnOpen: true,
+        quiet: '{"ref":"a"}',
+        signature: '{"ref":"a","qty":2}',
+      }),
+    ).toBe(true);
+    expect(
+      quoteDue({
+        first: false,
+        quoteOnOpen: false,
+        quiet: undefined,
+        signature: '{"ref":"a","qty":2}',
+      }),
+    ).toBe(true);
   });
 });
