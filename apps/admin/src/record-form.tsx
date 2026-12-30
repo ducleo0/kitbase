@@ -532,8 +532,14 @@ export function RecordForm({
     }
     // K01-P7 (§6.9 D): the quote sent as the form opened signs the state its
     // own defaults leave, so that change starts no second quote.
-    if (openRequest.current === sent) {
-      openRequest.current = undefined;
+    // Something typed meanwhile has its own quote, which must not be silenced.
+    const untouched =
+      openRequest.current === sent &&
+      JSON.stringify(
+        requestFor(before.values, before.lines, before.valueLines)?.input,
+      ) === JSON.stringify(sent.input);
+    if (openRequest.current === sent) openRequest.current = undefined;
+    if (untouched) {
       const nextLines = linesMeta
         ? before.lines.map((line) => {
             const index = sent.uids.indexOf(line.uid);
