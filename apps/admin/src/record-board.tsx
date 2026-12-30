@@ -15,6 +15,7 @@ import {
   adminLabel,
   AdminValue,
   formatAdminValue,
+  type CreateAction,
   type ListMemory,
 } from './collection-list.js';
 import {
@@ -82,7 +83,7 @@ export function RecordBoard({
   memories,
   icon,
   onOpen,
-  onCreate,
+  createActions,
   onList,
   onFields,
 }: {
@@ -92,7 +93,7 @@ export function RecordBoard({
   icon?: ModuleIconName | undefined;
   memories: Map<string, ListMemory>;
   onOpen?: ((id: string) => void) | undefined;
-  onCreate?: (() => void) | undefined;
+  createActions?: readonly CreateAction[] | undefined;
   onList?: (() => void) | undefined;
   /** C16-S09: opens the data fields page of this entity (the "…" menu). */
   onFields?: (() => void) | undefined;
@@ -581,11 +582,15 @@ export function RecordBoard({
       <div className="page-bar">
         {icon && <NavIcon name={icon} />}
         <h1>{adminLabel(view.labelKey)}</h1>
-        {onCreate && (
-          <Button tone="primary" onClick={onCreate}>
-            {vi['admin.create']}
+        {createActions?.map((action, index) => (
+          <Button
+            key={action.key ?? `new-${String(index)}`}
+            tone={action.primary ? 'primary' : ''}
+            onClick={action.onClick}
+          >
+            {action.label}
           </Button>
-        )}
+        ))}
         {onFields && acceptsFields(schema, view.entity) && (
           <PageMore onFields={onFields} />
         )}

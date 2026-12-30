@@ -31,6 +31,7 @@ import { ApplicationsPage } from './applications.js';
 import { z } from 'zod';
 import {
   adminLabel,
+  buildCreateActions,
   CollectionList,
   formatAdminValue,
   type ListMemory,
@@ -969,6 +970,16 @@ export function WorkspaceApp({
                     );
                     window.scrollTo(0, 0);
                   };
+                  // K01-P7: one button per create form without a parent.
+                  const createItems = buildCreateActions(forms ?? [], (key) => {
+                    navigate(
+                      entity,
+                      undefined,
+                      key === undefined
+                        ? '/new'
+                        : `/new/${encodeURIComponent(key)}`,
+                    );
+                  });
                   const stale = () => {
                     const memory = listMemories.current.get(
                       `${context.workspace.id}/${entity}`,
@@ -1231,13 +1242,7 @@ export function WorkspaceApp({
                                 }
                               : undefined
                           }
-                          onCreate={
-                            createForm
-                              ? () => {
-                                  navigate(entity, 'new');
-                                }
-                              : undefined
-                          }
+                          createActions={createItems}
                           onList={
                             view
                               ? () => {
@@ -1391,13 +1396,7 @@ export function WorkspaceApp({
                                   }
                                 : undefined
                             }
-                            onCreate={
-                              createForm
-                                ? () => {
-                                    navigate(entity, 'new');
-                                  }
-                                : undefined
-                            }
+                            createActions={createItems}
                             onQuick={onQuick}
                             renderAction={(action) => (
                               // C05-S19, ADR-026 §6.3: a status edge with a

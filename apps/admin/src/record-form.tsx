@@ -1762,7 +1762,9 @@ export function RecordForm({
             ? vi['admin.saving']
             : (dialog?.submit ??
               // ADR-026 §6.7 (#310): an action page saves with its label.
-              (acting && form.labelKey
+              // K01-P7: a create page saves with its form label too.
+              ((acting || (view.formMode === 'create' && !dialog)) &&
+              form.labelKey
                 ? adminLabel(form.labelKey)
                 : vi['admin.save']))}
         </Button>

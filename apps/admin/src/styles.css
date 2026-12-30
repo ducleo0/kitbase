@@ -478,14 +478,19 @@ h1 {
 }
 .page-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--kb-space-2);
   min-width: 0;
 }
 .page-bar h1 {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.page-bar > .btn {
+  flex: none;
+  max-width: 100%;
 }
 .page-bar .nav-icon {
   flex: none;
