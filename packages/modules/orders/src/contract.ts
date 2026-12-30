@@ -25,7 +25,7 @@ export const ordersEventNames = {
 } as const;
 
 export const ordersRejections = {
-  notFound: 'orders.not_found',
+  notFound: 'orders.order_not_found',
   lineInvalid: 'orders.line_invalid',
   stopped: 'orders.stopped',
   qty: 'orders.qty',

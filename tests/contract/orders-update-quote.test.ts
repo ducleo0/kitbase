@@ -706,7 +706,7 @@ describe('orders edit, undo and note (K01-S06-T03)', () => {
         orderId: crypto.randomUUID(),
         note: 'Không có',
       }),
-      'orders.not_found',
+      'orders.order_not_found',
     );
 
     await setOrderStatus(id, orderId, 'confirmed');
@@ -759,6 +759,48 @@ describe('orders edit, undo and note (K01-S06-T03)', () => {
     );
     expect(empty.output).toEqual({ orderId, snapshotId: null });
     expect(await auditRows(id, empty.runId)).toEqual([]);
+    expect((await orderRows(id))[0]?.revision).toBe(1);
+  });
+
+  it('rejects a negative unitPrice per line without writing', async () => {
+    const id = await workspace();
+    const shirt = await createProduct(id);
+    const created = await applied(
+      run(id, ordersCommandNames.createOrder, {
+        lines: [{ variantId: shirt.output.variantId, quantity: 1 }],
+      }),
+    );
+    const orderId = (created.output as { orderId: string }).orderId;
+    const [line] = await lineRows(id, orderId);
+    if (!line) throw new Error('Missing line');
+    const ordersBefore = await orderRows(id);
+    const linesBefore = await lineRows(id, orderId);
+
+    const result = await rejected(
+      run(id, ordersCommandNames.updateOrder, {
+        orderId,
+        lines: [
+          {
+            lineId: line.id,
+            variantId: shirt.output.variantId,
+            quantity: 1,
+            unitPrice: -1,
+          },
+        ],
+      }),
+      'command.invalid_input',
+    );
+    expect(result).toMatchObject({
+      details: {
+        paths: ['lines.0.unitPrice'],
+        fieldCodes: {
+          lines: 'orders.error.price',
+          'lines.0.unitPrice': 'orders.error.price',
+        },
+      },
+    });
+    expect(await orderRows(id)).toEqual(ordersBefore);
+    expect(await lineRows(id, orderId)).toEqual(linesBefore);
     expect((await orderRows(id))[0]?.revision).toBe(1);
   });
 
@@ -954,7 +996,7 @@ describe('orders.quote_order (K01-S06-T03)', () => {
       { code: 'orders.stopped', field: 'lines.0.variantId' },
     ]);
     expect((await quoted(id, { orderId: crypto.randomUUID() })).issues).toEqual(
-      [{ code: 'orders.not_found', field: 'orderId' }],
+      [{ code: 'orders.order_not_found', field: 'orderId' }],
     );
   });
 });
