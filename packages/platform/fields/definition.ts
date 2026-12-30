@@ -60,6 +60,8 @@ export const customFieldCodes = {
   snapshotNotFound: 'platform.custom_field.snapshot_not_found',
   archived: 'platform.custom_field.archived',
   notArchived: 'platform.custom_field.not_archived',
+  invalidOrder: 'platform.custom_field.invalid_order',
+  orderChanged: 'platform.custom_field.order_changed',
 } as const;
 
 /** NFC, one space between words, no line breaks: a label is a single line. */
@@ -200,6 +202,48 @@ export const updateInputSchema = z
     customFieldCodes.nothingToUpdate,
   );
 export type UpdateInput = z.infer<typeof updateInputSchema>;
+
+const fieldIdList = z.array(z.uuid()).min(2).max(CUSTOM_FIELD_LIMIT);
+
+/**
+ * ADR-021 §6 "Đổi thứ tự trường": the caller's whole active list as seen
+ * (`expectedFieldIds`) and the wanted order (`fieldIds`), the same 2–30 fields.
+ */
+export const reorderInputSchema = z
+  .strictObject({
+    entity: entityName,
+    expectedFieldIds: fieldIdList,
+    fieldIds: fieldIdList,
+  })
+  .superRefine((input, ctx) => {
+    const expected = new Set(input.expectedFieldIds);
+    const next = new Set(input.fieldIds);
+    const sameSet =
+      next.size === input.fieldIds.length &&
+      expected.size === input.expectedFieldIds.length &&
+      next.size === expected.size &&
+      [...next].every((id) => expected.has(id));
+    if (!sameSet)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fieldIds'],
+        message: customFieldCodes.invalidOrder,
+      });
+    else if (
+      input.fieldIds.every((id, index) => id === input.expectedFieldIds[index])
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fieldIds'],
+        message: customFieldCodes.nothingToUpdate,
+      });
+  });
+export type ReorderInput = z.infer<typeof reorderInputSchema>;
+
+export const revertOrderInputSchema = z.strictObject({
+  snapshotIds: z.array(z.uuid()).min(1).max(CUSTOM_FIELD_LIMIT),
+});
+export type RevertOrderInput = z.infer<typeof revertOrderInputSchema>;
 
 /** Lower-case ASCII identifier from a Vietnamese label: "Ngày sinh" → "ngay_sinh". */
 export function keyBase(label: string, fallback = 'field'): string {

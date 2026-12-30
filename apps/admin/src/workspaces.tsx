@@ -37,6 +37,7 @@ import {
 } from './collection-list.js';
 import { dialogHeading, doneMessage, withRunNowEdges } from './form-actions.js';
 import { permissionManageFields } from './custom-field.js';
+import { acceptsFields, FieldsPage } from './fields-page.js';
 import { RecordDetail } from './record-detail.js';
 import { QuickViewHost } from './quick-view.js';
 import { RecordForm, SavedToast } from './record-form.js';
@@ -864,7 +865,11 @@ export function WorkspaceApp({
                   // keyed form; without a key the unkeyed form opens.
                   const creating = segment === 'new' && !formKey;
                   const boarding = segment === 'board' && !action;
-                  const recordId = creating || boarding ? undefined : segment;
+                  // C16-S09 (flow C05 T18): `collections/<entity>/fields` is
+                  // the data fields page, not a record.
+                  const fieldsPage = segment === 'fields' && !action;
+                  const recordId =
+                    creating || boarding || fieldsPage ? undefined : segment;
                   const module = schema.modules.find(
                     (entry) => entry.id === entity.split('.')[0],
                   );
@@ -968,6 +973,36 @@ export function WorkspaceApp({
                         }}
                       />
                     );
+                  if (fieldsPage) {
+                    // C16-S09: an entity without a list view or without
+                    // custom fields has no data fields page.
+                    if (!module || !view || !acceptsFields(schema, entity))
+                      return (
+                        <>
+                          <h1>{t('workspace.forbidden.title')}</h1>
+                          <p>{t('admin.denied')}</p>
+                          <Button
+                            onClick={() => {
+                              navigate(entity);
+                            }}
+                          >
+                            {t('admin.back')}
+                          </Button>
+                        </>
+                      );
+                    return (
+                      <FieldsPage
+                        key={`${context.workspace.id}/${entity}`}
+                        workspaceId={context.workspace.id}
+                        entity={entity}
+                        schema={schema}
+                        canManage={can(permissionManageFields)}
+                        onBack={() => {
+                          navigate(entity);
+                        }}
+                      />
+                    );
+                  }
                   if (actingPage && recordId) {
                     const idInput = actForm?.form?.idInput;
                     if (!actForm || !idInput)
@@ -1190,6 +1225,9 @@ export function WorkspaceApp({
                                 }
                               : undefined
                           }
+                          onFields={() => {
+                            navigate(entity, undefined, '/fields');
+                          }}
                         />
                         {toast}
                       </>
@@ -1318,6 +1356,9 @@ export function WorkspaceApp({
                             schema={schema}
                             editForm={editForm}
                             canManageFields={can(permissionManageFields)}
+                            onFields={() => {
+                              navigate(entity, undefined, '/fields');
+                            }}
                             onOpenRecord={(target, id) => {
                               navigate(target, id);
                             }}
