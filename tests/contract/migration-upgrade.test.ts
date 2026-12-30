@@ -512,7 +512,7 @@ describe('upgrade from v0.4.0', () => {
       await sql`create table platform.custom_field (probe integer)`.execute(db);
       await expect(
         migrateDatabase({ ...target, startupCheck: true }),
-      ).rejects.toThrow();
+      ).rejects.toThrow(/custom_field.*already exists/);
       expect(await migrationCount(db)).toBe(27);
       const tables = await sql<{
         ops: string | null;
