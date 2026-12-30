@@ -26,6 +26,7 @@ import {
 import { RecordForm, rejectionCopy, SavedToast } from './record-form.js';
 import type { ModuleIconName } from '../../../packages/sdk/src/module.js';
 import { request } from './request.js';
+import { acceptsFields, PageMore } from './fields-page.js';
 import { vi } from './i18n/vi.js';
 
 type Schema = WorkspaceSchema;
@@ -83,6 +84,7 @@ export function RecordBoard({
   onOpen,
   onCreate,
   onList,
+  onFields,
 }: {
   workspaceId: string;
   view: View;
@@ -92,6 +94,8 @@ export function RecordBoard({
   onOpen?: ((id: string) => void) | undefined;
   onCreate?: (() => void) | undefined;
   onList?: (() => void) | undefined;
+  /** C16-S09: opens the data fields page of this entity (the "…" menu). */
+  onFields?: (() => void) | undefined;
 }) {
   const board = view.board;
   const field = board?.field ?? '';
@@ -581,6 +585,9 @@ export function RecordBoard({
           <Button tone="primary" onClick={onCreate}>
             {vi['admin.create']}
           </Button>
+        )}
+        {onFields && acceptsFields(schema, view.entity) && (
+          <PageMore onFields={onFields} />
         )}
       </div>
       <div className="collection-tools">

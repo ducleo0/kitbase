@@ -60,6 +60,7 @@ import {
   type CustomFieldMeta,
 } from './custom-field.js';
 import { CustomFieldTools, type FieldUi } from './custom-field-form.js';
+import { acceptsFields, PageMore } from './fields-page.js';
 import { CustomValue } from './custom-value.js';
 import { flattenCustom, formatCustom } from './custom-values.js';
 
@@ -377,6 +378,7 @@ export function CollectionList({
   onOpenRecord,
   changed,
   canManageFields,
+  onFields,
   renderAction,
 }: {
   workspaceId: string;
@@ -401,6 +403,8 @@ export function CollectionList({
   changed?: { id: string; n: number } | undefined;
   /** C16-S05: holds `platform.manage_custom_fields` (the Chủ). */
   canManageFields?: boolean | undefined;
+  /** C16-S09: opens the data fields page of this entity (the "…" menu). */
+  onFields?: (() => void) | undefined;
   /** C05-S19: renders the action form of a status edge (ADR-026 §6.3). */
   renderAction?: ((action: RowAction) => ReactNode) | undefined;
 }) {
@@ -484,7 +488,13 @@ export function CollectionList({
       ) ?? [],
     [schema, view.entity],
   );
-  const manage = canManageFields === true && schema !== undefined;
+  // C16-S09: a data type that does not accept custom fields has no manage paths.
+  const manage =
+    canManageFields === true &&
+    schema !== undefined &&
+    acceptsFields(schema, view.entity);
+  const hasFieldsPage =
+    schema !== undefined && acceptsFields(schema, view.entity);
   const [fieldUi, setFieldUi] = useState<FieldUi>();
   const focusNew = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -935,6 +945,7 @@ export function CollectionList({
             {vi['admin.create']}
           </Button>
         )}
+        {hasFieldsPage && onFields && <PageMore onFields={onFields} />}
       </div>
       {problem && (
         <div className="record-banner" role="alert">
