@@ -463,7 +463,7 @@ cmd_report() {
   umask 077
   local report_dir="$HERE/reports"
   mkdir -p "$report_dir" 2>/dev/null && chmod 700 "$report_dir" 2>/dev/null ||
-    fail "report.failed: cannot prepare $report_dir"
+    fail "report.failed: cannot prepare $report_dir (if sudo created it, run: sudo chown -R \"\$USER\" $report_dir)"
 
   local ts base candidate n=1 created_iso
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -697,6 +697,7 @@ SQL
   if ! mv "$REPORT_TAR" "$candidate"; then
     fail "report.failed: cannot move the report into place"
   fi
+  give_to_owner "$HERE" "$report_dir"
   REPORT_TAR=""
   rm -rf "$REPORT_TMP" 2>/dev/null || true
   REPORT_TMP=""
@@ -770,12 +771,37 @@ env_value() {
   sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -e "s/^'\(.*\)'$/\1/" -e 's/^"\(.*\)"$/\1/'
 }
 
+# upgrade, rollback and report often run with sudo. What they create must stay
+# the folder owner's, or a later ./kitbase report, cleanup or restore without
+# sudo cannot read or lock it.
+give_to_owner() {
+  local ref="$1" owner path
+  shift
+  [[ "$(id -u)" == 0 ]] || return 0
+  owner="$(ls -nd "$ref" | awk '{ print $3 ":" $4 }')"
+  for path in "$@"; do
+    [[ -e "$path" ]] || continue
+    chown -hR "$owner" "$path" 2>/dev/null ||
+      say "kitbase: warning: cannot give $path back to the owner of $ref" >&2
+  done
+}
+
+give_back_install() {
+  local dir="${INSTALL:-$HERE}" name
+  local paths=("$dir/reports" "$dir/previous" "$dir/.ops.lock" "$dir/kitbase.env")
+  for name in "${UP_FILES[@]}"; do
+    paths+=("$dir/$name")
+  done
+  give_to_owner "$dir" "${paths[@]}" "$dir"/kitbase.env.bak-* "$dir"/kitbase-*-image-*.tar.gz
+}
+
 # One operation at a time (ADR-023 §2): upgrade, restore, rollback, cleanup.
 OPS_LOCK_DIR=""
 ops_lock() {
   local lock="$HERE/.ops.lock" pid
   if command -v flock >/dev/null 2>&1; then
     exec 8>"$lock"
+    give_to_owner "$HERE" "$lock"
     flock -n 8 || fail "ops.busy: another operation (upgrade, restore, rollback, cleanup) is running; if a previous command was just interrupted, wait about a minute and run it again"
     return
   fi
@@ -804,6 +830,7 @@ ops_lock() {
 
 RESTORE_TMP=""
 restore_exit() {
+  give_back_install
   [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
   [[ -n "$RESTORE_TMP" ]] && rm -rf "$RESTORE_TMP"
   return 0
@@ -977,6 +1004,7 @@ cmd_restore() {
   # missed scheduled times from the restore start, not from then (C14-S03).
   (umask 077 && printf '%s\n' "$started_epoch" >"$(backup_dir)/.restored-at") 2>/dev/null ||
     say "kitbase: warning: cannot write $(backup_dir)/.restored-at; the backup service may report scheduled backups missed before the restore" >&2
+  give_to_owner "$(backup_dir)" "$(backup_dir)/.restored-at"
 
   # Step 10: start, record, then a fresh manual backup as the new reference.
   say "Starting Kitbase on the restored data ..."
@@ -1069,6 +1097,7 @@ at_previous() {
 }
 
 upgrade_exit() {
+  give_back_install
   [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
   [[ -n "$UPGRADE_TMP" ]] && rm -rf "$UPGRADE_TMP"
   return 0
@@ -1264,6 +1293,7 @@ ops_log_open() {
   done
   OPS_LOG="$candidate"
   chmod 600 "$OPS_LOG" 2>/dev/null || true
+  give_to_owner "$INSTALL" "$INSTALL/reports"
 }
 
 # Upgrade log with the two versions and the UTC start time.
@@ -1976,6 +2006,7 @@ rollback_prepare() {
 
 ROLLBACK_TMP=""
 rollback_exit() {
+  give_back_install
   [[ -n "$OPS_LOCK_DIR" ]] && rm -rf "$OPS_LOCK_DIR"
   [[ -n "$ROLLBACK_TMP" ]] && rm -rf "$ROLLBACK_TMP"
   return 0
@@ -2185,6 +2216,7 @@ rollback_apply() {
   if ! (umask 077 && printf '%s\n' "$RB_STARTED_EPOCH" >"$(backup_dir)/.restored-at") 2>/dev/null; then
     say "kitbase: warning: cannot write $(backup_dir)/.restored-at; the backup service may report scheduled backups missed before the rollback" >&2
   fi
+  give_to_owner "$(backup_dir)" "$(backup_dir)/.restored-at"
   if ! "$INSTALL/kitbase" up; then
     up_step_failed rollback.unhealthy
     rollback_log_result "failed rollback.unhealthy"
@@ -2459,6 +2491,41 @@ usage() {
   sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
+# Losing the SSH session hangs up the terminal: SIGHUP, then every write to it
+# fails, which would stop an upgrade half way with the services down. The
+# commands that stop Kitbase therefore run in a session of their own
+# (setsid, Linux): they never get the hang-up, finish or go back by themselves
+# as usual. This shell stays in front, ignores the hang-up and passes Ctrl+C on.
+run_detached() {
+  local pid rc=0
+  trap '' HUP
+  KITBASE_DETACHED=1 setsid "$BASH" "${BASH_SOURCE[0]}" "$@" <&0 &
+  pid=$!
+  # A background job ignores SIGINT, so Ctrl+C is passed on as SIGTERM to the
+  # whole session; the commands trap INT and TERM alike.
+  trap 'kill -TERM -- "-$pid" 2>/dev/null || true' INT TERM
+  while kill -0 "$pid" 2>/dev/null; do
+    wait "$pid" || true
+  done
+  wait "$pid" || rc=$?
+  exit "$rc"
+}
+
+# The detached side of run_detached. Output goes through a relay that keeps
+# reading after the terminal is gone, so no later write fails.
+run_relayed() {
+  trap : TERM
+  set +e
+  (
+    set -e
+    main "$@"
+  ) 2>&1 | {
+    trap '' HUP INT TERM
+    cat 2>/dev/null || cat >/dev/null
+  }
+  exit "${PIPESTATUS[0]}"
+}
+
 main() {
   local command="${1:-}"
   [[ $# -gt 0 ]] && shift
@@ -2485,4 +2552,17 @@ main() {
   esac
 }
 
-main "$@"
+case "${KITBASE_DETACHED:-}:${1:-}" in
+  1:upgrade | 1:rollback | 1:restore)
+    # Unset so that a ./kitbase started by these commands runs as usual.
+    unset KITBASE_DETACHED
+    run_relayed "$@"
+    ;;
+  :upgrade | :rollback | :restore)
+    if [[ -t 0 ]] && command -v setsid >/dev/null 2>&1; then
+      run_detached "$@"
+    fi
+    main "$@"
+    ;;
+  *) main "$@" ;;
+esac
