@@ -92,6 +92,16 @@ describe('dialog copy of every module in the repo (AC3)', () => {
     },
   );
 
+  it('form labels of every module in the repo exist in approved copy', () => {
+    for (const module of modules)
+      for (const view of module.admin?.views ?? [])
+        for (const [field, key] of Object.entries(view.form?.labels ?? {}))
+          expect(
+            Object.hasOwn(vi, key),
+            `${module.id} ${view.entity} ${field}: ${key}`,
+          ).toBe(true);
+  });
+
   it('checks the fixture keys against copy/vi.md', () => {
     // The bill fixture declares both keys, so the run above is not vacuous.
     expect(vi['orders.cancel.title']).toContain('{code}');

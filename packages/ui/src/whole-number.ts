@@ -22,21 +22,29 @@ export type WholeNumberInput =
 
 /**
  * Reads what a person typed: `1250000` or grouped `1.250.000` (dot or space
- * between groups of three). Blank is `null`. Letters, signs, decimals
- * (`1,5`, `1.5`) and numbers beyond the safe integer range are rejected, so
- * the caller can show `admin.invalid_int` / `admin.invalid_money`. Money may
- * keep a trailing `₫` as pasted from a screen.
+ * between groups of three). Blank is `null`. Letters, decimals (`1,5`, `1.5`)
+ * and numbers beyond the safe integer range are rejected, so the caller can
+ * show `admin.invalid_int` / `admin.invalid_money`. A leading minus (ASCII or
+ * U+2212) is read only with `allowNegative`; `-0` is `0`. Money may keep a
+ * trailing `₫` as pasted from a screen.
  */
 export function parseWholeNumber(
   text: string,
-  options: { readonly money?: boolean } = {},
+  options: { readonly money?: boolean; readonly allowNegative?: boolean } = {},
 ): WholeNumberInput {
   let value = text.trim();
   if (options.money) value = value.replace(/[\s\u00a0]*₫$/, '');
   if (!value) return { ok: true, value: null };
+  let negative = false;
+  if (options.allowNegative && /^[-−]/.test(value)) {
+    negative = true;
+    value = value.slice(1);
+  }
   if (!/^(\d+|\d{1,3}([.\s\u00a0]\d{3})+)$/.test(value)) return { ok: false };
   const number = Number(value.replace(/[.\s\u00a0]/g, ''));
-  return Number.isSafeInteger(number)
-    ? { ok: true, value: number }
+  if (!Number.isSafeInteger(number)) return { ok: false };
+  const signed = negative && number !== 0 ? -number : number;
+  return Number.isSafeInteger(signed)
+    ? { ok: true, value: signed }
     : { ok: false };
 }

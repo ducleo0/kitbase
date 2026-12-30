@@ -282,6 +282,22 @@ describe('form manifest validator (ADR-019 §3, §5)', () => {
     rejects(fixture([createView, createView]), /create: duplicate form/);
   });
 
+  it('rejects form labels that name a field outside view.fields', () => {
+    rejects(
+      fixture([
+        {
+          ...createView,
+          form: {
+            ...createView.form,
+            labels: { missing: 'admin.demo.name' },
+          } as View['form'],
+        },
+        editView,
+      ]),
+      /admin\.views\.form\.sample\.record\.create\.labels\.missing: unknown field/,
+    );
+  });
+
   it('keeps legacy forms without ADR-019 metadata registrable', () => {
     expect(() =>
       validateModuleManifest(
@@ -419,6 +435,31 @@ describe('workspace schema projection', () => {
     expect(project()?.references).toEqual({
       'sample.record': { query: 'sample.records', titleField: 'name' },
     });
+  });
+
+  it('K01-S05: form.labels overrides the column label of a named field only', () => {
+    const labelled = defineModule(
+      fixture([
+        {
+          ...createView,
+          form: {
+            ...createView.form,
+            labels: { name: 'admin.demo.name_override' },
+          } as View['form'],
+        },
+        editView,
+      ]),
+    );
+    const create = workspaceSchemaOutput
+      .parse(workspaceSchema([labelled], actor))
+      .modules[0]?.views.find((view) => view.formMode === 'create');
+    const fields = create?.form?.fields ?? [];
+    expect(fields.find((field) => field.input === 'name')?.labelKey).toBe(
+      'admin.demo.name_override',
+    );
+    expect(fields.find((field) => field.input === 'phone')?.labelKey).toBe(
+      'admin.demo.phone',
+    );
   });
 
   it('C05-S10 projects the target entity of a ref field, and only of a ref field', () => {

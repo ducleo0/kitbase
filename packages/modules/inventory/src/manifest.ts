@@ -326,6 +326,7 @@ export const inventoryManifest = defineModule({
           doneKey: 'inventory.opening.done_saved',
           parent: { input: 'variantId', entity: 'catalog.variant' },
           bindings: { quantity: 'on_hand_delta' },
+          labels: { quantity: 'inventory.opening.field' },
           idOutput: 'movementId',
         },
       },

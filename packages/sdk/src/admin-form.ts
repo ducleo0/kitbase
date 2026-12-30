@@ -27,6 +27,7 @@ export interface JsonProperty {
   nullable: boolean;
   format?: string;
   maxLength?: number;
+  minimum?: number;
   enumValues?: readonly string[];
 }
 
@@ -41,6 +42,7 @@ export function describeJsonProperty(value: unknown): JsonProperty {
   const types = new Set<string>();
   let format: string | undefined;
   let maxLength: number | undefined;
+  let minimum: number | undefined;
   let enumValues: string[] | undefined;
   const visit = (node: unknown) => {
     const schema = record(node);
@@ -55,6 +57,11 @@ export function describeJsonProperty(value: unknown): JsonProperty {
         maxLength === undefined
           ? schema.maxLength
           : Math.min(maxLength, schema.maxLength);
+    if (typeof schema.minimum === 'number')
+      minimum =
+        minimum === undefined
+          ? schema.minimum
+          : Math.min(minimum, schema.minimum);
     if (Array.isArray(schema.enum)) {
       const values = schema.enum.filter(
         (item): item is string => typeof item === 'string',
@@ -78,6 +85,7 @@ export function describeJsonProperty(value: unknown): JsonProperty {
     nullable,
     ...(format ? { format } : {}),
     ...(maxLength !== undefined ? { maxLength } : {}),
+    ...(minimum !== undefined ? { minimum } : {}),
     ...(enumValues ? { enumValues } : {}),
   };
 }
@@ -228,6 +236,7 @@ export interface AdminFormDefinition {
         parent?: { input: string; entity: string } | undefined;
         availableWhen?: { field: string; in: readonly string[] } | undefined;
         bindings: Readonly<Record<string, string>>;
+        labels?: Readonly<Record<string, string>> | undefined;
         idInput?: string | undefined;
         idOutput: string;
         lines?: AdminFormLines | undefined;
@@ -332,6 +341,9 @@ export function adminFormProblems(
   for (const extra of Object.keys(form.bindings))
     if (!fields.includes(extra))
       problems.push([`${base}.bindings.${extra}`, 'binding without field']);
+  for (const field of Object.keys(form.labels ?? {}))
+    if (!fields.includes(field))
+      problems.push([`${base}.labels.${field}`, 'unknown field']);
   /** A required, non-null top-level uuid input outside fields and bindings. */
   const hiddenId = (name: string) => {
     if (
@@ -482,6 +494,8 @@ export interface AdminFormField {
   nullable: boolean;
   maxLength?: number;
   enumValues?: string[];
+  /** Whole number whose input declares a negative minimum (K01-S05). */
+  signed?: true;
   /** Target entity of a `ref` field (the picker's source). */
   ref?: string;
 }
@@ -501,16 +515,23 @@ export function adminFormFields(
     const column = columns[columnName];
     if (!column || !isAdminFieldKind(column.kind)) return [];
     const property = describeJsonProperty(input.properties[field]);
+    const labelKey = form.labels?.[field] ?? column.labelKey;
     return [
       {
         input: field,
         field: columnName,
         kind: column.kind,
-        ...(column.labelKey ? { labelKey: column.labelKey } : {}),
+        ...(labelKey ? { labelKey } : {}),
         required: input.required.has(field),
         nullable: property.nullable,
         ...(property.maxLength !== undefined
           ? { maxLength: property.maxLength }
+          : {}),
+        ...(column.kind === 'int' &&
+        property.minimum !== undefined &&
+        property.minimum < 0 &&
+        property.minimum > Number.MIN_SAFE_INTEGER
+          ? { signed: true as const }
           : {}),
         ...(column.kind === 'ref' && column.ref ? { ref: column.ref } : {}),
         ...(column.kind === 'enum'
