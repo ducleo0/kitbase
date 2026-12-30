@@ -423,6 +423,74 @@ test('C05-309: phone cards keep the default columns when desktop hid one', async
     .toEqual([vi['contacts.field.name'], vi['contacts.field.email']]);
 });
 
+test('C05-309: without a session user id grid prefs stay in memory only', async ({
+  page,
+}) => {
+  test.skip(!wide(page), 'Bảng lưới chỉ từ 768px');
+  const workspaceId = await setup(page);
+  await page.goto(`/w/${workspaceId}/collections/contacts.contact`);
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  const user = await sessionUser(page);
+  const columnsButton = page.getByRole('button', {
+    name: vi['admin.columns'],
+    exact: true,
+  });
+  const dialog = page.getByRole('dialog', { name: vi['admin.columns_title'] });
+  const hide = async (name: RegExp) => {
+    await columnsButton.click();
+    await dialog.getByRole('checkbox', { name }).uncheck();
+    await dialog
+      .getByRole('button', { name: vi['common.close'], exact: true })
+      .click();
+  };
+  await hide(new RegExp(vi['contacts.field.phone']));
+  await expect
+    .poll(async () => (await heads(page)).map((text) => text.trim()))
+    .toEqual([vi['contacts.field.name'], vi['contacts.field.email']]);
+  const before = (await gridKeys(page)).sort();
+  expect(before.length).toBeGreaterThan(0);
+  const noEmailKeys = (keys: string[]) => {
+    for (const key of keys) {
+      expect(key).not.toContain('@');
+      expect(key).not.toContain('%40');
+      expect(key).not.toContain(user.email);
+      expect(key).not.toContain(encodeURIComponent(user.email));
+    }
+  };
+  noEmailKeys(before);
+
+  // After reload, get-session fails for WorkspaceApp (the login check passes).
+  let sessionCalls = 0;
+  await page.route('**/api/auth/get-session', (route) => {
+    sessionCalls++;
+    return sessionCalls === 1
+      ? route.continue()
+      : route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: '{}',
+        });
+  });
+  await page.reload();
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  // No id: defaults apply (phone back), and hiding still works for this visit.
+  await expect
+    .poll(async () => (await heads(page)).map((text) => text.trim()))
+    .toEqual([
+      vi['contacts.field.name'],
+      vi['contacts.field.phone'],
+      vi['contacts.field.email'],
+    ]);
+  await hide(new RegExp(vi['contacts.field.email']));
+  await expect
+    .poll(async () => (await heads(page)).map((text) => text.trim()))
+    .toEqual([vi['contacts.field.name'], vi['contacts.field.phone']]);
+  const after = (await gridKeys(page)).sort();
+  expect(after).toEqual(before);
+  noEmailKeys(after);
+  for (const key of after) expect(key).toContain(user.id);
+});
+
 test('C05-309: pointer resize saves, clamps to min and cancels cleanly', async ({
   page,
 }) => {

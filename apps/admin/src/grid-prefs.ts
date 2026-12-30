@@ -16,11 +16,30 @@ const prefsSchema = z.object({
 export type GridPrefs = z.infer<typeof prefsSchema>;
 export const emptyPrefs = (): GridPrefs => ({ widths: {}, order: [] });
 
-export const prefsKey = (
+/**
+ * C05-309: prefs need a real account id. No id means no key, so nothing is
+ * read from or written to localStorage for this visit.
+ */
+export function prefsKey(
   accountId: string,
   workspaceId: string,
   entity: string,
-) => `kitbase.grid/${encodeURIComponent(accountId)}/${workspaceId}/${entity}`;
+): string;
+export function prefsKey(
+  accountId: string | undefined,
+  workspaceId: string,
+  entity: string,
+): string | undefined;
+export function prefsKey(
+  accountId: string | undefined,
+  workspaceId: string,
+  entity: string,
+): string | undefined {
+  const owner = accountId?.trim();
+  return owner
+    ? `kitbase.grid/${encodeURIComponent(owner)}/${workspaceId}/${entity}`
+    : undefined;
+}
 const prefsPrefix = (owner: string) =>
   `kitbase.grid/${encodeURIComponent(owner)}/`;
 
@@ -29,18 +48,23 @@ const prefsPrefix = (owner: string) =>
  * person to the account id; an existing id key wins, and the email key is
  * removed so no PII stays in localStorage.
  */
-export function migrateLegacyPrefs(accountId: string, legacyOwner: string) {
-  if (!accountId || !legacyOwner || accountId === legacyOwner) return;
+export function migrateLegacyPrefs(
+  accountId: string | undefined,
+  legacyOwner: string | undefined,
+) {
+  const account = accountId?.trim();
+  const legacy = legacyOwner?.trim();
+  if (!account || !legacy || account === legacy) return;
   try {
     const storage = window.localStorage;
-    const legacy = prefsPrefix(legacyOwner);
+    const prefix = prefsPrefix(legacy);
     const oldKeys: string[] = [];
     for (let index = 0; index < storage.length; index++) {
       const key = storage.key(index);
-      if (key?.startsWith(legacy)) oldKeys.push(key);
+      if (key?.startsWith(prefix)) oldKeys.push(key);
     }
     for (const oldKey of oldKeys) {
-      const newKey = `kitbase.grid/${encodeURIComponent(accountId)}/${oldKey.slice(legacy.length)}`;
+      const newKey = `kitbase.grid/${encodeURIComponent(account)}/${oldKey.slice(prefix.length)}`;
       if (storage.getItem(newKey) === null) {
         const raw = storage.getItem(oldKey);
         if (raw !== null) storage.setItem(newKey, raw);
@@ -61,14 +85,16 @@ export function parsePrefs(raw: string | null): GridPrefs {
     return emptyPrefs();
   }
 }
-export function loadPrefs(key: string): GridPrefs {
+export function loadPrefs(key: string | undefined): GridPrefs {
+  if (!key) return emptyPrefs();
   try {
     return parsePrefs(window.localStorage.getItem(key));
   } catch {
     return emptyPrefs();
   }
 }
-export function savePrefs(key: string, prefs: GridPrefs) {
+export function savePrefs(key: string | undefined, prefs: GridPrefs) {
+  if (!key) return;
   try {
     window.localStorage.setItem(key, JSON.stringify(prefs));
   } catch {

@@ -591,8 +591,8 @@ export function WorkspaceApp({
   }
   const can = (key: string) => context?.permissions.includes(key) ?? false;
   const canRename = can('identity.manage_workspace');
-  // C05-309: the session user id when known, else the email as before.
-  const gridOwner = sessionUserId ?? overview?.email ?? '';
+  // C05-309: never fall back to the email; no session id means no saved prefs.
+  const gridOwner = sessionUserId;
   const field = (creating: boolean) => (
     <div className="field">
       <label htmlFor="workspace-name">
@@ -1329,7 +1329,7 @@ export function WorkspaceApp({
                         {(onQuick, changed) => (
                           <CollectionList
                             icon={module?.icon}
-                            key={`${context.workspace.id}/${entity}/${String(detailRevision)}/${gridOwner}`}
+                            key={`${context.workspace.id}/${entity}/${String(detailRevision)}/${gridOwner ?? ''}`}
                             workspaceId={context.workspace.id}
                             owner={gridOwner}
                             legacyOwner={overview?.email}

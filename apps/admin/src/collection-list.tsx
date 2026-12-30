@@ -387,8 +387,8 @@ export function CollectionList({
   renderAction,
 }: {
   workspaceId: string;
-  /** Person key for the browser-only column settings (ADR-024 §4). */
-  owner: string;
+  /** Account id for browser-only column settings; undefined keeps them in memory. */
+  owner: string | undefined;
   /** C05-309: old email key, moved to `owner` on first load. */
   legacyOwner?: string | undefined;
   /** Detail-view columns; those missing from the list start hidden (T17). */
@@ -451,7 +451,8 @@ export function CollectionList({
   const [viewMenu, setViewMenu] = useState(false);
   const storageKey = prefsKey(owner, workspaceId, view.entity);
   const [prefs, setPrefs] = useState<GridPrefs>(() => {
-    if (legacyOwner) migrateLegacyPrefs(owner, legacyOwner);
+    // C05-309: without an account id nothing is read, moved or saved.
+    if (owner && legacyOwner) migrateLegacyPrefs(owner, legacyOwner);
     return loadPrefs(storageKey);
   });
   const [columnMenu, setColumnMenu] = useState(false);

@@ -9,6 +9,7 @@ import {
   parsePrefs,
   prefsKey,
   resolveColumns,
+  savePrefs,
 } from './grid-prefs.js';
 
 const col = (field: string) => ({ field });
@@ -97,6 +98,31 @@ describe('grid prefs (ADR-024 §4)', () => {
     expect(prefsKey(accountId, 'ws-1', 'contacts.contact')).toBe(
       `kitbase.grid/${accountId}/ws-1/contacts.contact`,
     );
+  });
+  it('writes nothing and reads nothing when the owner is missing', () => {
+    const data = fakeStorage();
+    const key = prefsKey(undefined, 'ws-1', 'contacts.contact');
+    expect(key).toBeUndefined();
+    savePrefs(key, { widths: { phone: 300 }, order: [], hidden: ['phone'] });
+    expect(data.size).toBe(0);
+    expect(loadPrefs(key)).toEqual(emptyPrefs());
+    const empty = prefsKey('', 'ws-1', 'contacts.contact');
+    expect(empty).toBeUndefined();
+    expect(loadPrefs(empty)).toEqual(emptyPrefs());
+    savePrefs(empty, emptyPrefs());
+    savePrefs(prefsKey('   ', 'ws-1', 'contacts.contact'), emptyPrefs());
+    expect(data.size).toBe(0);
+  });
+  it('leaves the legacy email key alone when there is no account id', () => {
+    const email = 'person@example.test';
+    const oldKey = prefsKey(email, 'ws-1', 'contacts.contact');
+    const data = fakeStorage({
+      [oldKey]: JSON.stringify({ widths: {}, order: [], hidden: ['phone'] }),
+    });
+    migrateLegacyPrefs(undefined, email);
+    expect(data.has(oldKey)).toBe(true);
+    migrateLegacyPrefs('', email);
+    expect(data.has(oldKey)).toBe(true);
   });
   it('moves prefs saved under the old email key to the account id', () => {
     const accountId = '0b3b4a8e-9b5a-4b7c-8f6d-1a2b3c4d5e6f';
