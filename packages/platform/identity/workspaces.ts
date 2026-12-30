@@ -20,8 +20,6 @@ export const workspaceSummarySchema = z.object({
   role: roleSchema,
 });
 export const overviewSchema = z.object({
-  // C05-309: the signed-in account only; older mocked responses may omit it.
-  accountId: z.uuid().optional(),
   email: z.email(),
   workspaces: z.array(workspaceSummarySchema),
   lastWorkspaceId: z.uuid().nullable(),
@@ -59,7 +57,6 @@ export const getAccountOverview = defineQuery({
       );
       const last = state.rows[0]?.last_workspace_id;
       return {
-        accountId: actor.accountId,
         email: actor.email,
         workspaces: workspaces.rows,
         lastWorkspaceId:

@@ -46,6 +46,18 @@ async function setup(page: Page) {
 }
 const heads = (page: Page) =>
   page.locator('.collection-table-head > span').allTextContents();
+const gridKeys = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith('kitbase.grid/')),
+  );
+async function sessionUser(page: Page) {
+  const response = await page.request.get('/api/auth/get-session');
+  expect(response.ok()).toBe(true);
+  const body = (await response.json()) as {
+    user: { id: string; email: string };
+  };
+  return body.user;
+}
 const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 768;
 
 test('C05-S15 AC1-4: grid, resize and Cột menu persist in this browser', async ({
@@ -366,6 +378,28 @@ test('C05-309: phone cards keep the default columns when desktop hid one', async
   await expect
     .poll(async () => (await heads(page)).map((text) => text.trim()))
     .toEqual([vi['contacts.field.name'], vi['contacts.field.email']]);
+
+  // C05-309: prefs are keyed by the session user id, never the email.
+  const user = await sessionUser(page);
+  const keys = await gridKeys(page);
+  expect(keys.length).toBeGreaterThan(0);
+  for (const key of keys) {
+    expect(key).not.toContain('@');
+    expect(key).not.toContain('%40');
+    expect(key).not.toContain(user.email);
+    expect(key).not.toContain(encodeURIComponent(user.email));
+    expect(key).toContain(user.id);
+  }
+  await page.reload();
+  await expect(page.locator('.collection-row').first()).toBeVisible();
+  await expect
+    .poll(async () => (await heads(page)).map((text) => text.trim()))
+    .toEqual([vi['contacts.field.name'], vi['contacts.field.email']]);
+  for (const key of await gridKeys(page)) {
+    expect(key).not.toContain('@');
+    expect(key).not.toContain('%40');
+    expect(key).toContain(user.id);
+  }
 
   await page.setViewportSize({ width: 360, height: 800 });
   const card = page.locator('.collection-row').first();
