@@ -280,7 +280,7 @@ test('C05-S11 AC8 second module: S06 list and S08 detail from its manifest', asy
   await expect(rows.nth(1)).toContainText('—');
   // S06.2: Xem thêm keeps rows and adds the rest; total is exact.
   await expect(
-    page.getByText(fill(vi['admin.count'], { count: '30' })),
+    page.getByText(fill(vi['admin.count'], { count: '30' }), { exact: true }),
   ).toBeVisible();
   await page
     .getByRole('button', { name: vi['admin.more'], exact: true })

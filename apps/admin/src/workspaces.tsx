@@ -48,6 +48,13 @@ import {
 } from '../../../packages/sdk/src/workspace-schema.js';
 import { applicationsSchema } from '../../../packages/sdk/src/applications.js';
 const copyTable = vi as Readonly<Partial<Record<string, string>>>;
+// C05-309: the signed-in user id from `/api/auth/get-session`; an opaque string.
+const sessionUserSchema = z.object({
+  user: z
+    .object({ id: z.string(), email: z.string().optional() })
+    .nullable()
+    .optional(),
+});
 const savedRows = z.object({
   results: z.array(
     z.discriminatedUnion('ok', [
@@ -151,6 +158,7 @@ export function WorkspaceApp({
   onExpired: () => void;
 }) {
   const [overview, setOverview] = useState<AccountOverview>();
+  const [sessionUserId, setSessionUserId] = useState<string>();
   const [context, setContext] = useState<WorkspaceContext>();
   const [page, setPage] = useState<
     | 'home'
@@ -392,7 +400,17 @@ export function WorkspaceApp({
     setLoading(true);
     setError('');
     try {
-      const result = await request<AccountOverview>('/api/me');
+      // C05-309: grid prefs are keyed by the account id, loaded with /api/me
+      // before any list mounts so no pref is read or written under the email.
+      const [result, session] = await Promise.all([
+        request<AccountOverview>('/api/me'),
+        request<unknown>('/api/auth/get-session').catch(() => undefined),
+      ]);
+      const parsedSession = sessionUserSchema.safeParse(session);
+      const userId = parsedSession.success
+        ? parsedSession.data.user?.id
+        : undefined;
+      if (userId) setSessionUserId(userId);
       setOverview(result);
       const route =
         /^\/w\/([^/]+)(\/(?:collections\/[^/]+(?:\/new\/[^/]+|\/[^/]+(?:\/edit(?:\/[^/]+)?)?)?|apps|settings|members|history))?(?:\/.*)?$/.exec(
@@ -574,6 +592,8 @@ export function WorkspaceApp({
   }
   const can = (key: string) => context?.permissions.includes(key) ?? false;
   const canRename = can('identity.manage_workspace');
+  // C05-309: never fall back to the email; no session id means no saved prefs.
+  const gridOwner = sessionUserId;
   const field = (creating: boolean) => (
     <div className="field">
       <label htmlFor="workspace-name">
@@ -1347,9 +1367,10 @@ export function WorkspaceApp({
                         {(onQuick, changed) => (
                           <CollectionList
                             icon={module?.icon}
-                            key={`${context.workspace.id}/${entity}/${String(detailRevision)}`}
+                            key={`${context.workspace.id}/${entity}/${String(detailRevision)}/${gridOwner ?? ''}`}
                             workspaceId={context.workspace.id}
-                            owner={overview?.email ?? ''}
+                            owner={gridOwner}
+                            legacyOwner={overview?.email}
                             extraColumns={detail?.columns}
                             view={view}
                             memories={listMemories.current}

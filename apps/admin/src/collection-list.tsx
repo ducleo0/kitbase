@@ -1,12 +1,15 @@
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import {
   BoolValue,
@@ -31,6 +34,9 @@ import {
   columnWidth,
   emptyPrefs,
   loadPrefs,
+  maxColumnWidth,
+  migrateLegacyPrefs,
+  minColumnWidth,
   moveField,
   prefsKey,
   resolveColumns,
@@ -365,6 +371,7 @@ export interface RowAction {
 export function CollectionList({
   workspaceId,
   owner,
+  legacyOwner,
   extraColumns,
   view,
   memories,
@@ -382,8 +389,10 @@ export function CollectionList({
   renderAction,
 }: {
   workspaceId: string;
-  /** Person key for the browser-only column settings (ADR-024 §4). */
-  owner: string;
+  /** Account id for browser-only column settings; undefined keeps them in memory. */
+  owner: string | undefined;
+  /** C05-309: old email key, moved to `owner` on first load. */
+  legacyOwner?: string | undefined;
   /** Detail-view columns; those missing from the list start hidden (T17). */
   extraColumns?: Column[] | undefined;
   view: View;
@@ -445,8 +454,15 @@ export function CollectionList({
   );
   const [viewMenu, setViewMenu] = useState(false);
   const storageKey = prefsKey(owner, workspaceId, view.entity);
-  const [prefs, setPrefs] = useState<GridPrefs>(() => loadPrefs(storageKey));
+  const [prefs, setPrefs] = useState<GridPrefs>(() => {
+    // C05-309: without an account id nothing is read, moved or saved.
+    if (owner && legacyOwner) migrateLegacyPrefs(owner, legacyOwner);
+    return loadPrefs(storageKey);
+  });
   const [columnMenu, setColumnMenu] = useState(false);
+  const [columnBox, setColumnBox] = useState<CSSProperties>();
+  const columnButton = useRef<HTMLButtonElement>(null);
+  const columnPopover = useRef<HTMLDivElement>(null);
   const [announce, setAnnounce] = useState('');
   const dragging = useRef<string | undefined>(undefined);
   const [picker, setPicker] = useState<Filter>();
@@ -511,16 +527,20 @@ export function CollectionList({
       target.focus();
     }
   }, [customFields]);
+  const wide = useWide();
+  // C05-309: phone cards use the default hidden columns, never the desktop choice.
+  const columnPrefs: GridPrefs = wide
+    ? prefs
+    : { widths: prefs.widths, order: prefs.order };
   const resolved = resolveColumns<Column>(
     [...(view.columns ?? []), ...customFields.map(customColumn)],
     extraColumns ?? [],
     view.titleField,
-    prefs,
+    columnPrefs,
   );
   const columns = resolved.visible;
   const title = resolved.all[0];
   // C05-S18 (T6–T8): cells that edit, rows that left the conditions.
-  const wide = useWide();
   const editing = schema
     ? cellEditing(view, resolved.all, editForm, wide)
     : undefined;
@@ -906,6 +926,93 @@ export function CollectionList({
       window.clearTimeout(timer);
     };
   }, [busy, memory.loaded]);
+  // C05-309: the Cột menu is a non-modal popover anchored under its button.
+  useLayoutEffect(() => {
+    if (!columnMenu) return;
+    const place = () => {
+      const anchor = columnButton.current;
+      const pop = columnPopover.current;
+      if (!anchor || !pop) return;
+      const margin = 8;
+      const gap = 4;
+      const rect = anchor.getBoundingClientRect();
+      const width = Math.min(pop.offsetWidth, window.innerWidth - margin * 2);
+      const left = Math.max(
+        margin,
+        Math.min(rect.left, window.innerWidth - margin - width),
+      );
+      const below = window.innerHeight - rect.bottom - gap - margin;
+      const above = rect.top - gap - margin;
+      const flip = below < 160 && above > below;
+      const maxHeight = Math.max(120, flip ? above : below);
+      setColumnBox({
+        position: 'fixed',
+        top: flip
+          ? Math.max(
+              margin,
+              rect.top - gap - Math.min(pop.offsetHeight, maxHeight),
+            )
+          : rect.bottom + gap,
+        left,
+        maxHeight,
+      });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [columnMenu]);
+  const placed = columnBox !== undefined;
+  useEffect(() => {
+    if (!columnMenu || !placed) return;
+    columnPopover.current
+      ?.querySelector<HTMLElement>(
+        'button:not([disabled]), input:not([disabled])',
+      )
+      ?.focus();
+  }, [columnMenu, placed]);
+  useEffect(() => {
+    if (!columnMenu) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (columnPopover.current?.contains(target)) return;
+      if (columnButton.current?.contains(target)) return;
+      setColumnMenu(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setColumnMenu(false);
+      columnButton.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [columnMenu]);
+  const columnPopoverKeys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const pop = columnPopover.current;
+    if (!pop) return;
+    const items = [
+      ...pop.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      ),
+    ];
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.shiftKey ? index - 1 : index + 1;
+    if (next < 0 || next >= items.length) {
+      event.preventDefault();
+      setColumnMenu(false);
+      columnButton.current?.focus();
+    }
+  };
   if (selected)
     return (
       <section className="collection-page">
@@ -973,6 +1080,11 @@ export function CollectionList({
         {Object.keys(view.namedFilters ?? {}).length ? (
           <Button
             aria-haspopup="menu"
+            aria-label={`${
+              namedFilter
+                ? adminLabel(view.namedFilters?.[namedFilter]?.labelKey)
+                : vi['admin.all']
+            }, ${vi['admin.count'].replace('{count}', countText)}`}
             onClick={() => {
               setViewMenu(true);
             }}
@@ -980,19 +1092,29 @@ export function CollectionList({
             {namedFilter
               ? adminLabel(view.namedFilters?.[namedFilter]?.labelKey)
               : vi['admin.all']}
-            <span className="collection-count">{countText}</span>
+            <span className="collection-count" aria-hidden="true">
+              {countText}
+            </span>
           </Button>
         ) : (
           <span className="collection-view-text">
             {vi['admin.all']}
-            <span className="collection-count">{countText}</span>
+            <span className="collection-count" aria-hidden="true">
+              {countText}
+            </span>
+            <span className="visually-hidden">
+              {`, ${vi['admin.count'].replace('{count}', countText)}`}
+            </span>
           </span>
         )}
         <Button
+          ref={columnButton}
           className="grid-only"
           aria-haspopup="dialog"
+          aria-expanded={columnMenu}
+          aria-controls="column-menu-popover"
           onClick={() => {
-            setColumnMenu(true);
+            setColumnMenu(!columnMenu);
           }}
         >
           {vi['admin.columns']}
@@ -1033,113 +1155,130 @@ export function CollectionList({
           ))}
         </Menu>
       )}
-      {columnMenu && (
-        <Dialog
-          title={vi['admin.columns_title']}
-          onClose={() => {
-            setColumnMenu(false);
-          }}
-        >
-          <p>{vi['admin.columns_hint']}</p>
-          <ul className="column-menu">
-            {resolved.all.map((column, index) => {
-              const name = columnName(column);
-              return (
-                <li
-                  key={column.field}
-                  draggable={index > 0}
-                  onDragStart={() => {
-                    dragging.current = column.field;
-                  }}
-                  onDragOver={(event) => {
-                    if (index > 0) event.preventDefault();
-                  }}
-                  onDrop={() => {
-                    const from = resolved.all.findIndex(
-                      (item) => item.field === dragging.current,
-                    );
-                    if (
-                      dragging.current &&
-                      from > 0 &&
-                      index > 0 &&
-                      from !== index
-                    )
-                      reorder(dragging.current, index - from);
-                    dragging.current = undefined;
-                  }}
-                >
-                  {index > 0 ? (
-                    <button
-                      type="button"
-                      className="column-handle"
-                      aria-label={fill(vi['admin.column_drag'], { name })}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === 'ArrowUp' ||
-                          event.key === 'ArrowDown'
-                        ) {
-                          event.preventDefault();
-                          reorder(
-                            column.field,
-                            event.key === 'ArrowUp' ? -1 : 1,
-                          );
-                        }
-                      }}
-                    >
-                      ⋮⋮
-                    </button>
-                  ) : (
-                    <span className="column-handle" aria-hidden="true" />
-                  )}
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!resolved.isHidden(column.field)}
-                      disabled={index === 0}
-                      onChange={() => {
-                        toggleColumn(column.field);
-                      }}
-                    />
-                    <FieldKindIcon kind={column.kind} />
-                    {name}
-                    {index === 0 && (
-                      <small> ({vi['admin.column_fixed']})</small>
+      {columnMenu &&
+        createPortal(
+          <div
+            ref={columnPopover}
+            id="column-menu-popover"
+            className="column-popover"
+            role="dialog"
+            aria-labelledby="column-menu-title"
+            tabIndex={-1}
+            style={
+              columnBox ?? {
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                visibility: 'hidden',
+              }
+            }
+            onKeyDown={columnPopoverKeys}
+          >
+            <h2 id="column-menu-title" className="column-popover-title">
+              {vi['admin.columns_title']}
+            </h2>
+            <p>{vi['admin.columns_hint']}</p>
+            <ul className="column-menu">
+              {resolved.all.map((column, index) => {
+                const name = columnName(column);
+                return (
+                  <li
+                    key={column.field}
+                    draggable={index > 0}
+                    onDragStart={() => {
+                      dragging.current = column.field;
+                    }}
+                    onDragOver={(event) => {
+                      if (index > 0) event.preventDefault();
+                    }}
+                    onDrop={() => {
+                      const from = resolved.all.findIndex(
+                        (item) => item.field === dragging.current,
+                      );
+                      if (
+                        dragging.current &&
+                        from > 0 &&
+                        index > 0 &&
+                        from !== index
+                      )
+                        reorder(dragging.current, index - from);
+                      dragging.current = undefined;
+                    }}
+                  >
+                    {index > 0 ? (
+                      <button
+                        type="button"
+                        className="column-handle"
+                        aria-label={fill(vi['admin.column_drag'], { name })}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === 'ArrowUp' ||
+                            event.key === 'ArrowDown'
+                          ) {
+                            event.preventDefault();
+                            reorder(
+                              column.field,
+                              event.key === 'ArrowUp' ? -1 : 1,
+                            );
+                          }
+                        }}
+                      >
+                        ⋮⋮
+                      </button>
+                    ) : (
+                      <span className="column-handle" aria-hidden="true" />
                     )}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="visually-hidden" role="status" aria-live="polite">
-            {announce}
-          </p>
-          {manage && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!resolved.isHidden(column.field)}
+                        disabled={index === 0}
+                        onChange={() => {
+                          toggleColumn(column.field);
+                        }}
+                      />
+                      <FieldKindIcon kind={column.kind} />
+                      {name}
+                      {index === 0 && (
+                        <small> ({vi['admin.column_fixed']})</small>
+                      )}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="visually-hidden" role="status" aria-live="polite">
+              {announce}
+            </p>
+            {manage && (
+              <Button
+                onClick={() => {
+                  setColumnMenu(false);
+                  setFieldUi({ step: 'kind' });
+                }}
+              >
+                {vi['admin.add_field']}
+              </Button>
+            )}
+            <Button
+              onClick={() => {
+                changePrefs(emptyPrefs());
+                setAnnounce('');
+              }}
+            >
+              {vi['admin.columns_reset']}
+            </Button>
             <Button
               onClick={() => {
                 setColumnMenu(false);
-                setFieldUi({ step: 'kind' });
+                columnButton.current?.focus();
               }}
             >
-              {vi['admin.add_field']}
+              {vi['common.close']}
             </Button>
-          )}
-          <Button
-            onClick={() => {
-              changePrefs(emptyPrefs());
-              setAnnounce('');
-            }}
-          >
-            {vi['admin.columns_reset']}
-          </Button>
-          <Button
-            onClick={() => {
-              setColumnMenu(false);
-            }}
-          >
-            {vi['common.close']}
-          </Button>
-        </Dialog>
-      )}
+          </div>,
+          document.body,
+        )}
       <div className="collection-tools">
         {view.search && (
           <label>
@@ -1524,8 +1663,8 @@ export function CollectionList({
                         field: columnName(column),
                       })}
                       aria-valuenow={widthOf(column)}
-                      aria-valuemin={80}
-                      aria-valuemax={640}
+                      aria-valuemin={minColumnWidth}
+                      aria-valuemax={maxColumnWidth}
                       tabIndex={0}
                       onKeyDown={(event) => {
                         if (
@@ -1556,6 +1695,15 @@ export function CollectionList({
                                 : `${String(widthOf(item))}px`,
                             )
                             .join(' ');
+                        const detach = () => {
+                          handle.removeEventListener('pointermove', move);
+                          handle.removeEventListener('pointerup', up);
+                          handle.removeEventListener('pointercancel', cancel);
+                          handle.removeEventListener(
+                            'lostpointercapture',
+                            cancel,
+                          );
+                        };
                         const move = (next: PointerEvent) => {
                           grid?.style.setProperty(
                             '--grid-cols',
@@ -1563,8 +1711,7 @@ export function CollectionList({
                           );
                         };
                         const up = (next: PointerEvent) => {
-                          handle.removeEventListener('pointermove', move);
-                          handle.removeEventListener('pointerup', up);
+                          detach();
                           const width = start + next.clientX - startX;
                           grid?.style.setProperty(
                             '--grid-cols',
@@ -1572,8 +1719,17 @@ export function CollectionList({
                           );
                           setWidth(column, width);
                         };
+                        const cancel = () => {
+                          detach();
+                          grid?.style.setProperty(
+                            '--grid-cols',
+                            template(start),
+                          );
+                        };
                         handle.addEventListener('pointermove', move);
                         handle.addEventListener('pointerup', up);
+                        handle.addEventListener('pointercancel', cancel);
+                        handle.addEventListener('lostpointercapture', cancel);
                       }}
                     />
                   </span>
