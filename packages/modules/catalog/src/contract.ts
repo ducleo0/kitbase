@@ -409,8 +409,9 @@ export const resolveVariantsOutput = z.strictObject({
       trackStock: z.boolean(),
       allowBackorder: z.boolean(),
       displayName: z.string(),
-      // Sale price in đồng; never cost.
-      price: z.number().int(),
+      // Sale price in đồng; never cost. Optional in the schema so adding it is
+      // a minor contract change (ADR-016 §5); the handler always returns it.
+      price: z.number().int().optional(),
       sku: z.string().nullable(),
       barcode: z.string().nullable(),
     }),

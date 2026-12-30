@@ -10,7 +10,8 @@ export interface OrderVariant {
   id: string;
   status: 'active' | 'stopped';
   displayName: string;
-  price: number;
+  // Optional in the catalog contract; a missing price fails the price check.
+  price?: number | undefined;
   sku: string | null;
 }
 
