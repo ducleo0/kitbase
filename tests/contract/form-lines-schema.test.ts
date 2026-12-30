@@ -430,6 +430,7 @@ describe('form key (AC7, ADR-026 §6.4)', () => {
       validate(
         variant((views) => {
           formAt(views, CREATE).key = 'quick';
+          formAt(views, CREATE).labelKey = 'admin.demo.items';
         }),
       ),
     ).toThrow(
