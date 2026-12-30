@@ -10,6 +10,7 @@ import {
   fieldKinds,
   filterKinds,
   initialState,
+  moveField,
   placeRejection,
   relationTargets,
   updateBody,
@@ -172,6 +173,27 @@ describe('command inputs', () => {
       { value: 'v1', label: 'Vàng', color: 1, archived: true },
       { label: 'Bạc', color: 0, archived: false },
     ]);
+  });
+});
+
+describe('moving a field (C16-S09 T03)', () => {
+  const order = ['a', 'b', 'c'];
+  it('moves the first field down', () => {
+    expect(moveField(order, 'a', 'down')).toEqual(['b', 'a', 'c']);
+  });
+  it('moves the last field up', () => {
+    expect(moveField(order, 'c', 'up')).toEqual(['a', 'c', 'b']);
+  });
+  it('moves a middle field up and down', () => {
+    expect(moveField(order, 'b', 'up')).toEqual(['b', 'a', 'c']);
+    expect(moveField(order, 'b', 'down')).toEqual(['a', 'c', 'b']);
+  });
+  it('has no move at the ends or for an unknown field, and keeps the input', () => {
+    expect(moveField(order, 'a', 'up')).toBeUndefined();
+    expect(moveField(order, 'c', 'down')).toBeUndefined();
+    expect(moveField(order, 'z', 'down')).toBeUndefined();
+    expect(moveField(['a'], 'a', 'down')).toBeUndefined();
+    expect(order).toEqual(['a', 'b', 'c']);
   });
 });
 

@@ -241,6 +241,26 @@ export function updateBody(
   return Object.keys(body).length > 1 ? body : undefined;
 }
 
+/**
+ * C16-S09 T03: the visible order after moving one field up or down. Undefined
+ * at either end (the menu hides that move) or for a field not in the list.
+ */
+export function moveField(
+  order: readonly string[],
+  fieldId: string,
+  direction: 'up' | 'down',
+): string[] | undefined {
+  const index = order.indexOf(fieldId);
+  const target = direction === 'up' ? index - 1 : index + 1;
+  if (index < 0 || target < 0 || target >= order.length) return undefined;
+  const swap = order[target];
+  if (swap === undefined) return undefined;
+  const next = [...order];
+  next[index] = swap;
+  next[target] = fieldId;
+  return next;
+}
+
 export type CommandOutcome =
   | { status: 'applied'; runId: string }
   | { status: 'rejected'; codes: string[] }

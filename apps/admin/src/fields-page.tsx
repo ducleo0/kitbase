@@ -20,9 +20,14 @@ import {
   fieldKinds,
   fieldLimit,
   hasOptions,
+  moveField,
+  placeRejection,
+  runFieldCommand,
   type CustomFieldMeta,
 } from './custom-field.js';
 import { CustomFieldTools, type FieldUi } from './custom-field-form.js';
+import { SavedToast } from './saved-toast.js';
+import { customFieldCodes } from '../../../packages/platform/fields/definition.js';
 
 type SchemaModule = WorkspaceSchema['modules'][number];
 type SchemaView = SchemaModule['views'][number];
@@ -76,31 +81,91 @@ type ListState =
   | { state: 'error' }
   | { state: 'ready'; fields: CustomFieldListItem[] };
 
+interface ToastState {
+  runId: string;
+  text: string;
+  staleText?: string | undefined;
+}
+
+/** `platform.list_custom_fields`: active fields by order, then archived. */
+async function loadFieldList(
+  workspaceId: string,
+  entity: string,
+  signal?: AbortSignal,
+): Promise<CustomFieldListItem[]> {
+  const response = await request<unknown>(`/api/w/${workspaceId}/queries`, {
+    method: 'POST',
+    body: JSON.stringify({
+      queries: [{ name: 'platform.list_custom_fields', input: { entity } }],
+    }),
+    ...(signal ? { signal } : {}),
+  });
+  const result = listResponse.parse(response).results[0];
+  if (!result?.ok) throw new Error('field_list_failed');
+  return result.data.fields;
+}
+
 interface FieldMenuItem {
   key: string;
   label: string;
+  disabled: boolean;
   onPick: () => void;
 }
 
 /**
- * The "…" menu of an own active field (flow C05 T18). T03 adds Chuyển lên /
- * Chuyển xuống between Sửa trường and Lưu trữ trường.
+ * The "…" menu of an own active field (flow C05 T18). C16-S09 T03 adds
+ * Chuyển lên / Chuyển xuống between Sửa trường and Lưu trữ trường; a move
+ * that has nowhere to go is hidden, not dimmed.
  */
 function fieldMenuItems(
   field: CustomFieldMeta,
   onUi: (next: FieldUi) => void,
+  move: {
+    index: number;
+    count: number;
+    locked: boolean;
+    onMove: (direction: 'up' | 'down') => void;
+  },
 ): FieldMenuItem[] {
+  const canUp = move.index > 0;
+  const canDown = move.index >= 0 && move.index < move.count - 1;
   return [
     {
       key: 'edit',
       label: vi['admin.field_edit'],
+      disabled: false,
       onPick: () => {
         onUi({ step: 'edit', field, fieldId: field.id });
       },
     },
+    ...(canUp
+      ? [
+          {
+            key: 'up',
+            label: vi['admin.field_move_up'],
+            disabled: move.locked,
+            onPick: () => {
+              move.onMove('up');
+            },
+          },
+        ]
+      : []),
+    ...(canDown
+      ? [
+          {
+            key: 'down',
+            label: vi['admin.field_move_down'],
+            disabled: move.locked,
+            onPick: () => {
+              move.onMove('down');
+            },
+          },
+        ]
+      : []),
     {
       key: 'archive',
       label: vi['admin.field_archive'],
+      disabled: false,
       onPick: () => {
         onUi({ step: 'archive', field, fieldId: field.id });
       },
@@ -186,6 +251,17 @@ export function FieldsPage({
   const [openMenu, setOpenMenu] = useState<CustomFieldMeta>();
   const [reload, setReload] = useState(0);
   const [list, setList] = useState<ListState>({ state: 'loading' });
+  const [moving, setMoving] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [alert, setAlert] = useState<string>();
+  const [toast, setToast] = useState<ToastState>();
+  // Remounts CustomFieldTools so its own toast/banner never shares the page
+  // with this page's toast or alert (one toast at a time).
+  const [toolsKey, setToolsKey] = useState(0);
+  const [focusKey, setFocusKey] = useState<string>();
+  const moreButtons = useRef(new Map<string, HTMLButtonElement>());
+  const sending = useRef(false);
+  const busy = moving || restoring;
   // Metadata keeps the active fields read-only and is what Nhân viên sees.
   const metadata = schema.modules.flatMap(
     (module) => module.customFields?.[entity] ?? [],
@@ -206,18 +282,9 @@ export function FieldsPage({
     setList((current) =>
       current.state === 'ready' ? current : { state: 'loading' },
     );
-    void request<unknown>(`/api/w/${workspaceId}/queries`, {
-      method: 'POST',
-      body: JSON.stringify({
-        queries: [{ name: 'platform.list_custom_fields', input: { entity } }],
-      }),
-      signal: controller.signal,
-    })
-      .then((response) => {
-        const result = listResponse.parse(response).results[0];
-        if (!result?.ok) throw new Error('field_list_failed');
-        if (!controller.signal.aborted)
-          setList({ state: 'ready', fields: result.data.fields });
+    void loadFieldList(workspaceId, entity, controller.signal)
+      .then((fields) => {
+        if (!controller.signal.aborted) setList({ state: 'ready', fields });
       })
       .catch(() => {
         if (!controller.signal.aborted) setList({ state: 'error' });
@@ -226,6 +293,18 @@ export function FieldsPage({
       controller.abort();
     };
   }, [workspaceId, entity, canManage, schema, reload]);
+  // Any form or kind list of CustomFieldTools replaces this page's toast.
+  useEffect(() => {
+    if (fieldUi) setToast(undefined);
+  }, [fieldUi]);
+  // Focus returns to the "…" button of the moved field once the list is back.
+  useEffect(() => {
+    if (!focusKey || busy) return;
+    const button = moreButtons.current.get(focusKey);
+    if (!button) return;
+    button.focus();
+    setFocusKey(undefined);
+  }, [focusKey, busy, list]);
   const activeFields: readonly CustomFieldMeta[] =
     canManage && list.state === 'ready'
       ? list.fields.filter((field) => field.status === 'active')
@@ -234,6 +313,116 @@ export function FieldsPage({
     list.state === 'ready'
       ? list.fields.filter((field) => field.status === 'archived')
       : [];
+  /** Reads `platform.list_custom_fields` again and settles the state. */
+  async function reloadList(): Promise<void> {
+    try {
+      const fields = await loadFieldList(workspaceId, entity);
+      setList({ state: 'ready', fields });
+    } catch {
+      setList({ state: 'error' });
+    }
+  }
+  const announce = () => {
+    window.dispatchEvent(
+      new CustomEvent('workspace-metadata-invalidated', {
+        detail: { workspaceId },
+      }),
+    );
+  };
+  /**
+   * T03: one reorder command for the whole shown list (never
+   * `update_custom_field.position`). No optimistic update: the order changes
+   * only when the fresh list arrives.
+   */
+  async function moveFieldTo(field: CustomFieldMeta, direction: 'up' | 'down') {
+    if (sending.current || busy || fieldUi) return;
+    const shown = activeFields.map((item) => item.id);
+    const next = moveField(shown, field.id, direction);
+    if (!next) return;
+    sending.current = true;
+    setMoving(true);
+    setAlert(undefined);
+    setToast(undefined);
+    // Drops a CustomFieldTools toast or banner so only one shows at a time.
+    setToolsKey((value) => value + 1);
+    try {
+      const outcome = await runFieldCommand(
+        workspaceId,
+        'platform.reorder_custom_fields',
+        { entity, expectedFieldIds: shown, fieldIds: next },
+        crypto.randomUUID(),
+      );
+      if (outcome.status === 'applied') {
+        await reloadList();
+        announce();
+        setToast({
+          runId: outcome.runId,
+          text: fill(vi['admin.field_moved'], {
+            name: field.label,
+            n: String(next.indexOf(field.id) + 1),
+          }),
+          staleText: fill(vi['admin.field_undo_stale'], {
+            name: field.label,
+          }),
+        });
+        setFocusKey(field.key);
+      } else if (
+        outcome.status === 'rejected' &&
+        outcome.codes.includes(customFieldCodes.orderChanged)
+      ) {
+        // Someone else changed the list: show the latest order, write nothing.
+        await reloadList();
+        announce();
+        setAlert(vi['admin.field_order_changed']);
+      } else if (outcome.status === 'session') {
+        setAlert(vi['admin.session_error']);
+      } else if (
+        outcome.status === 'rejected' &&
+        outcome.codes.includes('workspace.forbidden')
+      ) {
+        setAlert(vi['admin.field_owner_only']);
+      } else {
+        setAlert(fill(vi['admin.field_move_error'], { name: field.label }));
+      }
+    } finally {
+      sending.current = false;
+      setMoving(false);
+    }
+  }
+  /** T03 AC5: Khôi phục trường from the archived block, with Hoàn tác. */
+  async function restoreField(field: CustomFieldListItem) {
+    if (sending.current || busy || fieldUi) return;
+    sending.current = true;
+    setRestoring(true);
+    setAlert(undefined);
+    setToast(undefined);
+    setToolsKey((value) => value + 1);
+    try {
+      const outcome = await runFieldCommand(
+        workspaceId,
+        'platform.restore_custom_field',
+        { fieldId: field.id },
+        crypto.randomUUID(),
+      );
+      if (outcome.status === 'applied') {
+        await reloadList();
+        announce();
+        setToast({
+          runId: outcome.runId,
+          text: fill(vi['admin.field_restored'], { name: field.label }),
+        });
+      } else if (outcome.status === 'session') {
+        setAlert(vi['admin.session_error']);
+      } else if (outcome.status === 'rejected') {
+        setAlert(placeRejection(outcome.codes).text);
+      } else {
+        setAlert(placeRejection([]).text);
+      }
+    } finally {
+      sending.current = false;
+      setRestoring(false);
+    }
+  }
   const module = schema.modules.find(
     (entry) => entry.id === entity.split('.')[0],
   );
@@ -286,6 +475,11 @@ export function FieldsPage({
       ) : (
         <p className="fields-note">{vi['admin.field_owner_only']}</p>
       )}
+      {canManage && alert && (
+        <p className="record-banner" role="alert">
+          {alert}
+        </p>
+      )}
       <section className="fields-group">
         <h2>{vi['admin.fields_custom']}</h2>
         {activeFields.length ? (
@@ -305,6 +499,10 @@ export function FieldsPage({
                   <Button
                     tone="ghost"
                     className="icon"
+                    ref={(node) => {
+                      if (node) moreButtons.current.set(field.key, node);
+                      else moreButtons.current.delete(field.key);
+                    }}
                     aria-haspopup="menu"
                     aria-expanded={openMenu?.key === field.key}
                     aria-label={fill(vi['admin.field_actions'], {
@@ -384,6 +582,15 @@ export function FieldsPage({
                     <span className="fields-name">{field.label}</span>
                     <FieldSub field={field} />
                   </span>
+                  <Button
+                    tone="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      void restoreField(field);
+                    }}
+                  >
+                    {vi['admin.field_restore']}
+                  </Button>
                 </div>
               ))}
             </div>
@@ -399,10 +606,18 @@ export function FieldsPage({
             setOpenMenu(undefined);
           }}
         >
-          {fieldMenuItems(openMenu, setFieldUi).map((item) => (
+          {fieldMenuItems(openMenu, setFieldUi, {
+            index: activeFields.findIndex((item) => item.key === openMenu.key),
+            count: activeFields.length,
+            locked: busy,
+            onMove: (direction) => {
+              void moveFieldTo(openMenu, direction);
+            },
+          }).map((item) => (
             <Button
               key={item.key}
               role="menuitem"
+              disabled={item.disabled}
               onClick={() => {
                 setOpenMenu(undefined);
                 item.onPick();
@@ -415,6 +630,7 @@ export function FieldsPage({
       )}
       {canManage && (
         <CustomFieldTools
+          key={toolsKey}
           workspaceId={workspaceId}
           entity={entity}
           schema={schema}
@@ -426,6 +642,23 @@ export function FieldsPage({
           }}
           onArchived={() => {
             // The archived block reads again on `workspace-metadata-invalidated`.
+          }}
+        />
+      )}
+      {canManage && toast && (
+        <SavedToast
+          key={toast.runId}
+          workspaceId={workspaceId}
+          runId={toast.runId}
+          schema={schema}
+          text={toast.text}
+          {...(toast.staleText ? { staleText: toast.staleText } : {})}
+          onUndone={() => {
+            setAlert(undefined);
+            setReload((value) => value + 1);
+          }}
+          onClose={() => {
+            setToast(undefined);
           }}
         />
       )}
