@@ -43,6 +43,10 @@ const coreDirectory = new URL(
   import.meta.url,
 );
 const releasesDirectory = new URL('./fixtures/releases/', import.meta.url);
+const baselinesDirectory = new URL(
+  './fixtures/upgrade-baselines/',
+  import.meta.url,
+);
 const moduleDirectories = new Map<string, URL>(
   productModuleMigrations.map(({ manifest, directory }) => [
     manifest.id,
@@ -59,6 +63,11 @@ interface ReleaseEntry {
 interface ReleaseFixture {
   version: string;
   migrations: ReleaseEntry[];
+}
+
+interface BaselineFixture {
+  commit: string;
+  migrations: { source: string; file: string }[];
 }
 
 const numberingSources = [
@@ -87,6 +96,12 @@ async function readFixture(name: string): Promise<ReleaseFixture> {
   return JSON.parse(
     await readFile(new URL(name, releasesDirectory), 'utf8'),
   ) as ReleaseFixture;
+}
+
+async function readBaseline(name: string): Promise<BaselineFixture> {
+  return JSON.parse(
+    await readFile(new URL(name, baselinesDirectory), 'utf8'),
+  ) as BaselineFixture;
 }
 
 async function releaseFixtures(): Promise<ReleaseFixture[]> {
@@ -172,12 +187,13 @@ async function createDatabase(
 }
 
 /**
- * Builds a database at the released v0.4.0 migration set (not the current
- * runner migrations) and loads the release data fixture into it.
+ * Builds a database at an explicit migration list (not the current runner
+ * migrations) by applying those files with the Migrator.
  */
-async function buildOldDatabase(
+async function buildMigrationDatabase(
   base: MigrationOptions,
   name: string,
+  entries: { source: string; file: string }[],
 ): Promise<MigrationOptions> {
   const target = await createDatabase(base, name);
   await bootstrapDatabase(target);
@@ -186,9 +202,8 @@ async function buildOldDatabase(
     await sql`create schema if not exists platform authorization kitbase_owner`.execute(
       owner,
     );
-    const release = await readFixture('v0.4.0.json');
     const migrations: Record<string, Migration> = {};
-    for (const entry of release.migrations) {
+    for (const entry of entries) {
       const source = await readFile(
         new URL(entry.file, directoryFor(entry.source)),
         'utf8',
@@ -208,10 +223,23 @@ async function buildOldDatabase(
     if (error)
       throw error instanceof Error
         ? error
-        : new Error('v0.4.0 migration failed', { cause: error });
+        : new Error(`migration failed for ${name}`, { cause: error });
   } finally {
     await owner.destroy();
   }
+  return target;
+}
+
+/**
+ * Builds a database at the released v0.4.0 migration set (not the current
+ * runner migrations) and loads the release data fixture into it.
+ */
+async function buildOldDatabase(
+  base: MigrationOptions,
+  name: string,
+): Promise<MigrationOptions> {
+  const release = await readFixture('v0.4.0.json');
+  const target = await buildMigrationDatabase(base, name, release.migrations);
   const data = await readFile(
     new URL('v0.4.0-data.sql', releasesDirectory),
     'utf8',
@@ -479,6 +507,24 @@ describe('upgrade from v0.4.0', () => {
     );
     expect(oldQueues.length).toBeGreaterThan(0);
     expect(oldQueues).toEqual(freshQueues);
+  }, 120_000);
+
+  it('matches a fresh install after upgrading from the main baseline with relation targets', async () => {
+    // Core migrations added after this point run while relation targets
+    // already exist, unlike a fresh install; this is a test baseline, not a
+    // release.
+    const baselineName = 'kitbase_upgrade_main_baseline';
+    const freshName = 'kitbase_upgrade_main_baseline_fresh';
+    const baseline = await readBaseline('main-b046bdd.json');
+    const baselineDatabase = await buildMigrationDatabase(
+      options,
+      baselineName,
+      baseline.migrations,
+    );
+    await migrateDatabase({ ...baselineDatabase, startupCheck: true });
+    const freshDatabase = await createDatabase(options, freshName);
+    await migrateDatabase({ ...freshDatabase, startupCheck: true });
+    expect(await schemaDump(freshName)).toEqual(await schemaDump(baselineName));
   }, 120_000);
 
   it('refuses a database that has a migration unknown to this build', async () => {
