@@ -244,6 +244,9 @@ test('K01-S04 AC1, AC2, AC5, AC9, AC11: owner opens stock from the variant page,
       exact: true,
     }),
   ).toBeVisible();
+  // K01-S05: the opening quantity has its own label, not "Thay đổi".
+  await expect(dialog.getByLabel(vi['inventory.opening.field'])).toBeVisible();
+  await expect(dialog.getByLabel(vi['inventory.ledger.change'])).toHaveCount(0);
   await dialog.locator('#record-field-quantity').fill('10');
   await expectNoOverflow(page);
   await page.screenshot({
@@ -607,6 +610,215 @@ test('K01-S04 AC5: variant page shows Tồn thực, Đang giữ, Có thể bán;
   await expect(openingRow.locator('.mono')).toHaveCount(0);
 });
 
+test('K01-S05 AC1, AC2, AC3, AC4, AC6: owner counts stock and adds or subtracts stock from the stock detail, and undoes it', async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const { workspaceId, base } = await ownerWorkspace(page, 'Tiệm kiểm tồn');
+  const product = await productWithVariants(page, base, 'Áo sơ mi', ['Trắng']);
+  const variantId = product.variantIds[0];
+  if (!variantId) throw new Error('Missing variant');
+  const name = product.names[variantId] ?? '';
+  await command(page, base, 'inventory.set_opening_stock', {
+    variantId,
+    quantity: 10,
+  });
+
+  await page.goto(
+    `/w/${workspaceId}/collections/inventory.stock_level/${variantId}`,
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name, exact: true }),
+  ).toBeVisible();
+  await expect(fieldValue(page, vi['inventory.field.on_hand'])).toHaveText(
+    '10',
+  );
+
+  // Kiểm kho is the primary action on the stock detail.
+  await expect(page.locator('.record-commands button.primary')).toHaveText(
+    vi['inventory.count'],
+  );
+  await expect(
+    page.getByRole('button', {
+      name: vi['inventory.adjust.delta'],
+      exact: true,
+    }),
+  ).toHaveCount(0);
+
+  await page
+    .getByRole('button', { name: vi['inventory.count'], exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('heading', {
+      name: fill(vi['inventory.count.title'], { name }),
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel(vi['inventory.adjust.counted'])).toBeVisible();
+  await expect(dialog.getByLabel(vi['inventory.adjust.reason'])).toBeVisible();
+  await expect(dialog.getByLabel(vi['inventory.adjust.note'])).toBeVisible();
+  const countReason = dialog.getByLabel(vi['inventory.adjust.reason']);
+  await expect(countReason.locator('option:not([value=""])')).toHaveText([
+    vi['inventory.reason.stocktake'],
+    vi['inventory.reason.lost'],
+    vi['inventory.reason.damaged'],
+    vi['inventory.reason.internal'],
+    vi['inventory.reason.other'],
+  ]);
+  const submitCount = dialog.getByRole('button', {
+    name: vi['inventory.count'],
+    exact: true,
+  });
+
+  // Counted 10 equals on hand: refused with no difference, form stays open.
+  await dialog.getByLabel(vi['inventory.adjust.counted']).fill('10');
+  await countReason.selectOption('lost');
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`inventory-count-${info.project.name}.png`),
+    fullPage: true,
+  });
+  await submitCount.click();
+  await expect(
+    dialog.getByText(vi['inventory.adjust.no_diff'], { exact: true }),
+  ).toBeVisible();
+
+  // Counted 9, reason Hàng mất: saves and adds a ledger row.
+  await dialog.getByLabel(vi['inventory.adjust.counted']).fill('9');
+  await submitCount.click();
+  await expect(dialog).toBeHidden();
+  const toast = page.locator('.record-toast');
+  await expect(
+    toast.getByText(fill(vi['inventory.count.done'], { name }), {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(fieldValue(page, vi['inventory.field.on_hand'])).toHaveText('9');
+  const ledger = page.getByRole('region', {
+    name: vi['inventory.ledger'],
+    exact: true,
+  });
+  await expect(ledger.getByRole('link')).toHaveCount(2);
+  const afterCount = (await query(page, base, 'inventory.list_movements', {
+    filter: { variant_id: { eq: variantId } },
+  })) as {
+    items: { reason: string; on_hand_delta: number; on_hand_after: number }[];
+  };
+  expect(afterCount.items).toHaveLength(2);
+  expect(afterCount.items[0]).toMatchObject({
+    reason: 'lost',
+    on_hand_delta: -1,
+    on_hand_after: 9,
+  });
+
+  // Cộng hoặc trừ sits in the "…" menu and offers four reasons.
+  await page
+    .getByRole('button', { name: vi['admin.page_more'], exact: true })
+    .click();
+  const menu = page.getByRole('menu', { name: vi['admin.page_more'] });
+  await expect(menu).toBeVisible();
+  const adjustItem = menu.getByRole('menuitem', {
+    name: vi['inventory.adjust.delta'],
+    exact: true,
+  });
+  await expect(adjustItem).toBeVisible();
+  await adjustItem.click();
+  await expect(menu).toBeHidden();
+  await expect(
+    dialog.getByRole('heading', {
+      name: fill(vi['inventory.delta.title'], { name }),
+      exact: true,
+    }),
+  ).toBeVisible();
+  const delta = dialog.getByLabel(vi['inventory.adjust.delta_field']);
+  const adjustReason = dialog.getByLabel(vi['inventory.adjust.reason']);
+  await expect(delta).toBeVisible();
+  await expect(adjustReason).toBeVisible();
+  await expect(dialog.getByLabel(vi['inventory.adjust.note'])).toBeVisible();
+  await expect(adjustReason.locator('option:not([value=""])')).toHaveText([
+    vi['inventory.reason.lost'],
+    vi['inventory.reason.damaged'],
+    vi['inventory.reason.internal'],
+    vi['inventory.reason.other'],
+  ]);
+  const submitAdjust = dialog.getByRole('button', {
+    name: vi['inventory.adjust.delta'],
+    exact: true,
+  });
+
+  // −2 (U+2212), Hàng hỏng: 9 → 7.
+  await delta.fill('−2');
+  await adjustReason.selectOption('damaged');
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`inventory-adjust-${info.project.name}.png`),
+    fullPage: true,
+  });
+  await submitAdjust.click();
+  await expect(dialog).toBeHidden();
+  await expect(fieldValue(page, vi['inventory.field.on_hand'])).toHaveText('7');
+
+  // Delta 0 is refused in the form.
+  await page
+    .getByRole('button', { name: vi['admin.page_more'], exact: true })
+    .click();
+  await menu
+    .getByRole('menuitem', {
+      name: vi['inventory.adjust.delta'],
+      exact: true,
+    })
+    .click();
+  await expect(menu).toBeHidden();
+  await expect(
+    dialog.getByRole('heading', {
+      name: fill(vi['inventory.delta.title'], { name }),
+      exact: true,
+    }),
+  ).toBeVisible();
+  await delta.fill('0');
+  await adjustReason.selectOption('damaged');
+  await submitAdjust.click();
+  await expect(
+    dialog.getByText(vi['inventory.adjust.error_delta'], { exact: true }),
+  ).toBeVisible();
+
+  // +1 Khác needs a note; then the note lets it save: 7 → 8.
+  await delta.fill('1');
+  await adjustReason.selectOption('other');
+  await submitAdjust.click();
+  await expect(dialog.locator('#record-field-note-error')).toContainText(
+    vi['orders.error.reason_note'],
+  );
+  await dialog
+    .getByLabel(vi['inventory.adjust.note'])
+    .fill('Tìm thấy thêm trong kho');
+  await submitAdjust.click();
+  await expect(dialog).toBeHidden();
+  await expect(fieldValue(page, vi['inventory.field.on_hand'])).toHaveText('8');
+  await expect(
+    toast.getByText(fill(vi['inventory.delta.done'], { name }), {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // Undo on the toast brings stock back to 7.
+  await toast
+    .getByRole('button', { name: vi['admin.undo'], exact: true })
+    .click();
+  await expect(toast).toContainText(vi['admin.undone']);
+  await expect(fieldValue(page, vi['inventory.field.on_hand'])).toHaveText('7');
+  await expect
+    .poll(async () => {
+      const after = (await query(page, base, 'inventory.get_stock', {
+        variantIds: [variantId],
+      })) as { items: { onHand: number }[] };
+      return after.items[0]?.onHand;
+    })
+    .toBe(7);
+  await expectNoOverflow(page);
+});
+
 test('K01-S04 AC10: staff see Kho and its three numbers, with no Nhập tồn đầu', async ({
   page,
   browser,
@@ -660,6 +872,23 @@ test('K01-S04 AC10: staff see Kho and its three numbers, with no Nhập tồn đ
     ).toHaveCount(0);
     await expect(
       staff.getByText(vi['inventory.opening'], { exact: true }),
+    ).toHaveCount(0);
+
+    // The stock detail offers neither Kiểm kho nor Cộng hoặc trừ to staff.
+    await staff.goto(
+      `/w/${workspaceId}/collections/inventory.stock_level/${variantId}`,
+    );
+    await expect(
+      staff.getByRole('heading', { level: 1, name, exact: true }),
+    ).toBeVisible();
+    for (const label of [vi['inventory.count'], vi['inventory.adjust.delta']]) {
+      await expect(
+        staff.getByRole('button', { name: label, exact: true }),
+      ).toHaveCount(0);
+      await expect(staff.getByText(label, { exact: true })).toHaveCount(0);
+    }
+    await expect(
+      staff.getByRole('button', { name: vi['admin.page_more'], exact: true }),
     ).toHaveCount(0);
 
     // The command is refused for staff over the API too.
