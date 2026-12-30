@@ -291,10 +291,11 @@ describe('action form that runs at once (ca 10, §6.8 E)', () => {
   });
 });
 
-// inventory (K01-S04) declares `form.doneKey` on its opening form, so it is not
-// one of the modules "declaring none of the new keys" checked in ca 13.
+// inventory (K01-S04) declares `form.doneKey` on its opening form and orders
+// (K01-S06) declares it on its create/edit forms, so neither is one of the
+// modules "declaring none of the new keys" checked in ca 13.
 const productModules = allProductModules.filter(
-  (module) => module.id !== 'inventory',
+  (module) => module.id !== 'inventory' && module.id !== 'orders',
 );
 
 const actor = (permissions: string[]) => ({

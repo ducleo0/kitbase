@@ -50,6 +50,53 @@ const aggregateEvents = (
     payload,
   }));
 
+// K01-S06-T04: shared lines block of the create and edit forms; the picker
+// reads the module's own pick query under the form permission (§6.8 A).
+const ordersLines = {
+  input: 'lines',
+  entity: 'orders.order_line',
+  parentColumn: 'order_id',
+  query: ordersQueryNames.listLines,
+  lineIdInput: 'lineId',
+  fields: ['variantId', 'quantity', 'unitPrice'],
+  bindings: {
+    variantId: 'variant_id',
+    quantity: 'quantity',
+    unitPrice: 'unit_price',
+  },
+  min: 1,
+  max: 100,
+  picker: {
+    input: 'variantId',
+    quantityInput: 'quantity',
+    query: ordersQueryNames.pickVariants,
+    columns: [
+      { field: 'sku', kind: 'code' },
+      { field: 'price', kind: 'money' },
+      {
+        field: 'available',
+        kind: 'int',
+        labelKey: 'inventory.available_short',
+      },
+    ],
+    status: {
+      field: 'stock',
+      values: {
+        low: { key: 'inventory.low', tone: 'warning' },
+        out: { key: 'inventory.out', tone: 'danger' },
+      },
+    },
+    keys: {
+      title: 'orders.pick_items',
+      hint: 'orders.pick_none',
+      picked: 'orders.picked',
+      submit: 'orders.pick_submit',
+      empty: 'catalog.empty',
+      emptyBody: 'catalog.empty_body',
+    },
+  },
+};
+
 /** K01-S06: order create/edit/undo, quote and item picker queries. */
 export const ordersCommands = [
   createOrder,
@@ -188,8 +235,87 @@ export const ordersManifest = defineModule({
   },
   admin: {
     icon: 'receipt',
-    // Generated screens come in the next story (K01-S06-T04).
-    views: [],
+    // ADR-019, ADR-026 §6: generated screens — the order list and detail,
+    // the line list and detail, and the create/edit forms with the item picker
+    // and quote. Sales channel and customer arrive in K01-S07.
+    views: [
+      {
+        entity: 'orders.sales_order',
+        kind: 'list',
+        permission: ordersPermissions.view,
+        query: ordersQueryNames.searchOrders,
+        columns: ['code', 'buyer', 'total', 'status', 'payment', 'placed_at'],
+        filters: ['status', 'payment', 'code'],
+        defaultSort: { placed_at: 'desc' },
+      },
+      {
+        entity: 'orders.sales_order',
+        kind: 'detail',
+        permission: ordersPermissions.view,
+        query: ordersQueryNames.searchOrders,
+        columns: [
+          'code',
+          'status',
+          'payment',
+          'buyer',
+          'subtotal',
+          'total',
+          'placed_at',
+          'note',
+        ],
+        related: ['order_line'],
+      },
+      {
+        entity: 'orders.order_line',
+        kind: 'list',
+        permission: ordersPermissions.view,
+        query: ordersQueryNames.listLines,
+        columns: ['item_name', 'sku', 'quantity', 'unit_price', 'amount'],
+        filters: ['order_id'],
+      },
+      {
+        entity: 'orders.order_line',
+        kind: 'detail',
+        permission: ordersPermissions.view,
+        query: ordersQueryNames.listLines,
+        columns: ['item_name', 'sku', 'quantity', 'unit_price', 'amount'],
+      },
+      {
+        entity: 'orders.sales_order',
+        kind: 'form',
+        permission: ordersPermissions.edit,
+        command: ordersCommandNames.createOrder,
+        fields: ['note'],
+        form: {
+          mode: 'create',
+          bindings: { note: 'note' },
+          idOutput: 'orderId',
+          labelKey: 'orders.create',
+          doneKey: 'orders.done.created',
+          quote: ordersQueryNames.quoteOrder,
+          lines: ordersLines,
+        },
+      },
+      {
+        entity: 'orders.sales_order',
+        kind: 'form',
+        permission: ordersPermissions.edit,
+        command: ordersCommandNames.updateOrder,
+        query: ordersQueryNames.searchOrders,
+        fields: ['note'],
+        form: {
+          mode: 'edit',
+          bindings: { note: 'note' },
+          idInput: 'orderId',
+          idOutput: 'orderId',
+          labelKey: 'orders.cmd.edit',
+          doneKey: 'orders.done.saved',
+          quote: ordersQueryNames.quoteOrder,
+          lines: ordersLines,
+          availableWhen: { field: 'status', in: ['new'] },
+        },
+      },
+    ],
     referenceQueries: {
       'orders.sales_order': ordersQueryNames.searchOrders,
     },
