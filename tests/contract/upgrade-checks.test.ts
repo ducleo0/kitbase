@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -84,6 +85,56 @@ describe('upgrade log names', () => {
     expect(statSync(first ?? '').mode & 0o777).toBe(0o600);
     expect(statSync(second ?? '').mode & 0o777).toBe(0o600);
     expect(statSync(reports).mode & 0o777).toBe(0o700);
+  });
+});
+
+describe('files created with sudo', () => {
+  it('gives reports back to the owner of the install folder when run as root', () => {
+    const dir = tempDir();
+    const { uid, gid } = statSync(dir);
+    const owner = `${String(uid)}:${String(gid)}`;
+    const result = bash(
+      `
+      script="$1"; dir="$2"
+      source "$script" help >/dev/null
+      id() { echo 0; }
+      chown() { printf "%s\\n" "$*" >>"$dir/chown.log"; }
+      HERE="$dir"
+      INSTALL="$dir"
+      ops_log_open upgrade upgrade.log_unwritable
+      upgrade_exit
+      `,
+      [dir],
+    );
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    const lines = readFileSync(join(dir, 'chown.log'), 'utf8')
+      .trim()
+      .split('\n');
+    expect(lines.some((line) => line.startsWith(`-hR ${owner} `))).toBe(true);
+    expect(lines.some((line) => line.endsWith(join(dir, 'reports')))).toBe(
+      true,
+    );
+  });
+
+  it('leaves permissions alone when not run as root', () => {
+    const dir = tempDir();
+    const result = bash(
+      `
+      script="$1"; dir="$2"
+      source "$script" help >/dev/null
+      id() { echo 1000; }
+      chown() { printf "%s\\n" "$*" >>"$dir/chown.log"; }
+      HERE="$dir"
+      INSTALL="$dir"
+      ops_log_open upgrade upgrade.log_unwritable
+      upgrade_exit
+      `,
+      [dir],
+    );
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(existsSync(join(dir, 'chown.log'))).toBe(false);
   });
 });
 

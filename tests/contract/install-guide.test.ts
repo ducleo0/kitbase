@@ -105,6 +105,12 @@ describe('HUONG-DAN-CAI.md matches the install package', () => {
     expect(guide).toContain('Đỉnh RAM đo được');
   });
 
+  it('copies both backup files on Windows and keeps SSH loss out of the interrupted cases', () => {
+    expect(guide).not.toContain('backups/kitbase-*"');
+    expect(guide).toContain('New-Item -ItemType Directory -Force');
+    expect(guide).not.toContain('(mất SSH, Ctrl+C)');
+  });
+
   it('ships in the install package', () => {
     expect(read('build-release.sh')).toContain('HUONG-DAN-CAI.md');
   });
