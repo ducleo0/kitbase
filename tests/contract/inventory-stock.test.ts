@@ -1084,6 +1084,138 @@ describe('inventory stock commands', () => {
     await assertLatestMovementMatches(id);
   });
 
+  it('stamps ledger rows after taking the stock locks so a later batch is not ordered first', async () => {
+    const id = await workspace();
+    const product = await createProduct(id);
+    const options = await setOptions(id, product.output.productId, [
+      { name: 'Màu', values: ['Trắng', 'Đen'] },
+    ]);
+    const [low, high] = [...options.variantIds].sort();
+    if (!low || !high) throw new Error('Missing variants');
+    await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId: low,
+        quantity: 5,
+      }),
+    );
+    await applied(
+      run(id, inventoryCommandNames.setOpeningStock, {
+        variantId: high,
+        quantity: 7,
+      }),
+    );
+    const owner = await actor(id);
+
+    let locked!: () => void;
+    const lockHeld = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    let release!: () => void;
+    const canContinue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const holder = admin.transaction().execute(async (tx) => {
+      await sql`select id from inventory.stock_level
+        where workspace_id=${id} and variant_id=${low} for update`.execute(tx);
+      locked();
+      await canContinue;
+    });
+
+    let earlier: Promise<ApplyResult> | undefined;
+    try {
+      await lockHeld;
+      // Batch A starts first (its ctx.now is captured now) and blocks on the
+      // first locked stock row.
+      earlier = runMoveStock(
+        id,
+        {
+          reason: 'receipt',
+          source: null,
+          check: 'none',
+          lines: [
+            { variantId: low, onHandDelta: 10, reservedDelta: 0 },
+            { variantId: high, onHandDelta: 20, reservedDelta: 0 },
+          ],
+        },
+        owner,
+      );
+      let waiting = false;
+      const deadline = Date.now() + 2000;
+      while (!waiting && Date.now() < deadline) {
+        const row = (
+          await sql<{
+            count: number;
+          }>`select count(*)::int as count from pg_stat_activity
+            where datname = current_database()
+              and wait_event_type = 'Lock'
+              and query ilike '%stock_level%'`.execute(admin)
+        ).rows[0];
+        waiting = (row?.count ?? 0) > 0;
+        if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(waiting, 'batch A did not wait for the stock lock').toBe(true);
+      // Batch B starts later, only touches the other variant, and commits
+      // before A gets the lock.
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const later = await runMoveStock(
+        id,
+        {
+          reason: 'receipt',
+          source: null,
+          check: 'none',
+          lines: [{ variantId: high, onHandDelta: 30, reservedDelta: 0 }],
+        },
+        owner,
+      );
+      expect(later).toMatchObject({ status: 'applied' });
+      release();
+      await holder;
+      expect(await earlier).toMatchObject({ status: 'applied' });
+    } finally {
+      release();
+      await Promise.allSettled([holder, earlier]);
+    }
+
+    expect(await stockLevel(id, high)).toMatchObject({
+      on_hand: 57,
+      reserved: 0,
+    });
+    await assertLedgerInvariant(id);
+    await assertLatestMovementMatches(id);
+
+    const rows = (
+      await sql<{
+        variant_id: string;
+        on_hand_delta: number;
+        reserved_delta: number;
+        on_hand_after: number;
+        reserved_after: number;
+      }>`select variant_id, on_hand_delta, reserved_delta,
+          on_hand_after, reserved_after
+        from inventory.stock_movement
+        where workspace_id=${id}
+        order by variant_id, created_at, id`.execute(admin)
+    ).rows;
+    const running = new Map<string, { onHand: number; reserved: number }>();
+    for (const row of rows) {
+      const previous = running.get(row.variant_id) ?? {
+        onHand: 0,
+        reserved: 0,
+      };
+      const next = {
+        onHand: previous.onHand + row.on_hand_delta,
+        reserved: previous.reserved + row.reserved_delta,
+      };
+      expect(row.on_hand_after, `on_hand_after of ${row.variant_id}`).toBe(
+        next.onHand,
+      );
+      expect(row.reserved_after, `reserved_after of ${row.variant_id}`).toBe(
+        next.reserved,
+      );
+      running.set(row.variant_id, next);
+    }
+  });
+
   it('keeps balances equal to ledger sums across random commands (fixed seed)', async () => {
     const id = await workspace();
     const product = await createProduct(id);

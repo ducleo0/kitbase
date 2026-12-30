@@ -1,10 +1,11 @@
 # C16 · Trường do doanh nghiệp tự thêm: stories và tiêu chí nghiệm thu
 
 > Trạng thái: **phạm vi đã duyệt** (product owner, 24/12/2026, #232) · PM · 24/12/2026 · Nguồn: [brief](brief.md), ADR-021, ADR-025, [flows/C05.md](../../../design/flows/C05.md) T13–T31.
-> **10 story:** 7 `size:core` (S01–S04 lõi, S05a `id` trường + truy vấn trường, S06 tiền, S07 Relation), 3 `size:routine` (S05, S08, S09). Không cần UX hay ADR thêm: thiết kế và chữ đã duyệt ở PR #234, kỹ thuật ở ADR-021, ADR-025.
+> **10 story:** 8 `size:core` (S01–S04 lõi, S05a `id` trường + truy vấn trường, S06 tiền, S07 Relation, S09 lệnh đổi thứ tự), 2 `size:routine` (S05, S08). Không cần UX hay ADR thêm: thiết kế và chữ đã duyệt ở PR #234, kỹ thuật ở ADR-021, ADR-025.
 > **Issue (24/12/2026):** S01 #265, S02 #266, S03 #267, S04 #268, S05 #269, S06 #270, S07 #271, S08 #272, S09 #273. S01 `status:ready`, còn lại `status:draft` tới khi story đứng trước merge.
 > **25/12/2026:** thêm S05a #328, tách từ S05 theo quyết định Tech Lead trên #269 (làm rõ ADR-021, PR #329). S05 AC3, AC6 và S09 phụ thuộc S05a.
 > **25/12/2026 (sau soát trước S06–S09):** theo quyết định người dùng nhóm D ([comment trên PR #334](https://github.com/ducleo0/kitbase/pull/334)): S06 phụ thuộc thêm S05a (Tạo lựa chọn cần `id` của trường, #270); S08 ca 5 viết lại theo luật URL của ADR-025 §4 (làm rõ 25/12/2026, áp ADR-024 §5): chữ gõ tay không lên URL (C2).
+> **29/12/2026 (soát sẵn sàng S07–S09; S01–S06, S05a đã merge):** S07 thêm giới hạn 20 bản ghi (C1, duyệt trên PR #334), ca không có quyền xem loại dữ liệu đích, và ghi rõ điện thoại mở trang chi tiết. S08 phụ thuộc thêm S07 (lọc Relation dùng lại ô chọn của S07). S09 đổi sang `size:core` vì cần lệnh lõi đổi thứ tự trường, và phụ thuộc phần làm rõ ADR-021 §6 (Tech Lead). Thứ tự với K01 ở mục "Thứ tự làm S07–S09".
 
 ## Thứ tự (ADR-025 §5)
 
@@ -17,9 +18,17 @@ flowchart LR
   S03 & S05a --> S05["S05 · Thêm cột, form trường"]
   S03 & S05a --> S06["S06 · Hiện và sửa trên ô 13 kiểu"]
   S04 & S06 --> S07["S07 · Relation trên admin"]
-  S06 --> S08["S08 · Lọc, sắp trên admin"]
+  S06 & S07 --> S08["S08 · Lọc, sắp trên admin"]
   S05 & S05a --> S09["S09 · Trang Trường dữ liệu, điện thoại"]
 ```
+
+### Thứ tự làm S07–S09 (29/12/2026)
+
+Mỗi vùng code chỉ một Dev. S07 và S08 sửa cùng form, trang chi tiết và danh sách admin với K01-S06 (#245), K01-P7 (#366), K01-P8 (#367).
+
+1. **S09** chạy song song K01-S06 được, ngay khi phần làm rõ ADR-021 §6 đã merge; xong trước khi K01-P7 sửa trang danh sách, không kịp thì làm sau P7.
+2. K01-S06 → K01-P7 → **S07** → **S08** → K01-P8. P7 đi trước S07 vì đang chặn bảy story K01. S07, S08 chạy song song các story K01 chỉ sửa module (từ K01-S07 trở đi), miễn story đó không sửa `apps/admin/src`.
+3. **S08 và K01-P8 không làm trùng:** S08 làm khung Lọc theo kiểu trường và cách ghi điều kiện lên URL; P8 chỉ thêm khoảng ngày cho cột `date`, `datetime` do module khai (ADR-026 §9.2). Trường tự thêm kiểu Date, Date and Time vẫn chỉ lọc Trống, Có giá trị (ADR-025 §2).
 
 Mọi story kiểm chung: workspace A không thấy trường hay giá trị của B (RLS, test A↔B); Nhân viên không thêm, sửa, lưu trữ trường (quyền `owner_only`), vẫn nhập giá trị nếu có quyền sửa bản ghi; mọi thao tác có nhật ký và hoàn tác; nhãn trường là dữ liệu của doanh nghiệp, không phải khoá chữ; log không chứa giá trị của trường đánh dấu dữ liệu cá nhân; chữ giao diện lấy từ `docs/design/copy/vi.md`; giao diện không dùng dấu ` · ` (C05 T32).
 
@@ -169,15 +178,15 @@ Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/
 **Tiêu chí chấp nhận**
 
 1. Given trường Relation, When hiện, Then chip bản ghi đích (nhiều bản ghi thì nhiều chip, tràn thì cắt) (T27).
-2. Given sửa một bản ghi, When mở, Then danh sách có tìm + Bỏ chọn (picker C05-S10); nhiều bản ghi là lớp nổi chọn nhiều như Multi-select, không có Tạo.
-3. Given panel, trang chi tiết, điện thoại, When bấm chip, Then mở xem nhanh bản ghi đích; nút bút chì "Sửa {field}" cạnh chip.
-4. Given đích không xem được, When hiện, Then thay chip bằng chữ không có quyền xem, không lộ tên.
-5. Given lỗi `relation_unavailable` khi lưu, When hiện, Then lỗi tại ô, chọn lại được.
+2. Given sửa trên ô (từ 768px) hoặc trong form tạo, sửa (mọi khổ), When mở, Then trường một bản ghi là danh sách có tìm + Bỏ chọn (picker C05-S10); trường nhiều bản ghi là lớp nổi chọn nhiều như Multi-select, không có Tạo. Bản ghi đã chọn vẫn còn khi đổi từ khoá tìm. Given đã chọn 20 bản ghi, Then các mục chưa chọn không chọn được và có câu `admin.multi_max`; bỏ bớt một mục thì chọn lại được (C1).
+3. Given panel, trang chi tiết, điện thoại, When bấm chip, Then từ 768px mở xem nhanh bản ghi đích, điện thoại mở trang chi tiết bản ghi đích; nút bút chì "Sửa {field}" cạnh chip.
+4. Given đích không xem được, When hiện, Then thay chip bằng `admin.no_access`, không bấm được, không lộ tên. Given người xem không có quyền xem loại dữ liệu đích, When sửa, Then không mở được danh sách chọn, hiện `admin.pick_denied`; lưu trường khác của bản ghi không làm mất liên kết đang có.
+5. Given lỗi `relation_unavailable` khi lưu, When hiện, Then lỗi tại ô (`admin.choice_gone`), chọn lại được, không lộ tên hay id.
 6. Given vai chỉ xem, When bấm ô, Then mở xem nhanh bản ghi đầu tiên.
 
 **Agent:** không thêm.
 **Ngoài phạm vi:** danh sách ngược trên bản ghi đích (ADR-025 Q3).
-**Phụ thuộc:** S04, S06, C05-S17; flow C05 T27. **Size:** core (quyền xem đích).
+**Phụ thuộc:** S04, S06, C05-S17 (đều đã merge); flow C05 T27 và mục "Soát trước C16-S06 đến S09". Không chạy song song K01-S06, K01-P7. **Size:** core (quyền xem đích).
 
 ---
 
@@ -187,14 +196,16 @@ Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/
 
 **Tiêu chí chấp nhận**
 
-1. Given **Lọc**, When mở, Then mọi trường tự thêm active có trong danh sách; bước 2 theo kiểu đúng T29 (danh sách chọn nhiều + Trống; Boolean Có/Không; Bằng… + Trống + Có giá trị; chỉ Trống + Có giá trị).
+1. Given **Lọc**, When mở, Then mọi trường tự thêm active có trong danh sách; bước 2 theo kiểu đúng T29 (danh sách chọn nhiều + Trống; Boolean Có/Không; Bằng… + Trống + Có giá trị; chỉ Trống + Có giá trị). Ô "Bằng…" trống hoặc chỉ có khoảng trắng thì không thêm điều kiện; gõ sai định dạng thì báo lỗi như khi sửa ô (ADR-025 §2). Danh sách chọn nhiều nhận tối đa 20 giá trị (ADR-025 §2).
 2. Given chọn Trống, When chọn thêm mục khác, Then Trống bị bỏ và ngược lại.
 3. Given chip lọc, When hiện, Then "{tên trường}: {giá trị nối bằng dấu phẩy}"; bỏ chip là bỏ điều kiện.
 4. Given **Sắp xếp** và menu tiêu đề cột, When mở, Then có mọi trường tự thêm trừ Long text, Multi-select, Relation (và Phone, Email, Link theo ADR-025 §7); thứ tự đúng T30, ô trống cuối.
 5. Given lọc, sắp theo trường tự thêm không đánh dấu dữ liệu cá nhân, When chép URL rồi mở lại, Then đúng thứ tự sắp và đúng các điều kiện lọc theo giá trị lựa chọn (Select, Multi-select), Relation, số (Number, Currency, Rating), Boolean, Trống và Có giá trị. Given điều kiện "Bằng…" gõ tay của Text, Phone, Email, hoặc bất kỳ điều kiện nào của trường đánh dấu dữ liệu cá nhân, When xem URL, Then không có giá trị đó trên URL (chỉ giữ trong phiên của màn, như từ khoá tìm); mở URL đã chép thì không có điều kiện đó, không báo lỗi. URL chỉ chứa `key` của trường, không chứa nhãn; khoá của trường đã lưu trữ hoặc không còn bị bỏ qua (ADR-025 §4, ADR-024 §5).
 
 **Agent:** không thêm.
-**Phụ thuộc:** S06, C05-S16; flow C05 T29, T30. **Size:** routine.
+**Ngoài phạm vi:** lọc theo khoảng ngày (K01-P8, chỉ cho cột module khai).
+**Đã chốt 29/12/2026** ([quyết định trên #272](https://github.com/ducleo0/kitbase/issues/272)): theo thiết kế đã duyệt T3, T29, S08 làm **một nút Lọc** cho cả bộ lọc của module và trường tự thêm, bỏ hàng nút rời của C05-S07, K01-P1. Chia hai PR: khung Lọc và chip, rồi trường tự thêm. K01-P8 thêm khoảng ngày vào cùng nút này.
+**Phụ thuộc:** S06, S07 (ô chọn Relation), C05-S16; flow C05 T3, T29, T30. Làm trước K01-P8. **Size:** routine.
 
 ---
 
@@ -204,11 +215,11 @@ Tách từ S05 (#269) theo quyết định Tech Lead: làm rõ ADR-021 ngày 25/
 
 **Tiêu chí chấp nhận**
 
-1. Given nút "…" ở đầu danh sách, When chọn **Trường dữ liệu**, Then trang "Trường dữ liệu của {module}" có **Thêm trường**, "n/30" và ba khối đúng T18 (tự thêm, có sẵn chỉ đọc, đã lưu trữ có **Khôi phục trường**).
-2. Given **Chuyển lên/Chuyển xuống**, When đổi, Then `position` chung cho cả doanh nghiệp đổi (form, panel, thứ tự cột mặc định); menu Cột (C05-S15) vẫn chỉ đổi cách hiện của một người.
-3. Given 360px, When quản lý trường, Then chỉ qua trang này; chọn kiểu và form trường là sheet; trường tự thêm hiện ở chi tiết và form sửa sau trường có sẵn (T19).
+1. Given nút "…" ở đầu danh sách, When chọn **Trường dữ liệu**, Then trang "Trường dữ liệu của {module}" có **Thêm trường**, "n/30" và ba khối đúng T18 (tự thêm, có sẵn chỉ đọc, đã lưu trữ có **Khôi phục trường**). Given loại dữ liệu không nhận trường tự thêm (ví dụ Tồn kho, Sổ biến động), Then không có mục Trường dữ liệu, ô "+" hay **Thêm trường**.
+2. Given **Chuyển lên/Chuyển xuống**, When đổi, Then `position` chung cho cả doanh nghiệp đổi (form, panel, thứ tự cột mặc định); menu Cột (C05-S15) vẫn chỉ đổi cách hiện của một người. Mỗi lần chuyển là một lệnh, một dòng nhật ký, toast `admin.field_moved` + Hoàn tác; hoàn tác khi không có thay đổi xen giữa thì cả danh sách về đúng thứ tự trước đó. Lỗi kết nối thì `admin.field_move_error`, thứ tự về như cũ. Given danh sách đã được đổi ở nơi khác (`platform.custom_field.order_changed`), Then không ghi gì, tải lại và hiện thứ tự mới nhất kèm `admin.field_order_changed`. Given trường vừa chuyển đã bị đổi tiếp, When hoàn tác, Then từ chối kèm `admin.field_undo_stale` (ADR-021 §6 "Đổi thứ tự trường").
+3. Given 360px, When quản lý trường, Then chỉ qua trang này; chọn kiểu và form trường là sheet; trường tự thêm hiện ở chi tiết và form sửa sau trường có sẵn (T19; phần hiện đã có từ S06, S09 kiểm lại đúng thứ tự sau khi chuyển).
 4. Given Nhân viên, When mở trang, Then chỉ đọc kèm câu "Chỉ Chủ doanh nghiệp thêm, sửa và lưu trữ được trường."; không có khối "Đã lưu trữ" vì Nhân viên không gọi được `platform.list_custom_fields` (S05a AC4), khối này chỉ Chủ thấy.
-5. Given khôi phục khi đã đủ 30 trường, Then báo `admin.field_limit`.
+5. Given khôi phục trường, When xong, Then toast `admin.field_restored` + Hoàn tác (= lưu trữ lại). Given đã đủ 30 trường, Then báo `admin.field_limit`, trường vẫn ở Đã lưu trữ.
 
-**Agent:** không thêm.
-**Phụ thuộc:** S05, S05a (khối "Đã lưu trữ", Khôi phục trường); flow C05 T18, T19. **Size:** routine.
+**Agent:** lệnh đổi thứ tự theo cùng mức `agent: propose` như các lệnh quản lý trường khác.
+**Phụ thuộc:** S05, S05a (đều đã merge); ADR-021 §6 "Đổi thứ tự trường" (`platform.reorder_custom_fields`, chốt 29/12/2026, 9 ca test bắt buộc ở đó); flow C05 T18, T19. **Size:** core (thêm lệnh ở `packages/platform`).

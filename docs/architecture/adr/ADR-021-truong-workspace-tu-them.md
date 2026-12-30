@@ -28,6 +28,8 @@ Bổ sung: [ADR-025](ADR-025-kieu-truong-tu-them-mo-rong-relation.md) (**đã du
 > - **Nhân viên** không gọi được truy vấn này, nên trang Trường dữ liệu của Nhân viên không có khối "Đã lưu trữ" (thao tác duy nhất ở đó là Khôi phục, chỉ Chủ làm được). Muốn Nhân viên thấy danh sách đã lưu trữ thì đổi quyền của truy vấn sang quyền đọc danh sách thực thể; đó là quyết định sản phẩm, không đổi kiến trúc.
 > - **Không chọn:** cho lệnh nhận `entity` + `key` thay `fieldId`. `key` bất biến và duy nhất nên làm được, nhưng phải đổi input, nhật ký và lệnh đảo ngược của năm lệnh đã phát hành (C16-S01), có hai cách gọi tên cùng một trường, và vẫn không giải quyết việc tìm trường đã lưu trữ.
 
+> **Làm rõ (29/12/2026, #273): đổi thứ tự trường là một lệnh trên cả danh sách.** `platform.update_custom_field` chỉ đặt `position` của một trường. Chuyển một trường lên hoặc xuống là đổi chỗ hai trường, nên phải gọi hai lần: hai dòng nhật ký, và Hoàn tác chỉ đảo được lần sau. Thêm lệnh `platform.reorder_custom_fields`, hợp đồng ở §6 "Đổi thứ tự trường". Chỉ thêm, không đổi lệnh, sự kiện hay cách lưu đã có, **không cần migration**.
+
 Ngày: 2026-12-23
 Nguồn: [issue #144](https://github.com/ducleo0/kitbase/issues/144) (PM xác nhận 22/12/2026: không đổi N07, đặt trước C08 ở M3), [`roadmap.md`](../../product/roadmap.md) M3, [PDR-005](../../product/decisions/PDR-005-tu-host-thay-saas.md).
 Liên quan: [ADR-002](ADR-002-lop-lenh.md) §4/§7/§11, [ADR-003](ADR-003-phan-tach-workspace.md), [ADR-005](ADR-005-manifest-module-kit.md) C2/C3 và "Khi nào xem lại", [ADR-009](ADR-009-truy-van-api-doc.md) §3/§6/§7/§8/§10, [ADR-015](ADR-015-khoa-quyen-loi.md), [ADR-016](ADR-016-registry-vong-doi-module-kit.md) §1/§5, [ADR-018](ADR-018-tham-chieu-module-kieu-ngay.md) §1, [ADR-019](ADR-019-hop-dong-admin-tu-sinh.md) §3/§5/§8.2.
@@ -186,12 +188,77 @@ interface CustomFieldsHelper {
 | `platform.update_custom_field` | Đổi nhãn, vị trí, `pii`, thêm/đổi nhãn/ẩn lựa chọn enum | Chính nó với giá trị từ snapshot |
 | `platform.archive_custom_field` | Ẩn trường, giữ dữ liệu | `platform.restore_custom_field` |
 | `platform.restore_custom_field` | Hiện lại (kiểm giới hạn 30) | `platform.archive_custom_field` |
+| `platform.reorder_custom_fields` (làm rõ 29/12/2026, #273) | Đặt thứ tự mọi trường active của một thực thể trong một lần | `platform.revert_custom_field_order` (nội bộ, chỉ khi hoàn tác) |
 
 - Quyền mới `platform.manage_custom_fields`, `grant: 'owner_only'` (ADR-015): đổi cấu trúc dữ liệu chung của cả workspace. Kit không cấp được cho Nhân viên (quyết định 1).
 - `fieldId` lấy từ `customFields[].id` của metadata (trường active) hoặc từ truy vấn `platform.list_custom_fields` (gồm trường đã lưu trữ, cùng quyền trên), theo "Làm rõ" 25/12/2026, #269.
-- Cả bốn lệnh `agent: 'propose'`: agent (C12, C08 sau này) chỉ tạo bản nháp, Chủ duyệt. Kit có thể khai trường mẫu bằng `seed` là danh sách lệnh `define_custom_field` (ADR-005 §2), không cần cơ chế riêng.
+- Cả năm lệnh công khai `agent: 'propose'`: agent (C12, C08 sau này) chỉ tạo bản nháp, Chủ duyệt. Kit có thể khai trường mẫu bằng `seed` là danh sách lệnh `define_custom_field` (ADR-005 §2), không cần cơ chế riêng.
 - Lệnh kiểm `entity` thuộc module **đang active** và bảng có `custom`. Module bị tắt: định nghĩa giữ nguyên, ẩn theo module (ADR-005 §5); bật lại là thấy lại.
 - Nhãn trường là dữ liệu người dùng: agent và cổng LLM coi nhãn là dữ liệu, không phải chỉ dẫn (chống chèn lệnh qua nhãn).
+
+#### Đổi thứ tự trường (làm rõ 29/12/2026, #273)
+
+**Hợp đồng.** `platform.reorder_custom_fields`, công khai, `risk: 'write'`, `sources: ['admin', 'agent']`, `agent: 'propose'`, quyền `platform.manage_custom_fields` và kiểm lại thành viên là Chủ như các lệnh trên.
+
+```ts
+input:  { entity: string; expectedFieldIds: UUID[]; fieldIds: UUID[] } // mỗi mảng 2–30 phần tử
+output: { entity: string }
+```
+
+- `expectedFieldIds` là thứ tự người gọi đang thấy, `fieldIds` là thứ tự muốn có. Cả hai là **toàn bộ** trường active của `entity`, lấy từ `customFields[entity]` của metadata hoặc phần active của `platform.list_custom_fields`.
+- Trường có `kind` bản này chưa biết (§8.4) không có trong hai nguồn đó, nên không tính vào danh sách và giữ nguyên `position`.
+
+**Khi danh sách đã đổi so với lúc mở trang.** Lệnh so `expectedFieldIds` với thứ tự hiện tại (`ORDER BY position, key`), cả tập trường lẫn thứ tự. Khác thì từ chối, không ghi gì. Một luật này phủ mọi trường hợp: Chủ khác vừa đổi thứ tự; có trường vừa thêm, lưu trữ hoặc khôi phục; bản nháp của agent đã cũ lúc Chủ duyệt. Hai Chủ cùng bấm thì người tới trước được áp dụng, người tới sau bị từ chối. Sửa nhãn hay lựa chọn của một trường không làm danh sách cũ đi.
+
+| Tình huống | Mã |
+|---|---|
+| `fieldIds` có phần tử trùng, hoặc không cùng tập với `expectedFieldIds` | `command.invalid_input`, `fieldCodes.fieldIds` = `platform.custom_field.invalid_order` (mới) |
+| `fieldIds` giống hệt `expectedFieldIds` | `command.invalid_input`, `fieldCodes.fieldIds` = `platform.custom_field.nothing_to_update` (có sẵn) |
+| Danh sách hiện tại khác `expectedFieldIds` (gồm cả `id` không tồn tại hoặc của workspace khác) | `platform.custom_field.order_changed` (mới), `paths: ['expectedFieldIds']` |
+| `entity` không khai `custom` hoặc module đang tắt | `platform.custom_field.entity_unavailable`, `paths: ['entity']` |
+| Không phải Chủ | `workspace.forbidden` |
+
+**Ghi vị trí: hoán đổi chỗ, không đánh số lại từ 0.** Lấy các `position` hiện có của danh sách theo thứ tự hiện tại `p₀ ≤ p₁ ≤ …`, đặt `q₀ = p₀`, `qᵢ = max(pᵢ, qᵢ₋₁ + 1)`, rồi `fieldIds[i]` nhận `qᵢ`. Chỉ ghi dòng có `position` thật sự đổi: `revision + 1`, `updated_at`.
+
+- Dữ liệu bình thường (không trùng) thì `q = p`: chuyển lên hoặc xuống một bậc ghi đúng hai dòng. Khoảng trống của trường đã lưu trữ được giữ, nên khôi phục là về đúng chỗ.
+- Dữ liệu cũ có `position` trùng (do `update_custom_field.position` cho đặt tự do) được tách ra ngay trong lần đổi thứ tự đầu tiên, có thể ghi nhiều hơn hai dòng. Không backfill: trước lần đó thứ tự vẫn xác định nhờ `key`.
+
+**Vị trí khi tạo, lưu trữ, khôi phục** (giữ như code hiện tại, không sửa ba lệnh này):
+
+- Tạo: `max(position) + 1` tính cả trường đã lưu trữ, nên luôn đứng cuối.
+- Lưu trữ: giữ `position`.
+- Khôi phục: dùng lại `position` cũ, tức về chỗ cũ giữa các trường còn lại, kể cả khi thứ tự đã đổi trong lúc lưu trữ. Nhờ vậy Hoàn tác của "Lưu trữ" không làm trường nhảy xuống cuối. Nếu trùng `position` với trường khác (chỉ khi dữ liệu có trùng, hoặc `position` được đặt tay) thì xếp theo `key`; Chủ chuyển lại nếu cần.
+
+**Khoá.** Thứ tự, đúng chiều của `restore_custom_field` và của bước kiểm xung đột khi hoàn tác (ADR-002 §8):
+
+1. Khoá dòng: mọi trường active của `entity`, `ORDER BY id FOR UPDATE`.
+2. `assertEntity` (khoá vòng đời module của workspace), rồi `lockEntity` (khoá theo thực thể, chung với tạo và khôi phục).
+3. **Đọc lại** danh sách active sau khi có đủ khoá, rồi mới so `expectedFieldIds` và tính `q`. Không dùng kết quả của bước 1: trường vừa tạo hoặc khôi phục xen giữa chỉ thấy ở lần đọc này.
+
+Không lấy khoá thực thể trước khoá dòng: `update`, `archive`, `restore` và lô hoàn tác đều giữ dòng trước. Lô nhiều lệnh vẫn có thể khoá chéo; bộ chạy lệnh đã tự thử lại `40P01`/`55P03`.
+
+**Hoàn tác.** Nhật ký chỉ giữ giá trị đơn (`journalFields` bỏ mảng), nên lệnh ngược **không** dựng được từ `input.fieldIds`. Dùng lại bảng snapshot:
+
+- Với mỗi dòng sắp ghi, lưu một `platform.custom_field_snapshot` trước khi ghi. `inverse.build` lấy `id` các snapshot từ `changes` (dòng `insert` của `platform.custom_field_snapshot`, cột `rowId`) và trả một lệnh `platform.revert_custom_field_order({ snapshotIds })`.
+- Lệnh ngược: `visibility: 'internal'`, `sources: ['undo']`, `agent: 'forbidden'`, cùng quyền và kiểm Chủ, output `{ entity }`. Các snapshot phải thuộc cùng một `entity`; thiếu thì `platform.custom_field.snapshot_not_found`. Lệnh khoá dòng theo `id` tăng dần rồi khoá như bước 2, **chỉ** đặt lại `position`, và lưu snapshot mới. Lệnh ngược của nó là chính nó, nên làm lại được.
+- Xung đột: lõi so `revision` của các dòng đã ghi (ADR-002 §8). Trường đã chuyển mà bị sửa, chuyển hoặc lưu trữ sau đó → `command.undo_conflict`, không ghi gì. Thay đổi ở trường khác (thêm trường mới, đổi chỗ hai trường khác) không chặn: các trường của lần chạy về chỗ cũ, phần còn lại giữ nguyên. Không có gì xen giữa thì cả danh sách về đúng thứ tự trước đó.
+- Hệ quả của `revision + 1`: Hoàn tác của lần sửa nhãn **trước** khi trường bị chuyển cũng bị `undo_conflict` (như khi đặt `position` bằng lệnh sửa hiện nay), và con trỏ trang đang sắp theo trường đó hết hạn (ADR-025 §7).
+
+**Nhật ký và sự kiện.** Một lần gọi là một lần chạy, một dòng nhật ký; `audit.input` và `audit.output` là `['entity']`. Mỗi trường có `position` đổi phát một `platform.custom_field_updated` v1 (payload §7 không đổi). Không thêm loại sự kiện: sự kiện gắn với từng trường, và chưa có consumer nào cần cả danh sách.
+
+**Test bắt buộc** (Postgres thật, vai `kitbase_app`, RLS bật):
+
+1. Đổi chỗ hai trường: đúng hai dòng được ghi, một lần chạy, hai `custom_field_updated`; metadata và `list_custom_fields` ra thứ tự mới. Hoàn tác về đúng thứ tự và `position` cũ; hoàn tác của hoàn tác ra lại thứ tự mới.
+2. `expectedFieldIds` cũ sau khi: Chủ khác đổi thứ tự, thêm, lưu trữ, khôi phục trường → `order_changed`, không ghi dòng, sự kiện hay snapshot nào. Sửa nhãn xen giữa → vẫn áp dụng.
+3. Chạy đồng thời thật (hai kết nối): hai lệnh đổi thứ tự → một áp dụng, một `order_changed`; đổi thứ tự cùng lúc tạo, và cùng lúc khôi phục trường → không mất trường, không trùng `position`, không treo; đổi thứ tự cùng lúc hoàn tác một lần đổi khác → không treo, kết quả là của một trong hai thứ tự chạy.
+4. `position` trùng sẵn (đặt bằng `update_custom_field`): thứ tự ra đúng `fieldIds`, hết trùng; hoàn tác về đúng thứ tự cũ.
+5. Lưu trữ trường ở giữa, đổi thứ tự các trường còn lại, khôi phục → về chỗ cũ, không trùng. Tạo trường mới sau khi đổi thứ tự → đứng cuối.
+6. Hoàn tác khi trường đã chuyển bị sửa tiếp → `command.undo_conflict`; khi chỉ có trường khác được thêm → áp dụng.
+7. Input sai: trùng, thiếu, thừa, giống hệt, một phần tử. `entity` không có `custom`; module tắt. Nhân viên bị `workspace.forbidden`. `id` của workspace khác → `order_changed`, dữ liệu workspace kia không đổi.
+8. Agent chỉ tạo được bản nháp; danh sách đổi trước khi duyệt → `order_changed` lúc áp dụng.
+9. Trường có `kind` lạ: không có trong danh sách, không chặn lệnh, giữ nguyên `position`.
+
+**Không chọn:** (1) đánh số lại 0…n−1: trường đã lưu trữ mất chỗ cũ, và một lần chuyển có thể ghi mọi trường nên chặn hoàn tác của những lần sửa không liên quan; (2) chỉ gửi `fieldIds`, không gửi thứ tự đang thấy: người tới sau ghi đè lần chuyển của người trước mà không ai biết; (3) khôi phục luôn xuống cuối: hoàn tác "Lưu trữ" không về như cũ; (4) hai lệnh sửa trong một lô: vẫn thiếu kiểm danh sách cũ, và để lại hai mục lệnh cho một thao tác.
 
 ### 7. Sự kiện
 

@@ -11,7 +11,7 @@ import { listCustomFieldsQuery } from '../fields/list.js';
 // Runtime uses the same factory with its composition-owned registry.
 export const platformManifest = defineModule({
   id: 'platform',
-  version: '1.5.0',
+  version: '1.6.0',
   core: true,
   labelKey: 'nav.settings',
   dependsOn: {},

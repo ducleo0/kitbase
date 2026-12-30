@@ -2562,3 +2562,86 @@ span.board-title {
     white-space: nowrap;
   }
 }
+
+/* C16-S09 · Trang Trường dữ liệu (flow C05 T18, T19) */
+.fields-page {
+  display: grid;
+  gap: var(--kb-space-4);
+  min-width: 0;
+}
+.fields-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-3);
+  min-width: 0;
+}
+.fields-title {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fields-note,
+.fields-empty {
+  color: var(--kb-text-muted);
+  overflow-wrap: anywhere;
+}
+.fields-group {
+  display: grid;
+  gap: var(--kb-space-2);
+  min-width: 0;
+}
+.fields-group h2 {
+  font-size: var(--kb-text-xs);
+  font-weight: var(--kb-weight-semibold);
+  letter-spacing: var(--kb-tracking-caps);
+  text-transform: uppercase;
+  color: var(--kb-text-muted);
+}
+.fields-list {
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-lg);
+  background: var(--kb-surface);
+  overflow: hidden;
+}
+.fields-item {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-space-3);
+  min-width: 0;
+  padding: var(--kb-space-3) var(--kb-space-4);
+}
+.fields-item + .fields-item {
+  border-top: 1px solid var(--kb-line);
+}
+.fields-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--kb-space-0-5);
+}
+.fields-name {
+  overflow-wrap: anywhere;
+}
+.fields-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-1) var(--kb-space-2);
+  color: var(--kb-text-muted);
+  font-size: var(--kb-text-xs);
+  overflow-wrap: anywhere;
+}
+.fields-pii {
+  padding: var(--kb-space-0-5) var(--kb-space-2);
+  border-radius: var(--kb-radius-sm);
+  background: var(--kb-surface-2);
+  color: var(--kb-text);
+}
+.fields-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-space-3);
+  overflow-wrap: anywhere;
+}

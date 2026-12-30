@@ -190,7 +190,7 @@ pnpm db:migrate
 
 Lần hai báo `Database is up to date`. Migration dùng kết nối quản trị để tạo role/schema ban đầu, rồi chuyển sang `kitbase_owner` (NOLOGIN, không BYPASSRLS) cho Kysely Migrator. App và hệ thống dùng hai role riêng, không sở hữu bảng và không có DDL. Mật khẩu của role lấy từ URL khi tạo lần đầu; đổi mật khẩu hiện có qua công cụ quản trị database, không qua migration. Không dùng URL quản trị trong ứng dụng.
 
-Mỗi package có thư mục migration SQL riêng; đăng ký thư mục trong `packages/platform/tenancy/migrations/runner.ts`. Tên migration phải duy nhất và tăng theo thứ tự toàn repo. Chỉ thêm file mới.
+Mỗi package có thư mục migration SQL riêng; đăng ký thư mục trong `packages/platform/tenancy/migrations/runner.ts`. Migration lõi đánh số `0001`–`0999`, migration module `1001`–`9999`, đúng bốn chữ số. Trong cùng một nguồn (lõi, hoặc một module), số mới phải lớn hơn mọi số đã có của nguồn đó và không trùng; giữa các module không bắt buộc tăng chung. Chỉ thêm file mới, không đổi tên hay sửa nội dung file đã phát hành. Quy tắc đầy đủ ở ADR-023 §3 (`docs/architecture/adr/ADR-023-nang-cap-sao-luu-khoi-phuc-tu-host.md`).
 
 Chạy ba terminal, mỗi terminal đã có biến ở trên:
 

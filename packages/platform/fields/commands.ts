@@ -12,7 +12,9 @@ import {
   defineInputSchema,
   keyBase,
   OPTION_KINDS,
+  reorderInputSchema,
   restoreOptions,
+  revertOrderInputSchema,
   storedOptionsSchema,
   uniqueKey,
   updateInputSchema,
@@ -23,12 +25,15 @@ import { relationTargetOf } from './relation.js';
 
 export const customFieldPermission = 'platform.manage_custom_fields';
 export const customFieldAggregateType = 'custom_field';
+const knownKinds: ReadonlySet<string> = new Set(CUSTOM_FIELD_KINDS);
 export const customFieldCommandNames = {
   define: 'platform.define_custom_field',
   update: 'platform.update_custom_field',
   archive: 'platform.archive_custom_field',
   restore: 'platform.restore_custom_field',
   revertUpdate: 'platform.revert_custom_field_update',
+  reorder: 'platform.reorder_custom_fields',
+  revertOrder: 'platform.revert_custom_field_order',
 } as const;
 export const customFieldEventNames = {
   defined: 'platform.custom_field_defined',
@@ -81,6 +86,23 @@ interface FieldRow {
 }
 
 const fieldId = z.strictObject({ fieldId: z.uuid() });
+
+/** ADR-021 §6: snapshots saved by one reorder run are referenced by id. */
+function snapshotIdsFrom(
+  changes: readonly {
+    table: string;
+    rowId: string;
+    op: 'insert' | 'update' | 'delete';
+  }[],
+): string[] {
+  return changes
+    .filter(
+      (change) =>
+        change.table === 'platform.custom_field_snapshot' &&
+        change.op === 'insert',
+    )
+    .map((change) => change.rowId);
+}
 const snapshotRef = z.strictObject({
   fieldId: z.uuid(),
   snapshotId: z.uuid(),
@@ -447,7 +469,135 @@ export function createCustomFieldCommands(activeModules: ActiveModules) {
     },
   });
 
-  return [define, update, archive, restore, revertUpdate];
+  // ADR-021 §6 "Đổi thứ tự trường": reorder the whole active list of one
+  // entity in one run, checking the caller's expected list under the locks.
+  const reorder = defineCommand({
+    ...base,
+    name: customFieldCommandNames.reorder,
+    input: reorderInputSchema,
+    output: z.strictObject({ entity: z.string() }),
+    sources: ['admin', 'agent'],
+    agent: 'propose',
+    audit: { input: ['entity'], output: ['entity'] },
+    emits: [customFieldEventNames.updated],
+    inverse: {
+      kind: 'command',
+      build: ({ changes }) => [
+        {
+          name: customFieldCommandNames.revertOrder,
+          input: { snapshotIds: snapshotIdsFrom(changes) },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      // Lock order (ADR-021 §6): active rows by id, then the module lifecycle
+      // and entity locks, and only then re-read the list.
+      await sql`select id from platform.custom_field where workspace_id=${ctx.workspaceId} and entity=${input.entity} and status='active' order by id for update`.execute(
+        ctx.db,
+      );
+      await assertEntity(ctx, activeModules, input.entity, 'entity');
+      await lockEntity(ctx, input.entity);
+      const rows = (
+        await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${ctx.workspaceId} and entity=${input.entity} and status='active' order by position, key`.execute(
+          ctx.db,
+        )
+      ).rows.filter((row) => knownKinds.has(row.kind));
+      if (
+        rows.length !== input.expectedFieldIds.length ||
+        rows.some((row, index) => row.id !== input.expectedFieldIds[index])
+      )
+        return ctx.reject(customFieldCodes.orderChanged, ['expectedFieldIds']);
+      // Swap places without renumbering from 0: q0 = p0, qi = max(pi, q(i-1)+1).
+      const targets: number[] = [];
+      for (const [index, row] of rows.entries()) {
+        const previous = targets[index - 1];
+        targets.push(
+          previous === undefined
+            ? row.position
+            : Math.max(row.position, previous + 1),
+        );
+      }
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      for (const [index, id] of input.fieldIds.entries()) {
+        const row = byId.get(id);
+        const position = targets[index];
+        if (!row || position === undefined || position === row.position)
+          continue;
+        await saveSnapshot(ctx, row);
+        await sql`update platform.custom_field set position=${position}, revision=${row.revision + 1}, updated_at=${ctx.now()} where workspace_id=${ctx.workspaceId} and id=${row.id}`.execute(
+          ctx.db,
+        );
+        emit(ctx, customFieldEventNames.updated, { ...row, position });
+      }
+      return { entity: input.entity };
+    },
+  });
+
+  // Inverse of a reorder: internal, undo only. Puts back the saved positions
+  // of the moved rows, saving new snapshots so it is its own inverse.
+  const revertOrder = defineCommand({
+    ...base,
+    name: customFieldCommandNames.revertOrder,
+    visibility: 'internal',
+    input: revertOrderInputSchema,
+    output: z.strictObject({ entity: z.string() }),
+    sources: ['undo'],
+    agent: 'forbidden',
+    audit: { input: ['snapshotIds'], output: ['entity'] },
+    emits: [customFieldEventNames.updated],
+    inverse: {
+      kind: 'command',
+      build: ({ changes }) => [
+        {
+          name: customFieldCommandNames.revertOrder,
+          input: { snapshotIds: snapshotIdsFrom(changes) },
+        },
+      ],
+    },
+    async handler(ctx: Context, input) {
+      await authorize(ctx);
+      const snapshotIds = [...new Set(input.snapshotIds)];
+      const snapshots = (
+        await sql<{
+          id: string;
+          field_id: string;
+          position: number;
+          entity: string;
+        }>`select s.id, s.field_id, s.position, f.entity from platform.custom_field_snapshot s join platform.custom_field f on f.workspace_id = s.workspace_id and f.id = s.field_id where s.workspace_id=${ctx.workspaceId} and s.id in (${sql.join(snapshotIds)}) order by s.id`.execute(
+          ctx.db,
+        )
+      ).rows;
+      if (snapshots.length !== snapshotIds.length)
+        return ctx.reject(customFieldCodes.snapshotNotFound, ['snapshotIds']);
+      const entity = snapshots[0]?.entity;
+      if (!entity || snapshots.some((row) => row.entity !== entity))
+        return ctx.reject(customFieldCodes.snapshotNotFound, ['snapshotIds']);
+      const restored = new Map<string, number>();
+      for (const snapshot of snapshots)
+        if (!restored.has(snapshot.field_id))
+          restored.set(snapshot.field_id, snapshot.position);
+      const rows = (
+        await sql<FieldRow>`select id,entity,key,kind,label,pii,enum_values,scale,target,multiple,position,status,revision from platform.custom_field where workspace_id=${ctx.workspaceId} and id in (${sql.join([...restored.keys()])}) order by id for update`.execute(
+          ctx.db,
+        )
+      ).rows;
+      await assertEntity(ctx, activeModules, entity, 'snapshotIds');
+      await lockEntity(ctx, entity);
+      for (const row of rows) {
+        const position = restored.get(row.id);
+        if (position === undefined || position === row.position) continue;
+        await saveSnapshot(ctx, row);
+        await sql`update platform.custom_field set position=${position}, revision=${row.revision + 1}, updated_at=${ctx.now()} where workspace_id=${ctx.workspaceId} and id=${row.id}`.execute(
+          ctx.db,
+        );
+        emit(ctx, customFieldEventNames.updated, { ...row, position });
+      }
+      return { entity };
+    },
+  });
+
+  return [define, update, archive, restore, revertUpdate, reorder, revertOrder];
 }
 
 export interface CustomFieldDefinition {
@@ -462,8 +612,6 @@ export interface CustomFieldDefinition {
   target?: string;
   multiple?: boolean;
 }
-const knownKinds: ReadonlySet<string> = new Set(CUSTOM_FIELD_KINDS);
-
 const toDefinition = (row: FieldRow): CustomFieldDefinition => ({
   id: row.id,
   key: row.key,

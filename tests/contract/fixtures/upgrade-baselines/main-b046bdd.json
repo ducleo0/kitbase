@@ -1,0 +1,173 @@
+{
+  "commit": "b046bdd",
+  "migrations": [
+    {
+      "source": "catalog",
+      "file": "1001_catalog.sql"
+    },
+    {
+      "source": "catalog",
+      "file": "1002_catalog_variants.sql"
+    },
+    {
+      "source": "contacts",
+      "file": "1001_contacts.sql"
+    },
+    {
+      "source": "contacts",
+      "file": "1002_contact_search.sql"
+    },
+    {
+      "source": "contacts",
+      "file": "1003_contact_name_sort.sql"
+    },
+    {
+      "source": "contacts",
+      "file": "1006_contact_custom.sql"
+    },
+    {
+      "source": "contacts",
+      "file": "1008_contact_relation_target.sql"
+    },
+    {
+      "source": "inventory",
+      "file": "1001_inventory.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1001_tasks.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1002_assignees.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1003_contacts.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1004_task_queue.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1005_task_sorts.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1007_task_custom.sql"
+    },
+    {
+      "source": "tasks",
+      "file": "1009_task_relation_target.sql"
+    },
+    {
+      "source": "core",
+      "file": "0001_tenancy.sql"
+    },
+    {
+      "source": "core",
+      "file": "0002_auth.sql"
+    },
+    {
+      "source": "core",
+      "file": "0003_signup_allowlist.sql"
+    },
+    {
+      "source": "core",
+      "file": "0004_direct_commands.sql"
+    },
+    {
+      "source": "core",
+      "file": "0005_command_audit.sql"
+    },
+    {
+      "source": "core",
+      "file": "0006_workspaces.sql"
+    },
+    {
+      "source": "core",
+      "file": "0007_invitations.sql"
+    },
+    {
+      "source": "core",
+      "file": "0008_change_sets.sql"
+    },
+    {
+      "source": "core",
+      "file": "0009_command_undo.sql"
+    },
+    {
+      "source": "core",
+      "file": "0010_registry.sql"
+    },
+    {
+      "source": "core",
+      "file": "0011_worker_jobs.sql"
+    },
+    {
+      "source": "core",
+      "file": "0012_pgboss_schema.sql"
+    },
+    {
+      "source": "core",
+      "file": "0013_worker_queues.sql"
+    },
+    {
+      "source": "core",
+      "file": "0014_outbox_dispatch.sql"
+    },
+    {
+      "source": "core",
+      "file": "0015_processed_event.sql"
+    },
+    {
+      "source": "core",
+      "file": "0016_consumer_cursor.sql"
+    },
+    {
+      "source": "core",
+      "file": "0017_pgboss_12_38.sql"
+    },
+    {
+      "source": "core",
+      "file": "0018_scheduled_maintenance.sql"
+    },
+    {
+      "source": "core",
+      "file": "0019_invitation_delivery.sql"
+    },
+    {
+      "source": "core",
+      "file": "0020_referencing_entities.sql"
+    },
+    {
+      "source": "core",
+      "file": "0021_collection_search.sql"
+    },
+    {
+      "source": "core",
+      "file": "0022_ops_run.sql"
+    },
+    {
+      "source": "core",
+      "file": "0023_document_sequence.sql"
+    },
+    {
+      "source": "core",
+      "file": "0024_custom_field.sql"
+    },
+    {
+      "source": "core",
+      "file": "0025_relation_target.sql"
+    },
+    {
+      "source": "core",
+      "file": "0026_custom_scale_queue.sql"
+    },
+    {
+      "source": "core",
+      "file": "0027_append_only.sql"
+    }
+  ]
+}

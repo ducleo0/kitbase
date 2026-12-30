@@ -1136,6 +1136,12 @@ upgrade_dir="$work/upgrade"
 mkdir -p "$upgrade_dir"
 : >"$work/upgrade-output.log"
 release_version() { json 'v.version' <"$1"; }
+# #347: the next release adds a core migration (0998_smoke_middle) ahead of
+# the module ones, so the row count of platform.kysely_migration changes by
+# exactly that row on a successful upgrade.
+migration_rows() { psql_install "select count(*) from platform.kysely_migration"; }
+middle_migration_rows() { psql_install "select count(*) from platform.kysely_migration where name = '0998_smoke_middle'"; }
+without_migrations() { grep -v '^platform\.kysely_migration=' "$1"; }
 
 # One release bundle like infra/selfhost/build-release.sh builds (ADR-022 §1):
 # the unpacked kitbase-<version>/ folder with release.json from `migrate list`,
@@ -1191,13 +1197,21 @@ up_kb() {
 }
 
 step "C14-S04: build the next release package $new_version"
-docker tag "$image" "kitbase:$new_version"
+# #347: a core migration numbered ahead of the module ones (1xxx).
+mkdir -p "$upgrade_dir/middle-src"
+printf "COMMENT ON TABLE platform.ops_run IS 'smoke: core migration ahead of module ones';\n" \
+  >"$upgrade_dir/middle-src/0998_smoke_middle.sql"
+printf 'FROM %s\nCOPY 0998_smoke_middle.sql /app/packages/platform/tenancy/migrations/sql/0998_smoke_middle.sql\n' "$image" \
+  >"$upgrade_dir/middle-src/Dockerfile"
+docker build --quiet -f "$upgrade_dir/middle-src/Dockerfile" -t "kitbase:$new_version" "$upgrade_dir/middle-src" >/dev/null
 make_bundle "$upgrade_dir" "$new_version" "$KITBASE_VERSION"
 [[ -f "$upgrade_dir/kitbase-$new_version-install.tar.gz" && -f "$upgrade_dir/SHA256SUMS" ]] ||
   die "release files for $new_version missing"
 [[ "$(release_version "$upgrade_dir/kitbase-$new_version/release.json")" == "$new_version" ]] ||
   die "release.json of $new_version"
-pass "kitbase:$new_version tagged; bundle, release.json, archive and SHA256SUMS ready"
+[[ "$(json 'v.migrations.includes("0998_smoke_middle")' <"$upgrade_dir/kitbase-$new_version/release.json")" == true ]] ||
+  die "release.json of $new_version lacks 0998_smoke_middle"
+pass "kitbase:$new_version built with 0998_smoke_middle; bundle, release.json, archive and SHA256SUMS ready"
 
 step "C14 #350: two upgrade logs in the same second never overwrite each other"
 log_test="$work/upgrade-log-names"
@@ -1238,6 +1252,8 @@ fi
 cat "$work/up-check.log" >>"$work/upgrade-output.log"
 grep -qF "Upgrade Kitbase $KITBASE_VERSION → $new_version" "$work/up-check.log" ||
   die "plan does not show $KITBASE_VERSION → $new_version: $(cat "$work/up-check.log")"
+grep -qF "migrate the database (1 migration(s))" "$work/up-check.log" ||
+  die "plan does not show the one pending migration: $(tail -n 20 "$work/up-check.log")"
 settled_counts >"$work/counts.up.check.after"
 diff "$work/counts.up.check.before" "$work/counts.up.check.after" || die "data changed by --check"
 [[ "$(listing)" == "$backups_before_check" ]] || die "--check created backup files"
@@ -1250,7 +1266,7 @@ node -e '
 const fs = require("fs");
 const installed = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
 const bundle = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-installed.migrations = bundle.migrations.slice();
+installed.migrations = bundle.migrations.filter((m) => m !== "0998_smoke_middle");
 installed.migrations[0] = "zzz_not_the_same_migration.sql";
 fs.writeFileSync(process.argv[1], JSON.stringify(installed, null, 2) + "\n");
 ' "$install/release.json" "$upgrade_dir/kitbase-$new_version/release.json"
@@ -1350,8 +1366,9 @@ pass "a migration from the future -> upgrade.data_newer, the row removed again"
 
 step "C14-S04 AC5: a migration failing after the stop rolls back"
 mkdir -p "$upgrade_dir/fail-src"
-printf 'select 1/0;\n' >"$upgrade_dir/fail-src/9998_smoke_fail.sql"
-printf 'FROM %s\nCOPY 9998_smoke_fail.sql /app/packages/platform/tenancy/migrations/sql/9998_smoke_fail.sql\n' "$image" \
+# #347: 0999 fails inside the same transaction as the pending 0998 above.
+printf 'select 1/0;\n' >"$upgrade_dir/fail-src/0999_smoke_fail.sql"
+printf 'FROM %s\nCOPY 0999_smoke_fail.sql /app/packages/platform/tenancy/migrations/sql/0999_smoke_fail.sql\n' "kitbase:$new_version" \
   >"$upgrade_dir/fail-src/Dockerfile"
 docker build --quiet -f "$upgrade_dir/fail-src/Dockerfile" -t kitbase:0.0.9-smoke "$upgrade_dir/fail-src" >/dev/null
 make_bundle "$upgrade_dir" 0.0.9-smoke "$KITBASE_VERSION"
@@ -1373,6 +1390,7 @@ done
 [[ "$(release_version "$install/release.json")" == "$KITBASE_VERSION" ]] || die "release.json changed by the rolled-back upgrade"
 settled_counts >"$work/counts.up.fail.after"
 diff "$work/counts.up.fail.before" "$work/counts.up.fail.after" || die "data changed after the rolled-back upgrade"
+[[ "$(middle_migration_rows)" == 0 ]] || die "0998_smoke_middle stayed applied after the rolled-back upgrade"
 session_ok || die "session lost after the rolled-back upgrade"
 [[ "$(databases)" =~ ^kitbase,kitbase_failed_[0-9]{8}_[0-9]{6}$ ]] || die "databases after the rolled-back upgrade: $(databases)"
 failed_ops="$(psql_install "select kind || '|' || outcome || '|' || coalesce(code, '-') from platform.ops_run where kind = 'upgrade' order by finished_at desc, id desc limit 1")"
@@ -1385,6 +1403,7 @@ pass "migrate failed after the stop, rolled back to $KITBASE_VERSION: services, 
 
 step "C14-S04 AC2, AC3: upgrade to the next release"
 settled_counts >"$work/counts.up.before"
+migrations_before="$(migration_rows)"
 start=$SECONDS
 printf '%s\n' "$confirm" | up_kb >"$work/up-ok.log" 2>&1 || die "upgrade to $new_version: $(tail -n 20 "$work/up-ok.log")"
 upgrade_seconds=$((SECONDS - start))
@@ -1401,7 +1420,12 @@ done
 [[ "$(release_version "$install/previous/$KITBASE_VERSION/release.json")" == "$KITBASE_VERSION" ]] ||
   die "previous release.json is not $KITBASE_VERSION"
 settled_counts >"$work/counts.up.after"
-diff "$work/counts.up.before" "$work/counts.up.after" || die "data changed by the upgrade"
+diff <(without_migrations "$work/counts.up.before") <(without_migrations "$work/counts.up.after") ||
+  die "data changed by the upgrade"
+migrations_after="$(migration_rows)"
+[[ "$migrations_after" == "$((migrations_before + 1))" ]] ||
+  die "platform.kysely_migration rows after the upgrade: $migrations_before -> $migrations_after"
+[[ "$(middle_migration_rows)" == 1 ]] || die "0998_smoke_middle not applied by the upgrade"
 session_ok || die "session lost after the upgrade"
 [[ "$(command_a contacts.create_contact '{"name":"Upgrade probe"}' "$work/up-contact.json")" == 200 ]] ||
   die "contact after the upgrade: $(cat "$work/up-contact.json")"
@@ -1541,6 +1565,7 @@ export KITBASE_VERSION="$old_version"
 settled_counts >"$work/counts.rb.after"
 diff <(without_sessions "$work/counts.up.before") <(without_sessions "$work/counts.rb.after") ||
   die "rows after the rollback differ from the pre-upgrade backup"
+[[ "$(middle_migration_rows)" == 0 ]] || die "0998_smoke_middle still applied after the rollback"
 [[ "$(psql_install "select count(*) from contacts.contact where name = 'Upgrade probe'")" == 0 ]] ||
   die "the contact made after the upgrade survived the rollback"
 [[ "$(https --output /dev/null --write-out '%{http_code}' --cookie "$work/a.jar" "$(url /api/me)")" == 401 ]] ||
@@ -1593,13 +1618,19 @@ pass "second rollback -> rollback.missing_previous, services, data, files and re
 
 step "C14-S05 AC5: upgrade to $new_version again after the rollback"
 settled_counts >"$work/counts.up.again.before"
+migrations_before="$(migration_rows)"
 printf '%s\n' "$confirm" | up_kb >"$work/up-again.log" 2>&1 || die "upgrade after the rollback: $(tail -n 20 "$work/up-again.log")"
 grep -qF "downtime: Kitbase $old_version → $new_version." "$work/up-again.log" ||
   die "second upgrade summary: $(tail -n 5 "$work/up-again.log")"
 [[ "$(release_version "$install/release.json")" == "$new_version" ]] || die "release.json is not $new_version after the second upgrade"
 [[ -f "$install/previous/$old_version/compose.yaml" ]] || die "previous/$old_version missing after the second upgrade"
 settled_counts >"$work/counts.up.again.after"
-diff "$work/counts.up.again.before" "$work/counts.up.again.after" || die "data changed by the second upgrade"
+diff <(without_migrations "$work/counts.up.again.before") <(without_migrations "$work/counts.up.again.after") ||
+  die "data changed by the second upgrade"
+migrations_after="$(migration_rows)"
+[[ "$migrations_after" == "$((migrations_before + 1))" ]] ||
+  die "platform.kysely_migration rows after the second upgrade: $migrations_before -> $migrations_after"
+[[ "$(middle_migration_rows)" == 1 ]] || die "0998_smoke_middle not applied by the second upgrade"
 session_ok || die "session lost after the second upgrade"
 export KITBASE_VERSION="$new_version"
 pass "upgraded to $new_version again: same rows, session kept, previous/ back"
