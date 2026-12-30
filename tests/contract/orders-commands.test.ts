@@ -308,7 +308,6 @@ interface OrderRow {
   status: string;
   payment: string;
   buyer: string;
-  channel: string | null;
   subtotal: string;
   total: string;
   placed_at: Date;
@@ -327,7 +326,7 @@ interface LineRow {
 }
 async function orderRows(workspaceId: string) {
   return (
-    await sql<OrderRow>`select id, code, status, payment, buyer, channel,
+    await sql<OrderRow>`select id, code, status, payment, buyer,
       subtotal, total, placed_at, revision
       from orders.sales_order where workspace_id=${workspaceId}
       order by code`.execute(admin)
@@ -408,7 +407,6 @@ describe('orders create and undo (K01-S06)', () => {
       status: 'new',
       payment: 'unpaid',
       buyer: 'walk_in',
-      channel: null,
       revision: 1,
     });
     expect(Number(order?.subtotal)).toBe(450_000);

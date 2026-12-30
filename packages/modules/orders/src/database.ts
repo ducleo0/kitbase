@@ -33,12 +33,20 @@ export interface OrdersOrderLine {
   workspace_id: string;
 }
 
+export interface OrdersOrderSnapshot {
+  created_at: Timestamp;
+  id: string;
+  note: string | null;
+  order_id: string;
+  workspace_id: string;
+}
+
 export interface OrdersSalesOrder {
   buyer: Generated<string>;
-  channel: string | null;
   code: string;
   created_at: Timestamp;
   id: string;
+  note: string | null;
   payment: Generated<string>;
   placed_at: Timestamp;
   revision: number;
@@ -52,5 +60,6 @@ export interface OrdersSalesOrder {
 
 export interface DB {
   'orders.order_line': OrdersOrderLine;
+  'orders.order_snapshot': OrdersOrderSnapshot;
   'orders.sales_order': OrdersSalesOrder;
 }

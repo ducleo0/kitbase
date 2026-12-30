@@ -3,17 +3,27 @@ import type { z } from 'zod';
 import {
   DEFAULT_CODE_PREFIX,
   orderBuyers,
-  orderChannels,
   orderCreatedPayload,
   orderPaymentStatuses,
+  ordersCommandNames,
   ordersEventNames,
   ordersPermissions,
   ordersQueryNames,
   orderStatuses,
   salesOrderAggregateType,
 } from './contract.js';
-import { createOrder, revertOrderCreation } from './commands.js';
-import { listLines, searchOrders } from './queries.js';
+import {
+  createOrder,
+  restoreOrder,
+  revertOrderCreation,
+  updateOrder,
+} from './commands.js';
+import {
+  listLines,
+  pickVariants,
+  quoteOrder,
+  searchOrders,
+} from './queries.js';
 
 const timestamps = {
   created_at: { kind: 'datetime', readOnly: true },
@@ -40,8 +50,13 @@ const aggregateEvents = (
     payload,
   }));
 
-/** K01-S06-T02: order creation and undo, plus the first read queries. */
-export const ordersCommands = [createOrder, revertOrderCreation];
+/** K01-S06: order create/edit/undo, quote and item picker queries. */
+export const ordersCommands = [
+  createOrder,
+  updateOrder,
+  revertOrderCreation,
+  restoreOrder,
+];
 
 export const ordersManifest = defineModule({
   id: 'orders',
@@ -85,10 +100,10 @@ export const ordersManifest = defineModule({
           enumValues: [...orderBuyers],
           derived: true,
         },
-        channel: {
-          kind: 'enum',
-          labelKey: 'orders.field.channel',
-          enumValues: [...orderChannels],
+        note: {
+          kind: 'longtext',
+          labelKey: 'orders.field.note',
+          pii: true,
         },
         subtotal: {
           kind: 'money',
@@ -106,6 +121,21 @@ export const ordersManifest = defineModule({
           readOnly: true,
         },
         ...stamps,
+      },
+    },
+    order_snapshot: {
+      labelKey: 'orders.module.label',
+      columns: {
+        workspace_id: { kind: 'id' },
+        id: { kind: 'id' },
+        order_id: { kind: 'id', readOnly: true },
+        note: {
+          kind: 'longtext',
+          labelKey: 'orders.field.note',
+          pii: true,
+          readOnly: true,
+        },
+        created_at: { kind: 'datetime', readOnly: true },
       },
     },
     order_line: {
@@ -143,11 +173,19 @@ export const ordersManifest = defineModule({
     },
   },
   commands: [...ordersCommands],
-  queries: [searchOrders, listLines],
+  queries: [searchOrders, listLines, quoteOrder, pickVariants],
   events: aggregateEvents(salesOrderAggregateType, [
     [ordersEventNames.orderCreated, orderCreatedPayload],
   ]),
   migrations: '../migrations',
+  agent: {
+    tools: [
+      { use: ordersCommandNames.createOrder },
+      { use: ordersCommandNames.updateOrder },
+      { use: ordersQueryNames.quoteOrder },
+      { use: ordersQueryNames.searchOrders },
+    ],
+  },
   admin: {
     icon: 'receipt',
     // Generated screens come in the next story (K01-S06-T04).

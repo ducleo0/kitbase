@@ -15,11 +15,8 @@ CREATE TABLE orders.sales_order (
     OR payment = 'refunded'
   ),
   buyer text NOT NULL DEFAULT 'walk_in' CHECK (buyer = 'walk_in'),
-  channel text CHECK (
-    channel = 'counter' OR channel = 'facebook' OR channel = 'zalo'
-    OR channel = 'shopee' OR channel = 'tiktok' OR channel = 'website'
-    OR channel = 'phone' OR channel = 'other'
-  ),
+  -- Free-text note of the document; personal data, so never an audit column.
+  note text,
   subtotal bigint NOT NULL CHECK (subtotal >= 0),
   total bigint NOT NULL CHECK (total >= 0),
   placed_at timestamptz NOT NULL,
@@ -29,7 +26,7 @@ CREATE TABLE orders.sales_order (
   PRIMARY KEY (workspace_id, id),
   UNIQUE (workspace_id, code)
 );
-SELECT platform.register_business_table('orders.sales_order'::regclass, 'workspace_id', ARRAY['code', 'status', 'payment', 'buyer', 'channel', 'subtotal', 'total', 'placed_at', 'revision']);
+SELECT platform.register_business_table('orders.sales_order'::regclass, 'workspace_id', ARRAY['code', 'status', 'payment', 'buyer', 'subtotal', 'total', 'placed_at', 'revision']);
 ALTER TABLE orders.sales_order ADD COLUMN search_text text
   GENERATED ALWAYS AS (platform.vn_search(ARRAY[code], NULL)) STORED;
 CREATE INDEX sales_order_search ON orders.sales_order USING gin (search_text public.gin_trgm_ops);
@@ -62,3 +59,16 @@ SELECT platform.register_business_table('orders.order_line'::regclass, 'workspac
 CREATE INDEX order_line_order ON orders.order_line (workspace_id, order_id, position, id);
 CREATE INDEX order_line_variant ON orders.order_line (workspace_id, variant_id);
 CREATE INDEX order_line_position ON orders.order_line (workspace_id, position, id);
+
+-- The note an order had before an edit, so undo can bring it back without the
+-- note ever entering the journal (ADR-026 §3, personal data). No foreign key
+-- to sales_order: only order_id is audited, and the rows outlive the order.
+CREATE TABLE orders.order_snapshot (
+  workspace_id uuid NOT NULL REFERENCES identity.workspace(id),
+  id uuid NOT NULL,
+  order_id uuid NOT NULL,
+  note text,
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (workspace_id, id)
+);
+SELECT platform.register_business_table('orders.order_snapshot'::regclass, 'workspace_id', ARRAY['order_id']);
