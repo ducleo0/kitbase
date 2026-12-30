@@ -160,7 +160,7 @@ test('K01-S06 AC1, AC3, AC9, AC10, AC11: owner creates an order with the picker,
   ).toBeVisible();
   await expect(page.locator('.collection-row')).toHaveCount(0);
   await page
-    .getByRole('button', { name: vi['admin.create'], exact: true })
+    .getByRole('button', { name: vi['orders.create'], exact: true })
     .click();
   await expect(
     page.getByRole('heading', {
@@ -237,7 +237,7 @@ test('K01-S06 AC1, AC3, AC9, AC10, AC11: owner creates an order with the picker,
   });
 
   await page
-    .getByRole('button', { name: vi['admin.save'], exact: true })
+    .getByRole('button', { name: vi['orders.create'], exact: true })
     .click();
   await expect(page).toHaveURL(
     new RegExp(`/collections/orders\\.sales_order/[0-9a-f-]+$`),
@@ -367,7 +367,7 @@ test('K01-S06 AC8: undoing a new order removes it from the list', async ({
   await submitPicker(dialog, 1).click();
   await expect(dialog).toBeHidden();
   await page
-    .getByRole('button', { name: vi['admin.save'], exact: true })
+    .getByRole('button', { name: vi['orders.create'], exact: true })
     .click();
   const toast = page.locator('.record-toast');
   await expect(toast).toContainText(
@@ -419,7 +419,7 @@ test('K01-S06 AC12: staff create an order and never see cost', async ({
     await expect(staff.getByText(vi['catalog.field.cost'])).toHaveCount(0);
     await expect(staff.getByText('80.000\u00a0₫')).toHaveCount(0);
     await staff
-      .getByRole('button', { name: vi['admin.create'], exact: true })
+      .getByRole('button', { name: vi['orders.create'], exact: true })
       .click();
     const dialog = await openPicker(staff);
     await expect(pickRow(dialog, firstName)).toBeVisible();
@@ -435,7 +435,7 @@ test('K01-S06 AC12: staff create an order and never see cost', async ({
     await expect(staff.getByText(vi['catalog.field.cost'])).toHaveCount(0);
     await expect(staff.getByText('80.000\u00a0₫')).toHaveCount(0);
     await staff
-      .getByRole('button', { name: vi['admin.save'], exact: true })
+      .getByRole('button', { name: vi['orders.create'], exact: true })
       .click();
     await expect(staff.locator('.record-toast')).toContainText(
       fill(vi['orders.done.created'], { code: 'DH000001' }),
