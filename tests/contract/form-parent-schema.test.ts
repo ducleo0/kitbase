@@ -170,6 +170,31 @@ describe('parent create form validator (module-manifest.md §3.10)', () => {
     expect(validate(variant(edit))).toThrow(expected);
   });
 
+  it('rejects a parent text column even when it declares enumValues', () => {
+    const table = ticketModule.tables.ticket;
+    const manifest = variant(
+      (views) => {
+        formAt(views, PAY).availableWhen = { field: 'carrier', in: ['sent'] };
+      },
+      ticketModule,
+      {
+        tables: {
+          ...ticketModule.tables,
+          ticket: {
+            ...table,
+            columns: {
+              ...table.columns,
+              carrier: { kind: 'text', enumValues: ['sent'] },
+            },
+          },
+        },
+      },
+    );
+    expect(validate(manifest)).toThrow(
+      problem(`${PAY_FORM}.availableWhen.in`, 'unknown enum value sent'),
+    );
+  });
+
   it('rejects availableWhen whose parent table is in another module', () => {
     const manifest: ModuleManifest = {
       ...markModule,

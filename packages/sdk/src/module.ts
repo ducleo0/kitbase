@@ -929,7 +929,7 @@ export function validateModuleManifest(
           // A parent's column must be an enum (§3.10); own columns as before.
           if (column.kind === 'enum' || parentEntity !== undefined)
             for (const value of when.in)
-              if (!column.enumValues?.includes(value))
+              if (column.kind !== 'enum' || !column.enumValues?.includes(value))
                 fail(`${path}.in`, `unknown enum value ${value}`);
           // The detail page decides with the record it already read.
           if (

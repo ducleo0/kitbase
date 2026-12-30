@@ -299,6 +299,26 @@ describe('form opened from the parent record (AC3)', () => {
   });
 });
 
+describe('parent command guards the parent state (K01-P7 AC2)', () => {
+  it('rejects a payment on a voided ticket called directly', async () => {
+    const w = await workspace();
+    const id = await ticket(w);
+    await apply(w, 'ticket_sample.void_ticket', {
+      ticketId: id,
+      reason: 'fixture',
+    });
+    expect(
+      await apply(w, 'ticket_sample.add_payment', {
+        ticketId: id,
+        amount: 1_000,
+      }),
+    ).toMatchObject({
+      status: 'rejected',
+      code: 'ticket_sample.error.state_changed',
+    });
+  });
+});
+
 describe('workspace isolation (RLS)', () => {
   it('workspace B cannot act on, add to or read the tickets of A', async () => {
     const a = await workspace();
