@@ -2459,6 +2459,41 @@ usage() {
   sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
+# Losing the SSH session hangs up the terminal: SIGHUP, then every write to it
+# fails, which would stop an upgrade half way with the services down. The
+# commands that stop Kitbase therefore run in a session of their own
+# (setsid, Linux): they never get the hang-up, finish or go back by themselves
+# as usual. This shell stays in front, ignores the hang-up and passes Ctrl+C on.
+run_detached() {
+  local pid rc=0
+  trap '' HUP
+  KITBASE_DETACHED=1 setsid "$BASH" "${BASH_SOURCE[0]}" "$@" <&0 &
+  pid=$!
+  # A background job ignores SIGINT, so Ctrl+C is passed on as SIGTERM to the
+  # whole session; the commands trap INT and TERM alike.
+  trap 'kill -TERM -- "-$pid" 2>/dev/null || true' INT TERM
+  while kill -0 "$pid" 2>/dev/null; do
+    wait "$pid" || true
+  done
+  wait "$pid" || rc=$?
+  exit "$rc"
+}
+
+# The detached side of run_detached. Output goes through a relay that keeps
+# reading after the terminal is gone, so no later write fails.
+run_relayed() {
+  trap : TERM
+  set +e
+  (
+    set -e
+    main "$@"
+  ) 2>&1 | {
+    trap '' HUP INT TERM
+    cat 2>/dev/null || cat >/dev/null
+  }
+  exit "${PIPESTATUS[0]}"
+}
+
 main() {
   local command="${1:-}"
   [[ $# -gt 0 ]] && shift
@@ -2485,4 +2520,17 @@ main() {
   esac
 }
 
-main "$@"
+case "${KITBASE_DETACHED:-}:${1:-}" in
+  1:upgrade | 1:rollback | 1:restore)
+    # Unset so that a ./kitbase started by these commands runs as usual.
+    unset KITBASE_DETACHED
+    run_relayed "$@"
+    ;;
+  :upgrade | :rollback | :restore)
+    if [[ -t 0 ]] && command -v setsid >/dev/null 2>&1; then
+      run_detached "$@"
+    fi
+    main "$@"
+    ;;
+  *) main "$@" ;;
+esac
