@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P7 · form có bản ghi cha và form tạo
+
+- `platform.get_workspace_schema`: form `create` có `parent` phát `availableWhen`, `placement` như khai; form `create` có `quote` mà output khai `defaults` cấp đầu có thêm `quoteOnOpen: true` (§6.9 D). Module không khai khoá mới giữ nguyên metadata.
+- `contract-check` (ADR-026 §6.6): thêm, đổi, bỏ `availableWhen` và `placement` của form `create` có `parent` là minor (§6.9); form `action` giữ nguyên (đổi hoặc bỏ `availableWhen` là major).
+
 ## C16-S09 · đổi thứ tự trường tự thêm
 
 - Lệnh công khai `platform.reorder_custom_fields` (manifest `platform` 1.6.0, ADR-021 §6 "Đổi thứ tự trường", làm rõ 29/12/2026, #273): input `{ entity, expectedFieldIds, fieldIds }`, mỗi mảng 2–30 UUID của **toàn bộ** trường active người gọi đang thấy và thứ tự muốn có; output `{ entity }`; `risk: 'write'`, `sources: ['admin', 'agent']`, `agent: 'propose'`, quyền `platform.manage_custom_fields`, kiểm lại Chủ. `fieldIds` có phần tử trùng hoặc khác tập `expectedFieldIds` → `command.invalid_input`, `fieldCodes.fieldIds = 'platform.custom_field.invalid_order'`; giống hệt → `platform.custom_field.nothing_to_update`; danh sách hiện tại khác `expectedFieldIds` (cả tập lẫn thứ tự, gồm `id` không tồn tại hoặc của workspace khác) → `platform.custom_field.order_changed`, `paths: ['expectedFieldIds']`; `entity` không khai `custom` hoặc module tắt → `entity_unavailable`; không phải Chủ → `workspace.forbidden`. Khoá: dòng active của `entity` theo `id` (FOR UPDATE), `assertEntity`, `lockEntity`, rồi **đọc lại** danh sách active (`ORDER BY position, key`), bỏ `kind` bản này chưa biết (không tính, không sửa). Ghi vị trí bằng hoán đổi chỗ: `q0 = p0`, `qi = max(pi, q(i-1)+1)`, `fieldIds[i]` nhận `qi`; chỉ dòng có `position` thật sự đổi mới lưu snapshot, đặt `position`, `revision + 1`, `updated_at` và phát `platform.custom_field_updated` v1. Một lần gọi là một lần chạy, một dòng nhật ký; `audit.input`/`audit.output` là `['entity']`.

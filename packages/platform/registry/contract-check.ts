@@ -509,11 +509,15 @@ function formBreaks(
   if (!same(target(before), target(after))) return true;
   // ADR-026 §6.6: adding `quote` or `availableWhen` is minor; changing or
   // removing one that was there breaks. §6.8 D: on an edit form
-  // `availableWhen` only tidies the page, so any change is minor.
+  // `availableWhen` only tidies the page, so any change is minor; §6.9 A:
+  // the same holds for a create form opened from a parent record.
+  const stateGated =
+    before.mode === 'edit' ||
+    (before.mode === 'create' && before.parent !== undefined);
   for (const key of ['quote', 'availableWhen'])
     if (
       before[key] !== undefined &&
-      !(key === 'availableWhen' && before.mode === 'edit') &&
+      !(key === 'availableWhen' && stateGated) &&
       !same(before[key], after[key])
     )
       return true;

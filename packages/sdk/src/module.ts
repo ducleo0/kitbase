@@ -204,15 +204,16 @@ const view = z.strictObject({
       // ADR-026 §6.8 C (K01-P6), every mode: toast after the command ran,
       // placeholders only {code}/{name}.
       doneKey: text.optional(),
-      // ADR-026 §6.3, §6.8 D: action or edit form; hides the button (or the
-      // edit way in) outside these states.
+      // ADR-026 §6.3, §6.8 D, §6.9 A: action, edit or parent create form;
+      // hides the button (or the edit way in) outside these states.
       availableWhen: z
         .strictObject({ field: id, in: z.array(text).min(1) })
         .optional(),
       bindings: z.record(inputName, id),
       idInput: inputName.optional(),
       idOutput: inputName,
-      // ADR-026 §6.7, §6.8 D: action or edit form never primary, kept in "…".
+      // ADR-026 §6.7, §6.8 D, §6.9 A: action, edit or parent create form
+      // never primary, kept in "…".
       placement: z.literal('menu').optional(),
       // ADR-026 §6.1: child lines edited in the same form. Without `entity`
       // they are value lines (§6.7): no child table, first data from `query`.
@@ -877,6 +878,14 @@ export function validateModuleManifest(
           v.form.labelKey === undefined
         )
           fail(`${adminFormPath(v)}.labelKey`, 'requires labelKey');
+        // ADR-026 §6.9 C: a named create form on a list always has a button.
+        if (
+          v.form.mode === 'create' &&
+          v.form.parent === undefined &&
+          v.form.key !== undefined &&
+          v.form.labelKey === undefined
+        )
+          fail(`${adminFormPath(v)}.labelKey`, 'required');
         const parent = v.form.parent;
         if (parent) {
           // ADR-026 §6.3: the parent is a table of this module or of a direct
@@ -899,10 +908,26 @@ export function validateModuleManifest(
         const when = v.form.availableWhen;
         if (when) {
           const path = `${adminFormPath(v)}.availableWhen`;
+          // ADR-026 §6.9 A: a create form with a parent is gated by the
+          // parent's enum column, in this module only.
+          const parentEntity =
+            v.form.mode === 'create' ? v.form.parent?.entity : undefined;
+          if (
+            parentEntity !== undefined &&
+            !parentEntity.startsWith(`${manifest.id}.`)
+          )
+            fail(path, 'parent must be in this module');
+          const sourceEntity = parentEntity ?? v.entity;
+          const sourceColumns =
+            parentEntity === undefined
+              ? displayedTable?.columns
+              : manifest.tables[parentEntity.slice(manifest.id.length + 1)]
+                  ?.columns;
           const column =
-            displayedTable?.columns[when.field] ??
+            sourceColumns?.[when.field] ??
             fail(`${path}.field`, `unknown column ${when.field}`);
-          if (column.kind === 'enum')
+          // A parent's column must be an enum (§3.10); own columns as before.
+          if (column.kind === 'enum' || parentEntity !== undefined)
             for (const value of when.in)
               if (!column.enumValues?.includes(value))
                 fail(`${path}.in`, `unknown enum value ${value}`);
@@ -911,7 +936,7 @@ export function validateModuleManifest(
             !(manifest.admin?.views ?? []).some(
               (detail) =>
                 detail.kind === 'detail' &&
-                detail.entity === v.entity &&
+                detail.entity === sourceEntity &&
                 queries
                   .get(detail.query ?? '')
                   ?.collection?.fields.includes(when.field),

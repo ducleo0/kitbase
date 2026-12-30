@@ -91,8 +91,8 @@ export const workspaceSchemaOutput = z.object({
               titleKey: z.string().optional(),
               bodyKey: z.string().optional(),
               tone: z.literal('danger').optional(),
-              // ADR-026 §6.7, §6.8 D: action or edit form never primary,
-              // kept in "…".
+              // ADR-026 §6.7, §6.8 D, §6.9 A: action, edit or parent create
+              // form never primary, kept in "…".
               placement: z.literal('menu').optional(),
               // ADR-026 §6.8 C (K01-P6): toast after the command ran,
               // {code}/{name} from the source or saved record.
@@ -108,11 +108,15 @@ export const workspaceSchemaOutput = z.object({
               parent: z
                 .object({ input: z.string(), entity: z.string() })
                 .optional(),
-              // ADR-026 §6.3, §6.8 D: action or edit form; states that show
-              // the button (edit: the way in and editable grid cells).
+              // ADR-026 §6.3, §6.8 D, §6.9 A: action, edit or parent create
+              // form; states that show the button (edit: the way in and
+              // editable grid cells; parent: states of the parent record).
               availableWhen: z
                 .object({ field: z.string(), in: z.array(z.string()) })
                 .optional(),
+              // ADR-026 §6.9 D: create form whose quote output declares
+              // header `defaults`; the admin calls quote as soon as it opens.
+              quoteOnOpen: z.literal(true).optional(),
               // ADR-026 §6.3: enabled board edges that open this action form;
               // the record's state picks the edge whose inputs the admin fills.
               transitions: z

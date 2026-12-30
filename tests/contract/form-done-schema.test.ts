@@ -241,7 +241,7 @@ describe('edit form by state (ca 9, §6.8 D)', () => {
       },
       problem(
         `${CART}.create.availableWhen`,
-        'requires an action or edit form',
+        'requires an action, edit or parent form',
       ),
     ],
     [
@@ -249,7 +249,10 @@ describe('edit form by state (ca 9, §6.8 D)', () => {
       (views) => {
         formAt(views, CREATE).placement = 'menu';
       },
-      problem(`${CART}.create.placement`, 'requires action or edit form'),
+      problem(
+        `${CART}.create.placement`,
+        'requires action, edit or parent form',
+      ),
     ],
     [
       'placement with a danger tone',

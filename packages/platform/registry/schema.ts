@@ -13,6 +13,7 @@ import {
   adminValueLineFields,
   adminQuoteColumns,
   adminQuoteInputs,
+  jsonObjectShape,
   type AdminFormField,
   type PickColumnKind,
   type PickStatusTone,
@@ -487,6 +488,20 @@ export function workspaceSchema(
                 view,
                 configs.get(module.id),
               );
+              // ADR-026 §6.9 D: a create form whose quote suggests header
+              // defaults calls quote as soon as it opens.
+              const quote = view.form.quote
+                ? module.queries.find(
+                    (candidate) => candidate.name === view.form?.quote,
+                  )
+                : undefined;
+              const quoteOnOpen =
+                view.form.mode === 'create' &&
+                quote !== undefined &&
+                Object.hasOwn(
+                  jsonObjectShape(quote.output, 'output').properties,
+                  'defaults',
+                );
               return {
                 form: {
                   ...(view.form.key ? { key: view.form.key } : {}),
@@ -533,6 +548,7 @@ export function workspaceSchema(
                         },
                       }
                     : {}),
+                  ...(quoteOnOpen ? { quoteOnOpen: true as const } : {}),
                   ...(transitions ? { transitions } : {}),
                   ...documentFormMetadata(module, view, command, allowed),
                 },
