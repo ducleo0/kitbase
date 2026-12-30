@@ -1,0 +1,168 @@
+{
+  "version": "0.4.0",
+  "migrations": [
+    {
+      "source": "contacts",
+      "file": "1001_contacts.sql",
+      "sha256": "61b6725f41cfc16cd78970d960bff24192b61704a0634c7f1787862115c9080f"
+    },
+    {
+      "source": "contacts",
+      "file": "1002_contact_search.sql",
+      "sha256": "a5be3dedbf7018566927ac4d78e2ff9e5512806ded099159edced513095653d1"
+    },
+    {
+      "source": "tasks",
+      "file": "1001_tasks.sql",
+      "sha256": "0d0826b9a40a3208dfafe427a030a0e7550d4497a0c25f5892ece75b319b2632"
+    },
+    {
+      "source": "tasks",
+      "file": "1002_assignees.sql",
+      "sha256": "56619f99c66f5f92733276732410611ad5e650e0a698a9f4c9db165d885e7cd7"
+    },
+    {
+      "source": "tasks",
+      "file": "1003_contacts.sql",
+      "sha256": "fe147cd13c995827cc367cdeaa387e50f15bf8f1aa37a04db1e694047979e817"
+    },
+    {
+      "source": "tasks",
+      "file": "1004_task_queue.sql",
+      "sha256": "56606fd3c9d6fab71c6d90056fc21a8e3f6e8bb70549b218c9f5cf9811e733ff"
+    },
+    {
+      "source": "core",
+      "file": "0001_tenancy.sql",
+      "sha256": "df485563cb08938da6af694c1f742068ae68998d981a51dea0a1a39eb0fd8ee5"
+    },
+    {
+      "source": "core",
+      "file": "0002_auth.sql",
+      "sha256": "c003b75172bc6548c9cb382df44e3f1c1b2a671a7ab6baa7ea89bf634108118f"
+    },
+    {
+      "source": "core",
+      "file": "0003_signup_allowlist.sql",
+      "sha256": "1766835e6b50649d7cf26d7cad2977659857425af11f79c8fb3716663c410a6e"
+    },
+    {
+      "source": "core",
+      "file": "0004_direct_commands.sql",
+      "sha256": "de06522eb1b6105d1d3d909abbec483a55a920a498a14bcba9a3f6e9cd016777"
+    },
+    {
+      "source": "core",
+      "file": "0005_command_audit.sql",
+      "sha256": "05201aea5e25e05c0913c9149aa3a8c03d46eb4857bff19da6ea8b1fa4e3c309"
+    },
+    {
+      "source": "core",
+      "file": "0006_workspaces.sql",
+      "sha256": "c8dacc6525a1312002111ade40ac3d07cc4dd130e1864eb97296e79edfc18fbd"
+    },
+    {
+      "source": "core",
+      "file": "0007_invitations.sql",
+      "sha256": "0ba73df2bbf4ff47fb1d93899af30662c358ef1b63d76594389c773167b2e6fd"
+    },
+    {
+      "source": "core",
+      "file": "0008_change_sets.sql",
+      "sha256": "f2374af42103f0e148a02bc85f787ef5ab0f94962d8ad3a1ce7642cdf995b1b6"
+    },
+    {
+      "source": "core",
+      "file": "0009_command_undo.sql",
+      "sha256": "d0b4711df68e347bbef5fb7a94ed419695f38b81a08498db98318e6181dbe4b3"
+    },
+    {
+      "source": "core",
+      "file": "0010_registry.sql",
+      "sha256": "9fab750beee31e071dd36abb1e7225f3dfdc240b2dcb5d27d9efb40dba21ef4f"
+    },
+    {
+      "source": "core",
+      "file": "0011_worker_jobs.sql",
+      "sha256": "360d204a5962b01c5c2c0c01bb7a929cc83295bb7ec16a0d57ab6eda7d81dcec"
+    },
+    {
+      "source": "core",
+      "file": "0012_pgboss_schema.sql",
+      "sha256": "816819829a32c716b907102274b18d48828203293838457280ea40100b9f5f8a"
+    },
+    {
+      "source": "core",
+      "file": "0013_worker_queues.sql",
+      "sha256": "9064e349cb83cdebc0f5cc5a2ea72110525c3a676eff8e9dbb0eb1e997ebd607"
+    },
+    {
+      "source": "core",
+      "file": "0014_outbox_dispatch.sql",
+      "sha256": "759d502ca963ce80b865b4667009925b09569164fb02bf4206cc8504fe2f6b6f"
+    },
+    {
+      "source": "core",
+      "file": "0015_processed_event.sql",
+      "sha256": "f4b85adff590001e366b43d5ebc438490d31fbd09b4f74b87b4796c38b25112b"
+    },
+    {
+      "source": "core",
+      "file": "0016_consumer_cursor.sql",
+      "sha256": "051297d286423d61b08dbf65ee9868015366028ad0dbd88c3bba1b8c1aac077a"
+    },
+    {
+      "source": "core",
+      "file": "0017_pgboss_12_38.sql",
+      "sha256": "5a06db99900f5103ef41540f631cc542c685cd034923e4033507c6c6ccff773a"
+    },
+    {
+      "source": "core",
+      "file": "0018_scheduled_maintenance.sql",
+      "sha256": "69713a087a4dcbeb080b7d920a357e1783e7b3401221b997600c5edb3f2b78f4"
+    },
+    {
+      "source": "core",
+      "file": "0019_invitation_delivery.sql",
+      "sha256": "e05385fa49f7fc87607b46b5d7c6b0d2436f4d1ceb981090170ab1688c8925ae"
+    },
+    {
+      "source": "core",
+      "file": "0020_referencing_entities.sql",
+      "sha256": "51f94df168fbc52d2fc5432df9ae7d17706a1300bf91667be6254825ca1c3359"
+    },
+    {
+      "source": "core",
+      "file": "0021_collection_search.sql",
+      "sha256": "0ca9ea7655a443523d74b02553b1fe4a248026e9eacfc70d4c0cd56e6985792b"
+    }
+  ],
+  "modules": [
+    {
+      "id": "commands",
+      "version": "1.0.0"
+    },
+    {
+      "id": "contacts",
+      "version": "1.3.0"
+    },
+    {
+      "id": "identity",
+      "version": "1.2.0"
+    },
+    {
+      "id": "platform",
+      "version": "1.3.0"
+    },
+    {
+      "id": "tasks",
+      "version": "4.1.0"
+    }
+  ],
+  "kits": [
+    {
+      "id": "starter",
+      "version": "1.0.0"
+    }
+  ]
+}

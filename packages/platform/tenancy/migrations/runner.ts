@@ -48,8 +48,13 @@ export interface MigrationOptions {
   }[];
 }
 
-// Add each approved package migration directory here; names must sort globally.
+// Add each approved package migration directory here. Core migrations are
+// 0001–0999 and module migrations 1001–9999; applied migrations are compared as
+// a set, not by position (ADR-023 §3.8, §3.9).
 const migrationDirectories = [new URL('./sql/', import.meta.url)];
+
+// Code-unit order, matching Kysely's default `.sort()`.
+const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const coreTransactionBans = [
   'create index concurrently',
@@ -107,8 +112,8 @@ async function migrationSources(
       entries.push({ name, file, directory, manifest });
     }
   }
-  // Global order, like Kysely's Migrator.
-  return entries.sort((a, b) => a.name.localeCompare(b.name));
+  // Alphabetical order by code unit, like Kysely's Migrator.
+  return entries.sort((a, b) => byName(a.name, b.name));
 }
 
 /** Migration names in the order Kysely applies them (used by `plan`/`list`). */
@@ -281,6 +286,10 @@ export async function migrateDatabase(
     const migrator = new Migrator({
       db: owner,
       migrationTableSchema: 'platform',
+      // Core (0xxx) sorts before already-applied module (1xxx) migrations;
+      // applied migrations are compared as a set. Never turn it off again
+      // (ADR-023 §3.8).
+      allowUnorderedMigrations: true,
       provider: { getMigrations: () => collectMigrations(options) },
     });
     const { error, results } = await migrator.migrateToLatest();
@@ -346,6 +355,9 @@ export type Plan =
  * migration login (never kitbase_owner), does not bootstrap and writes
  * nothing, not even the Kysely migration table, inside a read-only transaction.
  * Reports counts and migration names only, never a workspace or data.
+ * Applied migrations are compared as a set (ADR-023 §3.8): any applied name
+ * missing from this build is `upgrade.data_newer`; otherwise the pending set
+ * is every build migration not yet applied.
  */
 export async function planDatabase(options: MigrationOptions): Promise<Plan> {
   const names = await migrationNames(options);
@@ -365,14 +377,12 @@ export async function planDatabase(options: MigrationOptions): Promise<Plan> {
             }>`select name from platform.kysely_migration`.execute(tx)
           ).rows
             .map((row) => row.name)
-            // Same order as migrationNames (Kysely's localeCompare), not the
-            // database collation.
-            .sort((a, b) => a.localeCompare(b))
+            // Same code-unit order as migrationNames, not the database
+            // collation.
+            .sort(byName)
         : [];
-      if (
-        applied.length > names.length ||
-        applied.some((name, index) => name !== names[index])
-      )
+      const known = new Set(names);
+      if (applied.some((name) => !known.has(name)))
         return { ok: false, code: 'upgrade.data_newer' };
       if (options.deployment) {
         const unsupported = await unsupportedInstalledModules(
@@ -387,7 +397,8 @@ export async function planDatabase(options: MigrationOptions): Promise<Plan> {
             module: first.moduleId,
           };
       }
-      const pendingNames = names.slice(applied.length);
+      const appliedSet = new Set(applied);
+      const pendingNames = names.filter((name) => !appliedSet.has(name));
       return {
         ok: true,
         applied: applied.length,

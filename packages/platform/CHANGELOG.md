@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## #347 · Thứ tự migration khi nâng cấp
+
+- `migrate`: bật `allowUnorderedMigrations` cho Kysely (ADR-023 §3.8) để migration lõi `0xxx` mới chạy được trước migration module `1xxx` đã chạy; Kysely vẫn từ chối khi database có migration mà bản code không có.
+- `migrate plan`: so migration đã chạy theo tập tên thay vì vị trí; có tên lạ (kể cả khi còn thiếu migration khác) → `upgrade.data_newer`; phần đang chờ là tên của bản code chưa chạy, sắp theo mã ký tự.
+- Không có migration mới.
+
 ## K01-S04 · metadata trường mở rộng
 
 - `platform.get_workspace_schema`: `modules[].extends` (ADR-009 §6, ADR-005 C3, tuỳ chọn, minor): theo entity đích, mỗi phần mở rộng có `namespace`, `table`, `fields: [{ field, kind, labelKey?, enumValues? }]` của bảng mở rộng. Lọc theo `permission` của extension: actor thiếu quyền đọc của module mở rộng thì không có khối đó; vào `schemaHash`. Module không khai `extends` không có khoá này.
