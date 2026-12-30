@@ -34,6 +34,7 @@ describe('C05-S12 module icons', () => {
       'monitor-smartphone',
       'file-pen-line',
       'shopping-bag',
+      'receipt',
       'warehouse',
     ]);
   });

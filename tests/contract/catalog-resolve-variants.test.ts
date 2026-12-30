@@ -298,6 +298,7 @@ describe('K01-S04 catalog.resolve_variants (ADR-026 §2.6)', () => {
       trackStock: true,
       allowBackorder: false,
       displayName: 'Áo thun basic',
+      price: 150_000,
       sku: 'AT-01',
       barcode: '8934567890123',
     });
@@ -317,6 +318,7 @@ describe('K01-S04 catalog.resolve_variants (ADR-026 §2.6)', () => {
         status: 'active',
         trackStock: true,
         allowBackorder: false,
+        price: 50_000,
         sku: null,
         barcode: null,
       });
@@ -419,13 +421,14 @@ describe('K01-S04 catalog.resolve_variants (ADR-026 §2.6)', () => {
     expect(fromB.map((item) => item.id)).toEqual([foreign.output.variantId]);
   });
 
-  it('does not carry price or cost keys', async () => {
+  it('returns the sale price and never the cost', async () => {
     const id = await workspace();
     const product = await createProduct(id, SHIRT);
     const item = must(
       (await resolved(id, [product.output.variantId]))[0],
       'resolved variant',
     );
+    expect(item.price).toBe(150_000);
     expect(Object.keys(item).sort()).toEqual(
       [
         'id',
@@ -434,11 +437,13 @@ describe('K01-S04 catalog.resolve_variants (ADR-026 §2.6)', () => {
         'trackStock',
         'allowBackorder',
         'displayName',
+        'price',
         'sku',
         'barcode',
       ].sort(),
     );
-    expect(JSON.stringify(item)).not.toMatch(/150000|80000|price|cost/);
+    expect(item).not.toHaveProperty('cost');
+    expect(JSON.stringify(item)).not.toMatch(/80000|cost/);
   });
 
   it('rejects empty, oversized and duplicate id lists', async () => {

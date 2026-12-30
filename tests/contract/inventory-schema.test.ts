@@ -173,7 +173,7 @@ describe('inventory manifest', () => {
     ).toEqual(inventoryManifest);
     const registry = createProductRegistry();
     expect(registry.get('inventory', '1.0.0')).toEqual(inventoryManifest);
-    expect(registry.get('catalog')?.version).toBe('1.2.0');
+    expect(registry.get('catalog')?.version).toBe('1.3.0');
     expect(inventoryManifest.dependsOn).toEqual({ catalog: '^1.2.0' });
     expect(inventoryManifest.permissions.map((p) => p.key)).toEqual([
       inventoryPermissions.view,

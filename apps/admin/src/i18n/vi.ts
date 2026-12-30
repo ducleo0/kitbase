@@ -731,6 +731,7 @@ export const vi = {
   "orders.channel.other": "Khác",
   "orders.field.customer": "Khách",
   "orders.walk_in": "Khách lẻ",
+  "orders.buyer.walk_in": "Khách lẻ",
   "orders.pick_customer": "Chọn khách",
   "orders.search_customer": "Tìm theo tên hoặc số điện thoại",
   "orders.field.recipient": "Người nhận",

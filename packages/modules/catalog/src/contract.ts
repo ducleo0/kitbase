@@ -49,6 +49,7 @@ export const catalogQueryNames = {
   getProductOptions: 'catalog.get_product_options',
   quoteProductOptions: 'catalog.quote_product_options',
   resolveVariants: 'catalog.resolve_variants',
+  pickVariants: 'catalog.pick_variants',
 } as const;
 
 export const catalogEventNames = {
@@ -386,8 +387,8 @@ export type QuoteProductOptionsOutput = z.output<
 >;
 
 /**
- * ADR-026 §2.6: identifiers and sale flags of variants, plus their copied
- * text for inventory. Not a list query: no price, no cost.
+ * ADR-026 §2.6: identifiers, sale flags and sale price of variants, plus their
+ * copied text for inventory. Not a list query: never carries cost.
  */
 export const resolveVariantsInput = z.strictObject({
   ids: z
@@ -408,12 +409,40 @@ export const resolveVariantsOutput = z.strictObject({
       trackStock: z.boolean(),
       allowBackorder: z.boolean(),
       displayName: z.string(),
+      // Sale price in đồng; never cost. Optional in the schema so adding it is
+      // a minor contract change (ADR-016 §5); the handler always returns it.
+      price: z.number().int().optional(),
       sku: z.string().nullable(),
       barcode: z.string().nullable(),
     }),
   ),
 });
 export type ResolveVariantsOutput = z.output<typeof resolveVariantsOutput>;
+
+/**
+ * K01-S06: sellable variants for the order line picker. Filters by product
+ * name, SKU or barcode on the folded search text; keyset order by display name
+ * then id.
+ */
+export const pickVariantsInput = z.strictObject({
+  q: z.string().max(100).optional(),
+  cursor: z.string().max(500).nullable().optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+});
+export type PickVariantsInput = z.output<typeof pickVariantsInput>;
+export const pickVariantsOutput = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      displayName: z.string(),
+      sku: z.string().nullable(),
+      price: z.number().int(),
+      trackStock: z.boolean(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
+export type PickVariantsOutput = z.output<typeof pickVariantsOutput>;
 
 export const restoreProductOptionsInput = z.strictObject({
   productId: z.uuid(),

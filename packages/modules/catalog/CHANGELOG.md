@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng module Sản phẩm
 
+## 1.3.0 · K01-S06
+
+- `catalog.resolve_variants` trả thêm `price` (giá bán của biến thể, số nguyên đồng) cho mỗi item; không bao giờ trả `cost`.
+- Truy vấn công khai `catalog.pick_variants` (quyền `catalog.view_products`): input `{ q?, cursor?, limit? }` (`q` tối đa 100 ký tự, `limit` 1–50 mặc định 25), output `{ items: [{ id, displayName, sku, price, trackStock }], nextCursor }`. Chỉ biến thể đang bán của sản phẩm đang bán, lọc theo workspace hiện tại; `displayName` là `coalesce(v.name, p.name)`. Tìm `q` không dấu theo mọi từ (AND) trên `search_text` (biến thể cũ chưa có tên dùng `search_text` của sản phẩm), từ 1 ký tự khớp đầu từ khi có từ từ 2 ký tự trở lên, câu không có từ nào từ 2 ký tự thì bỏ lọc. Sắp theo tên hiển thị với collation `vi-x-icu` rồi `id`; phân trang keyset, con trỏ base64url của `[displayName, id]`, con trỏ hỏng bị từ chối `query.invalid_input`.
+
 ## 1.2.0 · K01-S04
 
 - Truy vấn công khai `catalog.resolve_variants` (ADR-026 §2.6, quyền `catalog.view_products`): input `{ ids }` (1–100, không trùng), output `{ items: [{ id, productId, status, trackStock, allowBackorder, displayName, sku, barcode }] }` để Kho chép biến thể. `status` là `active` khi cả sản phẩm và biến thể đang bán, còn lại `stopped`; không trả giá, giá vốn. Id không có, khác workspace hoặc đã xoá không có trong `items`.

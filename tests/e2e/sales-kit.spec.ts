@@ -81,6 +81,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   for (const key of [
     'catalog.module.summary',
     'inventory.module.summary',
+    'orders.module.summary',
     'contacts.module.summary',
     'tasks.module.summary',
   ])
@@ -120,6 +121,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   for (const key of [
     'catalog.module.label',
     'inventory.module.label',
+    'orders.module.label',
     'contacts.module.label',
     'tasks.module.label',
   ]) {
@@ -142,6 +144,8 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
         'permissions.contacts.view',
         'permissions.contacts.edit',
         'permissions.inventory.view',
+        'permissions.orders.view',
+        'permissions.orders.edit',
         'permissions.tasks.view',
         'permissions.tasks.edit',
       ]
@@ -173,7 +177,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   ).toBeVisible();
   await expect(
     page.getByText(`✓ ${vi['apps.module.enabled']}`, { exact: true }),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   // Only the installed kit remains on the screen.
   await expect(
     page.getByRole('heading', { name: vi['kits.starter.name'], exact: true }),
@@ -183,6 +187,7 @@ test('K01-S03 AC1, AC7: owner previews and installs the sales kit, then sees its
   await showNav(page);
   const nav = page.getByRole('navigation', { name: vi['commands.nav.label'] });
   for (const [key, icon] of [
+    ['orders.module.label', 'receipt'],
     ['catalog.product', 'shopping-bag'],
     ['catalog.category', 'shopping-bag'],
     ['contacts.module.label', 'contact-round'],

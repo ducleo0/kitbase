@@ -8,6 +8,13 @@ Kit chỉ có dữ liệu (C02, ADR-005, ADR-016). Mỗi story K01 sau khi merge
 
 `tests/contract/sales-kit.test.ts` đòi mọi module sản phẩm không phải lõi nằm trong kit, nên quên thêm module là test đỏ.
 
+## 1.2.0 · K01-S06
+
+- Module: thêm `orders` `^1.0.0` (Đơn hàng), đầu thanh bên (flows/K01.md: Đơn hàng, Sản phẩm, Kho, Liên hệ, Công việc).
+- `catalog` nâng phạm vi lên `^1.3.0` vì `orders` đọc giá bán và chọn biến thể đang bán qua `catalog.pick_variants`.
+- Quyền Nhân viên: thêm `orders.view`, `orders.edit` (tạo, sửa đơn).
+- Cấu hình: `orders.codePrefix: 'DH'` (mã đơn bắt đầu DH, ví dụ DH000001).
+
 ## 1.1.0 · K01-S04
 
 - Module: thêm `inventory` `^1.0.0` (Kho), sau `catalog` trên thanh bên (flows/K01.md: Sản phẩm, Kho, Liên hệ, Công việc).
