@@ -10,6 +10,7 @@ import {
   loginByUI,
   newEmail,
 } from './auth-helpers.js';
+import { salesKit } from '../../packages/kits/sales/manifest.js';
 
 const entity = 'contacts.contact';
 const listUrl = (workspaceId: string) =>
@@ -402,4 +403,30 @@ test('C16-S09 T03 AC4: Nhân viên reads fields only, without archive block or a
   } finally {
     await context.close();
   }
+});
+
+test('C16-S09 AC1: a data type without custom fields has no menu, add or page', async ({
+  page,
+}) => {
+  await loginByUI(page, newEmail());
+  const created = await page.request.post('/api/workspaces', {
+    headers: jsonHeaders,
+    data: { name: 'Tồn kho', idempotencyKey: crypto.randomUUID() },
+  });
+  const { workspaceId } = (await created.json()) as { workspaceId: string };
+  await command(page, `/api/w/${workspaceId}`, 'platform.install_kit', {
+    kitId: 'sales',
+    version: salesKit.version,
+  });
+  const stock = `/w/${workspaceId}/collections/inventory.stock_level`;
+  await page.goto(stock);
+  await expect(page.locator('.collection-page h1')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: vi['admin.page_more'], exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: vi['admin.add_field'], exact: true }),
+  ).toHaveCount(0);
+  await page.goto(`${stock}/fields`);
+  await expect(page.getByText(vi['admin.denied'])).toBeVisible();
 });
