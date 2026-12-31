@@ -241,7 +241,7 @@ describe('edit form by state (ca 9, §6.8 D)', () => {
       },
       problem(
         `${CART}.create.availableWhen`,
-        'requires an action or edit form',
+        'requires an action, edit or parent form',
       ),
     ],
     [
@@ -249,7 +249,10 @@ describe('edit form by state (ca 9, §6.8 D)', () => {
       (views) => {
         formAt(views, CREATE).placement = 'menu';
       },
-      problem(`${CART}.create.placement`, 'requires action or edit form'),
+      problem(
+        `${CART}.create.placement`,
+        'requires action, edit or parent form',
+      ),
     ],
     [
       'placement with a danger tone',
@@ -487,11 +490,13 @@ describe('modules declaring none of the new keys (ca 13)', () => {
   // ADR-016 §5) and `catalog.pick_variants`.
   // contacts 1.9.0 and tasks 4.8.0: #307 widened `customValuesInput` (minor),
   // a change of their own, not a K01-P6 key.
+  // slip_sample: K01-P7 gave the keyed create form its required labelKey
+  // (ADR-026 §6.9 C); no K01-P6 key.
   const before: Record<string, string> = {
     bill_sample:
       '94093dc6de4f354c9c8d846d523837cf7201ffac87a6b7eb7226cb1cec6142d4',
     slip_sample:
-      'da350003b72d0fbd2cb56d7335dc49d1c1e16137d9fbfe9541adbfb036b3d104',
+      '72e1ae92c5970ad019dfd7babe461954693d304a4e5a2f4e150a230819711be0',
     ticket_sample:
       '72edb3a0b29dff2b8bc3bb9aec85d1477b825f817b1d49952a22aaa3617a2697',
     ticket_mark:

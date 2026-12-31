@@ -204,8 +204,12 @@ const addPayment = defineCommand({
     ],
   },
   async handler(ctx: Context, input) {
-    if (!(await lock(ctx, input.ticketId)))
+    const current = await lock(ctx, input.ticketId);
+    if (!current)
       return ctx.reject('ticket_sample.error.missing', ['ticketId']);
+    // ADR-026 §6.9 A: the command decides, whatever the button showed.
+    if (current.state !== 'open' && current.state !== 'sent')
+      return ctx.reject('ticket_sample.error.state_changed', ['ticketId']);
     const paymentId = ctx.newId();
     await sql`insert into ticket_sample.payment(workspace_id,id,ticket_id,amount,note) values (${ctx.workspaceId},${paymentId},${input.ticketId},${input.amount},${input.note ?? null})`.execute(
       ctx.db,

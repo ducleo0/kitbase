@@ -1,5 +1,11 @@
 # SDK
 
+## K01-P7 · form có bản ghi cha và form tạo
+
+- `availableWhen` (§6.9 A) nhận trên form `create` có `parent`, xét trên bảng cha của chính module: bảng cha khác module (`parent must be in this module`), cột không phải `enum` hoặc giá trị ngoài `enumValues` (`unknown enum value <giá trị>`), thiếu view `detail` của bảng cha đọc cột đó (`requires a detail view reading the field`). Chuỗi lỗi đổi thành `requires an action, edit or parent form`; `placement` nhận trên form `create` có `parent`, chuỗi lỗi đổi thành `requires action, edit or parent form` (giữ `not with tone`).
+- Form `create` có `key`, không `parent`, thiếu `labelKey`: `<view>.labelKey: required` (§6.9 C); form `action` và form có `parent` giữ `requires labelKey`.
+- `workspaceSchemaOutput`: `form.quoteOnOpen: true` (tuỳ chọn) khi form `create` có `quote` mà output khai `defaults` cấp đầu (§6.9 D).
+
 ## K01-S05 · nhãn ô riêng của form và ô số âm
 
 - Khối `form` nhận `labels: Record<input, chữ>` (ADR-026 §6.3, #244, tuỳ chọn, minor): nhãn từng ô của form, ghi đè nhãn cột; khoá phải là ô hiện trong form (`unknown field`). `workspaceSchemaOutput`: `form.fields[].labelKey` lấy theo `form.labels` nếu có.

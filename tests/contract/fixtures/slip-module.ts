@@ -521,6 +521,7 @@ export const slipModule = defineModule({
         form: {
           mode: 'create',
           key: 'quick',
+          labelKey: 'admin.demo.items',
           bindings: { title: 'title' },
           idOutput: 'slipId',
           lines: {

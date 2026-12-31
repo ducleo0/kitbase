@@ -281,10 +281,18 @@ export function adminFormProblems(
     problems.push([`${base}.lines`, 'value lines require action form']);
   if (!fields.length && form.mode !== 'action')
     problems.push([`${base}.fields`, 'form requires fields']);
-  // ADR-026 §6.7, §6.8 D: kept in the "…" menu; danger forms already close it.
+  // ADR-026 §6.7, §6.8 D, §6.9 A: kept in the "…" menu; danger forms
+  // already close it. A create form with a parent is a state-gated button too.
   if (form.placement !== undefined) {
-    if (form.mode !== 'action' && form.mode !== 'edit')
-      problems.push([`${base}.placement`, 'requires action or edit form']);
+    if (
+      form.mode !== 'action' &&
+      form.mode !== 'edit' &&
+      form.parent === undefined
+    )
+      problems.push([
+        `${base}.placement`,
+        'requires action, edit or parent form',
+      ]);
     else if (form.tone !== undefined)
       problems.push([`${base}.placement`, 'not with tone']);
   }
@@ -362,13 +370,18 @@ export function adminFormProblems(
     else if (!hiddenId(form.parent.input))
       problems.push([`${base}.parent.input`, 'requires top-level uuid input']);
   }
-  // ADR-026 §6.8 D: an edit form hides its way in outside these states too.
+  // ADR-026 §6.8 D, §6.9 A: an edit form hides its way in outside these
+  // states too; a create form with a parent hides its button by the parent.
   if (
     form.availableWhen !== undefined &&
     form.mode !== 'action' &&
-    form.mode !== 'edit'
+    form.mode !== 'edit' &&
+    form.parent === undefined
   )
-    problems.push([`${base}.availableWhen`, 'requires an action or edit form']);
+    problems.push([
+      `${base}.availableWhen`,
+      'requires an action, edit or parent form',
+    ]);
   if (form.mode === 'create') {
     for (const required of input.required)
       if (!fields.includes(required) && !unbound(required))

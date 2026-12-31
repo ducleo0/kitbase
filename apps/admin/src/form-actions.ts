@@ -82,8 +82,8 @@ function action(
 /**
  * Forms a detail page offers, in manifest order: action forms of the entity
  * that apply to the record's state, then create forms of child records with
- * `parent` on this entity. `availableWhen` only tidies the page; the command
- * still checks the state.
+ * `parent` on this entity whose `availableWhen` (on the parent's state) holds.
+ * `availableWhen` only tidies the page; the command still checks the state.
  */
 export function detailActions(
   record: Readonly<Record<string, unknown>>,
@@ -99,7 +99,8 @@ export function detailActions(
     }),
     ...parents.flatMap((view) => {
       const input = view.form?.parent?.input;
-      return input ? [{ view, fixed: { [input]: id } }] : [];
+      if (!input || !availableFor(view.form, record)) return [];
+      return [{ view, fixed: { [input]: id } }];
     }),
   ];
 }

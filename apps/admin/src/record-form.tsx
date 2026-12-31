@@ -116,6 +116,22 @@ export const toWire = (field: Field, value: string): unknown => {
   if (field.kind === 'bool') return value === 'true';
   return value;
 };
+/**
+ * K01-P7 (§6.9 D): whether the quote effect sends a request on this run.
+ * `first` is the opening run of a create form with no value lines; it is
+ * skipped unless `quoteOnOpen` prices the form as it opens. A signature the
+ * quote's own defaults just produced (`quiet`) is not a new change.
+ */
+export function quoteDue(state: {
+  first: boolean;
+  quoteOnOpen: boolean;
+  quiet: string | undefined;
+  signature: string;
+}): boolean {
+  if (state.quiet !== undefined && state.quiet === state.signature)
+    return false;
+  return state.first ? state.quoteOnOpen : true;
+}
 /** `1.250.000` and `1250000` are the same number: not an edit. */
 const sameValue = (field: Field, a: string, b: string) => {
   if (!numeric(field)) return a === b;
@@ -340,6 +356,8 @@ export function RecordForm({
   // ADR-026 §6.1, §6.2: document lines and the live quote.
   const linesMeta = form?.lines;
   const quoteMeta = form?.quote;
+  // ADR-026 §6.9 D: a create form that prices itself as it opens.
+  const quoteOnOpen = !editing && form?.quoteOnOpen === true;
   const uidCounter = useRef(0);
   const nextUid = () => {
     uidCounter.current += 1;
@@ -367,6 +385,13 @@ export function RecordForm({
   const [quoteBusy, setQuoteBusy] = useState(false);
   const scheduler = useRef<QuoteScheduler<QuoteRequest, QuoteData>>(undefined);
   const quoteStarted = useRef(false);
+  // K01-P7 (§6.9 D): the request sent as the form opened and the signature
+  // its own defaults leave behind, so that reply starts no second round.
+  const openRequest = useRef<QuoteRequest>(undefined);
+  const quietSignature = useRef<string>(undefined);
+  // Values as last rendered, so an open quote can sign what its defaults leave.
+  const quoteState = useRef({ values, lines, valueLines });
+  quoteState.current = { values, lines, valueLines };
   const focusAfter = useRef<string>(undefined);
   /** Lines as last rendered, so a quote reply can tell which inputs it fills. */
   const shownLines = useRef<LineState[]>([]);
@@ -421,6 +446,8 @@ export function RecordForm({
       );
     }
     setQuoteValues(data.values);
+    const before = quoteState.current;
+    let nextValues = before.values;
     if (view.formMode === 'create') {
       // Shown header inputs only: not the parent id, fixed inputs or lines;
       // a ref or member input would need a title the quote does not give.
@@ -433,17 +460,16 @@ export function RecordForm({
       const shown = fields.filter(
         (field) => !hidden.has(field.input) && !picked(field),
       );
-      setValues((current) => {
-        const state = header.current ?? { auto: [], edited: [] };
-        const next = headerDefaults(
-          { values: current, auto: state.auto, edited: state.edited },
-          data.defaults,
-          shown,
-          toInput,
-        );
-        header.current = { auto: next.auto, edited: state.edited };
-        return next.values;
-      });
+      const state = header.current ?? { auto: [], edited: [] };
+      const next = headerDefaults(
+        { values: before.values, auto: state.auto, edited: state.edited },
+        data.defaults,
+        shown,
+        toInput,
+      );
+      header.current = { auto: next.auto, edited: state.edited };
+      nextValues = next.values;
+      setValues(nextValues);
     }
     setLineQuotes(
       Object.fromEntries(
@@ -507,6 +533,30 @@ export function RecordForm({
           : current;
       });
     }
+    // K01-P7 (§6.9 D): the quote sent as the form opened signs the state its
+    // own defaults leave, so that change starts no second quote.
+    // Something typed meanwhile has its own quote, which must not be silenced.
+    const untouched =
+      openRequest.current === sent &&
+      JSON.stringify(
+        requestFor(before.values, before.lines, before.valueLines)?.input,
+      ) === JSON.stringify(sent.input);
+    if (openRequest.current === sent) openRequest.current = undefined;
+    if (untouched) {
+      const nextLines = linesMeta
+        ? before.lines.map((line) => {
+            const index = sent.uids.indexOf(line.uid);
+            return applyDefaults(
+              line,
+              index < 0 ? undefined : data.lines[index]?.defaults,
+              linesMeta,
+              toInput,
+            );
+          })
+        : before.lines;
+      const after = requestFor(nextValues, nextLines, before.valueLines);
+      quietSignature.current = JSON.stringify(after?.input ?? null);
+    }
   }
 
   useEffect(() => {
@@ -538,13 +588,17 @@ export function RecordForm({
   }, [workspaceId, quoteMeta?.query]);
 
   /** The quote takes the command's inputs (ADR-026 §6.2), whole, not a patch. */
-  function quoteRequest(): QuoteRequest | undefined {
+  function requestFor(
+    valuesAt: Values,
+    linesAt: readonly LineState[],
+    valueLinesAt: readonly ValueLine[],
+  ): QuoteRequest | undefined {
     if (!quoteMeta) return undefined;
     const accepted = new Set(quoteMeta.inputs);
     const input: Record<string, unknown> = {};
     for (const field of fields) {
       if (!accepted.has(field.input)) continue;
-      const value = (values[field.input] ?? '').trim();
+      const value = (valuesAt[field.input] ?? '').trim();
       if (value !== '') input[field.input] = toWire(field, value);
     }
     if (editing && form.idInput && id && accepted.has(form.idInput))
@@ -552,16 +606,19 @@ export function RecordForm({
     for (const [name, value] of Object.entries(fixed))
       if (accepted.has(name)) input[name] = value;
     if (linesMeta && accepted.has(linesMeta.input))
-      input[linesMeta.input] = lines.map((line) =>
+      input[linesMeta.input] = linesAt.map((line) =>
         lineElement(line, linesMeta, toWire),
       );
     let valueMap: ValueSent['map'] | undefined;
     if (valueMeta && accepted.has(valueMeta.input)) {
-      const sent = valueLinesPayload(valueLines, valueMeta);
+      const sent = valueLinesPayload(valueLinesAt, valueMeta);
       input[valueMeta.input] = sent.elements;
       valueMap = sent.map;
     }
-    return { input, uids: lines.map((line) => line.uid), valueMap };
+    return { input, uids: linesAt.map((line) => line.uid), valueMap };
+  }
+  function quoteRequest(): QuoteRequest | undefined {
+    return requestFor(values, lines, valueLines);
   }
   const quoteSignature = useMemo(
     () => JSON.stringify(quoteRequest()?.input ?? null),
@@ -570,13 +627,18 @@ export function RecordForm({
   useEffect(() => {
     if (!quoteMeta || loading) return;
     // A new form has nothing to price until the first change; value lines
-    // show their preview from the start (ADR-026 §6.7).
-    if (!editing && !valueMeta && !quoteStarted.current) {
-      quoteStarted.current = true;
+    // show their preview from the start (ADR-026 §6.7). With `quoteOnOpen`
+    // the opening run prices once, and no change follows until one is typed.
+    const quiet = quietSignature.current;
+    quietSignature.current = undefined;
+    const first = !editing && !valueMeta && !quoteStarted.current;
+    if (first) quoteStarted.current = true;
+    if (!quoteDue({ first, quoteOnOpen, quiet, signature: quoteSignature }))
       return;
-    }
     const sent = quoteRequest();
-    if (sent) scheduler.current?.schedule(sent);
+    if (!sent) return;
+    if (first) openRequest.current = sent;
+    scheduler.current?.schedule(sent);
   }, [quoteSignature, loading]);
   useEffect(() => {
     const key = focusAfter.current;
@@ -1705,7 +1767,9 @@ export function RecordForm({
             ? vi['admin.saving']
             : (dialog?.submit ??
               // ADR-026 §6.7 (#310): an action page saves with its label.
-              (acting && form.labelKey
+              // K01-P7: a create page saves with its form label too.
+              ((acting || (view.formMode === 'create' && !dialog)) &&
+              form.labelKey
                 ? adminLabel(form.labelKey)
                 : vi['admin.save']))}
         </Button>

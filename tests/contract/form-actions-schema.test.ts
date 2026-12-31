@@ -96,9 +96,15 @@ describe('action and parent forms validator (AC1, AC2, AC3)', () => {
     [
       'availableWhen on a create form',
       (views: View[]) => {
-        formAt(views, PAY).availableWhen = { field: 'state', in: ['open'] };
+        const create = views.find(
+          (view) =>
+            view.entity === 'ticket_sample.ticket' &&
+            view.form?.mode === 'create',
+        )?.form;
+        if (!create) throw new Error('no create form');
+        create.availableWhen = { field: 'state', in: ['open'] };
       },
-      /pay\.availableWhen: requires an action or edit form/,
+      /create\.availableWhen: requires an action, edit or parent form/,
     ],
     [
       'availableWhen with an unknown state',

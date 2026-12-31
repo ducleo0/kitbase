@@ -1,5 +1,10 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P7 · form có bản ghi cha và form tạo
+
+- `platform.get_workspace_schema`: form `create` có `parent` phát `availableWhen`, `placement` như khai; form `create` có `quote` mà output khai `defaults` cấp đầu có thêm `quoteOnOpen: true` (§6.9 D). Module không khai khoá mới giữ nguyên metadata.
+- `contract-check` (ADR-026 §6.6): thêm, đổi, bỏ `availableWhen` và `placement` của form `create` có `parent` là minor (§6.9); form `action` giữ nguyên (đổi hoặc bỏ `availableWhen` là major).
+
 ## K01-S05 · nhãn ô riêng của form, ô số âm và phân loại hợp đồng
 
 - `platform.get_workspace_schema`: ô form (`form.fields[]`) có `labelKey` lấy từ `form.labels` nếu form khai nhãn riêng cho ô, và `signed: true` cho ô `int` khi input lệnh cho phép số âm (ADR-026 §6.3, #244). Module không khai giữ nguyên metadata.

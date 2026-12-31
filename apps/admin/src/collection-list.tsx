@@ -101,6 +101,39 @@ export type ListMemory = {
 export const adminLabel = (key: string | undefined) =>
   (vi as Readonly<Partial<Record<string, string>>>)[key ?? ''] ??
   vi['admin.list'];
+/** K01-P7: one button per create form without a parent, in manifest order. */
+export interface CreateAction {
+  key: string | undefined;
+  label: string;
+  primary: boolean;
+  onClick: () => void;
+}
+export function buildCreateActions(
+  views: readonly View[],
+  onOpen: (key: string | undefined) => void,
+): CreateAction[] {
+  return views
+    .filter(
+      (view) =>
+        view.kind === 'form' &&
+        view.formMode === 'create' &&
+        view.form !== undefined &&
+        view.form.parent === undefined,
+    )
+    .map((view) => {
+      const key = view.form?.key;
+      return {
+        key,
+        label: view.form?.labelKey
+          ? adminLabel(view.form.labelKey)
+          : vi['admin.create'],
+        primary: key === undefined,
+        onClick: () => {
+          onOpen(key);
+        },
+      };
+    });
+}
 const columnName = (column: Column) =>
   column.label ?? adminLabel(column.labelKey);
 const fill = (text: string, values: Record<string, string>) =>
@@ -376,7 +409,7 @@ export function CollectionList({
   view,
   memories,
   icon,
-  onCreate,
+  createActions,
   onOpen,
   onQuick,
   onBoard,
@@ -398,7 +431,7 @@ export function CollectionList({
   view: View;
   icon?: ModuleIconName | undefined;
   memories: Map<string, ListMemory>;
-  onCreate?: (() => void) | undefined;
+  createActions?: readonly CreateAction[] | undefined;
   onOpen?: ((id: string) => void) | undefined;
   // C05-S17: from 768px the name cell opens the quick-view panel instead.
   onQuick?: ((id: string) => void) | undefined;
@@ -1047,11 +1080,15 @@ export function CollectionList({
       <div className="page-bar">
         {icon && <NavIcon name={icon} />}
         <h1>{adminLabel(view.labelKey)}</h1>
-        {onCreate && (
-          <Button tone="primary" onClick={onCreate}>
-            {vi['admin.create']}
+        {createActions?.map((action, index) => (
+          <Button
+            key={action.key ?? `new-${String(index)}`}
+            tone={action.primary ? 'primary' : ''}
+            onClick={action.onClick}
+          >
+            {action.label}
           </Button>
-        )}
+        ))}
         {hasFieldsPage && onFields && <PageMore onFields={onFields} />}
       </div>
       {problem && (
@@ -1601,7 +1638,7 @@ export function CollectionList({
             ) : (
               <>
                 <h2>{vi['admin.empty']}</h2>
-                {onCreate && <p>{vi['admin.empty_body']}</p>}
+                {!!createActions?.length && <p>{vi['admin.empty_body']}</p>}
               </>
             )}
           </div>
