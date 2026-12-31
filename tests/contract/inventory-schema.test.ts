@@ -172,7 +172,7 @@ describe('inventory manifest', () => {
       validateModuleManifest(inventoryManifest, { tableReferences }),
     ).toEqual(inventoryManifest);
     const registry = createProductRegistry();
-    expect(registry.get('inventory', '1.0.0')).toEqual(inventoryManifest);
+    expect(registry.get('inventory', '1.1.0')).toEqual(inventoryManifest);
     expect(registry.get('catalog')?.version).toBe('1.3.0');
     expect(inventoryManifest.dependsOn).toEqual({ catalog: '^1.2.0' });
     expect(inventoryManifest.permissions.map((p) => p.key)).toEqual([
@@ -191,6 +191,8 @@ describe('inventory manifest', () => {
       'inventory.untracked',
       'inventory.later_movement_exists',
       'inventory.variant_not_found',
+      'inventory.adjust.no_diff',
+      'inventory.adjust.error_delta',
     ]);
   });
 

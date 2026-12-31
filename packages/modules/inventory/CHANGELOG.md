@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng module Kho
 
+## 1.1.0 · K01-S05
+
+- Hai lệnh công khai mới `inventory.count_stock` (đặt tồn theo số đếm thực tế, ghi chênh lệch so với tồn đã khoá) và `inventory.adjust_stock` (cộng hoặc trừ tồn, cho phép âm), nguồn `admin`/`agent`, agent dạng bản nháp, hoàn tác bằng `inventory.reverse_movements`.
+- Mã từ chối mới `inventory.adjust.no_diff` (số đếm bằng tồn, không ghi sổ) và `inventory.adjust.error_delta` (thay đổi bằng 0); lý do `other` thiếu ghi chú từ chối bằng `orders.error.reason_note`.
+- Hai form trên `inventory.stock_movement` từ trang chi tiết `inventory.stock_level`: Kiểm kho (`count`, trước) và Cộng hoặc trừ (`adjust`). Ghi chú lưu vào sổ nhưng không ghi vào nhật ký lệnh.
+
 ## 1.0.1 · FIX-LEDGER-ORDER
 
 - Bản vá thứ tự sổ: `applyMovements` lấy `created_at` của `inventory.stock_movement` từ đồng hồ database sau khi đã khoá `stock_level` (đơn điệu tăng theo từng biến thể, mốc chung cho một batch) thay vì `ctx.now()` chụp lúc bắt đầu lệnh. Lệnh bắt đầu sớm hơn nhưng chờ khoá sẽ ghi sổ sau lệnh đã commit trước; sổ đọc theo `created_at DESC, id DESC` khớp thứ tự áp dụng và `on_hand_after`/`reserved_after` liền mạch. Không đổi hợp đồng, bảng hay index.

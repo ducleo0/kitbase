@@ -4,6 +4,10 @@
 import { sql } from 'kysely';
 import { checkDocRefSource, defineCommand, type DocRef } from '@kitbase/sdk';
 import {
+  adjustStockInput,
+  adjustStockOutput,
+  countStockInput,
+  countStockOutput,
   inventoryCommandNames,
   inventoryEventNames,
   inventoryPermissions,
@@ -16,6 +20,10 @@ import {
   setOpeningStockOutput,
   syncVariantInput,
   syncVariantOutput,
+  type AdjustStockInput,
+  type AdjustStockOutput,
+  type CountStockInput,
+  type CountStockOutput,
   type ReverseMovementsInput,
   type ReverseMovementsOutput,
   type MoveStockInput,
@@ -136,6 +144,162 @@ export const setOpeningStock = defineCommand<
       onHand: movement.onHand,
       reserved: movement.reserved,
       available: movement.available,
+    };
+  },
+});
+
+export const countStock = defineCommand<CountStockInput, CountStockOutput, DB>({
+  name: inventoryCommandNames.countStock,
+  permission: inventoryPermissions.adjust,
+  input: countStockInput,
+  output: countStockOutput,
+  sources: ['admin', 'agent'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'propose',
+  emits: [inventoryEventNames.stockChanged],
+  audit: {
+    input: ['variantId', 'counted', 'reason'],
+    output: [
+      'variantId',
+      'movementId',
+      'onHand',
+      'reserved',
+      'available',
+      'change',
+    ],
+  },
+  inverse: {
+    kind: 'command',
+    build: ({ output }) => [
+      {
+        name: inventoryCommandNames.reverseMovements,
+        input: { movementIds: [output.movementId] },
+      },
+    ],
+  },
+  async handler(ctx: InventoryContext, input: CountStockInput) {
+    const note = input.note?.trim();
+    if (input.reason === 'other' && !note)
+      return ctx.reject('orders.error.reason_note', ['note']);
+    const items = await resolveStockVariants(ctx, [input.variantId]);
+    const item = items.find((candidate) => candidate.id === input.variantId);
+    if (!item)
+      return ctx.reject(inventoryRejections.variantNotFound, ['variantId']);
+    if (!item.trackStock)
+      return ctx.reject(inventoryRejections.untracked, ['variantId']);
+    const now = ctx.now();
+    const config = await ctx.config();
+    await ensureStockLevels(ctx, [item], lowThresholdFrom(config), now);
+    const levels = await lockStockLevels(ctx, [input.variantId]);
+    const level = levels.get(input.variantId);
+    if (!level)
+      return ctx.reject(inventoryRejections.variantNotFound, ['variantId']);
+    const change = input.counted - level.on_hand;
+    if (change === 0)
+      return ctx.reject(inventoryRejections.noDiff, ['counted']);
+    const result = await applyMovements(ctx, {
+      reason: input.reason,
+      source: null,
+      check: 'none',
+      ...(note ? { note } : {}),
+      lines: [
+        {
+          variantId: input.variantId,
+          onHandDelta: change,
+          reservedDelta: 0,
+        },
+      ],
+    });
+    const movement = result.movements[0];
+    if (!movement)
+      return ctx.reject(inventoryRejections.untracked, ['variantId']);
+    return {
+      variantId: input.variantId,
+      movementId: movement.movementId,
+      onHand: movement.onHand,
+      reserved: movement.reserved,
+      available: movement.available,
+      change,
+      negative: movement.available < 0,
+    };
+  },
+});
+
+export const adjustStock = defineCommand<
+  AdjustStockInput,
+  AdjustStockOutput,
+  DB
+>({
+  name: inventoryCommandNames.adjustStock,
+  permission: inventoryPermissions.adjust,
+  input: adjustStockInput,
+  output: adjustStockOutput,
+  sources: ['admin', 'agent'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'propose',
+  emits: [inventoryEventNames.stockChanged],
+  audit: {
+    input: ['variantId', 'delta', 'reason'],
+    output: [
+      'variantId',
+      'movementId',
+      'onHand',
+      'reserved',
+      'available',
+      'change',
+    ],
+  },
+  inverse: {
+    kind: 'command',
+    build: ({ output }) => [
+      {
+        name: inventoryCommandNames.reverseMovements,
+        input: { movementIds: [output.movementId] },
+      },
+    ],
+  },
+  async handler(ctx: InventoryContext, input: AdjustStockInput) {
+    const note = input.note?.trim();
+    if (input.reason === 'other' && !note)
+      return ctx.reject('orders.error.reason_note', ['note']);
+    if (input.delta === 0)
+      return ctx.reject(inventoryRejections.errorDelta, ['delta']);
+    const items = await resolveStockVariants(ctx, [input.variantId]);
+    const item = items.find((candidate) => candidate.id === input.variantId);
+    if (!item)
+      return ctx.reject(inventoryRejections.variantNotFound, ['variantId']);
+    if (!item.trackStock)
+      return ctx.reject(inventoryRejections.untracked, ['variantId']);
+    const now = ctx.now();
+    const config = await ctx.config();
+    await ensureStockLevels(ctx, [item], lowThresholdFrom(config), now);
+    await lockStockLevels(ctx, [input.variantId]);
+    const result = await applyMovements(ctx, {
+      reason: input.reason,
+      source: null,
+      check: 'none',
+      ...(note ? { note } : {}),
+      lines: [
+        {
+          variantId: input.variantId,
+          onHandDelta: input.delta,
+          reservedDelta: 0,
+        },
+      ],
+    });
+    const movement = result.movements[0];
+    if (!movement)
+      return ctx.reject(inventoryRejections.untracked, ['variantId']);
+    return {
+      variantId: input.variantId,
+      movementId: movement.movementId,
+      onHand: movement.onHand,
+      reserved: movement.reserved,
+      available: movement.available,
+      change: input.delta,
+      negative: movement.available < 0,
     };
   },
 });

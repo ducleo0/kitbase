@@ -498,6 +498,8 @@ function formBreaks(
       'availableWhen',
       'labelKey',
       'titleKey',
+      // ADR-026 §6.6: per-form field labels are copy, like `titleKey`.
+      'labels',
       'bodyKey',
       'tone',
       'prefill',

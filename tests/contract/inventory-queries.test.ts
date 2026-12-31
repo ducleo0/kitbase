@@ -770,7 +770,10 @@ describe('inventory read permissions and tenant isolation (AC10)', () => {
       inventoryViews(clerkSchema).some((view) => view.kind === 'form'),
     ).toBe(false);
     const opening = inventoryViews(ownerSchema).find(
-      (view) => view.kind === 'form' && view.formMode === 'create',
+      (view) =>
+        view.kind === 'form' &&
+        view.formMode === 'create' &&
+        view.form?.key === 'opening',
     );
     // The opening form creates the ledger row itself (K01-S04-T05b), not a
     // stock_level column; quantity binds to the movement's on_hand_delta.
@@ -788,7 +791,7 @@ describe('inventory read permissions and tenant isolation (AC10)', () => {
           input: 'quantity',
           field: 'on_hand_delta',
           kind: 'int',
-          labelKey: 'inventory.ledger.change',
+          labelKey: 'inventory.opening.field',
         },
       ],
     });
@@ -801,8 +804,77 @@ describe('inventory read permissions and tenant isolation (AC10)', () => {
     ).toMatchObject([
       { kind: 'list' },
       { kind: 'detail' },
-      { kind: 'form', formMode: 'create' },
+      { kind: 'form', formMode: 'create', form: { key: 'opening' } },
+      { kind: 'form', formMode: 'create', form: { key: 'count' } },
+      { kind: 'form', formMode: 'create', form: { key: 'adjust' } },
     ]);
+    const countForm = inventoryViews(ownerSchema).find(
+      (view) => view.kind === 'form' && view.form?.key === 'count',
+    );
+    expect(countForm?.form).toMatchObject({
+      labelKey: 'inventory.count',
+      titleKey: 'inventory.count.title',
+      doneKey: 'inventory.count.done',
+      parent: { input: 'variantId', entity: 'inventory.stock_level' },
+      idOutput: 'movementId',
+      fields: [
+        {
+          input: 'counted',
+          field: 'on_hand_delta',
+          kind: 'int',
+          labelKey: 'inventory.adjust.counted',
+          required: true,
+        },
+        {
+          input: 'reason',
+          field: 'reason',
+          kind: 'enum',
+          labelKey: 'inventory.adjust.reason',
+          required: true,
+        },
+        {
+          input: 'note',
+          field: 'note',
+          kind: 'longtext',
+          labelKey: 'inventory.adjust.note',
+          required: false,
+        },
+      ],
+    });
+    const adjustForm = inventoryViews(ownerSchema).find(
+      (view) => view.kind === 'form' && view.form?.key === 'adjust',
+    );
+    expect(adjustForm?.form).toMatchObject({
+      labelKey: 'inventory.adjust.delta',
+      titleKey: 'inventory.delta.title',
+      doneKey: 'inventory.delta.done',
+      parent: { input: 'variantId', entity: 'inventory.stock_level' },
+      idOutput: 'movementId',
+      fields: [
+        {
+          input: 'delta',
+          field: 'on_hand_delta',
+          kind: 'int',
+          labelKey: 'inventory.adjust.delta_field',
+          required: true,
+          signed: true,
+        },
+        {
+          input: 'reason',
+          field: 'reason',
+          kind: 'enum',
+          labelKey: 'inventory.adjust.reason',
+          required: true,
+        },
+        {
+          input: 'note',
+          field: 'note',
+          kind: 'longtext',
+          labelKey: 'inventory.adjust.note',
+          required: false,
+        },
+      ],
+    });
     expect(
       inventoryViews(ownerSchema).some((view) => view.formMode === 'edit'),
     ).toBe(false);
@@ -906,6 +978,8 @@ describe('inventory rejection copy (requirement 6)', () => {
     }
     expect(inventoryManifest.agent.tools.map((tool) => tool.use)).toEqual([
       inventoryCommandNames.setOpeningStock,
+      inventoryCommandNames.countStock,
+      inventoryCommandNames.adjustStock,
       inventoryQueryNames.searchStock,
       inventoryQueryNames.getStock,
       inventoryQueryNames.listMovements,
