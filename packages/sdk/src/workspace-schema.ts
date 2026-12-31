@@ -178,6 +178,14 @@ export const workspaceSchemaOutput = z.object({
                       }),
                     })
                     .optional(),
+                  // ADR-026 §6.9 B (K01-P7): prefilled lines, only when declared.
+                  initial: z
+                    .object({
+                      query: z.string(),
+                      input: z.string(),
+                      quantityInput: z.string(),
+                    })
+                    .optional(),
                 })
                 .optional(),
               // ADR-026 §6.7: lines without a child table; first data from
