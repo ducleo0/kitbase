@@ -3,8 +3,10 @@
 // projection, query input schema and the shared number/money formatter.
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { describeJsonProperty } from '../../packages/sdk/src/admin-form.js';
 import { defineCommand } from '../../packages/sdk/src/command.js';
 import {
+  defineModule,
   validateModuleManifest,
   type ModuleManifest,
 } from '../../packages/sdk/src/module.js';
@@ -124,6 +126,7 @@ const items = defineCollectionQuery({
 const fixture = (
   views: View[] = [list, detail, createView, editView],
   tableColumns: Columns = columns,
+  commands: (typeof createItem)[] = [createItem, updateItem],
 ) =>
   ({
     id: 'stock_sample',
@@ -142,7 +145,7 @@ const fixture = (
       },
     },
     queries: [items],
-    commands: [createItem, updateItem],
+    commands,
     events: [],
     migrations: './migrations',
     admin: { views },
@@ -287,6 +290,63 @@ describe('K01-P1 AC6 · derived columns are read-only everywhere (ADR-026 §3.1,
   });
 });
 
+describe('K01-S05 · signed whole-number inputs', () => {
+  const signedInput = z.strictObject({
+    delta: z.number().int().min(-1000).max(1000).optional(),
+    count: z.number().int().min(0).optional(),
+    note: z.number().int().optional(),
+  });
+  const signedCommand = command('stock_sample.set_delta', signedInput);
+  const signedCreate: View = {
+    entity: 'stock_sample.item',
+    kind: 'form',
+    permission: 'stock_sample.view',
+    command: 'stock_sample.set_delta',
+    fields: ['delta', 'count', 'note'],
+    form: {
+      mode: 'create',
+      bindings: { delta: 'delta', count: 'count', note: 'note' },
+      idOutput: 'itemId',
+    },
+  };
+  const signedColumns: Columns = {
+    ...columns,
+    delta: { kind: 'int', labelKey: 'inventory.ledger.change' },
+    count: { kind: 'int' },
+    note: { kind: 'int' },
+  };
+  const signedManifest = fixture(
+    [list, detail, signedCreate, editView],
+    signedColumns,
+    [createItem, updateItem, signedCommand],
+  );
+
+  it('reports minimum across anyOf branches', () => {
+    expect(
+      describeJsonProperty({
+        anyOf: [
+          { type: 'number', minimum: 2 },
+          { type: 'number', minimum: -5 },
+        ],
+      }).minimum,
+    ).toBe(-5);
+  });
+
+  it('marks signed only for an int with an explicit negative minimum', () => {
+    const schema = workspaceSchema([defineModule(signedManifest)], owner);
+    const create = workspaceSchemaOutput
+      .parse(schema)
+      .modules[0]?.views.find((view) => view.formMode === 'create');
+    expect(
+      create?.form?.fields.map(({ input, signed }) => [input, signed]),
+    ).toEqual([
+      ['delta', true],
+      ['count', undefined],
+      ['note', undefined],
+    ]);
+  });
+});
+
 describe('K01-P1 AC5 · query input for int, money and bool filters and sorts', () => {
   const definition = items.collection;
   if (!definition) throw new Error('fixture query has no collection');
@@ -357,6 +417,25 @@ describe('K01-P1 AC2, AC3 · shared number and money format (flow C05 KP0)', () 
       value: 1250000,
     });
     expect(parseWholeNumber('1.250.000 ₫')).toEqual({ ok: false });
+  });
+  it('reads a leading minus only with allowNegative; -0 is 0', () => {
+    expect(parseWholeNumber('-2', { allowNegative: true })).toEqual({
+      ok: true,
+      value: -2,
+    });
+    expect(parseWholeNumber('−2', { allowNegative: true })).toEqual({
+      ok: true,
+      value: -2,
+    });
+    expect(parseWholeNumber('-1.000', { allowNegative: true })).toEqual({
+      ok: true,
+      value: -1000,
+    });
+    expect(parseWholeNumber('-2')).toEqual({ ok: false });
+    expect(parseWholeNumber('-0', { allowNegative: true })).toEqual({
+      ok: true,
+      value: 0,
+    });
   });
   it.each([
     'abc',

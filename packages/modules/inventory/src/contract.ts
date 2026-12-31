@@ -10,6 +10,8 @@ export const inventoryPermissions = {
 export const inventoryCommandNames = {
   moveStock: 'inventory.move_stock',
   setOpeningStock: 'inventory.set_opening_stock',
+  countStock: 'inventory.count_stock',
+  adjustStock: 'inventory.adjust_stock',
   reverseMovements: 'inventory.reverse_movements',
   syncVariant: 'inventory.sync_variant',
 } as const;
@@ -30,6 +32,8 @@ export const inventoryRejections = {
   untracked: 'inventory.untracked',
   laterMovementExists: 'inventory.later_movement_exists',
   variantNotFound: 'inventory.variant_not_found',
+  noDiff: 'inventory.adjust.no_diff',
+  errorDelta: 'inventory.adjust.error_delta',
 } as const;
 
 export const stockReasons = [
@@ -105,6 +109,33 @@ export type SetOpeningStockInput = z.output<typeof setOpeningStockInput>;
 
 export const setOpeningStockOutput = stockMovementOutput;
 export type SetOpeningStockOutput = z.output<typeof setOpeningStockOutput>;
+
+// ADR-026 §2.2: count and add/subtract stock are public, undoable commands.
+export const countStockInput = z.strictObject({
+  variantId: z.uuid(),
+  counted: z.number().int().min(0).max(1_000_000),
+  reason: z.enum(['stocktake', 'lost', 'damaged', 'internal', 'other']),
+  note: z.string().max(500).optional(),
+});
+export type CountStockInput = z.output<typeof countStockInput>;
+
+export const adjustStockInput = z.strictObject({
+  variantId: z.uuid(),
+  delta: z.number().int().min(-1_000_000).max(1_000_000),
+  reason: z.enum(['lost', 'damaged', 'internal', 'other']),
+  note: z.string().max(500).optional(),
+});
+export type AdjustStockInput = z.output<typeof adjustStockInput>;
+
+export const stockAdjustOutput = stockMovementOutput.extend({
+  change: z.number().int(),
+  negative: z.boolean(),
+});
+export type StockAdjustOutput = z.output<typeof stockAdjustOutput>;
+export const countStockOutput = stockAdjustOutput;
+export type CountStockOutput = StockAdjustOutput;
+export const adjustStockOutput = stockAdjustOutput;
+export type AdjustStockOutput = StockAdjustOutput;
 
 // ADR-026 §2.5: system copy sync; only identifiers, no display data on the wire.
 export const syncVariantInput = z.strictObject({

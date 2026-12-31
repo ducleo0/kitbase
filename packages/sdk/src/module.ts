@@ -210,6 +210,8 @@ const view = z.strictObject({
         .strictObject({ field: id, in: z.array(text).min(1) })
         .optional(),
       bindings: z.record(inputName, id),
+      // K01-S05: per-form field label overriding the column label.
+      labels: z.record(inputName, text).optional(),
       idInput: inputName.optional(),
       idOutput: inputName,
       // ADR-026 §6.7, §6.8 D: action or edit form never primary, kept in "…".

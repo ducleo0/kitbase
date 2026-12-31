@@ -93,7 +93,10 @@ const toLocalDateTime = (value: string) => {
 const numeric = (field: Field) =>
   field.kind === 'int' || field.kind === 'money';
 const wholeNumber = (field: Field, value: string) =>
-  parseWholeNumber(value, { money: field.kind === 'money' });
+  parseWholeNumber(value, {
+    money: field.kind === 'money',
+    allowNegative: field.signed === true,
+  });
 export const toInput = (field: Field, value: unknown): string => {
   if (numeric(field) && typeof value === 'number')
     return formatWholeNumber(value);
@@ -1601,7 +1604,9 @@ export function RecordForm({
                     : field.kind === 'email'
                       ? 'email'
                       : numeric(field)
-                        ? 'numeric'
+                        ? field.signed
+                          ? 'text'
+                          : 'numeric'
                         : undefined
                 }
                 autoComplete="off"

@@ -361,7 +361,7 @@ movement: { labelKey: 'inventory.movement', columns: {
 } }
 ```
 
-### 3.7 Form thao tác và form có bản ghi cha 1.4: `key`, `labelKey`, hộp lệnh (ADR-026 §6.3, làm rõ #283, #310)
+### 3.7 Form thao tác và form có bản ghi cha 1.4: `key`, `labelKey`, hộp lệnh, `labels` (ADR-026 §6.3, làm rõ #283, #310, #244)
 
 Hình dạng đầy đủ của khối `form` 1.4 ở ADR-026 §6. Phần này chỉ ghi luật nhãn, khoá và hộp lệnh mà validator ép (`key`, `labelKey`: K01-P4, PR #305; `titleKey`, `tone`, `bodyKey`, `prefill`: K01-P5, #316):
 
@@ -375,6 +375,7 @@ form?: {
   bodyKey?: I18nKey;     // câu hậu quả đầu thân hộp; không chỗ trống
   tone?: 'danger';       // tông nguy hiểm; chỉ 'action'; bắt buộc bodyKey
   prefill?: Record<string, string>;   // input hiện trong form → cột của bản ghi nguồn
+  labels?: Record<string, I18nKey>;   // #244, mọi mode: input trong fields → nhãn ô, ghi đè labelKey của cột
   // … bindings, idInput, idOutput, parent, lines, quote, availableWhen như ADR-026 §6
 };
 ```
@@ -391,6 +392,7 @@ form?: {
 | Cột của `prefill` không có trên entity của bản ghi nguồn (`entity` với `action`, `parent.entity` với form cha) | `<view>.prefill.<input>: unknown column <cột>` |
 | Kiểu input không hợp kiểu cột (cùng luật binding ADR-019 §3, `compatibleWithKind`) | `<view>.prefill.<input>: input type incompatible with <kind>` |
 | Không có view `detail` của entity bản ghi nguồn có truy vấn đọc cột đó (cùng luật `availableWhen`) | `<view>.prefill.<input>: requires a detail view reading the field` |
+| `labels` có khoá ngoài `fields` | `<view>.labels.<ô>: unknown field` |
 
 Kiểm ở test copy, không ở SDK (SDK không có `copy/vi.md`), áp cho mọi module trong repo cùng chỗ kiểm `labelKey` có trong copy: `titleKey`, `bodyKey` có trong copy; chỗ trống của `titleKey` chỉ thuộc `{code}`, `{name}`; `bodyKey` không có chỗ trống. Hàm kiểm nhận manifest và bảng copy để test được bằng fixture.
 
@@ -406,6 +408,11 @@ Admin dùng bốn khoá #310 như sau (màn đã duyệt: `docs/design/component
 - `prefill`: lấy từ dòng admin đã đọc (trang chi tiết, panel, thẻ kanban), không gọi thêm yêu cầu. Giá trị đầu, sửa được, không làm form thành "đã sửa"; lệnh vẫn kiểm giới hạn. Dòng thiếu cột hoặc giá trị rỗng thì ô trống, không báo lỗi. Ví dụ Giao đi `cod` ← số còn phải thu, Thu tiền `amount` ← số còn phải thu, Hoàn tiền `amount` ← đã thu. Cột "số còn phải thu" do story đơn hàng (S07/S10) thêm thành cột `derived` (ADR-026 §7), không thuộc lõi.
 - Chưa có nguồn (quyết định #310): không hiện gợi ý có `{max}`; nút không ghép số tiền.
 - Cả bốn khoá vào phần admin của `contract_hash` và metadata workspace của form. Thêm, đổi hoặc bỏ đều **minor** (ADR-026 §6.6): `contract-check` không coi chúng là phá hợp đồng.
+
+Nhãn ô và số âm (làm rõ #244, 30/12/2026):
+
+- `labels`: ô không khai giữ `labelKey` của cột; khoá phải có trong `copy/vi.md` (kiểm ở test copy). Nằm trong `contract_hash`; thêm, đổi hoặc bỏ đều **minor**, `contract-check` phải bỏ qua khoá này như `titleKey`. Ví dụ `labels: { counted: 'inventory.adjust.counted' }`.
+- `signed`: metadata workspace của ô, không khai trong manifest. Có khi ô bind cột `int` và JSON Schema của input có `minimum` âm khai tường minh; `z.number().int()` không `.min()` không tính (cận mặc định của zod), `.gt()` cũng không. Muốn admin nhận số âm thì khai `.min(-n)` ở input lệnh. Admin đọc dấu `-` hoặc `−` ở đầu, `-0` thành 0, và dùng bàn phím chữ trên điện thoại vì bàn phím số có thể thiếu dấu trừ.
 
 ### 3.8 Dòng giá trị, ô `text_list`, `quote.notices`, `placement` 1.4 (ADR-026 §6.7, làm rõ #241, đã duyệt 25/12/2026, PR #325)
 

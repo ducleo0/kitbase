@@ -15,6 +15,7 @@ const formField = z.object({
   nullable: z.boolean(),
   maxLength: z.number().int().positive().optional(),
   enumLabels: z.record(z.string(), z.string()).optional(),
+  signed: z.literal(true).optional(),
   ref: z.string().optional(),
 });
 /** A read-only column shown from the quote output (ADR-026 §6.2). */

@@ -1,5 +1,10 @@
 # SDK
 
+## K01-S05 · nhãn ô riêng của form và ô số âm
+
+- Khối `form` nhận `labels: Record<input, chữ>` (ADR-026 §6.3, #244, tuỳ chọn, minor): nhãn từng ô của form, ghi đè nhãn cột; khoá phải là ô hiện trong form (`unknown field`). `workspaceSchemaOutput`: `form.fields[].labelKey` lấy theo `form.labels` nếu có.
+- `workspaceSchemaOutput`: ô `int` của form có thêm `signed: true` khi input lệnh cho phép số âm (metadata `signed`, ADR-026 §6.3).
+
 ## K01-S06 · icon Đơn hàng
 
 - `moduleIconNames` thêm `receipt` (ADR-026 §8, KI8): minor, manifest cũ không đổi.

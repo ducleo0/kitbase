@@ -895,11 +895,15 @@ describe('inventory stock commands', () => {
     expect(inventoryManifest.commands.map((command) => command.name)).toEqual([
       inventoryCommandNames.moveStock,
       inventoryCommandNames.setOpeningStock,
+      inventoryCommandNames.countStock,
+      inventoryCommandNames.adjustStock,
       inventoryCommandNames.reverseMovements,
       inventoryCommandNames.syncVariant,
     ]);
     expect(inventoryManifest.agent.tools.map((tool) => tool.use)).toEqual([
       inventoryCommandNames.setOpeningStock,
+      inventoryCommandNames.countStock,
+      inventoryCommandNames.adjustStock,
       inventoryQueryNames.searchStock,
       inventoryQueryNames.getStock,
       inventoryQueryNames.listMovements,
@@ -982,6 +986,8 @@ describe('inventory stock commands', () => {
       [
         inventoryCommandNames.moveStock,
         inventoryCommandNames.setOpeningStock,
+        inventoryCommandNames.countStock,
+        inventoryCommandNames.adjustStock,
         inventoryCommandNames.reverseMovements,
         inventoryCommandNames.syncVariant,
       ].sort(),

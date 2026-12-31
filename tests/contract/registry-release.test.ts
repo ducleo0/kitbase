@@ -964,6 +964,38 @@ describe('admin part of the contract (ADR-019 §6.1, #189)', () => {
     );
   });
 
+  it('treats form.labels added, changed or removed as minor (ADR-026 §6.6)', () => {
+    const labelled = (
+      labels: Record<string, string> | undefined,
+      version = '1.0.0',
+    ) =>
+      snapshotModule({
+        ...rich,
+        ...viewAt(
+          2,
+          formWith(createForm, {
+            form: {
+              ...createBlock,
+              ...(labels === undefined ? {} : { labels }),
+            },
+          }),
+        ),
+        version,
+      });
+    const none = labelled(undefined);
+    const first = labelled({ title: 'admin.demo.name' });
+    const second = labelled({ title: 'admin.demo.name_override' });
+    expectMinor(none, (version) =>
+      labelled({ title: 'admin.demo.name' }, version),
+    );
+    expectMinor(first, (version) => labelled(undefined, version));
+    expectMinor(first, (version) =>
+      labelled({ title: 'admin.demo.name_override' }, version),
+    );
+    expect(first.contractHash).not.toBe(none.contractHash);
+    expect(second.contractHash).not.toBe(first.contractHash);
+  });
+
   it.each<[string, Partial<ModuleManifest>]>([
     ['edge removed', edges((t) => t.slice(1))],
     ['edge command', editedEdge(0, { command: 'stage_sample.restore_stage' })],

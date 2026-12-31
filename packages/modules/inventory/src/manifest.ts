@@ -12,6 +12,8 @@ import {
   stockReasons,
 } from './contract.js';
 import {
+  adjustStock,
+  countStock,
   moveStock,
   reverseMovements,
   setOpeningStock,
@@ -40,17 +42,19 @@ const aggregateEvents = (
     payload,
   }));
 
-/** K01-S04-T03/T04: stock write commands and the system copy sync. */
+/** K01-S04-T03/T04, K01-S05: stock write commands and the system copy sync. */
 export const inventoryCommands = [
   moveStock,
   setOpeningStock,
+  countStock,
+  adjustStock,
   reverseMovements,
   syncVariant,
 ];
 
 export const inventoryManifest = defineModule({
   id: 'inventory',
-  version: '1.0.0',
+  version: '1.1.0',
   labelKey: 'inventory.module.label',
   dependsOn: { catalog: '^1.2.0' },
   configDefaults: { lowThreshold: DEFAULT_LOW_THRESHOLD },
@@ -326,6 +330,57 @@ export const inventoryManifest = defineModule({
           doneKey: 'inventory.opening.done_saved',
           parent: { input: 'variantId', entity: 'catalog.variant' },
           bindings: { quantity: 'on_hand_delta' },
+          labels: { quantity: 'inventory.opening.field' },
+          idOutput: 'movementId',
+        },
+      },
+      {
+        entity: 'inventory.stock_movement',
+        kind: 'form',
+        permission: inventoryPermissions.adjust,
+        command: inventoryCommandNames.countStock,
+        fields: ['counted', 'reason', 'note'],
+        form: {
+          mode: 'create',
+          key: 'count',
+          labelKey: 'inventory.count',
+          titleKey: 'inventory.count.title',
+          doneKey: 'inventory.count.done',
+          parent: { input: 'variantId', entity: 'inventory.stock_level' },
+          bindings: {
+            counted: 'on_hand_delta',
+            reason: 'reason',
+            note: 'note',
+          },
+          labels: {
+            counted: 'inventory.adjust.counted',
+            reason: 'inventory.adjust.reason',
+          },
+          idOutput: 'movementId',
+        },
+      },
+      {
+        entity: 'inventory.stock_movement',
+        kind: 'form',
+        permission: inventoryPermissions.adjust,
+        command: inventoryCommandNames.adjustStock,
+        fields: ['delta', 'reason', 'note'],
+        form: {
+          mode: 'create',
+          key: 'adjust',
+          labelKey: 'inventory.adjust.delta',
+          titleKey: 'inventory.delta.title',
+          doneKey: 'inventory.delta.done',
+          parent: { input: 'variantId', entity: 'inventory.stock_level' },
+          bindings: {
+            delta: 'on_hand_delta',
+            reason: 'reason',
+            note: 'note',
+          },
+          labels: {
+            delta: 'inventory.adjust.delta_field',
+            reason: 'inventory.adjust.reason',
+          },
           idOutput: 'movementId',
         },
       },
@@ -334,6 +389,8 @@ export const inventoryManifest = defineModule({
   agent: {
     tools: [
       { use: inventoryCommandNames.setOpeningStock },
+      { use: inventoryCommandNames.countStock },
+      { use: inventoryCommandNames.adjustStock },
       { use: inventoryQueryNames.searchStock },
       { use: inventoryQueryNames.getStock },
       { use: inventoryQueryNames.listMovements },
