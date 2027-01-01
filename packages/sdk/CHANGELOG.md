@@ -1,5 +1,9 @@
 # SDK
 
+## K01-P7 · khối liên quan có cột
+
+- `workspaceSchemaOutput`: `related[].columns` (tuỳ chọn, ADR-026 §9 E, K01-P7) cùng hình với `columns` của view (`field`, `kind`, `ref?`, `labelKey?`, `enumLabels?`, `readOnly?`); dùng chung một zod schema với `columns` của view.
+
 ## K01-P7 · form có bản ghi cha và form tạo
 
 - `availableWhen` (§6.9 A) nhận trên form `create` có `parent`, xét trên bảng cha của chính module: bảng cha khác module (`parent must be in this module`), cột không phải `enum` hoặc giá trị ngoài `enumValues` (`unknown enum value <giá trị>`), thiếu view `detail` của bảng cha đọc cột đó (`requires a detail view reading the field`). Chuỗi lỗi đổi thành `requires an action, edit or parent form`; `placement` nhận trên form `create` có `parent`, chuỗi lỗi đổi thành `requires action, edit or parent form` (giữ `not with tone`).

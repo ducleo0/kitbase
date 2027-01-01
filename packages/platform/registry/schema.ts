@@ -449,6 +449,57 @@ function extendsMetadata(
   return entries;
 }
 
+/**
+ * ADR-019 §5, ADR-024 §3, ADR-026 §7, §9 E: visible columns of a table for a
+ * list view, a detail view or a related block of the child table. `entity` is
+ * the table's entity, used for enum label keys.
+ */
+function columnsMetadata(
+  entity: string,
+  table: Table | undefined,
+  fields: readonly string[],
+  modules: readonly ModuleManifest[],
+  allowed: (permission: string) => boolean,
+) {
+  return fields.map((field) => {
+    const column = table?.columns[field];
+    const ref = column?.ref;
+    return {
+      field,
+      kind: column?.kind ?? 'text',
+      ...(ref &&
+      modules.some((target) =>
+        target.admin?.views.some(
+          (candidate) =>
+            candidate.kind === 'detail' &&
+            candidate.entity === ref &&
+            allowed(candidate.permission) &&
+            target.queries.some(
+              (query) =>
+                query.name === candidate.query && allowed(query.permission),
+            ),
+        ),
+      )
+        ? { ref }
+        : {}),
+      ...(column?.enumValues
+        ? {
+            enumLabels: Object.fromEntries(
+              column.enumValues.map((value) => [
+                value,
+                enumLabelKey(entity, field, value),
+              ]),
+            ),
+          }
+        : {}),
+      ...(column?.labelKey ? { labelKey: column.labelKey } : {}),
+      ...(column?.readOnly || column?.derived || column?.autoNumber
+        ? { readOnly: true as const }
+        : {}),
+    };
+  });
+}
+
 /** Only active manifests supplied by the workspace gate may reach this projector. */
 export function workspaceSchema(
   modules: readonly ModuleManifest[],
@@ -610,6 +661,13 @@ export function workspaceSchema(
                                 field,
                                 titleField: target.titleField,
                                 labelKey: target.labelKey,
+                                columns: columnsMetadata(
+                                  entity,
+                                  target,
+                                  list?.columns ?? [],
+                                  modules,
+                                  allowed,
+                                ),
                                 ...(sort
                                   ? { sort: { field: sort[0], dir: sort[1] } }
                                   : {}),
@@ -684,44 +742,13 @@ export function workspaceSchema(
                       : {}),
                   };
                 }),
-                columns: (view.columns ?? []).map((field) => ({
-                  field,
-                  kind: table?.columns[field]?.kind ?? 'text',
-                  ...(table?.columns[field]?.ref &&
-                  modules.some((target) =>
-                    target.admin?.views.some(
-                      (candidate) =>
-                        candidate.kind === 'detail' &&
-                        candidate.entity === table.columns[field]?.ref &&
-                        allowed(candidate.permission) &&
-                        target.queries.some(
-                          (query) =>
-                            query.name === candidate.query &&
-                            allowed(query.permission),
-                        ),
-                    ),
-                  )
-                    ? { ref: table.columns[field].ref }
-                    : {}),
-                  ...(table?.columns[field]?.enumValues
-                    ? {
-                        enumLabels: Object.fromEntries(
-                          table.columns[field].enumValues.map((value) => [
-                            value,
-                            enumLabelKey(view.entity, field, value),
-                          ]),
-                        ),
-                      }
-                    : {}),
-                  ...(table?.columns[field]?.labelKey
-                    ? { labelKey: table.columns[field].labelKey }
-                    : {}),
-                  ...(table?.columns[field]?.readOnly ||
-                  table?.columns[field]?.derived ||
-                  table?.columns[field]?.autoNumber
-                    ? { readOnly: true as const }
-                    : {}),
-                })),
+                columns: columnsMetadata(
+                  view.entity,
+                  table,
+                  view.columns ?? [],
+                  modules,
+                  allowed,
+                ),
               };
             })()
           : {}),

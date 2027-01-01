@@ -1,5 +1,9 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-P7 · khối liên quan có cột
+
+- `platform.get_workspace_schema`: mỗi phần tử `related[]` của view `detail` có thêm `columns` dựng cùng hàm với `columns` của view, lấy cột từ view `list` của bảng con mà người xem được phép (không có view `list` được phép thì khối liên quan vẫn không có); không thêm khoá manifest, không đổi validator.
+
 ## K01-P7 · form có bản ghi cha và form tạo
 
 - `platform.get_workspace_schema`: form `create` có `parent` phát `availableWhen`, `placement` như khai; form `create` có `quote` mà output khai `defaults` cấp đầu có thêm `quoteOnOpen: true` (§6.9 D). Module không khai khoá mới giữ nguyên metadata.

@@ -12,10 +12,12 @@ it('projects detail fields, readable ref routes and related lists only with both
     version: '1.0.0',
     labelKey: 'admin.list',
     dependsOn: {},
-    permissions: ['read', 'related', 'detail', 'edit'].map((key) => ({
-      key: `sample.${key}`,
-      labelKey: 'admin.list',
-    })),
+    permissions: ['read', 'related', 'detail', 'hidden', 'tag', 'edit'].map(
+      (key) => ({
+        key: `sample.${key}`,
+        labelKey: 'admin.list',
+      }),
+    ),
     tables: {
       record: {
         labelKey: 'admin.demo.records',
@@ -31,7 +33,16 @@ it('projects detail fields, readable ref routes and related lists only with both
         columns: {
           title: { kind: 'text' },
           parent: { kind: 'ref', ref: 'sample.record' },
+          amount: { kind: 'money' },
+          status: { kind: 'enum', enumValues: ['open', 'closed'] },
+          tag: { kind: 'ref', ref: 'sample.tag' },
+          note: { kind: 'text' },
         },
+      },
+      tag: {
+        labelKey: 'admin.demo.tags',
+        titleField: 'title',
+        columns: { title: { kind: 'text' } },
       },
     },
     queries: [
@@ -46,8 +57,16 @@ it('projects detail fields, readable ref routes and related lists only with both
         name: 'sample.items',
         entity: 'sample.item',
         permission: 'sample.related',
-        fields: ['title', 'parent'],
+        fields: ['title', 'parent', 'amount', 'status', 'tag', 'note'],
         filters: ['parent'],
+        sorts: ['title'],
+      }),
+      defineCollectionQuery({
+        name: 'sample.tags',
+        entity: 'sample.tag',
+        permission: 'sample.tag',
+        fields: ['title'],
+        filters: [],
       }),
     ],
     commands: [
@@ -80,9 +99,16 @@ it('projects detail fields, readable ref routes and related lists only with both
         {
           entity: 'sample.item',
           kind: 'list',
+          permission: 'sample.hidden',
+          query: 'sample.items',
+          columns: ['title', 'note'],
+        },
+        {
+          entity: 'sample.item',
+          kind: 'list',
           permission: 'sample.detail',
           query: 'sample.items',
-          columns: ['title'],
+          columns: ['title', 'amount', 'status', 'tag'],
           defaultSort: { title: 'desc' },
         },
         {
@@ -91,6 +117,13 @@ it('projects detail fields, readable ref routes and related lists only with both
           permission: 'sample.detail',
           query: 'sample.items',
           columns: ['title', 'parent'],
+        },
+        {
+          entity: 'sample.tag',
+          kind: 'detail',
+          permission: 'sample.tag',
+          query: 'sample.tags',
+          columns: ['title'],
         },
         {
           entity: 'sample.record',
@@ -127,10 +160,34 @@ it('projects detail fields, readable ref routes and related lists only with both
         query: 'sample.items',
         field: 'parent',
         titleField: 'title',
+        // The child list view the actor may read, not the `sample.hidden` one
+        // declared first: its `note` column never leaks.
+        columns: [
+          { field: 'title', kind: 'text' },
+          { field: 'amount', kind: 'money' },
+          {
+            field: 'status',
+            kind: 'enum',
+            enumLabels: {
+              open: 'sample.item.status.open',
+              closed: 'sample.item.status.closed',
+            },
+          },
+          { field: 'tag', kind: 'ref' },
+        ],
         sort: { field: 'title', dir: 'desc' },
       },
     ],
   });
+  // A ref route appears only when the actor may read the target detail view.
+  expect(get()?.related?.[0]?.columns).not.toContainEqual(
+    expect.objectContaining({ field: 'tag', ref: 'sample.tag' }),
+  );
+  actor.permissions.add('sample.tag');
+  expect(
+    get()?.related?.[0]?.columns?.find((column) => column.field === 'tag'),
+  ).toEqual({ field: 'tag', kind: 'ref', ref: 'sample.tag' });
+  actor.permissions.delete('sample.tag');
   actor.permissions.delete('sample.related');
   expect(get()?.related).toEqual([]);
   expect(get()?.columns?.[1]).not.toHaveProperty('ref');
