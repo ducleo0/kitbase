@@ -440,21 +440,24 @@ function LineInput({
           }}
         />
       ) : field.kind === 'bool' ? (
-        <input
-          id={htmlId}
-          name={`${line.uid}.${field.input}`}
-          ref={(element) => {
-            register(key, element);
-          }}
-          type="checkbox"
-          className="record-check"
-          checked={value === 'true'}
-          aria-describedby={`${htmlId}-error`}
-          aria-invalid={error !== undefined ? true : undefined}
-          onChange={(event) => {
-            change(String(event.target.checked));
-          }}
-        />
+        // The wrapper is the 44px hit area of the box (K01-P7 AC14).
+        <label className="record-check-hit">
+          <input
+            id={htmlId}
+            name={`${line.uid}.${field.input}`}
+            ref={(element) => {
+              register(key, element);
+            }}
+            type="checkbox"
+            className="record-check"
+            checked={value === 'true'}
+            aria-describedby={`${htmlId}-error`}
+            aria-invalid={error !== undefined ? true : undefined}
+            onChange={(event) => {
+              change(String(event.target.checked));
+            }}
+          />
+        </label>
       ) : field.kind === 'longtext' ? (
         <textarea
           {...common}

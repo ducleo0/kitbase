@@ -624,7 +624,7 @@ test('K01-P7 AC14: at 360px the prefilled form does not scroll sideways and its 
 }) => {
   const state = await cartFake(
     page,
-    manifestFor(['itemId', 'quantity'], PREFILL),
+    manifestFor(['itemId', 'quantity', 'gift'], PREFILL),
   );
   state.initial = [
     { ...baseRows[0], title: LONG },
@@ -636,6 +636,14 @@ test('K01-P7 AC14: at 360px the prefilled form does not scroll sideways and its 
   await expect(buttons).toHaveCount(8);
   for (let index = 0; index < 8; index += 1)
     await expectTouch(buttons.nth(index));
+  // The line checkbox: its 44px hit area toggles it from the edge too.
+  const hit = page.locator('.record-check-hit').first();
+  await expectTouch(hit);
+  const box = hit.locator('input[type="checkbox"]');
+  // The first prefilled line is a gift, so the edge click unticks it.
+  await expect(box).toBeChecked();
+  await hit.click({ position: { x: 40, y: 40 } });
+  await expect(box).not.toBeChecked();
   const channel = page.locator('#record-field-channel');
   await expect(channel).toBeVisible();
   await expectTouch(channel);
