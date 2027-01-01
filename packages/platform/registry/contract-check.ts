@@ -412,9 +412,10 @@ function linesBreak(before: Json | undefined, after: Json | undefined) {
   if (!isObject(before) || !isObject(after)) return true;
   if (before.entity === undefined) return valueLinesBreak(before, after);
   const target = (lines: JsonObject) =>
-    without(lines, 'fields', 'bindings', 'max', 'picker');
+    without(lines, 'fields', 'bindings', 'max', 'picker', 'initial');
   if (!same(target(before), target(after))) return true;
   if (pickerBreaks(before.picker, after.picker)) return true;
+  if (initialBreaks(before.initial, after.initial)) return true;
   if (
     typeof before.max !== 'number' ||
     typeof after.max !== 'number' ||
@@ -433,6 +434,19 @@ function pickerBreaks(before: Json | undefined, after: Json | undefined) {
   if (before === undefined) return false;
   if (!isObject(before) || !isObject(after)) return true;
   return ['input', 'quantityInput', 'query'].some(
+    (key) => !same(before[key], after[key]),
+  );
+}
+
+/**
+ * ADR-026 §6.6 "Form có cha và form tạo": adding `initial` (on a new form or
+ * an existing one) is an addition; removing it or changing `query`, `input`
+ * or `quantityInput` breaks.
+ */
+function initialBreaks(before: Json | undefined, after: Json | undefined) {
+  if (before === undefined) return false;
+  if (!isObject(before) || !isObject(after)) return true;
+  return ['query', 'input', 'quantityInput'].some(
     (key) => !same(before[key], after[key]),
   );
 }

@@ -1492,6 +1492,17 @@ select.record-input {
   margin: calc((var(--kb-touch) - var(--kb-icon-md)) / 2) 0;
   accent-color: var(--kb-primary);
 }
+.record-check-hit {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: var(--kb-touch);
+  min-width: var(--kb-touch);
+  height: var(--kb-touch);
+}
+.record-check-hit .record-check {
+  margin: 0;
+}
 .record-error {
   color: var(--kb-danger);
   font-size: var(--kb-text-sm);

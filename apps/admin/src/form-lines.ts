@@ -73,9 +73,49 @@ export function linesFromRows(
   });
 }
 
+/** ADR-026 §6.9 B: one row of a `lines.initial.query` output. */
+export interface InitialLineRow {
+  title: string;
+  values: Readonly<Record<string, unknown>>;
+}
+/**
+ * ADR-026 §6.9 B: rows of a prefilled-lines query → editable lines, in the
+ * query's order. The row title is the shown label of `initial.input`, which
+ * keeps the row's ref id; every other input takes its value as the form shows
+ * it. A zero quantity stays a line: the command drops it (ADR-026 §6.9 B).
+ */
+export function linesFromInitial(
+  rows: readonly InitialLineRow[],
+  meta: LinesMeta,
+  initial: NonNullable<LinesMeta['initial']>,
+  toInput: (field: LineField, value: unknown) => string,
+  uid: () => string,
+): LineState[] {
+  return rows.flatMap((row) => {
+    const values = Object.fromEntries(
+      meta.fields.map((field) => [
+        field.input,
+        toInput(field, row.values[field.input]),
+      ]),
+    );
+    const id = values[initial.input] ?? '';
+    if (id === '') return [];
+    return [
+      {
+        uid: uid(),
+        values,
+        choices: { [initial.input]: { id, label: row.title } },
+        edited: [],
+        auto: [],
+      },
+    ];
+  });
+}
+
 /**
  * One element of the line array. A blank optional input is left out (or sent
  * as null when nullable on a saved line, which the command replaces whole).
+ * An unticked box is a value (`false`), never a missing one.
  */
 export function lineElement(
   line: LineState,
@@ -87,6 +127,8 @@ export function lineElement(
   for (const field of meta.fields) {
     const value = (line.values[field.input] ?? '').trim();
     if (value !== '') element[field.input] = toWire(field, value);
+    else if (field.kind === 'bool')
+      element[field.input] = toWire(field, 'false');
     else if (line.id && field.nullable) element[field.input] = null;
   }
   return element;
@@ -116,6 +158,29 @@ export function linesChanged(
 /** Error key of a line, or of one input of a line, in the form's error map. */
 export const lineKey = (uid: string, input?: string) =>
   input === undefined ? `line:${uid}` : `line:${uid}:${input}`;
+
+/** Input-registry key of the add-line button of a lines block. */
+export const lineAddKey = (input: string) => `line-add:${input}`;
+/** Input-registry key of a line's remove button. */
+export const lineRemoveKey = (uid: string) => `line-remove:${uid}`;
+
+/**
+ * K01-P7 (#298): where focus goes after the line `removed` is taken out: the
+ * first input (its remove button when the line has no field) of the line that
+ * takes its place, else the add-line button. No focus when the line is gone.
+ */
+export function focusAfterRemove(
+  lines: readonly LineState[],
+  removed: string,
+  meta: LinesMeta,
+): string | undefined {
+  const index = lines.findIndex((line) => line.uid === removed);
+  if (index < 0) return undefined;
+  const next = lines[index + 1];
+  if (!next) return lineAddKey(meta.input);
+  const first = meta.fields[0];
+  return first ? lineKey(next.uid, first.input) : lineRemoveKey(next.uid);
+}
 
 /**
  * ADR-026 §6.5: `<lines>.<i>` or `<lines>.<i>.<input>` → the line on screen
@@ -153,8 +218,11 @@ export function applyDefaults(
   const auto = new Set(line.auto);
   for (const field of meta.fields) {
     const raw = defaults[field.input];
+    // A number or a boolean default is shown as the form shows it.
     const value =
-      typeof raw === 'number' && toInput ? toInput(field, raw) : raw;
+      toInput && (typeof raw === 'number' || typeof raw === 'boolean')
+        ? toInput(field, raw)
+        : raw;
     if (typeof value !== 'string' || line.edited.includes(field.input))
       continue;
     const current = line.values[field.input] ?? '';

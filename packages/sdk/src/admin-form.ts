@@ -195,6 +195,17 @@ export interface AdminLinePicker {
   };
 }
 /**
+ * ADR-026 §6.9 B (K01-P7): lines prefilled on a create form with a parent.
+ * `query` is a non-list query of the module under the view permission taking
+ * `{ [parent.input]: uuid }` and returning `{ lines: { title, values }[] }`;
+ * `input` is a `ref` field of the line, `quantityInput` an `int` one.
+ */
+export interface AdminLineInitial {
+  query: string;
+  input: string;
+  quantityInput: string;
+}
+/**
  * ADR-026 §6.1: child lines edited inside a document form. Without `entity`
  * they are value lines (§6.7): no child table, positions instead of line ids,
  * `labels`/`hints`/`keys` instead of column labels.
@@ -213,6 +224,7 @@ export interface AdminFormLines {
   min: number;
   max: number;
   picker?: AdminLinePicker | undefined;
+  initial?: AdminLineInitial | undefined;
 }
 /** ADR-026 §6.7: lines without a child table. */
 export const isValueLines = (lines: AdminFormLines) =>
@@ -925,6 +937,130 @@ export function adminPickerProblems(
       problems.push([`${base}.keys.${key}`, 'required']);
   if (picker.keys.emptyBody !== undefined && picker.keys.empty === undefined)
     problems.push([`${base}.keys.emptyBody`, 'requires empty']);
+  return problems;
+}
+
+/**
+ * ADR-026 §6.9 B, `module-manifest.md` §3.10: `lines.initial` on a create
+ * form with a parent. `input` and `quantityInput` are a `ref` and an `int`
+ * field of the line; the query is a non-list query of the module under the
+ * view permission taking exactly `{ [parent.input]: uuid }` and returning
+ * `{ lines: { title, values }[] }`; `values` declaring properties carries
+ * `initial.input`. A zero quantity stays a valid line element: the command
+ * drops it. Copy keys are checked against `copy/vi.md` outside the SDK.
+ */
+export function adminInitialProblems(
+  view: AdminFormDefinition & { permission: string },
+  command: { input: z.ZodType },
+  context: {
+    /** Columns of `lines.entity`, undefined when not a table of the module. */
+    columns: Readonly<Record<string, AdminFormColumn>> | undefined;
+    query:
+      | {
+          permission: string;
+          input: z.ZodType;
+          output: z.ZodType;
+          collection?: unknown;
+        }
+      | undefined;
+  },
+): [string, string][] {
+  const problems: [string, string][] = [];
+  const form = view.form;
+  const lines = form?.lines;
+  const initial = lines?.initial;
+  if (!form || !lines || !initial) return problems;
+  const linesPath = `${adminFormPath(view)}.lines`;
+  if (isValueLines(lines)) {
+    problems.push([`${linesPath}.initial`, 'requires table lines']);
+    return problems;
+  }
+  const base = `${linesPath}.initial`;
+  if (form.mode !== 'create' || form.parent === undefined) {
+    problems.push([base, 'requires a parent create form']);
+    return problems;
+  }
+  if (lines.picker !== undefined) {
+    problems.push([base, 'not with picker']);
+    return problems;
+  }
+  const items = arrayItemShape(
+    jsonObjectShape(command.input, 'input').properties[lines.input],
+  );
+  const column = (field: string) => {
+    const name = lines.bindings?.[field];
+    return name === undefined ? undefined : context.columns?.[name];
+  };
+  if (
+    !lines.fields.includes(initial.input) ||
+    column(initial.input)?.kind !== 'ref'
+  )
+    problems.push([`${base}.input`, 'requires a ref field of the line']);
+  const quantity = items?.properties[initial.quantityInput];
+  const quantityType = describeJsonProperty(quantity).types;
+  if (
+    !lines.fields.includes(initial.quantityInput) ||
+    initial.quantityInput === initial.input ||
+    quantity === undefined ||
+    quantityType.size !== 1 ||
+    !quantityType.has('integer') ||
+    column(initial.quantityInput)?.kind !== 'int'
+  )
+    problems.push([
+      `${base}.quantityInput`,
+      'requires an int field of the line',
+    ]);
+  const query = context.query;
+  if (!query || query.collection !== undefined)
+    problems.push([`${base}.query`, 'requires a query of the module']);
+  else {
+    if (query.permission !== view.permission)
+      problems.push([
+        `${base}.query`,
+        `requires permission ${view.permission}`,
+      ]);
+    const parentInput = form.parent.input;
+    const input = jsonObjectShape(query.input, 'input');
+    const property = input.properties[parentInput];
+    const described =
+      property === undefined ? undefined : describeJsonProperty(property);
+    if (
+      Object.keys(input.properties).length !== 1 ||
+      property === undefined ||
+      described === undefined ||
+      !input.required.has(parentInput) ||
+      !uuid(described) ||
+      described.nullable
+    )
+      problems.push([`${base}.query`, `input must be { ${parentInput} }`]);
+    const output = jsonObjectShape(query.output, 'output');
+    const linesNode = output.required.has('lines')
+      ? arrayItemShape(output.properties.lines)
+      : undefined;
+    const values = linesNode ? record(linesNode.properties.values) : undefined;
+    if (
+      !linesNode ||
+      !['title', 'values'].every((key) => linesNode.required.has(key)) ||
+      !stringNode(linesNode.properties.title, false) ||
+      values?.type !== 'object'
+    )
+      problems.push([
+        `${base}.query`,
+        'output must be { lines: { title, values }[] }',
+      ]);
+    else {
+      const declared = record(values.properties);
+      if (
+        declared &&
+        Object.keys(declared).length > 0 &&
+        !Object.hasOwn(declared, initial.input)
+      )
+        problems.push([
+          `${base}.query`,
+          'output must be { lines: { title, values }[] }',
+        ]);
+    }
+  }
   return problems;
 }
 
