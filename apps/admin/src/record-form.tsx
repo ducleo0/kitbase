@@ -28,6 +28,7 @@ import {
   addPicked,
   applyDefaults,
   editLine,
+  focusAfterRemove,
   headerDefaults,
   emptyLine,
   lineElement,
@@ -994,12 +995,16 @@ export function RecordForm({
         for (const field of linesMeta.fields) {
           const value = (line.values[field.input] ?? '').trim();
           const key = lineKey(line.uid, field.input);
+          // An unticked box is a value (false), never a missing one.
+          if (field.kind === 'bool') continue;
           if (!value && field.required)
             failed[key] = fill(vi['admin.required_error'], {
               field: label(field),
             });
           else if (field.kind === 'email' && value && !email.test(value))
             failed[key] = vi['admin.invalid_email'];
+          else if (numeric(field) && value && !wholeNumber(field, value).ok)
+            failed[key] = invalidNumber(field);
         }
     }
     return failed;
@@ -1303,9 +1308,11 @@ export function RecordForm({
               ? fill(vi['admin.required_error'], { field: label(field) })
               : field.kind === 'email'
                 ? vi['admin.invalid_email']
-                : picked(field)
-                  ? vi['admin.choice_gone']
-                  : undefined);
+                : numeric(field)
+                  ? invalidNumber(field)
+                  : picked(field)
+                    ? vi['admin.choice_gone']
+                    : undefined);
           if (text) next[key] = text;
         }
       }
@@ -1443,7 +1450,8 @@ export function RecordForm({
             setLines((current) => [...current, line]);
           }}
           onRemove={(uid) => {
-            focusAfter.current = linesMeta.input;
+            // K01-P7 (#298): focus stays in the list, not back at the section.
+            focusAfter.current = focusAfterRemove(lines, uid, linesMeta);
             setLines((current) => current.filter((line) => line.uid !== uid));
             setErrors((current) =>
               Object.fromEntries(

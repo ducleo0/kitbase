@@ -1,19 +1,24 @@
 // K01-P3: pure line state of the generated form (ADR-026 §6.1, §6.2, §6.5).
 import { describe, expect, it } from 'vitest';
+import { parseWholeNumber } from '../../../packages/ui/src/index.js';
 import {
   addPicked,
   applyDefaults,
   editLine,
   emptyLine,
+  focusAfterRemove,
   headerDefaults,
-  tapPicked,
+  lineAddKey,
   lineElement,
+  lineRemoveKey,
+  tapPicked,
   linesChanged,
   linesFromInitial,
   linesFromRows,
   parseLinePath,
   type LinesMeta,
 } from './form-lines.js';
+import { quoteText } from './record-lines.js';
 
 const field = (input: string, extra: Partial<LinesMeta['fields'][number]>) => ({
   input,
@@ -352,5 +357,117 @@ describe('applyDefaults with numbers (K01-P6)', () => {
     );
     expect(next.values.quantity).toBe('2');
     expect(applyDefaults(line, { quantity: 2 }, meta)).toBe(line);
+  });
+});
+
+describe('typed line inputs and keyboard focus (K01-P7)', () => {
+  const typed: LinesMeta = {
+    ...meta,
+    fields: [
+      field('itemId', { field: 'item_id', kind: 'ref', required: true }),
+      field('quantity', { field: 'quantity', kind: 'int', required: true }),
+      field('price', { field: 'price', kind: 'money' }),
+      field('flag', { field: 'flag', kind: 'bool' }),
+    ],
+  };
+  // The form's own toWire: whole numbers in đồng, booleans as true/false.
+  const wire = (f: LinesMeta['fields'][number], value: string) => {
+    if (f.kind === 'int' || f.kind === 'money') {
+      const parsed = parseWholeNumber(value, {
+        money: f.kind === 'money',
+        allowNegative: f.signed === true,
+      });
+      return parsed.ok ? parsed.value : value;
+    }
+    return f.kind === 'bool' ? value === 'true' : value;
+  };
+  it('sends false for an unticked box and a grouped int as its number', () => {
+    const line = {
+      ...emptyLine('a'),
+      values: {
+        itemId: 'i1',
+        quantity: '1.250.000',
+        flag: 'false',
+      },
+    };
+    expect(lineElement(line, typed, wire)).toEqual({
+      itemId: 'i1',
+      quantity: 1250000,
+      flag: false,
+    });
+  });
+  it('sends a required unticked box as false, never leaving it out', () => {
+    const required: LinesMeta = {
+      ...typed,
+      fields: [
+        field('itemId', { field: 'item_id', kind: 'ref', required: true }),
+        field('flag', { field: 'flag', kind: 'bool', required: true }),
+      ],
+    };
+    const line = { ...emptyLine('a'), values: { itemId: 'i1' } };
+    expect(lineElement(line, required, wire)).toEqual({
+      itemId: 'i1',
+      flag: false,
+    });
+  });
+  it('shows a boolean quote default as the form shows it', () => {
+    const line = { ...emptyLine('u1'), values: { itemId: 'i1' } };
+    const next = applyDefaults(line, { flag: true }, typed, (_f, value) =>
+      typeof value === 'boolean' ? String(value) : '',
+    );
+    expect(next.values.flag).toBe('true');
+  });
+  it('keeps a signed int negative only when the input allows it', () => {
+    const signed: LinesMeta = {
+      ...meta,
+      fields: [
+        field('adjust', {
+          field: 'adjust',
+          kind: 'int',
+          signed: true,
+          nullable: true,
+        }),
+      ],
+    };
+    const negative = { ...emptyLine('a'), values: { adjust: '-500' } };
+    expect(lineElement(negative, signed, wire)).toEqual({ adjust: -500 });
+    const unsigned = {
+      ...signed,
+      fields: [field('adjust', { field: 'adjust', kind: 'int' })],
+    };
+    // Unsigned: the text is what the user typed (validated before sending).
+    expect(lineElement(negative, unsigned, wire)).toEqual({ adjust: '-500' });
+  });
+  it('focuses the next line after a removal, else the add button', () => {
+    const lines = [emptyLine('a'), emptyLine('b'), emptyLine('c')];
+    expect(focusAfterRemove(lines, 'a', typed)).toBe(
+      // lineKey of the next line's first input.
+      'line:b:itemId',
+    );
+    expect(focusAfterRemove(lines, 'b', typed)).toBe('line:c:itemId');
+    expect(focusAfterRemove(lines, 'c', typed)).toBe(lineAddKey('lines'));
+    expect(focusAfterRemove(lines, 'gone', typed)).toBeUndefined();
+  });
+  it('uses the remove button of a next line with no field', () => {
+    const noFields: LinesMeta = { ...typed, fields: [] };
+    const lines = [emptyLine('a'), emptyLine('b')];
+    expect(focusAfterRemove(lines, 'a', noFields)).toBe(lineRemoveKey('b'));
+  });
+});
+
+describe('quoteText (K01-P7)', () => {
+  const column = (kind: string) => ({ field: 'amount', kind });
+  it('formats whole numbers and money with the shared formatters', () => {
+    expect(quoteText(column('money'), 1200000)).toBe('1.200.000\u00a0₫');
+    expect(quoteText(column('int'), 1250000)).toBe('1.250.000');
+    expect(quoteText(column('money'), -500)).toBe('-500\u00a0₫');
+  });
+  it('shows a dash for non-safe integers and keeps strings as typed', () => {
+    expect(quoteText(column('money'), 1.5)).toBe('—');
+    expect(quoteText(column('int'), Number.MAX_SAFE_INTEGER + 1)).toBe('—');
+    expect(quoteText(column('int'), Number.NaN)).toBe('—');
+    expect(quoteText(column('text'), 'tự do')).toBe('tự do');
+    expect(quoteText(column('text'), '')).toBe('—');
+    expect(quoteText(column('int'), null)).toBe('—');
   });
 });

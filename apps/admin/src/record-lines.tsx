@@ -7,13 +7,16 @@ import {
   Button,
   LineIcon,
   WorkspaceIcon,
+  formatMoney,
   formatWholeNumber,
   parseWholeNumber,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
 import {
+  lineAddKey,
   lineKey,
+  lineRemoveKey,
   type LineField,
   type LineState,
   type LinesMeta,
@@ -29,20 +32,19 @@ const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 const picked = (field: LineField) =>
   field.kind === 'ref' || field.kind === 'member';
+const numeric = (field: LineField) =>
+  field.kind === 'int' || field.kind === 'money';
 const label = (field: LineField) => adminLabel(field.labelKey);
 
-/** Read-only quote value; numbers use vi-VN grouping, money in đồng. */
+/** Read-only quote value; numbers use the shared whole-number/money format. */
 export function quoteText(
   column: QuoteMeta['values'][number],
   value: unknown,
 ): string {
-  if (typeof value === 'number' && Number.isFinite(value))
-    return new Intl.NumberFormat(
-      'vi-VN',
-      column.kind === 'money'
-        ? { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }
-        : { maximumFractionDigits: 0 },
-    ).format(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value))
+    return column.kind === 'money'
+      ? formatMoney(value)
+      : formatWholeNumber(value);
   if (typeof value === 'string' && value !== '') return value;
   return '—';
 }
@@ -112,9 +114,9 @@ export function RecordLines({
   const base = useId();
   const picker = meta.picker;
   const initial = meta.initial;
+  const itemInput = picker ? picker.input : initial?.input;
   const [picking, setPicking] = useState(false);
   const blockId = `${base}-lines`;
-  const removeLabel = `${base}-remove`;
   return (
     <section
       className="record-lines"
@@ -127,18 +129,17 @@ export function RecordLines({
       <h2 id={`${blockId}-title`} className="record-lines-title">
         {adminLabel(meta.labelKey)}
       </h2>
-      {/* Accessible name part shared by every remove button. */}
-      {!initial && (
-        <span id={removeLabel} hidden>
-          {vi['admin.remove_choice']}
-        </span>
-      )}
       {lines.length ? (
         <ol className="record-line-list">
           {lines.map((line, index) => {
             const titleId = `${blockId}-${line.uid}-title`;
             const lineError = errors[lineKey(line.uid)];
             const lineIssue = issues[lineKey(line.uid)];
+            // The picked item names the line when it has one; else its number.
+            const name =
+              (itemInput ? line.choices[itemInput]?.label : undefined) ||
+              Object.values(line.choices).find((choice) => choice.label !== '')
+                ?.label;
             return (
               <li
                 key={line.uid}
@@ -155,7 +156,16 @@ export function RecordLines({
                     <Button
                       tone="ghost"
                       className="icon record-line-remove"
-                      aria-labelledby={`${removeLabel} ${titleId}`}
+                      aria-label={
+                        name
+                          ? fill(vi['admin.line_remove_named'], { name })
+                          : fill(vi['admin.line_remove'], {
+                              n: String(index + 1),
+                            })
+                      }
+                      ref={(element) => {
+                        register(lineRemoveKey(line.uid), element);
+                      }}
                       onClick={() => {
                         onRemove(line.uid);
                       }}
@@ -216,13 +226,7 @@ export function RecordLines({
           })}
         </ol>
       ) : (
-        <p className="record-hint">
-          {initial
-            ? vi['admin.lines_empty']
-            : meta.min > 0
-              ? fill(vi['admin.lines_min'], { min: String(meta.min) })
-              : vi['admin.empty']}
-        </p>
+        <p className="record-hint">{vi['admin.lines_empty']}</p>
       )}
       <div className="record-error" id={`${blockId}-count`} role="alert">
         {countError && <p>{countError}</p>}
@@ -240,9 +244,12 @@ export function RecordLines({
                 : onAdd
             }
             aria-describedby={`${blockId}-count`}
+            ref={(element) => {
+              register(lineAddKey(meta.input), element);
+            }}
           >
             <WorkspaceIcon kind="plus" />
-            {picker ? adminLabel(picker.keys.title) : vi['admin.create']}
+            {picker ? adminLabel(picker.keys.title) : vi['admin.line_add']}
           </Button>
         </div>
       )}
@@ -432,6 +439,22 @@ function LineInput({
             onPick(line.uid, field.input, next);
           }}
         />
+      ) : field.kind === 'bool' ? (
+        <input
+          id={htmlId}
+          name={`${line.uid}.${field.input}`}
+          ref={(element) => {
+            register(key, element);
+          }}
+          type="checkbox"
+          className="record-check"
+          checked={value === 'true'}
+          aria-describedby={`${htmlId}-error`}
+          aria-invalid={error !== undefined ? true : undefined}
+          onChange={(event) => {
+            change(String(event.target.checked));
+          }}
+        />
       ) : field.kind === 'longtext' ? (
         <textarea
           {...common}
@@ -475,7 +498,11 @@ function LineInput({
               ? 'tel'
               : field.kind === 'email'
                 ? 'email'
-                : undefined
+                : numeric(field)
+                  ? field.signed
+                    ? 'text'
+                    : 'numeric'
+                  : undefined
           }
           autoComplete="off"
           maxLength={field.maxLength}
