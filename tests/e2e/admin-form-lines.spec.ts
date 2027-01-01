@@ -200,7 +200,7 @@ async function addLine(page: Page, title: string) {
   const index = await lineCards(page).count();
   await page
     .locator('.record-lines-add')
-    .getByRole('button', { name: vi['admin.create'], exact: true })
+    .getByRole('button', { name: vi['admin.line_add'], exact: true })
     .click();
   const card = lineCards(page).nth(index);
   await card
@@ -233,7 +233,7 @@ test('K01-P3 create: lines, quote, limits and line errors', async ({
   await expect(lines.getByRole('heading', { level: 2 })).toHaveText(
     vi['orders.block.lines'],
   );
-  await expect(lines).toContainText(fill(vi['admin.lines_min'], { min: '1' }));
+  await expect(lines).toContainText(vi['admin.lines_empty']);
   // AC2: fewer than min lines is not sent; said at the form.
   await page.locator('#record-field-title').fill(LONG);
   await page.getByRole('button', { name: vi['admin.save'] }).click();
@@ -295,7 +295,9 @@ test('K01-P3 create: lines, quote, limits and line errors', async ({
   await lineCards(page)
     .nth(3)
     .getByRole('button', {
-      name: `${vi['admin.remove_choice']} ${fill(vi['admin.line_title'], { n: '4' })}`,
+      name: fill(vi['admin.line_remove_named'], {
+        name: items[0]?.title ?? '',
+      }),
     })
     .click();
   await expect(lineCards(page)).toHaveCount(3);
