@@ -19,6 +19,7 @@ import {
   adminLinesProblems,
   adminValueLinesProblems,
   adminPickerProblems,
+  adminInitialProblems,
   adminDialogProblems,
   adminQuoteProblems,
   isAdminFieldKind,
@@ -274,6 +275,15 @@ const view = z.strictObject({
                 empty: text.optional(),
                 emptyBody: text.optional(),
               }),
+            })
+            .optional(),
+          // ADR-026 §6.9 B (K01-P7): table lines prefilled from a query of
+          // the module when a parent create form opens.
+          initial: z
+            .strictObject({
+              query: name,
+              input: inputName,
+              quantityInput: inputName,
             })
             .optional(),
         })
@@ -1012,6 +1022,16 @@ export function validateModuleManifest(
                   ?.columns
               : undefined,
           query: lines?.picker ? queries.get(lines.picker.query) : undefined,
+        }))
+          fail(path, detail);
+        // ADR-026 §6.9 B: lines prefilled on a parent create form.
+        for (const [path, detail] of adminInitialProblems(v, command, {
+          columns:
+            lineEntity !== undefined
+              ? manifest.tables[lineEntity.slice(manifest.id.length + 1)]
+                  ?.columns
+              : undefined,
+          query: lines?.initial ? queries.get(lines.initial.query) : undefined,
         }))
           fail(path, detail);
         for (const [path, detail] of adminQuoteProblems(

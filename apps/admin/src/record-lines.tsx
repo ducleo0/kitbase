@@ -7,13 +7,16 @@ import {
   Button,
   LineIcon,
   WorkspaceIcon,
+  formatMoney,
   formatWholeNumber,
   parseWholeNumber,
 } from '../../../packages/ui/src/index.js';
 import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import { adminLabel } from './collection-list.js';
 import {
+  lineAddKey,
   lineKey,
+  lineRemoveKey,
   type LineField,
   type LineState,
   type LinesMeta,
@@ -29,20 +32,19 @@ const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 const picked = (field: LineField) =>
   field.kind === 'ref' || field.kind === 'member';
+const numeric = (field: LineField) =>
+  field.kind === 'int' || field.kind === 'money';
 const label = (field: LineField) => adminLabel(field.labelKey);
 
-/** Read-only quote value; numbers use vi-VN grouping, money in đồng. */
+/** Read-only quote value; numbers use the shared whole-number/money format. */
 export function quoteText(
   column: QuoteMeta['values'][number],
   value: unknown,
 ): string {
-  if (typeof value === 'number' && Number.isFinite(value))
-    return new Intl.NumberFormat(
-      'vi-VN',
-      column.kind === 'money'
-        ? { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }
-        : { maximumFractionDigits: 0 },
-    ).format(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value))
+    return column.kind === 'money'
+      ? formatMoney(value)
+      : formatWholeNumber(value);
   if (typeof value === 'string' && value !== '') return value;
   return '—';
 }
@@ -111,9 +113,10 @@ export function RecordLines({
 }) {
   const base = useId();
   const picker = meta.picker;
+  const initial = meta.initial;
+  const itemInput = picker ? picker.input : initial?.input;
   const [picking, setPicking] = useState(false);
   const blockId = `${base}-lines`;
-  const removeLabel = `${base}-remove`;
   return (
     <section
       className="record-lines"
@@ -126,16 +129,17 @@ export function RecordLines({
       <h2 id={`${blockId}-title`} className="record-lines-title">
         {adminLabel(meta.labelKey)}
       </h2>
-      {/* Accessible name part shared by every remove button. */}
-      <span id={removeLabel} hidden>
-        {vi['admin.remove_choice']}
-      </span>
       {lines.length ? (
         <ol className="record-line-list">
           {lines.map((line, index) => {
             const titleId = `${blockId}-${line.uid}-title`;
             const lineError = errors[lineKey(line.uid)];
             const lineIssue = issues[lineKey(line.uid)];
+            // The picked item names the line when it has one; else its number.
+            const name =
+              (itemInput ? line.choices[itemInput]?.label : undefined) ||
+              Object.values(line.choices).find((choice) => choice.label !== '')
+                ?.label;
             return (
               <li
                 key={line.uid}
@@ -147,16 +151,28 @@ export function RecordLines({
                   <h3 id={titleId}>
                     {fill(vi['admin.line_title'], { n: String(index + 1) })}
                   </h3>
-                  <Button
-                    tone="ghost"
-                    className="icon record-line-remove"
-                    aria-labelledby={`${removeLabel} ${titleId}`}
-                    onClick={() => {
-                      onRemove(line.uid);
-                    }}
-                  >
-                    <LineIcon kind="trash-2" />
-                  </Button>
+                  {/* ADR-026 §6.9 B: a prefilled line is never removed. */}
+                  {!initial && (
+                    <Button
+                      tone="ghost"
+                      className="icon record-line-remove"
+                      aria-label={
+                        name
+                          ? fill(vi['admin.line_remove_named'], { name })
+                          : fill(vi['admin.line_remove'], {
+                              n: String(index + 1),
+                            })
+                      }
+                      ref={(element) => {
+                        register(lineRemoveKey(line.uid), element);
+                      }}
+                      onClick={() => {
+                        onRemove(line.uid);
+                      }}
+                    >
+                      <LineIcon kind="trash-2" />
+                    </Button>
+                  )}
                 </div>
                 <div className="record-line-fields">
                   {meta.fields.map((field) => (
@@ -173,6 +189,7 @@ export function RecordLines({
                       onEdit={onEdit}
                       onPick={onPick}
                       picker={picker}
+                      initial={initial}
                     />
                   ))}
                 </div>
@@ -209,31 +226,33 @@ export function RecordLines({
           })}
         </ol>
       ) : (
-        <p className="record-hint">
-          {meta.min > 0
-            ? fill(vi['admin.lines_min'], { min: String(meta.min) })
-            : vi['admin.empty']}
-        </p>
+        <p className="record-hint">{vi['admin.lines_empty']}</p>
       )}
       <div className="record-error" id={`${blockId}-count`} role="alert">
         {countError && <p>{countError}</p>}
       </div>
-      <div className="record-lines-add">
-        {/* ADR-026 §6.8 A: with a picker, items come only from it. */}
-        <Button
-          onClick={
-            picker
-              ? () => {
-                  setPicking(true);
-                }
-              : onAdd
-          }
-          aria-describedby={`${blockId}-count`}
-        >
-          <WorkspaceIcon kind="plus" />
-          {picker ? adminLabel(picker.keys.title) : vi['admin.create']}
-        </Button>
-      </div>
+      {/* ADR-026 §6.9 B: prefilled lines are neither added nor removed. */}
+      {!initial && (
+        <div className="record-lines-add">
+          {/* ADR-026 §6.8 A: with a picker, items come only from it. */}
+          <Button
+            onClick={
+              picker
+                ? () => {
+                    setPicking(true);
+                  }
+                : onAdd
+            }
+            aria-describedby={`${blockId}-count`}
+            ref={(element) => {
+              register(lineAddKey(meta.input), element);
+            }}
+          >
+            <WorkspaceIcon kind="plus" />
+            {picker ? adminLabel(picker.keys.title) : vi['admin.line_add']}
+          </Button>
+        </div>
+      )}
       {picker && picking && onPicked && (
         <LinePicker
           workspaceId={workspaceId}
@@ -265,6 +284,7 @@ function LineInput({
   onEdit,
   onPick,
   picker,
+  initial,
 }: {
   workspaceId: string;
   schema: Schema;
@@ -277,8 +297,12 @@ function LineInput({
   onEdit: (uid: string, input: string, value: string) => void;
   onPick: (uid: string, input: string, choice: Choice | undefined) => void;
   picker?: LinesMeta['picker'];
+  initial?: LinesMeta['initial'];
 }) {
   const key = lineKey(line.uid, field.input);
+  // ADR-026 §6.9 B: the prefilled item is read-only text with its stepper.
+  const itemInput = picker ? picker.input : initial?.input;
+  const quantityInput = picker ? picker.quantityInput : initial?.quantityInput;
   const value = line.values[field.input] ?? '';
   const common = {
     id: htmlId,
@@ -297,7 +321,8 @@ function LineInput({
   };
   // ADR-026 §6.8 A: the picked item is read-only text (change it by removing
   // the line); the name comes from the pick or from the saved line's refs.
-  if (picker && field.input === picker.input)
+  // ADR-026 §6.9 B: a prefilled item is read-only too, named by its title.
+  if (itemInput !== undefined && field.input === itemInput)
     return (
       <div className="field record-field" data-field={field.input}>
         <span className="record-label" id={`${htmlId}-label`}>
@@ -324,12 +349,14 @@ function LineInput({
         </div>
       </div>
     );
-  if (picker && field.input === picker.quantityInput) {
+  if (quantityInput !== undefined && field.input === quantityInput) {
     const parsed = parseWholeNumber(value, { money: false });
     const count = parsed.ok ? parsed.value : undefined;
     const step = (delta: number) => {
       // components/K01 §1: minus at 1 keeps 1; removing is the trash button.
-      const next = Math.max(1, (count ?? 0) + delta);
+      // ADR-026 §6.9 B: a prefilled line counts from 0 (the command drops a
+      // zero row).
+      const next = Math.max(picker ? 1 : 0, (count ?? 0) + delta);
       change(formatWholeNumber(next));
     };
     return (
@@ -412,6 +439,25 @@ function LineInput({
             onPick(line.uid, field.input, next);
           }}
         />
+      ) : field.kind === 'bool' ? (
+        // The wrapper is the 44px hit area of the box (K01-P7 AC14).
+        <label className="record-check-hit">
+          <input
+            id={htmlId}
+            name={`${line.uid}.${field.input}`}
+            ref={(element) => {
+              register(key, element);
+            }}
+            type="checkbox"
+            className="record-check"
+            checked={value === 'true'}
+            aria-describedby={`${htmlId}-error`}
+            aria-invalid={error !== undefined ? true : undefined}
+            onChange={(event) => {
+              change(String(event.target.checked));
+            }}
+          />
+        </label>
       ) : field.kind === 'longtext' ? (
         <textarea
           {...common}
@@ -455,7 +501,11 @@ function LineInput({
               ? 'tel'
               : field.kind === 'email'
                 ? 'email'
-                : undefined
+                : numeric(field)
+                  ? field.signed
+                    ? 'text'
+                    : 'numeric'
+                  : undefined
           }
           autoComplete="off"
           maxLength={field.maxLength}

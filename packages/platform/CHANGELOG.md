@@ -4,6 +4,8 @@
 
 - `platform.get_workspace_schema`: form `create` có `parent` phát `availableWhen`, `placement` như khai; form `create` có `quote` mà output khai `defaults` cấp đầu có thêm `quoteOnOpen: true` (§6.9 D). Module không khai khoá mới giữ nguyên metadata.
 - `contract-check` (ADR-026 §6.6): thêm, đổi, bỏ `availableWhen` và `placement` của form `create` có `parent` là minor (§6.9); form `action` giữ nguyên (đổi hoặc bỏ `availableWhen` là major).
+- `platform.get_workspace_schema`: `form.lines.initial { query, input, quantityInput }` như khai, chỉ khi form khai (§6.9 B).
+- `contract-check` (ADR-026 §6.6): thêm `lines.initial` (kể cả trên form mới) là minor; bỏ `initial` hoặc đổi `initial.query`, `initial.input`, `initial.quantityInput` là major.
 
 ## K01-S05 · nhãn ô riêng của form, ô số âm và phân loại hợp đồng
 

@@ -28,11 +28,13 @@ import {
   addPicked,
   applyDefaults,
   editLine,
+  focusAfterRemove,
   headerDefaults,
   emptyLine,
   lineElement,
   lineKey,
   linesChanged,
+  linesFromInitial,
   linesFromRows,
   parseLinePath,
   type LineState,
@@ -235,6 +237,25 @@ const queryData = z.object({
     ]),
   ),
 });
+// ADR-026 §6.9 B: prefilled lines of a parent create form, a non-list query.
+const initialLinesData = z.object({
+  results: z.array(
+    z.discriminatedUnion('ok', [
+      z.object({
+        ok: z.literal(true),
+        data: z.object({
+          lines: z.array(
+            z.object({
+              title: z.string(),
+              values: z.record(z.string(), z.unknown()),
+            }),
+          ),
+        }),
+      }),
+      z.object({ ok: z.literal(false), code: z.string() }),
+    ]),
+  ),
+});
 type QuoteData = Extract<
   z.infer<typeof quoteResult>['results'][number],
   { ok: true }
@@ -338,7 +359,13 @@ export function RecordForm({
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   // ADR-026 §6.7: value lines, first data read from their query.
   const valueMeta = form?.valueLines;
-  const [loading, setLoading] = useState(editing || !!valueMeta);
+  // ADR-026 §6.9 B: prefilled lines read with the parent id as the form opens.
+  const parentInput = form?.parent?.input;
+  const initialParentId = parentInput ? fixed[parentInput] : undefined;
+  const initialMeta = form?.lines?.initial;
+  const [loading, setLoading] = useState(
+    editing || !!valueMeta || (!!initialMeta && !!initialParentId),
+  );
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -700,6 +727,50 @@ export function RecordForm({
     };
   }, [workspaceId, valueMeta?.query, valueId, reload]);
 
+  // ADR-026 §6.9 B: a parent create form opens with the lines of its query.
+  useEffect(() => {
+    if (!linesMeta || !initialMeta || !parentInput || !initialParentId) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(false);
+    void (async () => {
+      const result = initialLinesData.parse(
+        await request(`/api/w/${workspaceId}/queries`, {
+          method: 'POST',
+          signal: controller.signal,
+          body: JSON.stringify({
+            queries: [
+              {
+                name: initialMeta.query,
+                input: { [parentInput]: initialParentId },
+              },
+            ],
+          }),
+        }),
+      ).results[0];
+      if (controller.signal.aborted) return;
+      if (!result?.ok) throw new Error('form.load_failed');
+      setLines(
+        linesFromInitial(
+          result.data.lines,
+          linesMeta,
+          initialMeta,
+          toInput,
+          nextUid,
+        ),
+      );
+    })()
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [workspaceId, initialMeta?.query, initialParentId, reload]);
+
   useEffect(() => {
     if (!editing || !id || !view.query) return;
     const controller = new AbortController();
@@ -910,7 +981,9 @@ export function RecordForm({
       if (!parsed.ok) failed[`custom.${meta.key}`] = parsed.message;
     }
     if (linesMeta && sendsLines()) {
-      if (lines.length < linesMeta.min)
+      // ADR-026 §6.9 B: a prefilled form is not blocked by `min` on screen:
+      // the command decides when no line is left (it drops zero rows).
+      if (!linesMeta.initial && lines.length < linesMeta.min)
         failed[linesMeta.input] = fill(vi['admin.lines_min'], {
           min: String(linesMeta.min),
         });
@@ -922,12 +995,16 @@ export function RecordForm({
         for (const field of linesMeta.fields) {
           const value = (line.values[field.input] ?? '').trim();
           const key = lineKey(line.uid, field.input);
+          // An unticked box is a value (false), never a missing one.
+          if (field.kind === 'bool') continue;
           if (!value && field.required)
             failed[key] = fill(vi['admin.required_error'], {
               field: label(field),
             });
           else if (field.kind === 'email' && value && !email.test(value))
             failed[key] = vi['admin.invalid_email'];
+          else if (numeric(field) && value && !wholeNumber(field, value).ok)
+            failed[key] = invalidNumber(field);
         }
     }
     return failed;
@@ -1231,9 +1308,11 @@ export function RecordForm({
               ? fill(vi['admin.required_error'], { field: label(field) })
               : field.kind === 'email'
                 ? vi['admin.invalid_email']
-                : picked(field)
-                  ? vi['admin.choice_gone']
-                  : undefined);
+                : numeric(field)
+                  ? invalidNumber(field)
+                  : picked(field)
+                    ? vi['admin.choice_gone']
+                    : undefined);
           if (text) next[key] = text;
         }
       }
@@ -1371,7 +1450,8 @@ export function RecordForm({
             setLines((current) => [...current, line]);
           }}
           onRemove={(uid) => {
-            focusAfter.current = linesMeta.input;
+            // K01-P7 (#298): focus stays in the list, not back at the section.
+            focusAfter.current = focusAfterRemove(lines, uid, linesMeta);
             setLines((current) => current.filter((line) => line.uid !== uid));
             setErrors((current) =>
               Object.fromEntries(

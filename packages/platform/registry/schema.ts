@@ -60,6 +60,15 @@ const labelledFields = (entity: string, fields: readonly AdminFormField[]) =>
 type Picker = NonNullable<
   NonNullable<NonNullable<View['form']>['lines']>['picker']
 >;
+type Initial = NonNullable<
+  NonNullable<NonNullable<View['form']>['lines']>['initial']
+>;
+/** ADR-026 §6.9 B: the declared prefilled lines; the validator fixed shapes. */
+const initialMetadata = (initial: Initial) => ({
+  query: initial.query,
+  input: initial.input,
+  quantityInput: initial.quantityInput,
+});
 /** ADR-026 §6.8 A: the declared multi-pick; the validator fixed kinds and tones. */
 const pickerMetadata = (picker: Picker) => ({
   input: picker.input,
@@ -147,6 +156,10 @@ function documentFormMetadata(
             ),
             // ADR-026 §6.8 A (K01-P6): exactly as declared.
             ...(lines.picker ? { picker: pickerMetadata(lines.picker) } : {}),
+            // ADR-026 §6.9 B (K01-P7): exactly as declared.
+            ...(lines.initial
+              ? { initial: initialMetadata(lines.initial) }
+              : {}),
           },
         }
       : {}),
