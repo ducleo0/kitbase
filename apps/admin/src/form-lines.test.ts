@@ -9,6 +9,7 @@ import {
   tapPicked,
   lineElement,
   linesChanged,
+  linesFromInitial,
   linesFromRows,
   parseLinePath,
   type LinesMeta,
@@ -145,6 +146,71 @@ describe('document lines state', () => {
     expect(applyDefaults(saved, { quantity: '1' }, meta)).toBe(saved);
     // The line field set bounds what defaults may touch.
     expect(applyDefaults(saved, { cost: '1' }, meta)).toBe(saved);
+  });
+});
+
+describe('prefilled lines (K01-P7, ADR-026 §6.9 B)', () => {
+  const initial = {
+    query: 'sample.initial_lines',
+    input: 'itemId',
+    quantityInput: 'quantity',
+  };
+  const initialMeta: LinesMeta = { ...meta, initial };
+  const show = (_field: unknown, value: unknown) =>
+    typeof value === 'number'
+      ? `#${String(value)}`
+      : typeof value === 'string'
+        ? value
+        : '';
+  it('builds lines in query order with the title as the shown label', () => {
+    let next = 0;
+    const lines = linesFromInitial(
+      [
+        { title: 'Áo', values: { itemId: 'i1', quantity: 2, note: 'x' } },
+        { title: 'Mũ', values: { itemId: 'i2', quantity: 0 } },
+      ],
+      initialMeta,
+      initial,
+      show,
+      () => `q${String(++next)}`,
+    );
+    expect(lines).toEqual([
+      {
+        uid: 'q1',
+        values: { itemId: 'i1', quantity: '#2', note: 'x' },
+        choices: { itemId: { id: 'i1', label: 'Áo' } },
+        edited: [],
+        auto: [],
+      },
+      {
+        uid: 'q2',
+        values: { itemId: 'i2', quantity: '#0', note: '' },
+        choices: { itemId: { id: 'i2', label: 'Mũ' } },
+        edited: [],
+        auto: [],
+      },
+    ]);
+  });
+  it('keeps a zero quantity row in the payload', () => {
+    const zero = {
+      ...emptyLine('z'),
+      values: { itemId: 'i2', quantity: '0', note: '' },
+    };
+    expect(
+      lineElement(zero, initialMeta, (field, value) =>
+        field.input === initial.quantityInput ? Number(value) : value,
+      ),
+    ).toEqual({ itemId: 'i2', quantity: 0 });
+  });
+  it('leaves out a row whose item id is missing', () => {
+    const lines = linesFromInitial(
+      [{ title: 'Không mã', values: { quantity: 2 } }],
+      initialMeta,
+      initial,
+      show,
+      () => 'q1',
+    );
+    expect(lines).toEqual([]);
   });
 });
 

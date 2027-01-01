@@ -73,6 +73,45 @@ export function linesFromRows(
   });
 }
 
+/** ADR-026 §6.9 B: one row of a `lines.initial.query` output. */
+export interface InitialLineRow {
+  title: string;
+  values: Readonly<Record<string, unknown>>;
+}
+/**
+ * ADR-026 §6.9 B: rows of a prefilled-lines query → editable lines, in the
+ * query's order. The row title is the shown label of `initial.input`, which
+ * keeps the row's ref id; every other input takes its value as the form shows
+ * it. A zero quantity stays a line: the command drops it (ADR-026 §6.9 B).
+ */
+export function linesFromInitial(
+  rows: readonly InitialLineRow[],
+  meta: LinesMeta,
+  initial: NonNullable<LinesMeta['initial']>,
+  toInput: (field: LineField, value: unknown) => string,
+  uid: () => string,
+): LineState[] {
+  return rows.flatMap((row) => {
+    const values = Object.fromEntries(
+      meta.fields.map((field) => [
+        field.input,
+        toInput(field, row.values[field.input]),
+      ]),
+    );
+    const id = values[initial.input] ?? '';
+    if (id === '') return [];
+    return [
+      {
+        uid: uid(),
+        values,
+        choices: { [initial.input]: { id, label: row.title } },
+        edited: [],
+        auto: [],
+      },
+    ];
+  });
+}
+
 /**
  * One element of the line array. A blank optional input is left out (or sent
  * as null when nullable on a saved line, which the command replaces whole).
