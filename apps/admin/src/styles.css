@@ -1190,6 +1190,104 @@ h1 {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* K01-P7 · khối liên quan có cột (ADR-026 §9 E): mỗi bản ghi một dòng, cả
+   dòng bấm được (stretched link). Dưới 768px hai tầng — tên, rồi các giá trị;
+   từ 768px lưới cột có hàng đầu cột; panel xem nhanh luôn hai tầng. */
+.related-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.related-head {
+  display: none;
+}
+.related-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  gap: var(--kb-space-1) var(--kb-space-3);
+  min-height: var(--kb-touch);
+  padding: var(--kb-space-2) var(--kb-space-3);
+  border-bottom: 1px solid var(--kb-line);
+}
+.related-row:hover {
+  background: var(--kb-hover);
+}
+.related-row > a {
+  flex: 1 0 100%;
+  min-width: 0;
+  font-weight: var(--kb-weight-medium);
+}
+.related-row > a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.related-row > a:focus-visible {
+  outline: none;
+}
+.related-row > a:focus-visible::after {
+  outline: var(--kb-focus-width) solid var(--kb-focus);
+  outline-offset: var(--kb-focus-offset);
+}
+.related-row > .related-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--kb-text-muted);
+}
+@media (min-width: 768px) {
+  .related-head,
+  .related-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: baseline;
+    align-content: center;
+    gap: var(--kb-space-3);
+  }
+  .related-head {
+    padding: var(--kb-space-2) var(--kb-space-3);
+    color: var(--kb-text-muted);
+    border-bottom: 1px solid var(--kb-line);
+  }
+  .related-head > span,
+  .related-row > a,
+  .related-row > .related-cell {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .related-row > a {
+    flex: none;
+  }
+  .related-row > .related-cell {
+    color: var(--kb-text);
+  }
+  .related-head > .collection-number,
+  .related-row > .collection-number {
+    text-align: right;
+  }
+  .quick-panel .related-head {
+    display: none;
+  }
+  .quick-panel .related-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    align-content: center;
+    gap: var(--kb-space-1) var(--kb-space-3);
+  }
+  .quick-panel .related-row > a {
+    flex: 1 0 100%;
+  }
+  .quick-panel .related-row > .related-cell {
+    color: var(--kb-text-muted);
+  }
+  .quick-panel .related-row > .collection-number {
+    text-align: left;
+  }
+}
 .column-popover {
   position: fixed;
   z-index: var(--kb-z-popover);
