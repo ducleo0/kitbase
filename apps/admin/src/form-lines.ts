@@ -127,7 +127,7 @@ export function lineElement(
   for (const field of meta.fields) {
     const value = (line.values[field.input] ?? '').trim();
     if (value !== '') element[field.input] = toWire(field, value);
-    else if (field.kind === 'bool' && field.required)
+    else if (field.kind === 'bool')
       element[field.input] = toWire(field, 'false');
     else if (line.id && field.nullable) element[field.input] = null;
   }
