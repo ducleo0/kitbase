@@ -1271,37 +1271,40 @@ export function WorkspaceApp({
                     );
                   if (recordId)
                     return detail ? (
-                      <QuickViewHost
-                        key={`${context.workspace.id}/${entity}/${recordId}/quick`}
-                        workspaceId={context.workspace.id}
-                        entity={entity}
-                        schema={schema}
-                        onOpenFull={(target, id) => {
-                          navigate(target, id);
-                        }}
-                        onEdit={(target, id) => {
-                          navigate(target, id, '/edit');
-                        }}
-                        revision={detailRevision}
-                        onActed={(_target, id, { runId, text }) => {
-                          stale();
-                          setSaved({
-                            workspaceId: context.workspace.id,
-                            runId,
-                            entity,
-                            id,
-                            created: false,
-                            text,
-                          });
-                          setDetailRevision((value) => value + 1);
-                        }}
-                        onAddPage={(target, id, form, parent) => {
-                          parentTitle.current = { id, ...parent };
-                          navigate(target, id, formPageSuffix(form));
-                        }}
-                      >
-                        {(_open, _changed, peek) => (
-                          <>
+                      <>
+                        {/* The toast stays outside QuickViewHost so React keeps
+                            the same SavedToast mounted when undo moves between
+                            the detail page and the list (C03 undo). */}
+                        <QuickViewHost
+                          key={`${context.workspace.id}/${entity}/${recordId}/quick`}
+                          workspaceId={context.workspace.id}
+                          entity={entity}
+                          schema={schema}
+                          onOpenFull={(target, id) => {
+                            navigate(target, id);
+                          }}
+                          onEdit={(target, id) => {
+                            navigate(target, id, '/edit');
+                          }}
+                          revision={detailRevision}
+                          onActed={(_target, id, { runId, text }) => {
+                            stale();
+                            setSaved({
+                              workspaceId: context.workspace.id,
+                              runId,
+                              entity,
+                              id,
+                              created: false,
+                              text,
+                            });
+                            setDetailRevision((value) => value + 1);
+                          }}
+                          onAddPage={(target, id, form, parent) => {
+                            parentTitle.current = { id, ...parent };
+                            navigate(target, id, formPageSuffix(form));
+                          }}
+                        >
+                          {(_open, _changed, peek) => (
                             <RecordDetail
                               key={`${context.workspace.id}/${entity}/${recordId}/${String(detailRevision)}`}
                               workspaceId={context.workspace.id}
@@ -1352,10 +1355,10 @@ export function WorkspaceApp({
                               onOpen={navigate}
                               onPeek={peek}
                             />
-                            {toast}
-                          </>
-                        )}
-                      </QuickViewHost>
+                          )}
+                        </QuickViewHost>
+                        {toast}
+                      </>
                     ) : (
                       <>
                         <h1>{t('admin.missing')}</h1>
