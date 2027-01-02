@@ -355,6 +355,11 @@ export function RecordForm({
     undefined,
   );
   header.current ??= { auto: [], edited: Object.keys(values) };
+  // Inputs the form itself filled (`prefill` or quote `defaults`).
+  const filled = useRef<Set<string>>(undefined);
+  filled.current ??= new Set(
+    Object.keys(values).filter((name) => values[name] !== ''),
+  );
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   // ADR-026 §6.7: value lines, first data read from their query.
@@ -495,6 +500,7 @@ export function RecordForm({
         toInput,
       );
       header.current = { auto: next.auto, edited: state.edited };
+      for (const name of next.auto) filled.current?.add(name);
       nextValues = next.values;
       setValues(nextValues);
     }
@@ -1039,7 +1045,7 @@ export function RecordForm({
           value === '' ? (field.nullable ? null : '') : toWire(field, value);
       } else if (value !== '' || (field.kind === 'bool' && field.required))
         input[field.input] = toWire(field, value);
-      else if (field.nullable && header.current?.edited.includes(field.input))
+      else if (field.nullable && filled.current?.has(field.input))
         // A prefilled nullable input the user cleared sends null; leaving it
         // out lets the command inherit an old value (the last channel).
         input[field.input] = null;
