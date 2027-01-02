@@ -104,6 +104,9 @@ export function formatCustom(meta: CustomFieldMeta, value: unknown): string {
       return typeof value === 'number'
         ? fill(vi['admin.rating_value'], { n: String(value) })
         : '—';
+    // Relation shows the target titles from `refs`, never the stored id.
+    case 'relation':
+      return '—';
     default:
       return typeof value === 'string' ? value : '—';
   }
@@ -134,6 +137,10 @@ export function customEditText(meta: CustomFieldMeta, value: unknown): string {
       return typeof value === 'number' ? String(value) : '';
     case 'bool':
       return value === true ? 'true' : '';
+    case 'relation':
+      if (meta.multiple)
+        return Array.isArray(value) ? JSON.stringify(value) : '';
+      return typeof value === 'string' ? value : '';
     default:
       return typeof value === 'string' ? value : '';
   }
@@ -149,7 +156,10 @@ export type ParsedCustom =
  * of chosen option values for Multi-select (the same shape the cell keeps).
  */
 export function customFormText(meta: CustomFieldMeta, value: unknown): string {
-  if (meta.kind === 'multi_select')
+  if (
+    meta.kind === 'multi_select' ||
+    (meta.kind === 'relation' && meta.multiple)
+  )
     return Array.isArray(value) ? JSON.stringify(value) : '';
   return customEditText(meta, value);
 }
@@ -298,6 +308,21 @@ export function parseCustom(meta: CustomFieldMeta, text: string): ParsedCustom {
       return { ok: true, value: input === 'true' ? true : null };
     case 'enum':
       return { ok: true, value: input };
+    case 'relation': {
+      if (!meta.multiple) return { ok: true, value: input };
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(input);
+      } catch {
+        return { ok: false, message: vi['admin.choice_gone'] };
+      }
+      if (!Array.isArray(parsed))
+        return { ok: false, message: vi['admin.choice_gone'] };
+      const list = parsed.filter(
+        (item): item is string => typeof item === 'string',
+      );
+      return { ok: true, value: list.length ? list : null };
+    }
     default:
       return { ok: true, value: input };
   }
@@ -319,7 +344,6 @@ export function customPayload(
 ): Record<string, CustomStored> | undefined {
   const out: Record<string, CustomStored> = {};
   for (const meta of fields) {
-    if (meta.kind === 'relation') continue;
     const next = parseCustom(meta, values[meta.key] ?? '');
     if (!next.ok) continue;
     if (mode === 'create') {

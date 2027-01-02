@@ -138,14 +138,9 @@ export function initialState(
   };
 }
 
-/** Modules a Relation may point at: the first list with a title column. */
+/** ADR-025 §3.2: tables a Relation may point at, from the module metadata. */
 export function relationTargets(schema: WorkspaceSchema): RelationTarget[] {
-  return schema.modules.flatMap((module) => {
-    const view = module.views.find(
-      (item) => item.kind === 'list' && item.titleField,
-    );
-    return view ? [{ entity: view.entity, labelKey: module.labelKey }] : [];
-  });
+  return schema.modules.flatMap((module) => module.relationTargets ?? []);
 }
 
 export interface FormErrors {

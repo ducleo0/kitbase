@@ -167,15 +167,13 @@ const commandResult = z.union([
   }),
   z.object({ status: z.literal('failed') }),
 ]);
-const refTitles = z.record(
-  z.string(),
-  z.object({
-    id: z.string(),
-    title: z.string().nullable(),
-    hidden: z.boolean(),
-    inactive: z.boolean().optional(),
-  }),
-);
+/** C16-S07: one `row.refs[field]` entry; other entries may hold arrays. */
+const refTitle = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+  inactive: z.boolean().optional(),
+});
 const rows = z.object({
   results: z.array(
     z.discriminatedUnion('ok', [
@@ -839,11 +837,15 @@ export function RecordForm({
         fields.map((field) => [field.input, toInput(field, row[field.field])]),
       );
       // refs (ADR-018 §6): current ref/member titles, `inactive` for members who left.
-      const refs = refTitles.safeParse(row.refs);
+      const refEntries = z.record(z.string(), z.unknown()).safeParse(row.refs);
+      const refData = refEntries.success ? refEntries.data : {};
       setChoices(
         Object.fromEntries(
           fields.flatMap((field) => {
-            const ref = picked(field) ? refs.data?.[field.field] : undefined;
+            const parsed = picked(field)
+              ? refTitle.safeParse(refData[field.field])
+              : undefined;
+            const ref = parsed?.success ? parsed.data : undefined;
             return ref && !ref.hidden && ref.title !== null
               ? [
                   [

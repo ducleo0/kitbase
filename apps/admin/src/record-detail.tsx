@@ -17,6 +17,7 @@ import {
 } from './custom-field.js';
 import { CustomValue } from './custom-value.js';
 import { flattenCustom } from './custom-values.js';
+import { relationRefs } from './relation-refs.js';
 import {
   arrangeActions,
   availableFor,
@@ -37,6 +38,12 @@ import { SavedToast } from './saved-toast.js';
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 const copyTable = vi as Readonly<Partial<Record<string, string>>>;
+/** C16-S07: one `row.refs[field]` entry, unaffected by other fields' shapes. */
+const refsOf = (row: Record<string, unknown>): Record<string, unknown> => {
+  const refs = z.record(z.string(), z.unknown()).safeParse(row.refs);
+  return refs.success ? refs.data : {};
+};
+const refEntry = z.object({ hidden: z.boolean() });
 const applied = z.object({ status: z.literal('applied'), runId: z.string() });
 const rejected = z.object({ status: z.literal('rejected'), code: z.string() });
 
@@ -592,15 +599,13 @@ export function RecordDetail({
             {columns.map((column) => {
               const value = record[column.field];
               const text = formatAdminValue(column, record);
-              const ref = z
-                .record(z.string(), z.object({ hidden: z.boolean() }))
-                .safeParse(record.refs);
+              const ref = refEntry.safeParse(refsOf(record)[column.field]);
               const linked =
                 column.kind === 'ref' &&
                 typeof column.ref === 'string' &&
                 typeof value === 'string' &&
                 ref.success &&
-                ref.data[column.field]?.hidden === false;
+                !ref.data.hidden;
               const docRef =
                 column.kind === 'docref'
                   ? docRefOf(record, column.field)
@@ -643,6 +648,7 @@ export function RecordDetail({
                       panel
                       meta={column.custom}
                       value={row[column.field]}
+                      refs={relationRefs(row, column.field)}
                     />
                   );
                 const shown = formatAdminValue(column, row);
@@ -742,6 +748,7 @@ export function RecordDetail({
                         panel
                         meta={column.custom}
                         value={record[column.field]}
+                        refs={relationRefs(record, column.field)}
                       />
                     ) : (
                       <AdminValue column={column} row={record} />

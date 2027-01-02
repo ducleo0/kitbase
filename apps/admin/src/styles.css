@@ -2584,6 +2584,24 @@ span.board-title {
   flex-wrap: wrap;
   overflow: visible;
 }
+.relation-chips {
+  display: inline-flex;
+  gap: var(--kb-space-1);
+  flex-wrap: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+}
+.record-detail .relation-chips {
+  flex-wrap: wrap;
+}
+.relation-denied {
+  color: var(--kb-text-muted);
+}
+.relation-link {
+  text-decoration: none;
+  color: inherit;
+}
 .custom-tag {
   display: inline-flex;
   flex: none;

@@ -450,6 +450,76 @@ describe('customFormText', () => {
   });
 });
 
+describe('relation values (C16-S07)', () => {
+  const relationOne = meta({
+    key: 'rel',
+    kind: 'relation',
+    target: 'tasks.task',
+    multiple: false,
+  });
+  const relationMany = meta({
+    key: 'many',
+    kind: 'relation',
+    target: 'tasks.task',
+    multiple: true,
+  });
+
+  it('parses one id or a JSON list of ids, blank as null', () => {
+    expect(parseCustom(relationOne, ' id-1 ')).toEqual({
+      ok: true,
+      value: 'id-1',
+    });
+    expect(parseCustom(relationOne, '')).toEqual({ ok: true, value: null });
+    expect(parseCustom(relationMany, JSON.stringify(['a', 'b']))).toEqual({
+      ok: true,
+      value: ['a', 'b'],
+    });
+    expect(parseCustom(relationMany, '[]')).toEqual({ ok: true, value: null });
+    expect(parseCustom(relationMany, '')).toEqual({ ok: true, value: null });
+    expect(parseCustom(relationMany, 'not json').ok).toBe(false);
+  });
+
+  it('never formats a stored id', () => {
+    expect(formatCustom(relationOne, 'id-1')).toBe('—');
+    expect(formatCustom(relationMany, ['id-1', 'id-2'])).toBe('—');
+  });
+
+  it('starts the form text with the stored id or the JSON list', () => {
+    expect(customFormText(relationOne, 'id-1')).toBe('id-1');
+    expect(customEditText(relationOne, 'id-1')).toBe('id-1');
+    expect(customFormText(relationMany, ['a', 'b'])).toBe('["a","b"]');
+    expect(customEditText(relationMany, ['a'])).toBe('["a"]');
+    expect(customFormText(relationMany, null)).toBe('');
+    expect(customEditText(relationMany, null)).toBe('');
+    expect(customEditText(relationOne, null)).toBe('');
+  });
+
+  it('sends relation values in the payload and leaves them out when unchanged', () => {
+    const fields = [relationOne, relationMany];
+    const initial = { rel: 'id-1', many: JSON.stringify(['a', 'b']) };
+    expect(customPayload(fields, initial, initial, 'edit')).toBeUndefined();
+    expect(customPayload(fields, {}, {}, 'create')).toBeUndefined();
+    expect(customPayload(fields, initial, {}, 'create')).toEqual({
+      rel: 'id-1',
+      many: ['a', 'b'],
+    });
+    expect(
+      customPayload(
+        fields,
+        { rel: 'id-2', many: JSON.stringify(['a', 'c']) },
+        initial,
+        'edit',
+      ),
+    ).toEqual({ rel: 'id-2', many: ['a', 'c'] });
+    expect(
+      customPayload(fields, { rel: '', many: '[]' }, initial, 'edit'),
+    ).toEqual({
+      rel: null,
+      many: null,
+    });
+  });
+});
+
 describe('customPayload', () => {
   const fields = [
     meta({ key: 'note', kind: 'text' }),

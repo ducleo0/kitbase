@@ -257,7 +257,7 @@ describe('list columns', () => {
       custom: multi,
     });
   });
-  it('offers modules with a titled list as Relation targets', () => {
+  it('reads Relation targets from the module relationTargets metadata', () => {
     const schema = {
       schemaHash: 'h',
       modules: [
@@ -267,6 +267,9 @@ describe('list columns', () => {
           views: [
             { entity: 'contacts.contact', kind: 'list', titleField: 'name' },
             { entity: 'contacts.contact', kind: 'detail' },
+          ],
+          relationTargets: [
+            { entity: 'contacts.contact', labelKey: 'contacts.module' },
           ],
         },
         {

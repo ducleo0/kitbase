@@ -69,6 +69,7 @@ import { CustomFieldTools, type FieldUi } from './custom-field-form.js';
 import { acceptsFields, PageMore } from './fields-page.js';
 import { CustomValue } from './custom-value.js';
 import { flattenCustom, formatCustom } from './custom-values.js';
+import { relationRefs, relationText } from './relation-refs.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type SchemaColumn = NonNullable<View['columns']>[number];
@@ -154,6 +155,25 @@ export const docRefOf = (row: Record<string, unknown>, field: string) => {
   const parsed = docRefEntry.safeParse(entry);
   return parsed.success ? parsed.data : undefined;
 };
+/**
+ * C16-S07: entries of `row.refs` by field. Read as unknown values so one
+ * Relation field holding an array does not hide the ref/member entries.
+ */
+const refsOf = (row: Record<string, unknown>): Record<string, unknown> => {
+  const refs = z.record(z.string(), z.unknown()).safeParse(row.refs);
+  return refs.success ? refs.data : {};
+};
+const memberRefEntry = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+  inactive: z.boolean().optional(),
+});
+const refEntry = z.object({
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+  inactive: z.boolean().optional(),
+});
 /** A related block's title: enum titles use the same label rule as columns. */
 export function relatedTitle(
   entity: string,
@@ -171,7 +191,10 @@ export function relatedTitle(
 }
 export function formatAdminValue(column: Column, row: Row): string {
   const value = row[column.field];
-  if (column.custom) return formatCustom(column.custom, value);
+  if (column.custom)
+    return column.custom.kind === 'relation'
+      ? relationText(relationRefs(row, column.field))
+      : formatCustom(column.custom, value);
   if (column.kind === 'docref') {
     if (value === null || value === undefined || value === '') return '';
     const ref = docRefOf(row, column.field);
@@ -189,17 +212,8 @@ export function formatAdminValue(column: Column, row: Row): string {
       ? vi[value ? 'admin.bool_yes' : 'admin.bool_no']
       : '—';
   if (column.kind === 'ref' || column.kind === 'member') {
-    const refs = z
-      .record(
-        z.string(),
-        z.object({
-          title: z.string().nullable(),
-          hidden: z.boolean(),
-          inactive: z.boolean().optional(),
-        }),
-      )
-      .safeParse(row.refs);
-    const ref = refs.success ? refs.data[column.field] : undefined;
+    const parsed = refEntry.safeParse(refsOf(row)[column.field]);
+    const ref = parsed.success ? parsed.data : undefined;
     return !ref || ref.hidden
       ? vi['admin.no_access']
       : ref.inactive
@@ -242,7 +256,14 @@ export function AdminValue({
 }): ReactNode {
   const value = row[column.field];
   if (column.custom)
-    return <CustomValue panel={panel} meta={column.custom} value={value} />;
+    return (
+      <CustomValue
+        panel={panel}
+        meta={column.custom}
+        value={value}
+        refs={relationRefs(row, column.field)}
+      />
+    );
   if (column.kind === 'bool' && typeof value === 'boolean')
     return (
       <BoolValue
@@ -875,18 +896,8 @@ export function CollectionList({
         if (!result?.ok) throw new Error('query.failed');
         for (const row of result.data.items) {
           if (picker.kind === 'member') {
-            const ref = z
-              .record(
-                z.string(),
-                z.object({
-                  id: z.string(),
-                  title: z.string().nullable(),
-                  hidden: z.boolean(),
-                  inactive: z.boolean().optional(),
-                }),
-              )
-              .safeParse(row.refs);
-            const member = ref.success ? ref.data[picker.field] : undefined;
+            const parsed = memberRefEntry.safeParse(refsOf(row)[picker.field]);
+            const member = parsed.success ? parsed.data : undefined;
             if (member && !member.hidden)
               found.set(
                 member.id,
