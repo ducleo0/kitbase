@@ -375,7 +375,7 @@ async function setOrderStatus(
   });
 }
 interface QuoteResult {
-  values: { subtotal: number; total: number };
+  values: { subtotal: number; discount_amount: number; total: number };
   lines: {
     values: { item_name: string | null; sku: string | null; amount: number };
     defaults?: { unitPrice: number };
@@ -894,7 +894,11 @@ describe('orders.quote_order (K01-S06-T03)', () => {
     const before = await writeCounts(id);
     const quote = await quoted(id, { lines });
     expect(await writeCounts(id)).toEqual(before);
-    expect(quote.values).toEqual({ subtotal: 390_000, total: 390_000 });
+    expect(quote.values).toEqual({
+      subtotal: 390_000,
+      discount_amount: 0,
+      total: 390_000,
+    });
     expect(quote.issues).toEqual([]);
     expect(quote.lines).toHaveLength(2);
     expect(quote.lines[0]).toEqual({
@@ -945,6 +949,7 @@ describe('orders.quote_order (K01-S06-T03)', () => {
     const editedQuote = await quoted(id, { orderId, lines: editLines });
     expect(editedQuote.values).toEqual({
       subtotal: 630_000,
+      discount_amount: 0,
       total: 630_000,
     });
     await applied(

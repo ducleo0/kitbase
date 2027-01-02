@@ -56,7 +56,7 @@ const picker = {
 };
 
 describe('orders manifest (K01-S06-T04)', () => {
-  it('passes the validator and registry with its catalog and inventory dependencies', () => {
+  it('passes the validator and registry with its catalog, contacts and inventory dependencies', () => {
     const tableReferences = new Set(
       productModules.flatMap((module) =>
         Object.keys(module.tables).map((table) => `${module.id}.${table}`),
@@ -66,9 +66,10 @@ describe('orders manifest (K01-S06-T04)', () => {
       ordersManifest,
     );
     const registry = createProductRegistry();
-    expect(registry.get('orders', '1.0.0')).toEqual(ordersManifest);
+    expect(registry.get('orders', '1.1.0')).toEqual(ordersManifest);
     expect(ordersManifest.dependsOn).toEqual({
       catalog: '^1.3.0',
+      contacts: '^1.10.0',
       inventory: '^1.0.0',
     });
     expect(

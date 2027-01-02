@@ -23,6 +23,7 @@ import {
   pickVariantsOutput,
   quoteOrderInput,
   quoteOrderOutput,
+  type OrderDiscount,
   type PickVariantsInput,
   type PickVariantsOutput,
   type QuoteOrderInput,
@@ -120,20 +121,26 @@ export const quoteOrder = defineQuery<
   output: quoteOrderOutput,
   async handler(ctx, input) {
     let stored: StoredOrderLine[] = [];
+    let storedDiscount: OrderDiscount | null = null;
+    let storedDiscountValue = 0;
+    let storedShippingFee = 0;
     if (input.orderId !== undefined) {
       const order = await ctx.db
         .selectFrom('orders.sales_order')
-        .select('id')
+        .select(['id', 'discount', 'discount_value', 'shipping_fee'])
         .where('workspace_id', '=', ctx.workspaceId)
         .where('id', '=', input.orderId)
         .executeTakeFirst();
       if (!order)
         return {
-          values: { subtotal: 0, total: 0 },
+          values: { subtotal: 0, discount_amount: 0, total: 0 },
           lines: [],
           issues: [{ code: ordersRejections.notFound, field: 'orderId' }],
         };
       stored = await readStoredLines(ctx.db, ctx.workspaceId, input.orderId);
+      storedDiscount = order.discount as OrderDiscount | null;
+      storedDiscountValue = money(order.discount_value);
+      storedShippingFee = money(order.shipping_fee);
     }
 
     const draft = input.lines ?? [];
@@ -150,9 +157,29 @@ export const quoteOrder = defineQuery<
       (name, value) => ctx.query(name, value),
       ids,
     );
-    const computed = computeOrder({ lines: draft }, variants, stored);
+    const computed = computeOrder(
+      {
+        lines: draft,
+        discount:
+          input.discount === undefined ? storedDiscount : input.discount,
+        discountValue:
+          input.discountValue === undefined
+            ? storedDiscountValue
+            : (input.discountValue ?? 0),
+        shippingFee:
+          input.shippingFee === undefined
+            ? storedShippingFee
+            : (input.shippingFee ?? 0),
+      },
+      variants,
+      stored,
+    );
     return {
-      values: { subtotal: computed.subtotal, total: computed.total },
+      values: {
+        subtotal: computed.subtotal,
+        discount_amount: computed.discountAmount,
+        total: computed.total,
+      },
       lines: computed.lines.map((line) => ({
         values: {
           item_name: line.itemName,

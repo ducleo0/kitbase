@@ -3,7 +3,9 @@ import type { z } from 'zod';
 import {
   DEFAULT_CODE_PREFIX,
   orderBuyers,
+  orderChannels,
   orderCreatedPayload,
+  orderDiscounts,
   orderPaymentStatuses,
   ordersCommandNames,
   ordersEventNames,
@@ -107,9 +109,13 @@ export const ordersCommands = [
 
 export const ordersManifest = defineModule({
   id: 'orders',
-  version: '1.0.0',
+  version: '1.1.0',
   labelKey: 'orders.module.label',
-  dependsOn: { catalog: '^1.3.0', inventory: '^1.0.0' },
+  dependsOn: {
+    catalog: '^1.3.0',
+    contacts: '^1.10.0',
+    inventory: '^1.0.0',
+  },
   configDefaults: { codePrefix: DEFAULT_CODE_PREFIX },
   permissions: [
     { key: ordersPermissions.view, labelKey: 'permissions.orders.view' },
@@ -147,6 +153,62 @@ export const ordersManifest = defineModule({
           enumValues: [...orderBuyers],
           derived: true,
         },
+        contact_id: {
+          kind: 'ref',
+          labelKey: 'orders.field.customer',
+          ref: 'contacts.contact',
+        },
+        channel: {
+          kind: 'enum',
+          labelKey: 'orders.field.channel',
+          enumValues: [...orderChannels],
+        },
+        recipient_name: {
+          kind: 'text',
+          labelKey: 'orders.field.recipient',
+          pii: true,
+        },
+        recipient_phone: {
+          kind: 'text',
+          labelKey: 'orders.field.recipient_phone',
+          pii: true,
+        },
+        address: {
+          kind: 'longtext',
+          labelKey: 'orders.field.address',
+          pii: true,
+        },
+        save_contact: {
+          kind: 'bool',
+          labelKey: 'orders.create_contact',
+        },
+        discount: {
+          kind: 'enum',
+          labelKey: 'orders.field.discount',
+          enumValues: [...orderDiscounts],
+        },
+        discount_value: {
+          kind: 'money',
+          labelKey: 'orders.field.discount',
+        },
+        discount_amount: {
+          kind: 'money',
+          labelKey: 'orders.field.discount',
+          derived: true,
+        },
+        shipping_fee: {
+          kind: 'money',
+          labelKey: 'orders.field.shipping_fee',
+        },
+        assignee_member_id: {
+          kind: 'member',
+          labelKey: 'orders.field.assignee',
+        },
+        created_by_member_id: {
+          kind: 'member',
+          labelKey: 'orders.field.assignee',
+          readOnly: true,
+        },
         note: {
           kind: 'longtext',
           labelKey: 'orders.field.note',
@@ -176,6 +238,64 @@ export const ordersManifest = defineModule({
         workspace_id: { kind: 'id' },
         id: { kind: 'id' },
         order_id: { kind: 'id', readOnly: true },
+        header: { kind: 'bool', readOnly: true },
+        contact_id: { kind: 'id', readOnly: true },
+        channel: {
+          kind: 'enum',
+          labelKey: 'orders.field.channel',
+          enumValues: [...orderChannels],
+          readOnly: true,
+        },
+        recipient_name: {
+          kind: 'text',
+          labelKey: 'orders.field.recipient',
+          pii: true,
+          readOnly: true,
+        },
+        recipient_phone: {
+          kind: 'text',
+          labelKey: 'orders.field.recipient_phone',
+          pii: true,
+          readOnly: true,
+        },
+        address: {
+          kind: 'longtext',
+          labelKey: 'orders.field.address',
+          pii: true,
+          readOnly: true,
+        },
+        discount: {
+          kind: 'enum',
+          labelKey: 'orders.field.discount',
+          enumValues: [...orderDiscounts],
+          readOnly: true,
+        },
+        discount_value: {
+          kind: 'money',
+          labelKey: 'orders.field.discount',
+          readOnly: true,
+        },
+        discount_amount: {
+          kind: 'money',
+          labelKey: 'orders.field.discount',
+          readOnly: true,
+        },
+        shipping_fee: {
+          kind: 'money',
+          labelKey: 'orders.field.shipping_fee',
+          readOnly: true,
+        },
+        assignee_member_id: {
+          kind: 'member',
+          labelKey: 'orders.field.assignee',
+          readOnly: true,
+        },
+        buyer: {
+          kind: 'enum',
+          labelKey: 'orders.field.customer',
+          enumValues: [...orderBuyers],
+          readOnly: true,
+        },
         note: {
           kind: 'longtext',
           labelKey: 'orders.field.note',

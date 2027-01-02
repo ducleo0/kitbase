@@ -34,23 +34,47 @@ export interface OrdersOrderLine {
 }
 
 export interface OrdersOrderSnapshot {
+  address: string | null;
+  assignee_member_id: string | null;
+  buyer: string | null;
+  channel: string | null;
+  contact_id: string | null;
   created_at: Timestamp;
+  discount: string | null;
+  discount_amount: Int8 | null;
+  discount_value: Int8 | null;
+  header: Generated<boolean>;
   id: string;
   note: string | null;
   order_id: string;
+  recipient_name: string | null;
+  recipient_phone: string | null;
+  shipping_fee: Int8 | null;
   workspace_id: string;
 }
 
 export interface OrdersSalesOrder {
-  buyer: Generated<string>;
+  address: string | null;
+  assignee_member_id: string | null;
+  buyer: Generated<string | null>;
+  channel: string | null;
   code: string;
+  contact_id: string | null;
   created_at: Timestamp;
+  created_by_member_id: string | null;
+  discount: string | null;
+  discount_amount: Generated<Int8>;
+  discount_value: Generated<Int8>;
   id: string;
   note: string | null;
   payment: Generated<string>;
   placed_at: Timestamp;
+  recipient_name: string | null;
+  recipient_phone: string | null;
   revision: number;
+  save_contact: Generated<boolean>;
   search_text: Generated<string | null>;
+  shipping_fee: Generated<Int8>;
   status: Generated<string>;
   subtotal: Int8;
   total: Int8;

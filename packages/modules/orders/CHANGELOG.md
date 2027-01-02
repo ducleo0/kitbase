@@ -1,3 +1,14 @@
+## 1.1.0 · K01-S07
+
+- Phụ thuộc mới `contacts ^1.10.0` (ADR-026 §3.4) để gắn khách và tạo liên hệ kèm đơn.
+- Migration `1002_order_customer.sql` (bảng có sẵn, không đổi cột audit đã đăng ký):
+  - `orders.sales_order`: thêm `contact_id` (FK `contacts.contact`, RESTRICT), `channel` (8 kênh), `recipient_name`, `recipient_phone`, `address`, `save_contact`, `discount` (`amount` | `percent`), `discount_value`, `discount_amount`, `shipping_fee`, `assignee_member_id`, `created_by_member_id` (FK `identity.member`, RESTRICT); `buyer` được phép NULL khi đơn gắn liên hệ; index phục vụ lọc theo khách/người phụ trách/người tạo và kênh, địa chỉ gần nhất.
+  - `orders.order_snapshot`: thêm `header` và các cột giá trị đầu đơn trước khi sửa (không khoá ngoại).
+- Hợp đồng: danh sách `orderChannels`, `orderDiscounts`; `create_order`/`update_order`/`quote_order` nhận khách, người nhận (SĐT chuẩn hoá), địa chỉ, kênh, giảm giá, phí giao, người phụ trách; mã từ chối `orders.discount_over`, `orders.percent`, `orders.fee`, `orders.contact_denied`, `contacts.contact_not_found`, `contacts.name_required`, `contacts.invalid_phone` (và `tasks.assignee_unavailable` dùng lại vì chưa có chữ `orders.error.assignee_unavailable`).
+- `orders.create_order`: mặc định người tạo làm người phụ trách, kênh theo đơn gần nhất của người tạo, `save_contact` tạo/gắn liên hệ qua `contacts.ensure_contact` (kiểm quyền `contacts.edit_contacts`), trả `createdContactId`; lệnh ngược `orders.revert_order_creation` xoá đơn rồi gọi `contacts.revert_contact_creation` khi có.
+- `orders.update_order`: sửa trường đầu đơn theo patch, ghi snapshot đầu đơn khi có khác biệt; `orders.restore_order` trả lại đầu đơn và tính lại tiền hàng/giảm giá/tổng bằng hàm chung `computeOrderAmounts`.
+- `orders.quote_order`: `values` thêm `discount_amount`; giảm % làm tròn xuống bằng BigInt; dùng chung phép tính với lệnh.
+
 # Thay đổi hợp đồng module Đơn hàng
 
 ## 1.0.0 · K01-S06
