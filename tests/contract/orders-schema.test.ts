@@ -67,7 +67,7 @@ describe('orders manifest (K01-S06-T04)', () => {
       ordersManifest,
     );
     const registry = createProductRegistry();
-    expect(registry.get('orders', '1.1.0')).toEqual(ordersManifest);
+    expect(registry.get('orders', '2.0.0')).toEqual(ordersManifest);
     expect(ordersManifest.dependsOn).toEqual({
       catalog: '^1.3.0',
       contacts: '^1.10.0',

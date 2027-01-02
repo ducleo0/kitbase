@@ -109,7 +109,7 @@ export const ordersCommands = [
 
 export const ordersManifest = defineModule({
   id: 'orders',
-  version: '1.1.0',
+  version: '2.0.0',
   labelKey: 'orders.module.label',
   dependsOn: {
     catalog: '^1.3.0',

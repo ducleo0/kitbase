@@ -1,4 +1,6 @@
-## 1.1.0 · K01-S07
+## 2.0.0 · K01-S07
+
+- Tăng major: module có phụ thuộc mới `contacts ^1.10.0` (ADR-016 §5). Bản 1.x chưa nằm trong bản phát hành nào (ADR-023 chặn đổi major từ `v0.5.0`). Database local đã đăng ký `orders@1.x` cần `db:reset`.
 
 - Phụ thuộc mới `contacts ^1.10.0` (ADR-026 §3.4) để gắn khách và tạo liên hệ kèm đơn.
 - Migration `1002_order_customer.sql` (bảng có sẵn, không đổi cột audit đã đăng ký):

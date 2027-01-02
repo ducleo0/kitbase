@@ -66,7 +66,7 @@ const shopKit = defineKit({
     catalog: '^1.3.0',
     contacts: '^1.10.0',
     inventory: '^1.0.0',
-    orders: '^1.1.0',
+    orders: '^2.0.0',
   },
   roles: {
     // Staff can create and edit orders but cannot create contacts.
