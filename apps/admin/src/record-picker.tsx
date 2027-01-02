@@ -60,11 +60,133 @@ export function referenceSource(schema: Schema, entity: string | undefined) {
     ?.references?.[entity];
 }
 
-type Load =
+/** How a picker's choices are coming along. */
+export type PickerLoad =
   | { state: 'loading' }
   | { state: 'error' }
   | { state: 'denied' }
   | { state: 'ready'; choices: Choice[] };
+
+/**
+ * C16-S07: choices of a `ref` or `member` picker (target list with q, limit
+ * and a local filter when the query has no search; 403 → denied). Shared by
+ * the form picker, the cell picker and the Relation editors.
+ */
+export function useRecordChoices({
+  workspaceId,
+  field,
+  source,
+  term,
+}: {
+  workspaceId: string;
+  field: PickerField;
+  source: { query: string; titleField: string } | undefined;
+  term: string;
+}): { load: PickerLoad; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const [load, setLoad] = useState<PickerLoad>({ state: 'loading' });
+  const roster = useRef<Choice[] | undefined>(undefined);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const wait = window.setTimeout(
+      () => {
+        void (async () => {
+          setLoad((previous) =>
+            previous.state === 'ready' ? previous : { state: 'loading' },
+          );
+          if (field.kind === 'member') {
+            if (!roster.current) {
+              const result = members.parse(
+                await request(`/api/w/${workspaceId}/members`, {
+                  signal: controller.signal,
+                }),
+              );
+              roster.current = result.active
+                .map((member) => ({
+                  id: member.memberId,
+                  label: member.isMe
+                    ? vi['admin.me']
+                    : (member.email.split('@')[0] ?? member.email),
+                  me: member.isMe === true,
+                }))
+                .sort((a, b) => Number(b.me) - Number(a.me))
+                .map(({ id, label }) => ({ id, label }));
+            }
+            const needle = fold(term.trim());
+            setLoad({
+              state: 'ready',
+              choices: roster.current.filter(
+                (item) => !needle || fold(item.label).includes(needle),
+              ),
+            });
+            return;
+          }
+          if (!source) return;
+          const query = async (q: string | undefined) =>
+            lookup.parse(
+              await request(`/api/w/${workspaceId}/queries`, {
+                method: 'POST',
+                signal: controller.signal,
+                body: JSON.stringify({
+                  queries: [
+                    {
+                      name: source.query,
+                      input: {
+                        limit: q ? 25 : 100,
+                        select: [source.titleField],
+                        ...(q ? { q } : {}),
+                      },
+                    },
+                  ],
+                }),
+              }),
+            ).results[0];
+          const text = term.trim();
+          let result = await query(text.length >= 2 ? text : undefined);
+          let filter = '';
+          if (!result?.ok && text.length >= 2) {
+            // Target list without search (S03): read the list, filter here.
+            result = await query(undefined);
+            filter = fold(text);
+          }
+          if (controller.signal.aborted) return;
+          if (!result?.ok) throw new Error('picker.load_failed');
+          setLoad({
+            state: 'ready',
+            choices: result.data.items.flatMap((row) => {
+              const label = row[source.titleField];
+              return typeof row.id === 'string' &&
+                typeof label === 'string' &&
+                (!filter || fold(label).includes(filter))
+                ? [{ id: row.id, label }]
+                : [];
+            }),
+          });
+        })().catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setLoad(
+            error instanceof RequestError && error.status === 403
+              ? { state: 'denied' }
+              : { state: 'error' },
+          );
+        });
+      },
+      term ? 250 : 0,
+    );
+    return () => {
+      window.clearTimeout(wait);
+      controller.abort();
+    };
+  }, [term, attempt]);
+
+  return {
+    load,
+    retry: () => {
+      setAttempt((value) => value + 1);
+    },
+  };
+}
 
 export function RecordPicker({
   workspaceId,
@@ -186,6 +308,7 @@ export function PickerDialog({
   onPick,
   onClear,
   fullScreen,
+  error,
 }: {
   workspaceId: string;
   title: string;
@@ -197,112 +320,26 @@ export function PickerDialog({
   onPick: (choice: Choice) => void;
   /** C05-S18 (T6): a cell picker offers "Bỏ chọn" in the menu itself. */
   onClear?: (() => void) | undefined;
+  /** C16-S07: a refusal about the chosen record, shown inside the picker. */
+  error?: string | undefined;
 }) {
   const [term, setTerm] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const roster = useRef<Choice[]>(undefined);
   const listId = useId();
   const optionId = (index: number) => `${listId}-${String(index)}`;
+  // C16-S07: no permission to read the target entity.
+  const denied = field.kind === 'ref' && !source;
+  const { load, retry } = useRecordChoices({
+    workspaceId,
+    field,
+    source,
+    term,
+  });
 
   useEffect(() => {
     input.current?.focus();
   }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const wait = window.setTimeout(
-      () => {
-        void (async () => {
-          setLoad((previous) =>
-            previous.state === 'ready' ? previous : { state: 'loading' },
-          );
-          if (field.kind === 'member') {
-            if (!roster.current) {
-              const result = members.parse(
-                await request(`/api/w/${workspaceId}/members`, {
-                  signal: controller.signal,
-                }),
-              );
-              roster.current = result.active
-                .map((member) => ({
-                  id: member.memberId,
-                  label: member.isMe
-                    ? vi['admin.me']
-                    : (member.email.split('@')[0] ?? member.email),
-                  me: member.isMe === true,
-                }))
-                .sort((a, b) => Number(b.me) - Number(a.me))
-                .map(({ id, label }) => ({ id, label }));
-            }
-            const needle = fold(term.trim());
-            setLoad({
-              state: 'ready',
-              choices: roster.current.filter(
-                (item) => !needle || fold(item.label).includes(needle),
-              ),
-            });
-            return;
-          }
-          if (!source) return;
-          const query = async (q: string | undefined) =>
-            lookup.parse(
-              await request(`/api/w/${workspaceId}/queries`, {
-                method: 'POST',
-                signal: controller.signal,
-                body: JSON.stringify({
-                  queries: [
-                    {
-                      name: source.query,
-                      input: {
-                        limit: q ? 25 : 100,
-                        select: [source.titleField],
-                        ...(q ? { q } : {}),
-                      },
-                    },
-                  ],
-                }),
-              }),
-            ).results[0];
-          const text = term.trim();
-          let result = await query(text.length >= 2 ? text : undefined);
-          let filter = '';
-          if (!result?.ok && text.length >= 2) {
-            // Target list without search (S03): read the list, filter here.
-            result = await query(undefined);
-            filter = fold(text);
-          }
-          if (controller.signal.aborted) return;
-          if (!result?.ok) throw new Error('picker.load_failed');
-          setLoad({
-            state: 'ready',
-            choices: result.data.items.flatMap((row) => {
-              const label = row[source.titleField];
-              return typeof row.id === 'string' &&
-                typeof label === 'string' &&
-                (!filter || fold(label).includes(filter))
-                ? [{ id: row.id, label }]
-                : [];
-            }),
-          });
-        })().catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          setLoad(
-            error instanceof RequestError && error.status === 403
-              ? { state: 'denied' }
-              : { state: 'error' },
-          );
-        });
-      },
-      term ? 250 : 0,
-    );
-    return () => {
-      window.clearTimeout(wait);
-      controller.abort();
-    };
-  }, [term, attempt]);
 
   const choices = load.state === 'ready' ? load.choices : [];
   // KO11: typing again points at the first result.
@@ -315,6 +352,22 @@ export function PickerDialog({
     });
   }, [active]);
 
+  if (denied)
+    return (
+      <Dialog
+        title={title}
+        onClose={onClose}
+        className={fullScreen ? 'sheet-full' : ''}
+      >
+        <div className="record-pick">
+          <p role="alert">{vi['admin.pick_denied']}</p>
+          <div className="actions">
+            <Button onClick={onClose}>{vi['common.close']}</Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+
   return (
     <Dialog
       title={title}
@@ -322,6 +375,11 @@ export function PickerDialog({
       className={fullScreen ? 'sheet-full' : ''}
     >
       <div className="record-pick">
+        {error && (
+          <p className="cell-editor-error" role="alert">
+            {error}
+          </p>
+        )}
         <input
           ref={input}
           className="input"
@@ -356,13 +414,7 @@ export function PickerDialog({
         {load.state === 'error' && (
           <div role="alert">
             <p>{vi['admin.load_error']}</p>
-            <Button
-              onClick={() => {
-                setAttempt((value) => value + 1);
-              }}
-            >
-              {vi['common.retry']}
-            </Button>
+            <Button onClick={retry}>{vi['common.retry']}</Button>
           </div>
         )}
         {load.state === 'denied' && (

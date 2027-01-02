@@ -100,11 +100,10 @@ export function cellEditing(
     const field = form.fields.find((item) => item.field === column.field);
     if (field && isAdminFieldKind(field.kind)) fields.set(column.field, field);
   }
-  // C16-S06 (ADR-025 §4): custom fields edit by kind too, except Relation
-  // (S07), which stays read-only here.
+  // C16-S06, C16-S07 (ADR-025 §4): custom fields edit by kind too, Relation
+  // included (its editor checks the target when saving).
   for (const column of columns) {
     if (!column.custom || column.readOnly) continue;
-    if (column.custom.kind === 'relation') continue;
     fields.set(column.field, customCellField(column.custom));
   }
   return {
@@ -216,12 +215,24 @@ export function cellValue(
   current: unknown,
 ): { value: unknown } | undefined {
   if (field.custom) {
-    if (field.custom.kind === 'multi_select') {
+    // C16-S07: a multiple Relation travels as JSON text like Multi-select.
+    if (
+      field.custom.kind === 'multi_select' ||
+      (field.custom.kind === 'relation' && field.custom.multiple)
+    ) {
       const list = multiText(text);
       const next = list.length ? list : null;
       return sameCustomValue(next, multiList(current))
         ? undefined
         : { value: next };
+    }
+    // One Relation record: the id, cleared to null.
+    if (field.custom.kind === 'relation') {
+      const id = typeof text === 'string' ? text.trim() : '';
+      const next = id ? id : null;
+      const before =
+        typeof current === 'string' && current !== '' ? current : null;
+      return next === before ? undefined : { value: next };
     }
     if (typeof text !== 'string') return undefined;
     const parsed = parseCustom(field.custom, text);

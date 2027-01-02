@@ -456,8 +456,8 @@ describe('rowFields (K01-P6, ADR-026 §6.8 D)', () => {
   });
 });
 
-// C16-S06 (ADR-025 §4): custom fields edit on the cell by kind, except
-// Relation (S07) and Multi-select (its own task).
+// C16-S06, C16-S07 (ADR-025 §4): custom fields edit on the cell by kind,
+// Relation (one or many) included.
 const meta = (
   patch: Partial<CustomFieldMeta> & { key: string; kind: string },
 ): CustomFieldMeta => ({
@@ -474,7 +474,20 @@ const customMeta = {
   rating: meta({ key: 'stars', kind: 'rating', label: 'Sao' }),
   bool: meta({ key: 'ok', kind: 'bool', label: 'Đồng ý' }),
   url: meta({ key: 'web', kind: 'url', label: 'Web' }),
-  relation: meta({ key: 'rel', kind: 'relation', label: 'Liên kết' }),
+  relation: meta({
+    key: 'rel',
+    kind: 'relation',
+    label: 'Liên kết',
+    target: 'contacts.contact',
+    multiple: false,
+  }),
+  relMany: meta({
+    key: 'rels',
+    kind: 'relation',
+    label: 'Liên kết nhiều',
+    target: 'contacts.contact',
+    multiple: true,
+  }),
   multi: meta({ key: 'many', kind: 'multi_select', label: 'Nhiều' }),
 };
 const customList: View = {
@@ -487,12 +500,13 @@ const customList: View = {
     customColumn(customMeta.bool),
     customColumn(customMeta.url),
     customColumn(customMeta.relation),
+    customColumn(customMeta.relMany),
     customColumn(customMeta.multi),
   ],
 };
 
-describe('custom field cells (C16-S06, ADR-025 §4)', () => {
-  it('binds edit forms to custom columns by kind, not relation', () => {
+describe('custom field cells (C16-S06, C16-S07, ADR-025 §4)', () => {
+  it('binds edit forms to custom columns by kind, relation included', () => {
     const editing = cellEditing(
       customList,
       customList.columns ?? [],
@@ -505,10 +519,14 @@ describe('custom field cells (C16-S06, ADR-025 §4)', () => {
       'custom.stars',
       'custom.ok',
       'custom.web',
+      'custom.rel',
+      'custom.rels',
       'custom.many',
     ])
       expect(editing?.fields.has(key)).toBe(true);
-    expect(editing?.fields.has('custom.rel')).toBe(false);
+    expect(editing?.fields.get('custom.rel')).toEqual(
+      customCellField(customMeta.relation),
+    );
     expect(editing?.fields.get('custom.k')).toEqual(
       customCellField(customMeta.number),
     );
@@ -598,6 +616,92 @@ describe('custom field cells (C16-S06, ADR-025 §4)', () => {
       contactId: 'id-1',
       custom: { many: ['a', 'b'] },
     });
+  });
+
+  it('turns one relation id into the stored value, blank to null (C16-S07)', () => {
+    const one = customCellField(customMeta.relation);
+    expect(cellValue(one, 'c2', 'c1')).toEqual({ value: 'c2' });
+    expect(cellValue(one, 'c1', 'c1')).toBeUndefined();
+    expect(cellValue(one, '', 'c1')).toEqual({ value: null });
+    expect(cellValue(one, '  ', 'c1')).toEqual({ value: null });
+    expect(cellValue(one, '', null)).toBeUndefined();
+    expect(cellValue(one, 'c1', null)).toEqual({ value: 'c1' });
+  });
+
+  it('keeps a multiple relation as id arrays and clears to null (C16-S07)', () => {
+    const many = customCellField(customMeta.relMany);
+    expect(
+      cellValue(many, JSON.stringify(['a', 'b']), ['a', 'b']),
+    ).toBeUndefined();
+    expect(cellValue(many, JSON.stringify(['b', 'a']), ['a', 'b'])).toEqual({
+      value: ['b', 'a'],
+    });
+    expect(cellValue(many, JSON.stringify(['a']), ['a', 'b'])).toEqual({
+      value: ['a'],
+    });
+    expect(cellValue(many, JSON.stringify([]), ['a'])).toEqual({ value: null });
+    expect(cellValue(many, '', ['a'])).toEqual({ value: null });
+    expect(cellValue(many, JSON.stringify(['a']), null)).toEqual({
+      value: ['a'],
+    });
+    expect(cellValue(many, JSON.stringify([]), null)).toBeUndefined();
+  });
+
+  it('sends a relation id or list in the custom object (C16-S07)', () => {
+    const editing = cellEditing(
+      customList,
+      customList.columns ?? [],
+      form,
+      true,
+    );
+    if (!editing) throw new Error('editing');
+    const one = editing.fields.get('custom.rel');
+    if (!one) throw new Error('field');
+    expect(cellInput(editing, one, 'id-1', 'c9')).toEqual({
+      contactId: 'id-1',
+      custom: { rel: 'c9' },
+    });
+    expect(cellInput(editing, one, 'id-1', null)).toEqual({
+      contactId: 'id-1',
+      custom: { rel: null },
+    });
+    const many = editing.fields.get('custom.rels');
+    if (!many) throw new Error('field');
+    expect(cellInput(editing, many, 'id-1', ['a', 'b'])).toEqual({
+      contactId: 'id-1',
+      custom: { rels: ['a', 'b'] },
+    });
+  });
+
+  it('shows relation_unavailable at the relation cell as choice_gone (C16-S07)', () => {
+    const one = customCellField(customMeta.relation);
+    expect(
+      cellRejection(
+        {
+          code: 'command.invalid_input',
+          details: {
+            paths: ['custom.rel'],
+            fieldCodes: {
+              'custom.rel': 'platform.custom_field.relation_unavailable',
+            },
+          },
+        },
+        one,
+        'Liên kết',
+        'c9',
+      ),
+    ).toEqual({ at: 'cell', text: vi['admin.choice_gone'] });
+    expect(
+      cellRejection(
+        {
+          code: 'platform.custom_field.relation_unavailable',
+          details: { paths: ['custom.rel'] },
+        },
+        one,
+        'Liên kết',
+        'c9',
+      ),
+    ).toEqual({ at: 'cell', text: vi['admin.choice_gone'] });
   });
 
   it('clears a typed custom value to null, never an empty string (ADR-025, #327)', () => {
