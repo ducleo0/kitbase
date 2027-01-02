@@ -13,6 +13,8 @@ export interface Choice {
   label: string;
   /** A member who left: shown on the current value, never offered to pick. */
   left?: boolean;
+  /** C16-S07: a Relation target the reader may not see (no title, never a chip). */
+  hidden?: boolean;
 }
 export interface PickerField {
   kind: 'ref' | 'member';
@@ -60,156 +62,32 @@ export function referenceSource(schema: Schema, entity: string | undefined) {
     ?.references?.[entity];
 }
 
-type Load =
+/** How a picker's choices are coming along. */
+export type PickerLoad =
   | { state: 'loading' }
   | { state: 'error' }
   | { state: 'denied' }
   | { state: 'ready'; choices: Choice[] };
 
-export function RecordPicker({
+/**
+ * C16-S07: choices of a `ref` or `member` picker (target list with q, limit
+ * and a local filter when the query has no search; 403 → denied). Shared by
+ * the form picker, the cell picker and the Relation editors.
+ */
+export function useRecordChoices({
   workspaceId,
-  schema,
-  field,
-  value,
-  choice,
-  htmlId,
-  describedBy,
-  invalid,
-  required,
-  onPick,
-  buttonRef,
-  fullScreen = false,
-}: {
-  workspaceId: string;
-  schema: Schema;
-  field: PickerField;
-  value: string;
-  choice: Choice | undefined;
-  htmlId: string;
-  describedBy: string;
-  invalid: boolean;
-  required: boolean;
-  onPick: (next: Choice | undefined) => void;
-  buttonRef: (element: HTMLButtonElement | null) => void;
-  /** Whole-screen picker on phones (document lines, ADR-026 §6.6). */
-  fullScreen?: boolean;
-}) {
-  const source =
-    field.kind === 'ref' ? referenceSource(schema, field.ref) : undefined;
-  const denied = field.kind === 'ref' && !source;
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const wasOpen = useRef(false);
-  // The dialog unmounts before it can restore focus, so return it here.
-  useEffect(() => {
-    if (wasOpen.current && !open) trigger.current?.focus();
-    wasOpen.current = open;
-  }, [open]);
-  const deniedId = `${htmlId}-denied`;
-  const name = value ? (choice ? choiceLabel(choice) : '—') : '';
-  return (
-    <div className="record-picker">
-      {value && (
-        <span className="record-chip" data-testid={`${htmlId}-value`}>
-          <span
-            className={`record-mark${field.kind === 'member' ? ' member' : ''}`}
-            aria-hidden="true"
-          >
-            {Array.from(name)[0] ?? ''}
-          </span>
-          <span>{name}</span>
-        </span>
-      )}
-      <div className="record-picker-actions">
-        <button
-          type="button"
-          className="btn"
-          id={htmlId}
-          ref={(element) => {
-            trigger.current = element;
-            buttonRef(element);
-          }}
-          disabled={denied}
-          aria-haspopup="dialog"
-          aria-describedby={denied ? `${deniedId} ${describedBy}` : describedBy}
-          aria-invalid={invalid ? true : undefined}
-          aria-required={required ? true : undefined}
-          onClick={() => {
-            setOpen(true);
-          }}
-        >
-          {fill(vi['admin.pick'], { field: field.label })}
-        </button>
-        {value && !denied && (
-          <Button
-            onClick={() => {
-              onPick(undefined);
-            }}
-          >
-            {vi['admin.remove_choice']}
-          </Button>
-        )}
-      </div>
-      {denied && (
-        <p id={deniedId} className="record-hint">
-          {vi['admin.pick_denied']}
-        </p>
-      )}
-      {open && !denied && (
-        <PickerDialog
-          workspaceId={workspaceId}
-          title={field.label}
-          field={field}
-          source={source}
-          current={value}
-          fullScreen={fullScreen}
-          onClose={() => {
-            setOpen(false);
-          }}
-          onPick={(next) => {
-            setOpen(false);
-            onPick(next);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-export function PickerDialog({
-  workspaceId,
-  title,
   field,
   source,
-  current,
-  onClose,
-  onPick,
-  onClear,
-  fullScreen,
+  term,
 }: {
   workspaceId: string;
-  title: string;
   field: PickerField;
   source: { query: string; titleField: string } | undefined;
-  current: string;
-  fullScreen: boolean;
-  onClose: () => void;
-  onPick: (choice: Choice) => void;
-  /** C05-S18 (T6): a cell picker offers "Bỏ chọn" in the menu itself. */
-  onClear?: (() => void) | undefined;
-}) {
-  const [term, setTerm] = useState('');
+  term: string;
+}): { load: PickerLoad; retry: () => void } {
   const [attempt, setAttempt] = useState(0);
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
-  const [active, setActive] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  const roster = useRef<Choice[]>(undefined);
-  const listId = useId();
-  const optionId = (index: number) => `${listId}-${String(index)}`;
-
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
+  const [load, setLoad] = useState<PickerLoad>({ state: 'loading' });
+  const roster = useRef<Choice[] | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -304,6 +182,172 @@ export function PickerDialog({
     };
   }, [term, attempt]);
 
+  return {
+    load,
+    retry: () => {
+      setAttempt((value) => value + 1);
+    },
+  };
+}
+
+export function RecordPicker({
+  workspaceId,
+  schema,
+  field,
+  value,
+  choice,
+  htmlId,
+  describedBy,
+  invalid,
+  required,
+  onPick,
+  buttonRef,
+  fullScreen = false,
+}: {
+  workspaceId: string;
+  schema: Schema;
+  field: PickerField;
+  value: string;
+  choice: Choice | undefined;
+  htmlId: string;
+  describedBy: string;
+  invalid: boolean;
+  required: boolean;
+  onPick: (next: Choice | undefined) => void;
+  buttonRef: (element: HTMLButtonElement | null) => void;
+  /** Whole-screen picker on phones (document lines, ADR-026 §6.6). */
+  fullScreen?: boolean;
+}) {
+  const source =
+    field.kind === 'ref' ? referenceSource(schema, field.ref) : undefined;
+  const denied = field.kind === 'ref' && !source;
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const wasOpen = useRef(false);
+  // The dialog unmounts before it can restore focus, so return it here.
+  useEffect(() => {
+    if (wasOpen.current && !open) trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  const deniedId = `${htmlId}-denied`;
+  const name = value ? (choice ? choiceLabel(choice) : '—') : '';
+  // C16-S07: a held record the reader may not see is never shown as a name.
+  const concealed = value ? denied || choice?.hidden === true : false;
+  return (
+    <div className="record-picker">
+      {value &&
+        (concealed ? (
+          <span className="relation-denied">{vi['admin.no_access']}</span>
+        ) : (
+          <span className="record-chip" data-testid={`${htmlId}-value`}>
+            <span
+              className={`record-mark${field.kind === 'member' ? ' member' : ''}`}
+              aria-hidden="true"
+            >
+              {Array.from(name)[0] ?? ''}
+            </span>
+            <span>{name}</span>
+          </span>
+        ))}
+      <div className="record-picker-actions">
+        <button
+          type="button"
+          className="btn"
+          id={htmlId}
+          ref={(element) => {
+            trigger.current = element;
+            buttonRef(element);
+          }}
+          disabled={denied}
+          aria-haspopup="dialog"
+          aria-describedby={denied ? `${deniedId} ${describedBy}` : describedBy}
+          aria-invalid={invalid ? true : undefined}
+          aria-required={required ? true : undefined}
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
+          {fill(vi['admin.pick'], { field: field.label })}
+        </button>
+        {value && !denied && (
+          <Button
+            onClick={() => {
+              onPick(undefined);
+            }}
+          >
+            {vi['admin.remove_choice']}
+          </Button>
+        )}
+      </div>
+      {denied && (
+        <p id={deniedId} className="record-hint">
+          {vi['admin.pick_denied']}
+        </p>
+      )}
+      {open && !denied && (
+        <PickerDialog
+          workspaceId={workspaceId}
+          title={field.label}
+          field={field}
+          source={source}
+          current={value}
+          fullScreen={fullScreen}
+          onClose={() => {
+            setOpen(false);
+          }}
+          onPick={(next) => {
+            setOpen(false);
+            onPick(next);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function PickerDialog({
+  workspaceId,
+  title,
+  field,
+  source,
+  current,
+  onClose,
+  onPick,
+  onClear,
+  fullScreen,
+  error,
+}: {
+  workspaceId: string;
+  title: string;
+  field: PickerField;
+  source: { query: string; titleField: string } | undefined;
+  current: string;
+  fullScreen: boolean;
+  onClose: () => void;
+  onPick: (choice: Choice) => void;
+  /** C05-S18 (T6): a cell picker offers "Bỏ chọn" in the menu itself. */
+  onClear?: (() => void) | undefined;
+  /** C16-S07: a refusal about the chosen record, shown inside the picker. */
+  error?: string | undefined;
+}) {
+  const [term, setTerm] = useState('');
+  const [active, setActive] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const optionId = (index: number) => `${listId}-${String(index)}`;
+  // C16-S07: no permission to read the target entity.
+  const denied = field.kind === 'ref' && !source;
+  const { load, retry } = useRecordChoices({
+    workspaceId,
+    field,
+    source,
+    term,
+  });
+
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
+
   const choices = load.state === 'ready' ? load.choices : [];
   // KO11: typing again points at the first result.
   useEffect(() => {
@@ -315,6 +359,22 @@ export function PickerDialog({
     });
   }, [active]);
 
+  if (denied)
+    return (
+      <Dialog
+        title={title}
+        onClose={onClose}
+        className={fullScreen ? 'sheet-full' : ''}
+      >
+        <div className="record-pick">
+          <p role="alert">{vi['admin.pick_denied']}</p>
+          <div className="actions">
+            <Button onClick={onClose}>{vi['common.close']}</Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+
   return (
     <Dialog
       title={title}
@@ -322,6 +382,11 @@ export function PickerDialog({
       className={fullScreen ? 'sheet-full' : ''}
     >
       <div className="record-pick">
+        {error && (
+          <p className="cell-editor-error" role="alert">
+            {error}
+          </p>
+        )}
         <input
           ref={input}
           className="input"
@@ -356,13 +421,7 @@ export function PickerDialog({
         {load.state === 'error' && (
           <div role="alert">
             <p>{vi['admin.load_error']}</p>
-            <Button
-              onClick={() => {
-                setAttempt((value) => value + 1);
-              }}
-            >
-              {vi['common.retry']}
-            </Button>
+            <Button onClick={retry}>{vi['common.retry']}</Button>
           </div>
         )}
         {load.state === 'denied' && (

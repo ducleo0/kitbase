@@ -60,6 +60,7 @@ export function QuickViewHost({
   children: (
     open: ((id: string) => void) | undefined,
     changed: RowChange | undefined,
+    peek: (entity: string, id: string) => void,
   ) => ReactNode;
 }) {
   const views = schema.modules.flatMap((module) => module.views);
@@ -139,6 +140,12 @@ export function QuickViewHost({
   useEffect(() => {
     if (visible) closeButton.current?.focus();
   }, [visible, openedId]);
+  // C16-S07: a relation chip opens the linked record in the panel from 768px.
+  const peek = (target: string, id: string) => {
+    if (detailOf(target))
+      write({ entity: target === entity ? undefined : target, id });
+    else onOpenFull(target, id);
+  };
   return (
     <div className={visible ? 'quick-layout has-panel' : 'quick-layout'}>
       <div className="quick-main">
@@ -150,6 +157,7 @@ export function QuickViewHost({
               }
             : undefined,
           changed,
+          peek,
         )}
       </div>
       {visible && (
@@ -204,6 +212,7 @@ export function QuickViewHost({
                 write({ entity: next === entity ? undefined : next, id });
               else onOpenFull(next, id);
             }}
+            onPeek={peek}
           />
         </aside>
       )}

@@ -26,10 +26,17 @@ import {
   type CellEditing,
   type CellField,
 } from './cell-edit.js';
-import { PickerDialog, referenceSource, type Choice } from './record-picker.js';
+import {
+  PickerDialog,
+  referenceSource,
+  type Choice,
+  type PickerField,
+} from './record-picker.js';
 import { selectableOptions } from './custom-values.js';
 import type { CustomFieldMeta } from './custom-field.js';
 import { MultiSelectEditor } from './multi-select-editor.js';
+import { RelationEditor } from './relation-editor.js';
+import { relationRefs } from './relation-refs.js';
 import { vi } from './i18n/vi.js';
 
 type Row = Record<string, unknown>;
@@ -100,7 +107,8 @@ const typeable = new Set([
 // These editors carry their own Lưu thay đổi / Huỷ (flow C05 "Hiện và sửa").
 const withActions = new Set(['longtext', 'date', 'datetime']);
 
-type Mode = 'idle' | 'text' | 'pick' | 'menu' | 'multi' | 'failed';
+type Mode =
+  'idle' | 'text' | 'pick' | 'menu' | 'multi' | 'relations' | 'failed';
 
 /** C16-S06 T04: the entity whose custom fields hold this field (no back-pointer). */
 function customEntity(schema: WorkspaceSchema, meta: CustomFieldMeta): string {
@@ -160,6 +168,9 @@ export function EditableCell({
 }) {
   const id = typeof row.id === 'string' ? row.id : '';
   const current = row[field.field];
+  // C16-S07: a custom Relation field edits on the cell (one or many records).
+  const relation = field.custom?.kind === 'relation' ? field.custom : undefined;
+  const panelRelation = panel && relation !== undefined;
   const [mode, setMode] = useState<Mode>('idle');
   const [draft, setDraft] = useState('');
   const [choice, setChoice] = useState<Choice>();
@@ -167,9 +178,11 @@ export function EditableCell({
   const [saving, setSaving] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  const [editorError, setEditorError] = useState<string>();
   const [box, setBox] = useState<CSSProperties>();
   const attempt = useRef<Attempt>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
+  const pencil = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const sending = useRef(false);
@@ -204,8 +217,28 @@ export function EditableCell({
         ?.focus();
   }, [mode, box]);
 
+  /** Where focus goes back when the editor closes (T7; pencil in a panel). */
+  function focusCell() {
+    if (panelRelation) pencil.current?.focus();
+    else anchor.current?.focus();
+  }
+
+  function closeEditor() {
+    // C16-S07: closing after a refusal drops the unsaved change.
+    if (editorError) {
+      discard();
+      return;
+    }
+    setMode('idle');
+    focusCell();
+  }
+
   /** The row as it will look once saved (T7: the new value + Đang lưu…). */
-  const preview = (value: string, picked?: Choice): Row => {
+  const preview = (
+    value: string,
+    picked?: Choice,
+    pickedList?: readonly Choice[],
+  ): Row => {
     const change = cellValue(field, value, current);
     const next: Row = {
       ...row,
@@ -221,22 +254,48 @@ export function EditableCell({
             : undefined,
       };
     }
+    if (relation) {
+      const refs = z.record(z.string(), z.unknown()).safeParse(row.refs);
+      const copied = { ...(refs.success ? refs.data : {}) };
+      const entries = relation.multiple
+        ? (pickedList ?? []).map((item) => ({
+            id: item.id,
+            title: item.label,
+            hidden: false,
+          }))
+        : change && typeof change.value === 'string' && change.value && picked
+          ? [{ id: change.value, title: picked.label, hidden: false }]
+          : [];
+      if (entries.length)
+        copied[field.field] = relation.multiple ? entries : entries[0];
+      next.refs = entries.length
+        ? copied
+        : Object.fromEntries(
+            Object.entries(copied).filter(([key]) => key !== field.field),
+          );
+    }
     return next;
   };
 
   function discard() {
     setMode('idle');
     setFailure(undefined);
+    setEditorError(undefined);
     setUnsaved(false);
     setShown(undefined);
     setDraft('');
-    anchor.current?.focus();
+    focusCell();
   }
 
   function open(start?: string) {
     if (saving) return;
+    setEditorError(undefined);
     if (field.kind === 'bool') {
       void commit(String(current !== true));
+      return;
+    }
+    if (relation) {
+      setMode(relation.multiple ? 'relations' : 'pick');
       return;
     }
     if (field.kind === 'ref' || field.kind === 'member') {
@@ -261,7 +320,12 @@ export function EditableCell({
     cells[at + step]?.focus();
   }
 
-  async function commit(value: string, picked?: Choice, step = 0) {
+  async function commit(
+    value: string,
+    picked?: Choice,
+    step = 0,
+    pickedList?: readonly Choice[],
+  ) {
     if (sending.current) return;
     if (typed.has(field.kind)) {
       const local = cellCheck(field, value, label);
@@ -279,10 +343,10 @@ export function EditableCell({
       setUnsaved(false);
       setShown(undefined);
       if (step) move(step);
-      else anchor.current?.focus();
+      else focusCell();
       return;
     }
-    const next = preview(value, picked);
+    const next = preview(value, picked, pickedList);
     const body = cellInput(editing, field, id, change.value);
     attempt.current = nextAttempt(
       attempt.current,
@@ -296,9 +360,10 @@ export function EditableCell({
     setShown(next);
     setSaving(true);
     setFailure(undefined);
+    setEditorError(undefined);
     setMode('idle');
     if (step) move(step);
-    else anchor.current?.focus();
+    else focusCell();
     const lost = (text: string) => {
       sent.unknown = true;
       setUnsaved(true);
@@ -361,6 +426,14 @@ export function EditableCell({
       setUnsaved(true);
       if (placed.at === 'banner') {
         onProblem({ kind: 'banner', text: placed.text });
+        return;
+      }
+      // C16-S07: a refused Relation choice reopens its picker with the
+      // sentence, so the actor can choose again; the cell stays unsaved.
+      if (relation) {
+        setFailure({ text: placed.text });
+        setEditorError(placed.text);
+        setMode(relation.multiple ? 'relations' : 'pick');
         return;
       }
       setFailure({ text: placed.text, reference: placed.reference });
@@ -556,8 +629,26 @@ export function EditableCell({
           document.body,
         )
       : null;
-  const source =
-    kind === 'ref' ? referenceSource(schema, field.ref) : undefined;
+  const source = relation
+    ? referenceSource(schema, relation.target)
+    : kind === 'ref'
+      ? referenceSource(schema, field.ref)
+      : undefined;
+  const relationChoices: Choice[] = relation
+    ? relationRefs(shown ?? row, field.field).map((ref) => ({
+        id: ref.id,
+        label: ref.hidden
+          ? vi['admin.no_access']
+          : ref.missing || ref.title === null
+            ? '—'
+            : ref.title,
+      }))
+    : [];
+  const pickerField: PickerField | undefined = relation
+    ? { kind: 'ref', ref: relation.target, label }
+    : kind === 'ref' || kind === 'member'
+      ? { kind, ref: field.ref, label }
+      : undefined;
   const marker = saving ? (
     <small className="cell-saving">{vi['admin.saving']}</small>
   ) : unsaved ? (
@@ -566,12 +657,12 @@ export function EditableCell({
   return (
     <span
       ref={anchor}
-      className={`cell-edit${panel ? ' cell-edit-panel' : ''}${mode === 'text' || mode === 'multi' ? ' cell-editing' : ''} ${className}`}
+      className={`cell-edit${panel ? ' cell-edit-panel' : ''}${mode === 'text' || mode === 'multi' || mode === 'relations' ? ' cell-editing' : ''} ${className}`}
       data-cell-id={id}
       data-cell={field.field}
       data-row-id={rowAnchor ? id : undefined}
-      role="button"
-      tabIndex={0}
+      role={panelRelation ? undefined : 'button'}
+      tabIndex={panelRelation ? undefined : 0}
       aria-label={
         onActivate
           ? undefined
@@ -580,42 +671,78 @@ export function EditableCell({
       aria-busy={saving ? true : undefined}
       aria-invalid={unsaved ? true : undefined}
       aria-disabled={saving ? true : undefined}
-      onClick={(event) => {
-        // Editors and menus are portals: their events still bubble here.
-        const target = event.target as HTMLElement;
-        if (!anchor.current?.contains(target)) return;
-        // C16-S06 T24: a Link opens a new tab; click elsewhere edits.
-        if (target.closest('a')) return;
-        event.stopPropagation();
-        if (mode !== 'idle') return;
-        if (onActivate && !unsaved) onActivate();
-        else open();
-      }}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.key === 'Enter' && onActivate && !unsaved) {
-          event.preventDefault();
-          onActivate();
-        } else if (
-          event.key === 'Enter' ||
-          event.key === 'F2' ||
-          (event.key === ' ' && kind === 'bool')
-        ) {
-          event.preventDefault();
-          open();
-        } else if (
-          event.key.length === 1 &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          typeable.has(kind)
-        ) {
-          event.preventDefault();
-          open(event.key);
-        }
-      }}
+      onClick={
+        panelRelation
+          ? undefined
+          : (event) => {
+              // Editors and menus are portals: their events still bubble here.
+              const target = event.target as HTMLElement;
+              if (!anchor.current?.contains(target)) return;
+              // C16-S06 T24: a Link opens a new tab; click elsewhere edits.
+              if (target.closest('a')) return;
+              event.stopPropagation();
+              if (mode !== 'idle') return;
+              if (onActivate && !unsaved) onActivate();
+              else open();
+            }
+      }
+      onKeyDown={
+        panelRelation
+          ? undefined
+          : (event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key === 'Enter' && onActivate && !unsaved) {
+                event.preventDefault();
+                onActivate();
+              } else if (
+                event.key === 'Enter' ||
+                event.key === 'F2' ||
+                (event.key === ' ' && kind === 'bool')
+              ) {
+                event.preventDefault();
+                open();
+              } else if (
+                event.key.length === 1 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.altKey &&
+                typeable.has(kind)
+              ) {
+                event.preventDefault();
+                open(event.key);
+              }
+            }
+      }
     >
       {render(shown ?? row)}
+      {panelRelation && (
+        <button
+          ref={pencil}
+          type="button"
+          className="cell-pencil"
+          aria-label={fill(vi['admin.edit_value'], { field: label })}
+          aria-haspopup="dialog"
+          disabled={saving}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (mode === 'idle') open();
+          }}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>
+      )}
       {marker}
       {children}
       {mode === 'multi' && kind === 'multi_select' && field.custom && (
@@ -636,33 +763,47 @@ export function EditableCell({
             // Multi values travel as JSON text; cellValue parses them back.
             void commit(JSON.stringify(values ?? []));
           }}
-          onCancel={() => {
-            setMode('idle');
-            anchor.current?.focus();
+          onCancel={closeEditor}
+        />
+      )}
+      {mode === 'relations' && relation && (
+        <RelationEditor
+          workspaceId={workspaceId}
+          source={source}
+          current={relationChoices}
+          label={label}
+          error={editorError}
+          onSave={(choices) => {
+            // Multiple Relation ids travel as JSON text; cellValue parses them.
+            void commit(
+              JSON.stringify(choices.map((item) => item.id)),
+              undefined,
+              0,
+              choices,
+            );
           }}
+          onCancel={closeEditor}
         />
       )}
       {editor}
       {failed}
       {mode === 'pick' &&
-        (kind === 'ref' || kind === 'member') &&
+        pickerField &&
         createPortal(
           <PickerDialog
             workspaceId={workspaceId}
             title={label}
-            field={{ kind, ref: field.ref, label }}
+            field={pickerField}
             source={source}
             current={typeof current === 'string' ? current : ''}
             fullScreen={false}
-            onClose={() => {
-              setMode('idle');
-              anchor.current?.focus();
-            }}
+            error={editorError}
+            onClose={closeEditor}
             onPick={(next) => {
               void commit(next.id, next);
             }}
             onClear={
-              field.nullable
+              relation || field.nullable
                 ? () => {
                     void commit('');
                   }

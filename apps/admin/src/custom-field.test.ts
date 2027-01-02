@@ -232,7 +232,7 @@ describe('list columns', () => {
       custom: field,
     });
   });
-  it('keeps relation read-only and edits multi-select (C16-S06)', () => {
+  it('edits relation and multi-select (C16-S06, C16-S07)', () => {
     const base = {
       id: '0198a000-0000-7000-8000-000000000002',
       key: 'x',
@@ -246,7 +246,6 @@ describe('list columns', () => {
       field: 'custom.x',
       kind: 'relation',
       label: 'X',
-      readOnly: true,
       custom: relation,
     });
     const multi = { ...base, kind: 'multi_select' };
@@ -257,7 +256,7 @@ describe('list columns', () => {
       custom: multi,
     });
   });
-  it('offers modules with a titled list as Relation targets', () => {
+  it('reads Relation targets from the module relationTargets metadata', () => {
     const schema = {
       schemaHash: 'h',
       modules: [
@@ -267,6 +266,9 @@ describe('list columns', () => {
           views: [
             { entity: 'contacts.contact', kind: 'list', titleField: 'name' },
             { entity: 'contacts.contact', kind: 'detail' },
+          ],
+          relationTargets: [
+            { entity: 'contacts.contact', labelKey: 'contacts.module' },
           ],
         },
         {

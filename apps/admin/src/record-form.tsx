@@ -24,6 +24,7 @@ import {
   parseCustom,
 } from './custom-values.js';
 import { RecordPicker, type Choice } from './record-picker.js';
+import { relationRefs } from './relation-refs.js';
 import {
   addPicked,
   applyDefaults,
@@ -167,15 +168,13 @@ const commandResult = z.union([
   }),
   z.object({ status: z.literal('failed') }),
 ]);
-const refTitles = z.record(
-  z.string(),
-  z.object({
-    id: z.string(),
-    title: z.string().nullable(),
-    hidden: z.boolean(),
-    inactive: z.boolean().optional(),
-  }),
-);
+/** C16-S07: one `row.refs[field]` entry; other entries may hold arrays. */
+const refTitle = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+  inactive: z.boolean().optional(),
+});
 const rows = z.object({
   results: z.array(
     z.discriminatedUnion('ok', [
@@ -329,13 +328,13 @@ export function RecordForm({
   const editing = view.formMode === 'edit';
   // ADR-026 §6.3: every field is sent, required ones checked, nothing loaded.
   const acting = view.formMode === 'action';
-  // C16-S06 T05: custom fields of create/edit forms; Relation comes in S07.
+  // C16-S06 T05, C16-S07: custom fields of create/edit forms, Relation too.
   const customFields = useMemo(
     () =>
       view.formMode === 'create' || view.formMode === 'edit'
-        ? schema.modules
-            .flatMap((module) => module.customFields?.[view.entity] ?? [])
-            .filter((field) => field.kind !== 'relation')
+        ? schema.modules.flatMap(
+            (module) => module.customFields?.[view.entity] ?? [],
+          )
         : [],
     [schema, view.entity, view.formMode],
   );
@@ -345,6 +344,9 @@ export function RecordForm({
     prefillValues(fields, form?.prefill, source?.row, toInput),
   );
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [relationChoices, setRelationChoices] = useState<
+    Record<string, Choice[]>
+  >({});
   const [customInitial, setCustomInitial] = useState<Record<string, string>>(
     {},
   );
@@ -794,7 +796,12 @@ export function RecordForm({
                   ...(fields.some(picked) || customFields.length > 0
                     ? {
                         include: {
-                          ...(fields.some(picked) ? { refs: true } : {}),
+                          ...(fields.some(picked) ||
+                          customFields.some(
+                            (field) => field.kind === 'relation',
+                          )
+                            ? { refs: true }
+                            : {}),
                           ...(customFields.length > 0 ? { custom: true } : {}),
                         },
                       }
@@ -839,11 +846,15 @@ export function RecordForm({
         fields.map((field) => [field.input, toInput(field, row[field.field])]),
       );
       // refs (ADR-018 §6): current ref/member titles, `inactive` for members who left.
-      const refs = refTitles.safeParse(row.refs);
+      const refEntries = z.record(z.string(), z.unknown()).safeParse(row.refs);
+      const refData = refEntries.success ? refEntries.data : {};
       setChoices(
         Object.fromEntries(
           fields.flatMap((field) => {
-            const ref = picked(field) ? refs.data?.[field.field] : undefined;
+            const parsed = picked(field)
+              ? refTitle.safeParse(refData[field.field])
+              : undefined;
+            const ref = parsed?.success ? parsed.data : undefined;
             return ref && !ref.hidden && ref.title !== null
               ? [
                   [
@@ -876,6 +887,23 @@ export function RecordForm({
         );
         setCustomInitial(loaded);
         setCustomValues(loaded);
+        // C16-S07: Relation targets come from `refs`, named without any id.
+        const relations: Record<string, Choice[]> = {};
+        for (const meta of customFields) {
+          if (meta.kind !== 'relation') continue;
+          relations[meta.key] = relationRefs(row, `custom.${meta.key}`).map(
+            (ref) => ({
+              id: ref.id,
+              label: ref.hidden
+                ? vi['admin.no_access']
+                : ref.missing || ref.title === null
+                  ? '—'
+                  : ref.title,
+              ...(ref.hidden ? { hidden: true } : {}),
+            }),
+          );
+        }
+        setRelationChoices(relations);
       }
       if (linesMeta && lineResult?.ok) {
         const loaded = linesFromRows(
@@ -1812,10 +1840,29 @@ export function RecordForm({
           errors={errors}
           onChange={(key, value) => {
             setCustomValues((current) => ({ ...current, [key]: value }));
+            // C16-S07: choosing a Relation again clears its refusal.
+            if (
+              customFields.some(
+                (meta) => meta.key === key && meta.kind === 'relation',
+              )
+            )
+              setErrors((current) => {
+                const path = `custom.${key}`;
+                if (current[path] === undefined) return current;
+                return Object.fromEntries(
+                  Object.entries(current).filter(([name]) => name !== path),
+                );
+              });
           }}
           workspaceId={workspaceId}
           entity={view.entity}
           canCreate={canCreate}
+          schema={schema}
+          relationChoices={relationChoices}
+          onRelation={(key, choices) => {
+            setRelationChoices((current) => ({ ...current, [key]: choices }));
+          }}
+          register={register}
         />
       )}
       {quoteMeta && !valueMeta && (

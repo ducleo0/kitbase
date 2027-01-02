@@ -69,6 +69,7 @@ import { CustomFieldTools, type FieldUi } from './custom-field-form.js';
 import { acceptsFields, PageMore } from './fields-page.js';
 import { CustomValue } from './custom-value.js';
 import { flattenCustom, formatCustom } from './custom-values.js';
+import { relationRefs, relationText } from './relation-refs.js';
 
 type View = WorkspaceSchema['modules'][number]['views'][number];
 type SchemaColumn = NonNullable<View['columns']>[number];
@@ -154,6 +155,25 @@ export const docRefOf = (row: Record<string, unknown>, field: string) => {
   const parsed = docRefEntry.safeParse(entry);
   return parsed.success ? parsed.data : undefined;
 };
+/**
+ * C16-S07: entries of `row.refs` by field. Read as unknown values so one
+ * Relation field holding an array does not hide the ref/member entries.
+ */
+const refsOf = (row: Record<string, unknown>): Record<string, unknown> => {
+  const refs = z.record(z.string(), z.unknown()).safeParse(row.refs);
+  return refs.success ? refs.data : {};
+};
+const memberRefEntry = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+  inactive: z.boolean().optional(),
+});
+const refEntry = z.object({
+  title: z.string().nullable(),
+  hidden: z.boolean(),
+  inactive: z.boolean().optional(),
+});
 /** A related block's title: enum titles use the same label rule as columns. */
 export function relatedTitle(
   entity: string,
@@ -171,7 +191,10 @@ export function relatedTitle(
 }
 export function formatAdminValue(column: Column, row: Row): string {
   const value = row[column.field];
-  if (column.custom) return formatCustom(column.custom, value);
+  if (column.custom)
+    return column.custom.kind === 'relation'
+      ? relationText(relationRefs(row, column.field))
+      : formatCustom(column.custom, value);
   if (column.kind === 'docref') {
     if (value === null || value === undefined || value === '') return '';
     const ref = docRefOf(row, column.field);
@@ -189,17 +212,8 @@ export function formatAdminValue(column: Column, row: Row): string {
       ? vi[value ? 'admin.bool_yes' : 'admin.bool_no']
       : '—';
   if (column.kind === 'ref' || column.kind === 'member') {
-    const refs = z
-      .record(
-        z.string(),
-        z.object({
-          title: z.string().nullable(),
-          hidden: z.boolean(),
-          inactive: z.boolean().optional(),
-        }),
-      )
-      .safeParse(row.refs);
-    const ref = refs.success ? refs.data[column.field] : undefined;
+    const parsed = refEntry.safeParse(refsOf(row)[column.field]);
+    const ref = parsed.success ? parsed.data : undefined;
     return !ref || ref.hidden
       ? vi['admin.no_access']
       : ref.inactive
@@ -230,6 +244,37 @@ export function formatAdminValue(column: Column, row: Row): string {
     );
   return typeof value === 'string' ? value : '—';
 }
+/**
+ * C16-S07: a read-only Relation cell from 768px opens the first visible linked
+ * record in the quick view. No visible ref (or no detail view) keeps the old
+ * row behaviour.
+ */
+const relationPeekAttrs = (
+  column: Column,
+  row: Row,
+  schema: WorkspaceSchema | undefined,
+  wide: boolean,
+): Record<string, string> => {
+  if (!wide || column.custom?.kind !== 'relation') return {};
+  const target = column.custom.target;
+  if (
+    !target ||
+    !(
+      schema?.modules.some((module) =>
+        module.views.some(
+          (view) => view.kind === 'detail' && view.entity === target,
+        ),
+      ) ?? false
+    )
+  )
+    return {};
+  const first = relationRefs(row, column.field).find(
+    (ref) => !ref.hidden && !ref.missing && ref.title !== null,
+  );
+  return first
+    ? { 'data-relation-target': target, 'data-relation-first': first.id }
+    : {};
+};
 /** One value as every screen shows it: list, panel, detail, phone (C05 KP0). */
 export function AdminValue({
   column,
@@ -242,7 +287,14 @@ export function AdminValue({
 }): ReactNode {
   const value = row[column.field];
   if (column.custom)
-    return <CustomValue panel={panel} meta={column.custom} value={value} />;
+    return (
+      <CustomValue
+        panel={panel}
+        meta={column.custom}
+        value={value}
+        refs={relationRefs(row, column.field)}
+      />
+    );
   if (column.kind === 'bool' && typeof value === 'boolean')
     return (
       <BoolValue
@@ -412,6 +464,7 @@ export function CollectionList({
   createActions,
   onOpen,
   onQuick,
+  onPeek,
   onBoard,
   schema,
   editForm,
@@ -435,6 +488,8 @@ export function CollectionList({
   onOpen?: ((id: string) => void) | undefined;
   // C05-S17: from 768px the name cell opens the quick-view panel instead.
   onQuick?: ((id: string) => void) | undefined;
+  // C16-S07: from 768px a read-only Relation cell opens its first linked record.
+  onPeek?: ((entity: string, id: string) => void) | undefined;
   // C05-S11: the same entity has a board view.
   onBoard?: (() => void) | undefined;
   // C05-S18: the edit form whose command saves one cell (ADR-024 §1).
@@ -875,18 +930,8 @@ export function CollectionList({
         if (!result?.ok) throw new Error('query.failed');
         for (const row of result.data.items) {
           if (picker.kind === 'member') {
-            const ref = z
-              .record(
-                z.string(),
-                z.object({
-                  id: z.string(),
-                  title: z.string().nullable(),
-                  hidden: z.boolean(),
-                  inactive: z.boolean().optional(),
-                }),
-              )
-              .safeParse(row.refs);
-            const member = ref.success ? ref.data[picker.field] : undefined;
+            const parsed = memberRefEntry.safeParse(refsOf(row)[picker.field]);
+            const member = parsed.success ? parsed.data : undefined;
             if (member && !member.hidden)
               found.set(
                 member.id,
@@ -1871,6 +1916,7 @@ export function CollectionList({
                         state.current.scroll = window.scrollY;
                         onOpenRecord?.(entity, id);
                       }}
+                      onPeek={onPeek}
                     />
                   ) : (
                     <button
@@ -1880,6 +1926,20 @@ export function CollectionList({
                         typeof row.id === 'string' ? row.id : undefined
                       }
                       onClick={(event) => {
+                        const relation = (
+                          event.target as HTMLElement
+                        ).closest<HTMLElement>('[data-relation-first]');
+                        const relationId = relation?.dataset.relationFirst;
+                        const relationEntity = relation?.dataset.relationTarget;
+                        if (
+                          wide &&
+                          onPeek &&
+                          relationId !== undefined &&
+                          relationEntity !== undefined
+                        ) {
+                          onPeek(relationEntity, relationId);
+                          return;
+                        }
                         if (
                           onQuick &&
                           typeof row.id === 'string' &&
@@ -1908,6 +1968,7 @@ export function CollectionList({
                                   ? 'collection-number'
                                   : undefined
                           }
+                          {...relationPeekAttrs(column, row, schema, wide)}
                         >
                           <AdminValue column={column} row={row} />
                         </span>
@@ -2069,6 +2130,7 @@ function CellRow({
   onProblem,
   onForm,
   onOpen,
+  onPeek,
 }: {
   workspaceId: string;
   schema: WorkspaceSchema;
@@ -2095,6 +2157,7 @@ function CellRow({
   onProblem: (problem: CellProblem) => void;
   onForm: (move: RowMove, from: string, to: string) => void;
   onOpen: (entity: string, id: string) => void;
+  onPeek?: ((entity: string, id: string) => void) | undefined;
 }) {
   const mark = outside ? (
     <small className="collection-outside">{vi['admin.row_outside']}</small>
@@ -2109,6 +2172,17 @@ function CellRow({
         const target = event.target as HTMLElement;
         if (!event.currentTarget.contains(target)) return;
         if (target.closest('a, button, [role="button"]')) return;
+        const relation = target.closest<HTMLElement>('[data-relation-first]');
+        const relationId = relation?.dataset.relationFirst;
+        const relationEntity = relation?.dataset.relationTarget;
+        if (
+          onPeek &&
+          relationId !== undefined &&
+          relationEntity !== undefined
+        ) {
+          onPeek(relationEntity, relationId);
+          return;
+        }
         onOpenPage();
       }}
     >
@@ -2182,7 +2256,11 @@ function CellRow({
             {mark}
           </span>
         ) : (
-          <span key={column.field} className={cls || undefined}>
+          <span
+            key={column.field}
+            className={cls || undefined}
+            {...relationPeekAttrs(column, row, schema, true)}
+          >
             <AdminValue column={column} row={row} />
           </span>
         );

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { BoolValue } from '../../../packages/ui/src/index.js';
 import type { CustomFieldMeta } from './custom-field.js';
 import { formatCustom } from './custom-values.js';
+import { RelationChips } from './relation-chips.js';
+import type { RelationRef } from './relation-refs.js';
 import { vi } from './i18n/vi.js';
 
 const fill = (text: string, values: Record<string, string>) =>
@@ -42,13 +44,27 @@ export function CustomValue({
   meta,
   value,
   panel = false,
+  refs,
+  onOpenRelation,
+  hrefFor,
 }: {
   meta: CustomFieldMeta;
   value: unknown;
   /** Side panel / detail: shows the extra affordances (T24, T26). */
   panel?: boolean;
+  /** Relation refs from the server (`refs['custom.<key>']`, C16-S07). */
+  refs?: readonly RelationRef[];
+  onOpenRelation?: (id: string) => void;
+  hrefFor?: (id: string) => string;
 }): ReactNode {
-  if (meta.kind === 'relation') return '—';
+  if (meta.kind === 'relation')
+    return (
+      <RelationChips
+        refs={refs ?? []}
+        {...(hrefFor ? { hrefFor } : {})}
+        {...(onOpenRelation ? { onOpen: onOpenRelation } : {})}
+      />
+    );
   if (meta.kind === 'bool')
     return (
       <BoolValue

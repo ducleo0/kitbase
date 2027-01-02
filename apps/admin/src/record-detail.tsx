@@ -17,6 +17,7 @@ import {
 } from './custom-field.js';
 import { CustomValue } from './custom-value.js';
 import { flattenCustom } from './custom-values.js';
+import { relationRefs } from './relation-refs.js';
 import {
   arrangeActions,
   availableFor,
@@ -37,6 +38,12 @@ import { SavedToast } from './saved-toast.js';
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 const copyTable = vi as Readonly<Partial<Record<string, string>>>;
+/** C16-S07: one `row.refs[field]` entry, unaffected by other fields' shapes. */
+const refsOf = (row: Record<string, unknown>): Record<string, unknown> => {
+  const refs = z.record(z.string(), z.unknown()).safeParse(row.refs);
+  return refs.success ? refs.data : {};
+};
+const refEntry = z.object({ hidden: z.boolean() });
 const applied = z.object({ status: z.literal('applied'), runId: z.string() });
 const rejected = z.object({ status: z.literal('rejected'), code: z.string() });
 
@@ -63,6 +70,7 @@ export function RecordDetail({
   schema,
   onBack,
   onOpen,
+  onPeek,
   onEdit,
   editView,
   embedded = false,
@@ -78,6 +86,8 @@ export function RecordDetail({
   schema?: WorkspaceSchema | undefined;
   onBack: () => void;
   onOpen: (entity: string, id: string) => void;
+  /** C16-S07: from 768px a relation chip opens the linked record in a panel. */
+  onPeek?: ((entity: string, id: string) => void) | undefined;
   editView?: View | undefined;
   onEdit?: (() => void) | undefined;
   /** C05-S17: shown inside the quick-view panel, no Back button, no page h1. */
@@ -592,15 +602,13 @@ export function RecordDetail({
             {columns.map((column) => {
               const value = record[column.field];
               const text = formatAdminValue(column, record);
-              const ref = z
-                .record(z.string(), z.object({ hidden: z.boolean() }))
-                .safeParse(record.refs);
+              const ref = refEntry.safeParse(refsOf(record)[column.field]);
               const linked =
                 column.kind === 'ref' &&
                 typeof column.ref === 'string' &&
                 typeof value === 'string' &&
                 ref.success &&
-                ref.data[column.field]?.hidden === false;
+                !ref.data.hidden;
               const docRef =
                 column.kind === 'docref'
                   ? docRefOf(record, column.field)
@@ -623,6 +631,32 @@ export function RecordDetail({
                 ) ??
                   false);
               const target = column.ref ?? '';
+              // C16-S07: Relation chips open the linked record when its detail
+              // view is in the schema (wide: the panel; narrow: the page).
+              const relationTarget =
+                column.custom?.kind === 'relation' && column.custom.target
+                  ? column.custom.target
+                  : undefined;
+              const relationLinked =
+                relationTarget !== undefined &&
+                (schema?.modules.some((module) =>
+                  module.views.some(
+                    (candidate) =>
+                      candidate.kind === 'detail' &&
+                      candidate.entity === relationTarget,
+                  ),
+                ) ??
+                  false);
+              const relationOpen = relationLinked
+                ? (relationId: string) => {
+                    if (wide && onPeek) onPeek(relationTarget, relationId);
+                    else onOpen(relationTarget, relationId);
+                  }
+                : undefined;
+              const relationHref = relationLinked
+                ? (relationId: string) =>
+                    `/w/${workspaceId}/collections/${relationTarget}/${encodeURIComponent(relationId)}`
+                : undefined;
               const chip = (
                 <span className="record-chip">
                   <span
@@ -643,6 +677,11 @@ export function RecordDetail({
                       panel
                       meta={column.custom}
                       value={row[column.field]}
+                      refs={relationRefs(row, column.field)}
+                      {...(relationOpen
+                        ? { onOpenRelation: relationOpen }
+                        : {})}
+                      {...(relationHref ? { hrefFor: relationHref } : {})}
                     />
                   );
                 const shown = formatAdminValue(column, row);
@@ -742,6 +781,11 @@ export function RecordDetail({
                         panel
                         meta={column.custom}
                         value={record[column.field]}
+                        refs={relationRefs(record, column.field)}
+                        {...(relationOpen
+                          ? { onOpenRelation: relationOpen }
+                          : {})}
+                        {...(relationHref ? { hrefFor: relationHref } : {})}
                       />
                     ) : (
                       <AdminValue column={column} row={record} />

@@ -24,13 +24,12 @@ export const customFieldPath = (key: string) => `custom.${key}`;
 
 /**
  * A list column made from a custom field; `label` is the owner's own text.
- * C16-S06 (ADR-025 §4): editable on the cell by kind, except Relation (S07).
+ * C16-S06, C16-S07 (ADR-025 §4): editable on the cell by kind, Relation too.
  */
 export const customColumn = (field: CustomFieldMeta) => ({
   field: customFieldPath(field.key),
   kind: field.kind,
   label: field.label,
-  ...(field.kind === 'relation' ? { readOnly: true as const } : {}),
   custom: field,
 });
 
@@ -138,14 +137,9 @@ export function initialState(
   };
 }
 
-/** Modules a Relation may point at: the first list with a title column. */
+/** ADR-025 §3.2: tables a Relation may point at, from the module metadata. */
 export function relationTargets(schema: WorkspaceSchema): RelationTarget[] {
-  return schema.modules.flatMap((module) => {
-    const view = module.views.find(
-      (item) => item.kind === 'list' && item.titleField,
-    );
-    return view ? [{ entity: view.entity, labelKey: module.labelKey }] : [];
-  });
+  return schema.modules.flatMap((module) => module.relationTargets ?? []);
 }
 
 export interface FormErrors {
