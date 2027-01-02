@@ -1,11 +1,10 @@
 // Public contract of the contacts module: names and schemas only (ADR-005 §6).
 import { z } from 'zod';
-import { customValuesInput } from '@kitbase/sdk';
+import { customValuesInput, normalizePhone } from '@kitbase/sdk';
 import {
   characterCount,
   EMAIL_MAX,
   NAME_MAX,
-  normalizePhone,
   normalizeText,
   NOTE_MAX,
 } from './fields.js';
@@ -20,6 +19,7 @@ export const contactsCommandNames = {
   update: 'contacts.update_contact',
   restore: 'contacts.restore_contact',
   revertCreation: 'contacts.revert_contact_creation',
+  ensure: 'contacts.ensure_contact',
 } as const;
 
 export const contactsEventNames = {
@@ -42,7 +42,15 @@ export const resolveContactsInput = z.strictObject({
   ids: z.array(z.uuid()).min(1).max(100),
 });
 export const resolveContactsOutput = z.strictObject({
-  items: z.array(z.strictObject({ id: z.uuid() })),
+  items: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      // Optional additions keep older readers and the relation target check
+      // compatible; the handler always returns them when known.
+      name: z.string().optional().meta({ pii: true }),
+      phone: z.string().nullable().optional().meta({ pii: true }),
+    }),
+  ),
 });
 
 export const contactAggregateType = 'contact';
@@ -60,7 +68,7 @@ const contactName = z
     'contacts.name_too_long',
   );
 
-const contactPhone = z
+const contactPhoneValue = z
   .string()
   .max(64)
   .transform((raw, ctx) => {
@@ -70,8 +78,12 @@ const contactPhone = z
       return z.NEVER;
     }
     return phone;
-  })
-  .nullable();
+  });
+const contactPhone = contactPhoneValue.nullable();
+const requiredPhone = contactPhoneValue.refine(
+  (value): value is string => value !== null,
+  'contacts.invalid_phone',
+);
 
 const contactEmail = z
   .string()
@@ -113,6 +125,19 @@ export const createContactInput = z.strictObject({
 export type CreateContactInput = z.output<typeof createContactInput>;
 export const createContactOutput = z.strictObject({ contactId: z.uuid() });
 export type CreateContactOutput = z.output<typeof createContactOutput>;
+
+// Internal command for another module's command (ADR-026 §3.4): same name and
+// phone rules as create_contact, with a required phone.
+export const ensureContactInput = z.strictObject({
+  name: contactName,
+  phone: requiredPhone,
+});
+export type EnsureContactInput = z.output<typeof ensureContactInput>;
+export const ensureContactOutput = z.strictObject({
+  contactId: z.uuid(),
+  created: z.boolean(),
+});
+export type EnsureContactOutput = z.output<typeof ensureContactOutput>;
 
 export const updateContactInput = z
   .strictObject({

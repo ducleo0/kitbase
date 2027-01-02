@@ -1,5 +1,6 @@
 import { defineModule } from '../../sdk/src/module.js';
 import { identityPermissions } from './permissions.js';
+import { currentMember } from './current-member.js';
 import { resolveMembers } from './resolve-members.js';
 import {
   getAccountOverview,
@@ -11,7 +12,7 @@ import {
 
 export const identityManifest = defineModule({
   id: 'identity',
-  version: '1.2.0',
+  version: '1.3.0',
   core: true,
   labelKey: 'permissions.identity.view_workspace',
   dependsOn: {},
@@ -23,6 +24,7 @@ export const identityManifest = defineModule({
     getWorkspaceContext,
     listMembers,
     resolveMembers,
+    currentMember,
   ],
   events: workspaceEvents,
   subscriptions: [

@@ -1,5 +1,9 @@
 # SDK
 
+## K01-S07 · chuẩn hoá SĐT dùng chung
+
+- Thêm `normalizePhone` (chuẩn hoá SĐT Việt Nam về dạng trong nước `0…`, `null` khi trống, `undefined` khi không hợp lệ) vào SDK và xuất từ `@kitbase/sdk` (ADR-026 §13.7). Module Liên hệ dùng lại, không chép logic.
+
 ## K01-P7 · khối liên quan có cột
 
 - `workspaceSchemaOutput`: `related[].columns` (tuỳ chọn, ADR-026 §9 E, K01-P7) cùng hình với `columns` của view (`field`, `kind`, `ref?`, `labelKey?`, `enumLabels?`, `readOnly?`); dùng chung một zod schema với `columns` của view.

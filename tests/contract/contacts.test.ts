@@ -8,12 +8,22 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CommandBus } from '../../packages/platform/command/index.js';
-import type {
-  ApplyResult,
-  ChangeSet,
-  CommandBatch,
-  UserActor,
+import {
+  defineCommand,
+  type ApplyResult,
+  type ChangeSet,
+  type CommandBatch,
+  type UserActor,
 } from '../../packages/sdk/src/command.js';
+import type { DB as ContactsDB } from '../../packages/modules/contacts/src/database.js';
+import {
+  contactsCommandNames,
+  contactsPermissions,
+  ensureContactInput,
+  ensureContactOutput,
+  type EnsureContactInput,
+  type EnsureContactOutput,
+} from '../../packages/modules/contacts/src/contract.js';
 import {
   createModuleCommands,
   moduleLifecycleEvents,
@@ -61,6 +71,31 @@ const PII = [
   '0987654321',
 ];
 
+// K01-S07 (ADR-026 §3.4): ensure_contact is internal and only runs nested.
+// This fixture command is its legitimate caller and asks for permission check.
+const callEnsureContact = defineCommand<
+  EnsureContactInput,
+  EnsureContactOutput,
+  ContactsDB
+>({
+  name: 'contacts_test.ensure_contact',
+  permission: contactsPermissions.view,
+  input: ensureContactInput,
+  output: ensureContactOutput,
+  sources: ['admin'],
+  visibility: 'public',
+  risk: 'write',
+  agent: 'forbidden',
+  emits: [],
+  inverse: { kind: 'none', reason: 'test fixture' },
+  async handler(ctx, input) {
+    return (await ctx.execute(
+      { name: contactsCommandNames.ensure, input },
+      { checkPermission: true },
+    )) as EnsureContactOutput;
+  },
+});
+
 const registry = createProductRegistry();
 const access = createWorkspaceModuleAccess(() => registry, {
   info: (fields) => {
@@ -71,6 +106,7 @@ let container: StartedPostgreSqlContainer;
 let admin: Kysely<unknown>;
 let tenancy: Tenancy<unknown>;
 let bus: CommandBus<unknown>;
+let fixtureBus: CommandBus<unknown>;
 const logged: unknown[] = [];
 const ownerAccount = crypto.randomUUID();
 const otherAccount = crypto.randomUUID();
@@ -121,6 +157,13 @@ beforeAll(async () => {
       ...productCommands,
     ],
     events: [...workspaceEvents, ...moduleLifecycleEvents, ...productEvents],
+  });
+  fixtureBus = new CommandBus({
+    tenancy,
+    registry,
+    queryAccess: access.queryGate,
+    commands: () => [...productCommands, callEnsureContact],
+    events: productEvents,
   });
   for (const [id, email] of [
     [ownerAccount, 'owner@example.test'],
@@ -1048,6 +1091,173 @@ describe('create and edit', () => {
       code: 'command.undo_conflict',
     });
     expect(await contact(id, edited.contactId)).toBeDefined();
+  });
+});
+
+describe('K01-S07 ensure_contact (ADR-026 §3.4, §13.7)', () => {
+  async function ensure(
+    workspaceId: string,
+    input: { name: string; phone: string },
+    actor?: UserActor,
+  ): Promise<ApplyResult> {
+    return fixtureBus.applyDirect(
+      batch(workspaceId, actor ?? (await actorFor(workspaceId)), [
+        { name: 'contacts_test.ensure_contact', input },
+      ]),
+    );
+  }
+  function outputOf(result: ApplyResult): EnsureContactOutput {
+    expect(result).toMatchObject({ status: 'applied' });
+    if (result.status !== 'applied') throw new Error('not applied');
+    return result.outputs[0] as EnsureContactOutput;
+  }
+
+  it('creates a new contact through the internal caller command and emits one event', async () => {
+    const id = await workspace();
+    const result = await ensure(id, {
+      name: '  Nguyễn Thị Lân ',
+      phone: '+84 912 345 678',
+    });
+    const output = outputOf(result);
+    expect(output.created).toBe(true);
+    expect(typeof output.contactId).toBe('string');
+    expect(await contacts(id)).toEqual([
+      {
+        id: output.contactId,
+        name: 'Nguyễn Thị Lân',
+        phone: '0912345678',
+        email: null,
+        note: null,
+        revision: 1,
+      },
+    ]);
+    const stored = await sql<{
+      custom: Record<string, unknown>;
+    }>`select custom from contacts.contact where workspace_id=${id} and id=${output.contactId}`.execute(
+      admin,
+    );
+    expect(stored.rows).toEqual([{ custom: {} }]);
+    if (result.status !== 'applied') throw new Error('not applied');
+    const events = await sql<{
+      type: string;
+      payload: unknown;
+    }>`select type, payload from platform.outbox_event where workspace_id=${id} and command_run_id=${result.runId}`.execute(
+      admin,
+    );
+    expect(events.rows).toEqual([
+      {
+        type: 'contacts.contact_created',
+        payload: { contactId: output.contactId },
+      },
+    ]);
+    const item = await sql<{
+      output: unknown;
+    }>`select output from platform.command_run_item where workspace_id=${id} and command_run_id=${result.runId} and name=${contactsCommandNames.ensure}`.execute(
+      admin,
+    );
+    expect(item.rows).toEqual([{ output: output }]);
+  });
+
+  it('returns the existing contact for the same normalized phone without writing or emitting', async () => {
+    const id = await workspace();
+    const existing = await create(id, {
+      name: 'Nguyễn Thị Lân',
+      phone: '0912 345 678',
+    });
+    const before = await footprint(id);
+    const result = await ensure(id, {
+      name: 'Tên Khác',
+      phone: '+84 912 345 678',
+    });
+    expect(outputOf(result)).toEqual({
+      contactId: existing.contactId,
+      created: false,
+    });
+    expect(await footprint(id)).toEqual(before);
+  });
+
+  it('does not see a contact with the same phone in another workspace', async () => {
+    const a = await workspace();
+    const b = await workspace(true, otherAccount);
+    const first = outputOf(
+      await ensure(a, { name: 'Nguyễn Thị Lân', phone: '0912345678' }),
+    );
+    const second = outputOf(
+      await ensure(
+        b,
+        { name: 'Nguyễn Thị Lân', phone: '0912345678' },
+        await actorFor(b, 'owner', otherAccount),
+      ),
+    );
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(true);
+    expect(second.contactId).not.toBe(first.contactId);
+    expect(await contacts(a)).toHaveLength(1);
+    expect(await contacts(b)).toHaveLength(1);
+    expect(await contacts(b)).toEqual([
+      expect.objectContaining({ id: second.contactId, phone: '0912345678' }),
+    ]);
+  });
+
+  it('rejects a direct top-level call and the nested permission check when the actor cannot edit', async () => {
+    const id = await workspace();
+    const direct = await run(id, contactsCommandNames.ensure, {
+      name: 'Nguyễn Thị Lân',
+      phone: '0912345678',
+    });
+    expect(direct).toMatchObject({ status: 'rejected' });
+    if (direct.status === 'rejected')
+      expect([
+        'command.not_available',
+        'command.caller_at_top_level',
+      ]).toContain(direct.code);
+    const owner = await actorFor(id);
+    const readOnly: UserActor = {
+      ...owner,
+      permissions: new Set([contactsPermissions.view]),
+    };
+    expect(
+      await ensure(
+        id,
+        { name: 'Nguyễn Thị Lân', phone: '0912345678' },
+        readOnly,
+      ),
+    ).toMatchObject({ status: 'rejected', code: 'workspace.forbidden' });
+    expect(await contacts(id)).toEqual([]);
+  });
+
+  it('returns name and phone from resolve_contacts', async () => {
+    const id = await workspace();
+    const created = outputOf(
+      await ensure(id, { name: 'Nguyễn Thị Lân', phone: '0912 345 678' }),
+    );
+    const resolved = await access.executeQueries(
+      tenancy,
+      id,
+      await actorFor(id),
+      [
+        {
+          name: 'contacts.resolve_contacts',
+          input: { ids: [created.contactId] },
+        },
+      ],
+    );
+    expect(resolved).toEqual({
+      results: [
+        {
+          ok: true,
+          data: {
+            items: [
+              {
+                id: created.contactId,
+                name: 'Nguyễn Thị Lân',
+                phone: '0912345678',
+              },
+            ],
+          },
+        },
+      ],
+    });
   });
 });
 

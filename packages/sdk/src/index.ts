@@ -8,3 +8,4 @@ export * from './state-machine.js';
 export * from './kit.js';
 export * from './subscriber.js';
 export * from './document-lines.js';
+export * from './phone.js';

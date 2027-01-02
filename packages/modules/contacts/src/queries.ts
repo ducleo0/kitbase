@@ -40,7 +40,7 @@ export const resolveContacts = defineQuery({
     return {
       items: await ctx.db
         .selectFrom('contacts.contact')
-        .select('id')
+        .select(['id', 'name', 'phone'])
         .where('workspace_id', '=', ctx.workspaceId)
         .where('id', 'in', input.ids)
         .orderBy('id')
