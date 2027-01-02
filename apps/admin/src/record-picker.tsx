@@ -13,6 +13,8 @@ export interface Choice {
   label: string;
   /** A member who left: shown on the current value, never offered to pick. */
   left?: boolean;
+  /** C16-S07: a Relation target the reader may not see (no title, never a chip). */
+  hidden?: boolean;
 }
 export interface PickerField {
   kind: 'ref' | 'member';
@@ -229,19 +231,24 @@ export function RecordPicker({
   }, [open]);
   const deniedId = `${htmlId}-denied`;
   const name = value ? (choice ? choiceLabel(choice) : '—') : '';
+  // C16-S07: a held record the reader may not see is never shown as a name.
+  const concealed = value ? denied || choice?.hidden === true : false;
   return (
     <div className="record-picker">
-      {value && (
-        <span className="record-chip" data-testid={`${htmlId}-value`}>
-          <span
-            className={`record-mark${field.kind === 'member' ? ' member' : ''}`}
-            aria-hidden="true"
-          >
-            {Array.from(name)[0] ?? ''}
+      {value &&
+        (concealed ? (
+          <span className="relation-denied">{vi['admin.no_access']}</span>
+        ) : (
+          <span className="record-chip" data-testid={`${htmlId}-value`}>
+            <span
+              className={`record-mark${field.kind === 'member' ? ' member' : ''}`}
+              aria-hidden="true"
+            >
+              {Array.from(name)[0] ?? ''}
+            </span>
+            <span>{name}</span>
           </span>
-          <span>{name}</span>
-        </span>
-      )}
+        ))}
       <div className="record-picker-actions">
         <button
           type="button"

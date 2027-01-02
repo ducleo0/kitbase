@@ -24,6 +24,7 @@ import {
   parseCustom,
 } from './custom-values.js';
 import { RecordPicker, type Choice } from './record-picker.js';
+import { relationRefs } from './relation-refs.js';
 import {
   addPicked,
   applyDefaults,
@@ -327,13 +328,13 @@ export function RecordForm({
   const editing = view.formMode === 'edit';
   // ADR-026 §6.3: every field is sent, required ones checked, nothing loaded.
   const acting = view.formMode === 'action';
-  // C16-S06 T05: custom fields of create/edit forms; Relation comes in S07.
+  // C16-S06 T05, C16-S07: custom fields of create/edit forms, Relation too.
   const customFields = useMemo(
     () =>
       view.formMode === 'create' || view.formMode === 'edit'
-        ? schema.modules
-            .flatMap((module) => module.customFields?.[view.entity] ?? [])
-            .filter((field) => field.kind !== 'relation')
+        ? schema.modules.flatMap(
+            (module) => module.customFields?.[view.entity] ?? [],
+          )
         : [],
     [schema, view.entity, view.formMode],
   );
@@ -343,6 +344,9 @@ export function RecordForm({
     prefillValues(fields, form?.prefill, source?.row, toInput),
   );
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [relationChoices, setRelationChoices] = useState<
+    Record<string, Choice[]>
+  >({});
   const [customInitial, setCustomInitial] = useState<Record<string, string>>(
     {},
   );
@@ -792,7 +796,12 @@ export function RecordForm({
                   ...(fields.some(picked) || customFields.length > 0
                     ? {
                         include: {
-                          ...(fields.some(picked) ? { refs: true } : {}),
+                          ...(fields.some(picked) ||
+                          customFields.some(
+                            (field) => field.kind === 'relation',
+                          )
+                            ? { refs: true }
+                            : {}),
                           ...(customFields.length > 0 ? { custom: true } : {}),
                         },
                       }
@@ -878,6 +887,23 @@ export function RecordForm({
         );
         setCustomInitial(loaded);
         setCustomValues(loaded);
+        // C16-S07: Relation targets come from `refs`, named without any id.
+        const relations: Record<string, Choice[]> = {};
+        for (const meta of customFields) {
+          if (meta.kind !== 'relation') continue;
+          relations[meta.key] = relationRefs(row, `custom.${meta.key}`).map(
+            (ref) => ({
+              id: ref.id,
+              label: ref.hidden
+                ? vi['admin.no_access']
+                : ref.missing || ref.title === null
+                  ? '—'
+                  : ref.title,
+              ...(ref.hidden ? { hidden: true } : {}),
+            }),
+          );
+        }
+        setRelationChoices(relations);
       }
       if (linesMeta && lineResult?.ok) {
         const loaded = linesFromRows(
@@ -1814,10 +1840,29 @@ export function RecordForm({
           errors={errors}
           onChange={(key, value) => {
             setCustomValues((current) => ({ ...current, [key]: value }));
+            // C16-S07: choosing a Relation again clears its refusal.
+            if (
+              customFields.some(
+                (meta) => meta.key === key && meta.kind === 'relation',
+              )
+            )
+              setErrors((current) => {
+                const path = `custom.${key}`;
+                if (current[path] === undefined) return current;
+                return Object.fromEntries(
+                  Object.entries(current).filter(([name]) => name !== path),
+                );
+              });
           }}
           workspaceId={workspaceId}
           entity={view.entity}
           canCreate={canCreate}
+          schema={schema}
+          relationChoices={relationChoices}
+          onRelation={(key, choices) => {
+            setRelationChoices((current) => ({ ...current, [key]: choices }));
+          }}
+          register={register}
         />
       )}
       {quoteMeta && !valueMeta && (

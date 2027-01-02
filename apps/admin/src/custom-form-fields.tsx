@@ -6,11 +6,18 @@ import {
   type ReactNode,
 } from 'react';
 import { Button } from '../../../packages/ui/src/index.js';
+import type { WorkspaceSchema } from '../../../packages/sdk/src/workspace-schema.js';
 import type { CustomFieldMeta } from './custom-field.js';
 import { CustomValue } from './custom-value.js';
 import { parseCustom, selectableOptions } from './custom-values.js';
 import { MultiSelectEditor } from './multi-select-editor.js';
+import { RelationChips } from './relation-chips.js';
+import { RelationEditor } from './relation-editor.js';
+import type { RelationRef } from './relation-refs.js';
+import { RecordPicker, referenceSource, type Choice } from './record-picker.js';
 import { vi } from './i18n/vi.js';
+
+type Schema = WorkspaceSchema;
 
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
@@ -23,6 +30,25 @@ const starPoints =
 function multiSelected(field: CustomFieldMeta, text: string): string[] {
   const parsed = parseCustom(field, text);
   return parsed.ok && Array.isArray(parsed.value) ? parsed.value : [];
+}
+
+/** C16-S07: chips of a multiple Relation field; a hidden target shows no title. */
+function relationRefs(
+  ids: readonly string[],
+  choices: readonly Choice[],
+  denied: boolean,
+): RelationRef[] {
+  return ids.map((id) => {
+    const choice = choices.find((item) => item.id === id);
+    if (!choice)
+      return denied
+        ? { id, title: null, hidden: true }
+        : { id, title: null, hidden: false, missing: true };
+    if (choice.hidden) return { id: choice.id, title: null, hidden: true };
+    if (choice.label === '—')
+      return { id: choice.id, title: null, hidden: false, missing: true };
+    return { id: choice.id, title: choice.label, hidden: false };
+  });
 }
 
 function inputType(kind: string) {
@@ -65,6 +91,10 @@ export function CustomFormFields({
   workspaceId,
   entity,
   canCreate,
+  schema,
+  relationChoices,
+  onRelation,
+  register,
 }: {
   fields: readonly CustomFieldMeta[];
   values: Readonly<Record<string, string>>;
@@ -74,8 +104,15 @@ export function CustomFormFields({
   entity: string;
   /** Owner only: "Tạo lựa chọn" in the Multi-select editor (T22). */
   canCreate: boolean;
+  schema: Schema;
+  /** C16-S07: chosen records of each Relation field, named from `refs`. */
+  relationChoices: Readonly<Record<string, readonly Choice[]>>;
+  onRelation: (key: string, choices: Choice[]) => void;
+  /** Registers a pick button for "focus the first failed field". */
+  register?: (key: string, element: HTMLElement | null) => void;
 }): ReactNode {
   const [openMulti, setOpenMulti] = useState<string>();
+  const [openRelation, setOpenRelation] = useState<string>();
   return (
     <>
       {fields.map((field) => {
@@ -83,6 +120,19 @@ export function CustomFormFields({
         const error = errors[`custom.${field.key}`];
         const htmlId = `record-field-custom.${field.key}`;
         const starDefault = /^[1-5]$/.test(value) ? value : '1';
+        const relationChoiceList = relationChoices[field.key] ?? [];
+        const relationSource =
+          field.kind === 'relation'
+            ? referenceSource(schema, field.target)
+            : undefined;
+        const relationIds =
+          field.kind === 'relation' && field.multiple
+            ? multiSelected(field, value)
+            : [];
+        const relationChoice =
+          field.kind === 'relation' && !field.multiple
+            ? relationChoiceList.find((item) => item.id === value)
+            : undefined;
         const change = (next: string) => {
           onChange(field.key, next);
         };
@@ -106,7 +156,86 @@ export function CustomFormFields({
             ) : (
               <label htmlFor={htmlId}>{field.label}</label>
             )}
-            {field.kind === 'bool' ? (
+            {field.kind === 'relation' ? (
+              field.multiple ? (
+                <>
+                  <RelationChips
+                    refs={relationRefs(
+                      relationIds,
+                      relationChoiceList,
+                      relationSource === undefined,
+                    )}
+                  />
+                  <Button
+                    id={htmlId}
+                    ref={(element) => {
+                      register?.(`custom.${field.key}`, element);
+                    }}
+                    className="record-input custom-multi-button"
+                    aria-describedby={`${htmlId}-error`}
+                    aria-invalid={error !== undefined ? true : undefined}
+                    aria-haspopup="dialog"
+                    disabled={relationSource === undefined}
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      setOpenRelation(
+                        openRelation === field.key ? undefined : field.key,
+                      );
+                    }}
+                  >
+                    {fill(vi['admin.pick'], { field: field.label })}
+                  </Button>
+                  {relationSource === undefined && (
+                    <p className="record-hint">{vi['admin.pick_denied']}</p>
+                  )}
+                  {openRelation === field.key &&
+                    relationSource !== undefined && (
+                      <RelationEditor
+                        workspaceId={workspaceId}
+                        source={relationSource}
+                        current={relationChoiceList}
+                        label={field.label}
+                        onSave={(list) => {
+                          setOpenRelation(undefined);
+                          onChange(
+                            field.key,
+                            list.length
+                              ? JSON.stringify(list.map((item) => item.id))
+                              : '',
+                          );
+                          onRelation(field.key, list);
+                        }}
+                        onCancel={() => {
+                          setOpenRelation(undefined);
+                        }}
+                      />
+                    )}
+                </>
+              ) : (
+                <RecordPicker
+                  workspaceId={workspaceId}
+                  schema={schema}
+                  field={{
+                    kind: 'ref',
+                    ref: field.target,
+                    label: field.label,
+                  }}
+                  value={value}
+                  choice={relationChoice}
+                  htmlId={htmlId}
+                  describedBy={`${htmlId}-error`}
+                  invalid={error !== undefined}
+                  required={false}
+                  buttonRef={(element) => {
+                    register?.(`custom.${field.key}`, element);
+                  }}
+                  onPick={(next) => {
+                    onChange(field.key, next?.id ?? '');
+                    onRelation(field.key, next ? [next] : []);
+                  }}
+                />
+              )
+            ) : field.kind === 'bool' ? (
               <input
                 id={htmlId}
                 name={`custom.${field.key}`}
