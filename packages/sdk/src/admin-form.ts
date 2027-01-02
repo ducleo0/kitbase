@@ -249,6 +249,7 @@ export interface AdminFormDefinition {
         availableWhen?: { field: string; in: readonly string[] } | undefined;
         bindings: Readonly<Record<string, string>>;
         labels?: Readonly<Record<string, string>> | undefined;
+        hints?: Readonly<Record<string, string>> | undefined;
         idInput?: string | undefined;
         idOutput: string;
         lines?: AdminFormLines | undefined;
@@ -364,6 +365,9 @@ export function adminFormProblems(
   for (const field of Object.keys(form.labels ?? {}))
     if (!fields.includes(field))
       problems.push([`${base}.labels.${field}`, 'unknown field']);
+  for (const field of Object.keys(form.hints ?? {}))
+    if (!fields.includes(field))
+      problems.push([`${base}.hints.${field}`, 'unknown field']);
   /** A required, non-null top-level uuid input outside fields and bindings. */
   const hiddenId = (name: string) => {
     if (
@@ -515,6 +519,7 @@ export interface AdminFormField {
   field: string;
   kind: AdminFieldKind;
   labelKey?: string;
+  hintKey?: string;
   required: boolean;
   nullable: boolean;
   maxLength?: number;
@@ -541,12 +546,14 @@ export function adminFormFields(
     if (!column || !isAdminFieldKind(column.kind)) return [];
     const property = describeJsonProperty(input.properties[field]);
     const labelKey = form.labels?.[field] ?? column.labelKey;
+    const hintKey = form.hints?.[field];
     return [
       {
         input: field,
         field: columnName,
         kind: column.kind,
         ...(labelKey ? { labelKey } : {}),
+        ...(hintKey ? { hintKey } : {}),
         required: input.required.has(field),
         nullable: property.nullable,
         ...(property.maxLength !== undefined

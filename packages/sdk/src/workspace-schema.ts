@@ -11,6 +11,7 @@ const formField = z.object({
   field: z.string(),
   kind: z.enum(adminFieldKinds),
   labelKey: z.string().optional(),
+  hintKey: z.string().optional(),
   required: z.boolean(),
   nullable: z.boolean(),
   maxLength: z.number().int().positive().optional(),

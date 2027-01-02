@@ -35,6 +35,7 @@ export const ordersRejections = {
   discountOver: 'orders.discount_over',
   percent: 'orders.percent',
   fee: 'orders.fee',
+  addressLong: 'orders.address_long',
   contactDenied: 'orders.contact_denied',
   contactNotFound: 'contacts.contact_not_found',
   nameRequired: 'contacts.name_required',
@@ -330,12 +331,23 @@ export const quoteOrderInput = z.strictObject({
 });
 export type QuoteOrderInput = z.output<typeof quoteOrderInput>;
 
+// ADR-026 §6.8 B: header defaults of a create form. Personal data stays
+// marked `pii` so the LLM gate masks it unless a tool asks for it.
+export const quoteOrderDefaults = z.strictObject({
+  recipientName: z.string().optional().meta({ pii: true }),
+  recipientPhone: z.string().optional().meta({ pii: true }),
+  address: z.string().optional().meta({ pii: true }),
+  channel: z.enum(orderChannels).optional(),
+});
+export type QuoteOrderDefaults = z.output<typeof quoteOrderDefaults>;
+
 export const quoteOrderOutput = z.strictObject({
   values: z.strictObject({
     subtotal: z.number().int(),
     discount_amount: z.number().int(),
     total: z.number().int(),
   }),
+  defaults: quoteOrderDefaults.optional(),
   lines: z.array(
     z.strictObject({
       values: z.strictObject({

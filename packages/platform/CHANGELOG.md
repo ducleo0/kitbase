@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng nền tảng
 
+## K01-S07 · gợi ý dưới ô đầu form
+
+- `platform.get_workspace_schema`: form `fields[]` có thêm `hintKey` khi form khai `hints` (§6.8 B); module không khai giữ nguyên metadata.
+- `contract-check` (ADR-026 §6.6): thêm, đổi hoặc bỏ `form.hints` là minor (như `form.labels`).
+- `formCopyProblems`: kiểm khoá chữ của `form.hints` như `lines.hints` (có trong copy, không chỗ trống).
+
 ## K01-P7 · khối liên quan có cột
 
 - `platform.get_workspace_schema`: mỗi phần tử `related[]` của view `detail` có thêm `columns` dựng cùng hàm với `columns` của view, lấy cột từ view `list` của bảng con mà người xem được phép (không có view `list` được phép thì khối liên quan vẫn không có); không thêm khoá manifest, không đổi validator.

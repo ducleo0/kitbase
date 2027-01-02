@@ -11,11 +11,16 @@ import {
   pickVariantsOutput as catalogPickVariantsOutput,
 } from '@kitbase/mod-catalog/contract';
 import {
+  contactsQueryNames,
+  resolveContactsOutput,
+} from '@kitbase/mod-contacts/contract';
+import {
   getStockOutput as inventoryGetStockOutput,
   inventoryQueryNames,
 } from '@kitbase/mod-inventory/contract';
 import { sql } from 'kysely';
 import {
+  ORDER_ADDRESS_MAX,
   ordersPermissions,
   ordersQueryNames,
   ordersRejections,
@@ -23,9 +28,11 @@ import {
   pickVariantsOutput,
   quoteOrderInput,
   quoteOrderOutput,
+  type OrderChannel,
   type OrderDiscount,
   type PickVariantsInput,
   type PickVariantsOutput,
+  type QuoteOrderDefaults,
   type QuoteOrderInput,
   type QuoteOrderOutput,
 } from './contract.js';
@@ -46,8 +53,19 @@ export const searchOrders = defineCollectionQuery({
     'subtotal',
     'total',
     'placed_at',
+    'contact_id',
+    'channel',
+    'recipient_name',
+    'recipient_phone',
+    'address',
+    'discount',
+    'discount_value',
+    'discount_amount',
+    'shipping_fee',
+    'assignee_member_id',
+    'save_contact',
   ],
-  filters: ['code', 'status', 'payment'],
+  filters: ['code', 'status', 'payment', 'channel'],
   sorts: ['placed_at', 'total', 'code'],
   defaultSort: { field: 'placed_at', dir: 'desc' },
   search: true,
@@ -105,6 +123,71 @@ async function readStoredLines(
   }));
 }
 
+const graphemes = new Intl.Segmenter('vi', { granularity: 'grapheme' });
+const characterCount = (value: string) =>
+  Array.from(graphemes.segment(value)).length;
+
+/**
+ * ADR-026 §6.8 B: header suggestions of a create form (no orderId): the
+ * viewer's latest channel, and for a chosen contact the recipient name/phone
+ * (requires contacts.view_contacts; absent otherwise, never an error) plus
+ * the latest known address of that customer's orders.
+ */
+async function quoteHeaderDefaults(
+  ctx: QueryContext,
+  contactId: string | null | undefined,
+): Promise<QuoteOrderDefaults> {
+  const defaults: QuoteOrderDefaults = {};
+  try {
+    const member = (await ctx.query('identity.current_member', {})) as {
+      id: string | null;
+    };
+    if (member.id) {
+      const latest = await sql<{ channel: OrderChannel | null }>`
+        select channel from orders.sales_order
+        where workspace_id = ${ctx.workspaceId}
+          and created_by_member_id = ${member.id}
+        order by placed_at desc, id desc
+        limit 1`.execute(ctx.db);
+      const channel = latest.rows[0]?.channel ?? null;
+      if (channel) defaults.channel = channel;
+    }
+  } catch (error) {
+    if (!(
+      error instanceof Error &&
+      (error.message === 'workspace.forbidden' ||
+        error.message === 'query.unavailable')
+    ))
+      throw error;
+  }
+  if (!contactId) return defaults;
+  try {
+    const resolved = resolveContactsOutput.parse(
+      await ctx.query(contactsQueryNames.resolve, { ids: [contactId] }),
+    );
+    const contact = resolved.items.find((item) => item.id === contactId);
+    if (contact?.name) defaults.recipientName = contact.name;
+    if (contact?.phone) defaults.recipientPhone = contact.phone;
+  } catch (error) {
+    if (!(
+      error instanceof Error &&
+      (error.message === 'workspace.forbidden' ||
+        error.message === 'query.unavailable')
+    ))
+      throw error;
+  }
+  const latestAddress = await sql<{ address: string | null }>`
+    select address from orders.sales_order
+    where workspace_id = ${ctx.workspaceId}
+      and contact_id = ${contactId}
+      and address is not null
+    order by placed_at desc, id desc
+    limit 1`.execute(ctx.db);
+  const address = latestAddress.rows[0]?.address ?? null;
+  if (address) defaults.address = address;
+  return defaults;
+}
+
 /**
  * ADR-026 §6.2: read-only preview from the same `computeOrder` the commands
  * store. Nothing is written; errors are reported per field in `issues` so a
@@ -142,6 +225,11 @@ export const quoteOrder = defineQuery<
       storedDiscountValue = money(order.discount_value);
       storedShippingFee = money(order.shipping_fee);
     }
+    // ADR-026 §6.8 B, §6.9 D: header suggestions only for a create form.
+    const defaults =
+      input.orderId === undefined
+        ? await quoteHeaderDefaults(ctx, input.contactId)
+        : undefined;
 
     const draft = input.lines ?? [];
     const storedById = new Map(stored.map((line) => [line.id, line]));
@@ -174,12 +262,19 @@ export const quoteOrder = defineQuery<
       variants,
       stored,
     );
+    const issues: { code: string; field: string }[] = computed.issues.map(
+      (issue) => ({ code: issue.code, field: issue.field }),
+    );
+    const address = input.address?.trim() ?? '';
+    if (address && characterCount(address) > ORDER_ADDRESS_MAX)
+      issues.push({ code: ordersRejections.addressLong, field: 'address' });
     return {
       values: {
         subtotal: computed.subtotal,
         discount_amount: computed.discountAmount,
         total: computed.total,
       },
+      ...(defaults !== undefined ? { defaults } : {}),
       lines: computed.lines.map((line) => ({
         values: {
           item_name: line.itemName,
@@ -190,10 +285,7 @@ export const quoteOrder = defineQuery<
           ? { defaults: { unitPrice: line.defaultUnitPrice } }
           : {}),
       })),
-      issues: computed.issues.map((issue) => ({
-        code: issue.code,
-        field: issue.field,
-      })),
+      issues,
     };
   },
 });

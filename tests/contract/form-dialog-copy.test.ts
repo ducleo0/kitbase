@@ -22,14 +22,30 @@ const copy = {
   'sample.title_other': 'Hoàn {amount} cho phiếu {code}',
   'sample.body': 'Phiếu chuyển sang Đã huỷ.',
   'sample.body_slot': 'Tồn giảm lại {n} món.',
+  'sample.code_hint': 'Mã in trên phiếu.',
+  'sample.hint_slot': 'Có {n} món.',
   // The fixture's parent form keeps its own title.
   'orders.collect.title': 'Thu tiền phiếu {code}',
+  'orders.cancel.title': 'Huỷ phiếu {code}',
+  'orders.cancel.body': 'Phiếu chuyển sang Đã huỷ.',
 };
 const withCancel = (titleKey: string, bodyKey: string): ModuleManifest => {
   const views = structuredClone([...billModule.admin.views]);
   const view: View | undefined = views[CANCEL];
   if (!view?.form) throw new Error('no cancel form');
   view.form = { ...view.form, titleKey, bodyKey };
+  return { ...billModule, admin: { ...billModule.admin, views } };
+};
+
+const CREATE_PATH = 'admin.views.form.bill_sample.bill.create';
+const withCreateHint = (field: string, key: string): ModuleManifest => {
+  const views = structuredClone([...billModule.admin.views]);
+  const index = views.findIndex(
+    (candidate) => 'form' in candidate && candidate.form?.mode === 'create',
+  );
+  const view: View | undefined = views[index];
+  if (!view?.form) throw new Error('no create form');
+  view.form = { ...view.form, hints: { [field]: key } };
   return { ...billModule, admin: { ...billModule.admin, views } };
 };
 
@@ -74,6 +90,18 @@ describe('formCopyProblems (AC3)', () => {
       formCopyProblems(withCancel('toString', 'sample.body'), copy),
     ).toEqual([[`${PATH}.titleKey`, 'unknown copy key toString']]);
   });
+
+  it('K01-S07: checks header hint copy keys like lines.hints', () => {
+    expect(
+      formCopyProblems(withCreateHint('code', 'sample.code_hint'), copy),
+    ).toEqual([]);
+    expect(
+      formCopyProblems(withCreateHint('code', 'sample.gone'), copy),
+    ).toEqual([[`${CREATE_PATH}.hints.code`, 'unknown copy key sample.gone']]);
+    expect(
+      formCopyProblems(withCreateHint('code', 'sample.hint_slot'), copy),
+    ).toEqual([[`${CREATE_PATH}.hints.code`, 'placeholder {n} not allowed']]);
+  });
 });
 
 describe('dialog copy of every module in the repo (AC3)', () => {
@@ -96,6 +124,16 @@ describe('dialog copy of every module in the repo (AC3)', () => {
     for (const module of modules)
       for (const view of module.admin?.views ?? [])
         for (const [field, key] of Object.entries(view.form?.labels ?? {}))
+          expect(
+            Object.hasOwn(vi, key),
+            `${module.id} ${view.entity} ${field}: ${key}`,
+          ).toBe(true);
+  });
+
+  it('form hints of every module in the repo exist in approved copy', () => {
+    for (const module of modules)
+      for (const view of module.admin?.views ?? [])
+        for (const [field, key] of Object.entries(view.form?.hints ?? {}))
           expect(
             Object.hasOwn(vi, key),
             `${module.id} ${view.entity} ${field}: ${key}`,

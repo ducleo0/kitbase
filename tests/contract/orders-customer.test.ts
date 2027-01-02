@@ -414,10 +414,21 @@ async function read(
 }
 interface QuoteValues {
   values: { subtotal: number; discount_amount: number; total: number };
+  defaults?: {
+    recipientName?: string;
+    recipientPhone?: string;
+    address?: string;
+    channel?: string;
+  };
   issues: { code: string; field: string }[];
 }
-async function quoted(workspaceId: string, input: unknown) {
-  const result = await read(workspaceId, ordersQueryNames.quoteOrder, input);
+async function quoted(workspaceId: string, input: unknown, who?: UserActor) {
+  const result = await read(
+    workspaceId,
+    ordersQueryNames.quoteOrder,
+    input,
+    who,
+  );
   if (!result.ok) throw new Error(`quote failed: ${JSON.stringify(result)}`);
   return result.data as QuoteValues;
 }
@@ -614,8 +625,119 @@ describe('orders customer, channel and money (K01-S07)', () => {
     expect(longAddress).toMatchObject({
       details: { fieldCodes: { address: 'orders.error.address_long' } },
     });
+    const longAddressQuote = await quoted(id, {
+      lines,
+      address: 'x'.repeat(501),
+    });
+    expect(longAddressQuote.issues).toContainEqual({
+      code: ordersRejections.addressLong,
+      field: 'address',
+    });
 
     expect(await orderRows(id)).toEqual([]);
+  });
+
+  it('quote suggests the recipient, last customer address and the viewer channel for a create form', async () => {
+    const id = await workspace();
+    const other = await workspace();
+    const product = await createProduct(id, { price: 100_000 });
+    const lines = [{ variantId: product.variantId, quantity: 1 }];
+    const contactId = await createContact(id, {
+      name: 'Nguyễn Thị Lân',
+      phone: '0912 345 678',
+    });
+    const withoutPhone = (
+      await applied(
+        run(id, contactsCommandNames.create, { name: 'Khách Không Số' }),
+      )
+    ).output as { contactId: string };
+    const owner = await actor(id);
+    // Fixture only: make every earlier order clearly older than the next one.
+    const age = () =>
+      admin.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        await sql`update orders.sales_order
+          set placed_at = placed_at - interval '1 hour'
+          where workspace_id=${id}`.execute(tx);
+      });
+
+    // No order yet: only the contact name and phone; a contact without a
+    // phone has no phone key; without contactId no personal key at all.
+    expect((await quoted(id, { contactId, lines })).defaults).toEqual({
+      recipientName: 'Nguyễn Thị Lân',
+      recipientPhone: '0912345678',
+    });
+    expect(
+      (await quoted(id, { contactId: withoutPhone.contactId, lines })).defaults,
+    ).toEqual({ recipientName: 'Khách Không Số' });
+    expect((await quoted(id, { lines })).defaults).toEqual({});
+
+    // Two orders of the customer: the latest address wins and the channel is
+    // the latest order of the viewer creating them.
+    for (const [address, channel] of [
+      ['12 Trần Phú, Hội An', 'facebook'],
+      ['34 Bạch Đằng, Hội An', 'zalo'],
+    ] as const) {
+      await applied(
+        run(id, ordersCommandNames.createOrder, {
+          lines,
+          contactId,
+          address,
+          channel,
+        }),
+      );
+      await age();
+    }
+    expect((await quoted(id, { contactId, lines })).defaults).toEqual({
+      recipientName: 'Nguyễn Thị Lân',
+      recipientPhone: '0912345678',
+      address: '34 Bạch Đằng, Hội An',
+      channel: 'zalo',
+    });
+
+    // Another member's order never becomes the owner's channel suggestion.
+    const clerk = await inviteStaff(id);
+    await applied(
+      run(
+        id,
+        ordersCommandNames.createOrder,
+        { lines, contactId: withoutPhone.contactId, channel: 'phone' },
+        clerk.actor,
+      ),
+    );
+    await age();
+    expect((await quoted(id, { lines })).defaults).toEqual({ channel: 'zalo' });
+    expect((await quoted(id, { lines }, clerk.actor)).defaults).toEqual({
+      channel: 'phone',
+    });
+
+    // A viewer who may not read contacts still gets the channel and address.
+    const withoutContacts: UserActor = {
+      ...owner,
+      permissions: new Set(owner.permissions),
+    };
+    withoutContacts.permissions.delete(contactsPermissions.view);
+    expect(
+      (await quoted(id, { contactId, lines }, withoutContacts)).defaults,
+    ).toEqual({ address: '34 Bạch Đằng, Hội An', channel: 'zalo' });
+
+    // A contact of another workspace is unknown here, never an error.
+    const foreign = await createContact(other, {
+      name: 'Khách Xa',
+      phone: '0900000000',
+    });
+    expect((await quoted(id, { contactId: foreign, lines })).defaults).toEqual({
+      channel: 'zalo',
+    });
+
+    // Editing an order never suggests header defaults (create form only).
+    const created = await applied(
+      run(id, ordersCommandNames.createOrder, { lines, contactId }),
+    );
+    const orderId = (created.output as { orderId: string }).orderId;
+    expect(
+      (await quoted(id, { orderId, lines, contactId })).defaults,
+    ).toBeUndefined();
   });
 
   it('saves the recipient as a contact, reuses a known phone and checks contact permission', async () => {

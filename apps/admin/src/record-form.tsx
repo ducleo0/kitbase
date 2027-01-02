@@ -1618,6 +1618,10 @@ export function RecordForm({
       )}
       {fields.map((field) => {
         const htmlId = `record-field-${field.input}`;
+        const hint = field.hintKey ? adminLabel(field.hintKey) : undefined;
+        const describedBy = hint
+          ? `${htmlId}-hint ${htmlId}-error`
+          : `${htmlId}-error`;
         const fieldRef =
           reference && reference.field === field.input ? reference : undefined;
         // A sentence naming the record in use ("{name}") gets its title once
@@ -1634,7 +1638,7 @@ export function RecordForm({
             inputs.current.set(field.input, element);
           },
           value: values[field.input] ?? '',
-          'aria-describedby': `${htmlId}-error`,
+          'aria-describedby': describedBy,
           'aria-invalid': error !== undefined ? true : undefined,
           'aria-required': field.required ? true : undefined,
           className: 'input record-input',
@@ -1668,7 +1672,7 @@ export function RecordForm({
                 value={values[field.input] ?? ''}
                 choice={choices[field.input]}
                 htmlId={htmlId}
-                describedBy={`${htmlId}-error`}
+                describedBy={describedBy}
                 invalid={error !== undefined}
                 required={field.required}
                 buttonRef={(element) => {
@@ -1696,7 +1700,7 @@ export function RecordForm({
                 type="checkbox"
                 className="record-check"
                 checked={values[field.input] === 'true'}
-                aria-describedby={`${htmlId}-error`}
+                aria-describedby={describedBy}
                 aria-invalid={error !== undefined ? true : undefined}
                 onChange={(event) => {
                   change(String(event.target.checked));
@@ -1757,6 +1761,11 @@ export function RecordForm({
                   change(event.target.value);
                 }}
               />
+            )}
+            {hint && (
+              <p className="record-hint" id={`${htmlId}-hint`}>
+                {hint}
+              </p>
             )}
             <div className="record-error" id={`${htmlId}-error`}>
               {error && <p>{error}</p>}

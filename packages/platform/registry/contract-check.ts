@@ -514,6 +514,8 @@ function formBreaks(
       'titleKey',
       // ADR-026 §6.6: per-form field labels are copy, like `titleKey`.
       'labels',
+      // K01-S07: per-form field hints are copy too.
+      'hints',
       'bodyKey',
       'tone',
       'prefill',

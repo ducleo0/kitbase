@@ -72,6 +72,18 @@ export function formCopyProblems(
               `placeholder {${slot}} is not {code} or {name}`,
             ]);
     }
+    // K01-S07: header field hints are copy, checked like lines.hints.
+    for (const [field, key] of Object.entries(form.hints ?? {})) {
+      const hint = text(key);
+      if (hint === undefined)
+        problems.push([`${base}.hints.${field}`, `unknown copy key ${key}`]);
+      else
+        for (const slot of slots(hint))
+          problems.push([
+            `${base}.hints.${field}`,
+            `placeholder {${slot}} not allowed`,
+          ]);
+    }
     const lines = form.lines;
     // ADR-026 §6.8 A: `picked` and `submit` take only {n}; every other key of
     // the picker, column label and status label takes none.

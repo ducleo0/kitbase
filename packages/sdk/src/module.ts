@@ -213,6 +213,8 @@ const view = z.strictObject({
       bindings: z.record(inputName, id),
       // K01-S05: per-form field label overriding the column label.
       labels: z.record(inputName, text).optional(),
+      // K01-S07: per-form hint shown under a header field (copy key).
+      hints: z.record(inputName, text).optional(),
       idInput: inputName.optional(),
       idOutput: inputName,
       // ADR-026 §6.7, §6.8 D, §6.9 A: action, edit or parent create form
