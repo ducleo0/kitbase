@@ -612,7 +612,24 @@ describe('orders customer, channel and money (K01-S07)', () => {
       'command.invalid_input',
     );
     expect(badPhone).toMatchObject({
-      details: { paths: ['recipientPhone'] },
+      details: {
+        paths: ['recipientPhone'],
+        fieldCodes: { recipientPhone: 'orders.error.invalid_phone' },
+      },
+    });
+
+    const longRecipient = await rejected(
+      run(id, ordersCommandNames.createOrder, {
+        lines,
+        recipientName: 'x'.repeat(201),
+      }),
+      'command.invalid_input',
+    );
+    expect(longRecipient).toMatchObject({
+      details: {
+        paths: ['recipientName'],
+        fieldCodes: { recipientName: 'orders.error.recipient_name_long' },
+      },
     });
 
     const longAddress = await rejected(
@@ -1194,6 +1211,22 @@ describe('orders customer, channel and money (K01-S07)', () => {
       recipient_phone: '0912345678',
       address: 'Địa chỉ A',
       assignee_member_id: ownerMember,
+    });
+
+    // K01-S07-T05: clearing the discount and fee sends null, and the quote
+    // accepts null to preview them gone.
+    const storedLines = await lineRows(id, orderId);
+    const clearedQuote = await quoted(id, {
+      orderId,
+      lines: storedLines.map((line) => ({ lineId: line.id })),
+      discount: null,
+      discountValue: null,
+      shippingFee: null,
+    });
+    expect(clearedQuote.values).toEqual({
+      subtotal: 300_000,
+      discount_amount: 0,
+      total: 300_000,
     });
 
     const edited = await applied(

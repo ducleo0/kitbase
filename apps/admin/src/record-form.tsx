@@ -626,7 +626,14 @@ export function RecordForm({
     for (const field of fields) {
       if (!accepted.has(field.input)) continue;
       const value = (valuesAt[field.input] ?? '').trim();
-      if (value !== '') input[field.input] = toWire(field, value);
+      if (value === '') {
+        // Clearing a saved nullable value sends null so the quote drops the
+        // stored discount or fee instead of falling back to it.
+        if (editing && field.nullable && (initial?.[field.input] ?? '') !== '')
+          input[field.input] = null;
+        continue;
+      }
+      input[field.input] = toWire(field, value);
     }
     if (editing && form.idInput && id && accepted.has(form.idInput))
       input[form.idInput] = id;
@@ -1032,6 +1039,10 @@ export function RecordForm({
           value === '' ? (field.nullable ? null : '') : toWire(field, value);
       } else if (value !== '' || (field.kind === 'bool' && field.required))
         input[field.input] = toWire(field, value);
+      else if (field.nullable && header.current?.edited.includes(field.input))
+        // A prefilled nullable input the user cleared sends null; leaving it
+        // out lets the command inherit an old value (the last channel).
+        input[field.input] = null;
     }
     // ADR-026 §6.1: create sends every line; edit sends the whole current
     // array only when a line was added, removed or changed.

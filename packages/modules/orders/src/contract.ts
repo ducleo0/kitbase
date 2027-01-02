@@ -128,7 +128,7 @@ const recipientName = z
   .transform((raw) => raw.trim())
   .refine(
     (value) => characterCount(value) <= ORDER_RECIPIENT_MAX,
-    'contacts.error.name_too_long',
+    'orders.error.recipient_name_long',
   )
   .transform((value) => (value === '' ? null : value))
   .nullable();
@@ -138,7 +138,7 @@ const recipientPhone = z
   .transform((raw, ctx) => {
     const phone = normalizePhone(raw);
     if (phone === undefined) {
-      ctx.addIssue({ code: 'custom', message: 'contacts.error.invalid_phone' });
+      ctx.addIssue({ code: 'custom', message: 'orders.error.invalid_phone' });
       return z.NEVER;
     }
     return phone;

@@ -686,3 +686,135 @@ test('K01-S07 AC1–AC6: owner creates orders with customer, recipient, channel,
     'DH000002',
   ]);
 });
+
+test('K01-S07 T05: recipient phone error, cleared create channel, cleared edit quote and walk-in detail', async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const { workspaceId, base } = await ownerWorkspace(page, 'Tiệm sửa lỗi');
+  const product = await productWithVariants(
+    page,
+    base,
+    'Áo thun',
+    ['Đen', 'Trắng'],
+    ['AT-DEN', 'AT-TRANG'],
+  );
+  const firstId = product.variantIds[0] ?? '';
+  const firstName = product.names[firstId] ?? '';
+  const field = (name: string) => page.locator(`#record-field-${name}`);
+  const quoteValue = (name: string) =>
+    page.locator(`.record-quote [data-quote="${name}"] dd`);
+  const saveCreate = () =>
+    page
+      .getByRole('button', { name: vi['orders.create'], exact: true })
+      .click();
+  const addItem = async (count: number) => {
+    const dialog = await openPicker(page);
+    await expect(pickRow(dialog, firstName)).toBeVisible();
+    for (let tap = 0; tap < count; tap += 1)
+      await pickRow(dialog, firstName).click();
+    await submitPicker(dialog, count).click();
+    await expect(dialog).toBeHidden();
+  };
+
+  // A phone outside the rule shows the module's sentence under its field.
+  await page.goto(`/w/${workspaceId}/collections/orders.sales_order/new`);
+  await field('recipientName').fill('Khách Sai Số');
+  await field('recipientPhone').fill('123');
+  await addItem(1);
+  await saveCreate();
+  const phoneField = page
+    .locator('.record-field')
+    .filter({ has: page.locator('#record-field-recipientPhone') });
+  await expect(phoneField.locator('.record-error')).toContainText(
+    vi['orders.error.invalid_phone'],
+  );
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/new$`),
+  );
+
+  // First order: a channel, a 10% discount and a fee. No customer: the
+  // detail shows the walk-in enum label "Khách lẻ", not a dash.
+  await page.goto(`/w/${workspaceId}/collections/orders.sales_order/new`);
+  await field('channel').selectOption('facebook');
+  await addItem(2);
+  await field('discount').selectOption('percent');
+  await field('discountValue').fill('10');
+  await field('shippingFee').fill('32000');
+  await expect(quoteValue('subtotal')).toHaveText('300.000\u00a0₫');
+  await expect(quoteValue('discount_amount')).toHaveText('30.000\u00a0₫');
+  await expect(quoteValue('total')).toHaveText('302.000\u00a0₫');
+  await saveCreate();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/[0-9a-f-]+$`),
+  );
+  const orderOneId =
+    /\/collections\/orders\.sales_order\/([^/]+)$/.exec(page.url())?.[1] ?? '';
+  if (!orderOneId) throw new Error('Missing order id');
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'DH000001', exact: true }),
+  ).toBeVisible();
+  await expect(detailValue(page, vi['orders.field.customer'])).toHaveText(
+    vi['orders.buyer.walk_in'],
+  );
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`orders-walk-in-detail-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  // Second order: the channel opens from the last order of the viewer; the
+  // user clears it and saves, so the order has no channel (not the old one).
+  await page.goto(`/w/${workspaceId}/collections/orders.sales_order/new`);
+  await expect(field('channel')).toHaveValue('facebook');
+  await field('channel').selectOption('');
+  await addItem(1);
+  await saveCreate();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/[0-9a-f-]+$`),
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'DH000002', exact: true }),
+  ).toBeVisible();
+  await expect(detailValue(page, vi['orders.field.channel'])).toHaveText('—');
+  const orders = (await query(page, base, 'orders.search_orders', {})) as {
+    items: { code: string; channel: string | null }[];
+  };
+  expect(
+    orders.items.find((item) => item.code === 'DH000002')?.channel,
+  ).toBeNull();
+
+  // Edit the first order: clear the discount and the fee; the preview drops
+  // them instead of keeping the stored values.
+  await page.goto(
+    `/w/${workspaceId}/collections/orders.sales_order/${orderOneId}/edit`,
+  );
+  await expect(quoteValue('subtotal')).toHaveText('300.000\u00a0₫');
+  await expect(quoteValue('discount_amount')).toHaveText('30.000\u00a0₫');
+  await expect(quoteValue('total')).toHaveText('302.000\u00a0₫');
+  await field('discount').selectOption('');
+  await field('discountValue').fill('');
+  await field('shippingFee').fill('');
+  await expect(quoteValue('discount_amount')).toHaveText('0\u00a0₫');
+  await expect(quoteValue('total')).toHaveText('300.000\u00a0₫');
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`orders-edit-cleared-${info.project.name}.png`),
+    fullPage: true,
+  });
+  await page
+    .getByRole('button', { name: vi['admin.save'], exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/${orderOneId}$`),
+  );
+  await expect(detailValue(page, vi['orders.field.discount'])).toHaveText(
+    '0\u00a0₫',
+  );
+  await expect(detailValue(page, vi['orders.field.shipping_fee'])).toHaveText(
+    '0\u00a0₫',
+  );
+  await expect(detailValue(page, vi['orders.field.total'])).toHaveText(
+    '300.000\u00a0₫',
+  );
+});
