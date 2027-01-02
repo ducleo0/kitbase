@@ -2,7 +2,8 @@
 // against the real API and database. Owner creates a two-variant product,
 // creates an order with the item picker at 360px, finds it on the list,
 // filters and searches, edits a line; another case undoes a new order; staff
-// create an order without seeing cost.
+// create an order without seeing cost. K01-S07 adds the customer, recipient,
+// channel, discount and shipping fee flow on the same screens.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { vi } from '../../apps/admin/src/i18n/vi.js';
 import { salesKit } from '../../packages/kits/sales/manifest.js';
@@ -453,4 +454,235 @@ test('K01-S06 AC12: staff create an order and never see cost', async ({
   } finally {
     await context.close();
   }
+});
+
+test('K01-S07 AC1–AC6: owner creates orders with customer, recipient, channel, discount and shipping fee', async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const { workspaceId, base } = await ownerWorkspace(page, 'Tiệm quần áo quen');
+  const product = await productWithVariants(
+    page,
+    base,
+    'Áo thun',
+    ['Đen', 'Trắng'],
+    ['AT-DEN', 'AT-TRANG'],
+  );
+  const firstId = product.variantIds[0] ?? '';
+  const firstName = product.names[firstId] ?? '';
+  const contactName = 'Nguyễn Thị Lân';
+  const contactPhone = '0901234567';
+  const created = await command(page, base, 'contacts.create_contact', {
+    name: contactName,
+    phone: contactPhone,
+  });
+  const contactId = (created.outputs[0] as { contactId?: string }).contactId;
+  if (!contactId) throw new Error('Missing contactId');
+
+  const field = (name: string) => page.locator(`#record-field-${name}`);
+  const quoteValue = (name: string) =>
+    page.locator(`.record-quote [data-quote="${name}"] dd`);
+  const save = () =>
+    page
+      .getByRole('button', { name: vi['orders.create'], exact: true })
+      .click();
+  const addItem = async (count: number) => {
+    const dialog = await openPicker(page);
+    await expect(pickRow(dialog, firstName)).toBeVisible();
+    for (let tap = 0; tap < count; tap += 1)
+      await pickRow(dialog, firstName).click();
+    await submitPicker(dialog, count).click();
+    await expect(dialog).toBeHidden();
+  };
+
+  // AC1, AC4, AC5: a channel from the kit, a customer with a phone fills in
+  // the recipient and phone (editable), goods, 10% discount and a shipping
+  // fee; the quote adds them up before saving.
+  await page.goto(`/w/${workspaceId}/collections/orders.sales_order/new`);
+  await field('channel').selectOption('facebook');
+  await expect(field('channel')).toHaveValue('facebook');
+  await page
+    .getByRole('button', {
+      name: fill(vi['admin.pick'], { field: vi['orders.field.customer'] }),
+      exact: true,
+    })
+    .click();
+  const contactsDialog = page.getByRole('dialog', {
+    name: vi['orders.field.customer'],
+  });
+  await expect(contactsDialog).toBeVisible();
+  await contactsDialog.getByRole('option', { name: contactName }).click();
+  await expect(contactsDialog).toBeHidden();
+  await expect(page.getByTestId('record-field-contactId-value')).toContainText(
+    contactName,
+  );
+  await expect(field('recipientName')).toHaveValue(contactName);
+  await expect(field('recipientPhone')).toHaveValue(contactPhone);
+  await expect(field('recipientPhone')).toBeEditable();
+  const recipient = 'Chị Lân nhận tại quán';
+  await field('recipientName').fill(recipient);
+  await expect(field('recipientName')).toHaveValue(recipient);
+
+  await addItem(2);
+  await expect(lineCards(page)).toHaveCount(1);
+  const line = lineCards(page).nth(0);
+  await expect(line.locator('[data-field="quantity"] input')).toHaveValue('2');
+  await expect(line.locator('[data-field="unitPrice"] input')).toHaveValue(
+    '150.000',
+  );
+  await expect(total(page)).toHaveText('300.000\u00a0₫');
+
+  await field('discount').selectOption('percent');
+  await field('discountValue').fill('10');
+  await field('shippingFee').fill('32000');
+  await expect(quoteValue('subtotal')).toHaveText('300.000\u00a0₫');
+  await expect(quoteValue('discount_amount')).toHaveText('30.000\u00a0₫');
+  await expect(quoteValue('total')).toHaveText('302.000\u00a0₫');
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`orders-customer-form-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  await save();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/[0-9a-f-]+$`),
+  );
+  await expect(page.locator('.record-toast')).toContainText(
+    fill(vi['orders.done.created'], { code: 'DH000001' }),
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'DH000001', exact: true }),
+  ).toBeVisible();
+  await expect(detailValue(page, vi['orders.field.customer'])).toContainText(
+    contactName,
+  );
+  await expect(detailValue(page, vi['orders.field.recipient'])).toHaveText(
+    recipient,
+  );
+  await expect(
+    detailValue(page, vi['orders.field.recipient_phone']),
+  ).toContainText(contactPhone);
+  await expect(detailValue(page, vi['orders.field.channel'])).toHaveText(
+    vi['orders.channel.facebook'],
+  );
+  await expect(detailValue(page, vi['orders.field.subtotal'])).toHaveText(
+    '300.000\u00a0₫',
+  );
+  await expect(detailValue(page, vi['orders.field.discount'])).toHaveText(
+    '30.000\u00a0₫',
+  );
+  await expect(detailValue(page, vi['orders.field.shipping_fee'])).toHaveText(
+    '32.000\u00a0₫',
+  );
+  await expect(detailValue(page, vi['orders.field.total'])).toHaveText(
+    '302.000\u00a0₫',
+  );
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`orders-customer-detail-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  // AC2, AC3, AC4: a second order without a customer; the recipient and a new
+  // phone with "save recipient as a new contact"; the channel opens with the
+  // one just used; saving links the order to the new contact.
+  await page.goto(`/w/${workspaceId}/collections/orders.sales_order/new`);
+  await expect(field('channel')).toHaveValue('facebook');
+  const secondName = 'Trần Văn Bình';
+  const secondPhone = '0912345678';
+  await field('recipientName').fill(secondName);
+  await field('recipientPhone').fill(secondPhone);
+  await field('saveContact').check();
+  await expect(field('saveContact')).toBeChecked();
+  await expect(page.locator('#record-field-saveContact-hint')).toHaveText(
+    vi['orders.create_contact_hint'],
+  );
+  await addItem(1);
+  await expect(total(page)).toHaveText('150.000\u00a0₫');
+  await expectNoOverflow(page);
+  await save();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/[0-9a-f-]+$`),
+  );
+  await expect(page.locator('.record-toast')).toContainText(
+    fill(vi['orders.done.created'], { code: 'DH000002' }),
+  );
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'DH000002', exact: true }),
+  ).toBeVisible();
+  await expect(detailValue(page, vi['orders.field.customer'])).toContainText(
+    secondName,
+  );
+  await expect(detailValue(page, vi['orders.field.recipient'])).toHaveText(
+    secondName,
+  );
+  await expect(
+    detailValue(page, vi['orders.field.recipient_phone']),
+  ).toContainText(secondPhone);
+  await expect(detailValue(page, vi['orders.field.channel'])).toHaveText(
+    vi['orders.channel.facebook'],
+  );
+  await expect(detailValue(page, vi['orders.field.total'])).toHaveText(
+    '150.000\u00a0₫',
+  );
+  const orders = (await query(page, base, 'orders.search_orders', {})) as {
+    items: { code: string; contact_id: string | null }[];
+  };
+  const contacts = (await query(
+    page,
+    base,
+    'contacts.search_contacts',
+    {},
+  )) as {
+    items: { id: string; name: string; phone: string | null }[];
+  };
+  const second = orders.items.find((item) => item.code === 'DH000002');
+  const savedContact = contacts.items.find(
+    (item) => item.phone === secondPhone,
+  );
+  expect(savedContact?.name).toBe(secondName);
+  expect(second?.contact_id).toBe(savedContact?.id);
+  expect(second?.contact_id).not.toBe(contactId);
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`orders-contact-detail-${info.project.name}.png`),
+    fullPage: true,
+  });
+
+  // AC6: a discount larger than the goods shows under its field and no order
+  // is created.
+  await page.goto(`/w/${workspaceId}/collections/orders.sales_order/new`);
+  await addItem(1);
+  await expect(total(page)).toHaveText('150.000\u00a0₫');
+  await field('discount').selectOption('amount');
+  await field('discountValue').fill('200000');
+  const discountField = page
+    .locator('.record-field')
+    .filter({ has: page.locator('#record-field-discountValue') });
+  await expect(
+    discountField.getByText(vi['orders.field.discount'], { exact: true }),
+  ).toBeVisible();
+  await expect(discountField.locator('.record-error')).toContainText(
+    vi['orders.error.discount_over'],
+  );
+  await save();
+  await expect(page).toHaveURL(
+    new RegExp(`/collections/orders\\.sales_order/new$`),
+  );
+  await expect(discountField.locator('.record-error')).toContainText(
+    vi['orders.error.discount_over'],
+  );
+  await expectNoOverflow(page);
+  await page.screenshot({
+    path: info.outputPath(`orders-customer-error-${info.project.name}.png`),
+    fullPage: true,
+  });
+  const after = (await query(page, base, 'orders.search_orders', {})) as {
+    items: { code: string }[];
+  };
+  expect(after.items.map((item) => item.code).sort()).toEqual([
+    'DH000001',
+    'DH000002',
+  ]);
 });
