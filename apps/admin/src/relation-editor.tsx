@@ -82,12 +82,15 @@ export function RelationEditor({
         rect.bottom + 4,
         Math.max(8, window.innerHeight - 360),
       );
+      // Keep the whole dialog inside the viewport: the 20-choice state with
+      // its limit sentence must still show its save button.
+      const maxHeight = Math.max(160, window.innerHeight - top - 8);
       setBox({
         position: 'fixed',
         top,
         left,
         width,
-        maxHeight: 'calc(100vh - 16px)',
+        maxHeight: `${String(maxHeight)}px`,
         overflowY: 'auto',
       });
     };
