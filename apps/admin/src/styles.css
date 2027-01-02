@@ -2050,6 +2050,10 @@ span.board-title {
 .collection-row-cells {
   cursor: default;
 }
+/* C16-S07: a read-only Relation cell opens its first linked record. */
+.collection-row-cells [data-relation-first] {
+  cursor: pointer;
+}
 .collection-open {
   display: block;
   width: 100%;

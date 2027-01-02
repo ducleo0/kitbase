@@ -1271,51 +1271,91 @@ export function WorkspaceApp({
                     );
                   if (recordId)
                     return detail ? (
-                      <>
-                        <RecordDetail
-                          key={`${context.workspace.id}/${entity}/${recordId}/${String(detailRevision)}`}
-                          workspaceId={context.workspace.id}
-                          id={recordId}
-                          view={detail}
-                          schema={schema}
-                          actions={actionForms}
-                          parents={parentForms}
-                          onActed={({ runId, text }) => {
-                            stale();
-                            setSaved({
-                              workspaceId: context.workspace.id,
-                              runId,
-                              entity,
-                              id: recordId,
-                              created: false,
-                              text,
-                            });
-                            setDetailRevision((value) => value + 1);
-                          }}
-                          onAddPage={(form, parent) => {
-                            parentTitle.current = { id: recordId, ...parent };
-                            navigate(entity, recordId, formPageSuffix(form));
-                          }}
-                          editView={editForm}
-                          onEdit={() => {
-                            navigate(entity, recordId, '/edit');
-                          }}
-                          onBack={() => {
-                            // C05-S17 AC3: back to the list as it was left,
-                            // with its filters, sort and open panel.
-                            const back = listReturn.current;
-                            listReturn.current = undefined;
-                            navigate(
-                              entity,
-                              undefined,
-                              '',
-                              back?.entity === entity ? back.search : '',
-                            );
-                          }}
-                          onOpen={navigate}
-                        />
-                        {toast}
-                      </>
+                      <QuickViewHost
+                        key={`${context.workspace.id}/${entity}/${recordId}/quick`}
+                        workspaceId={context.workspace.id}
+                        entity={entity}
+                        schema={schema}
+                        onOpenFull={(target, id) => {
+                          navigate(target, id);
+                        }}
+                        onEdit={(target, id) => {
+                          navigate(target, id, '/edit');
+                        }}
+                        revision={detailRevision}
+                        onActed={(_target, id, { runId, text }) => {
+                          stale();
+                          setSaved({
+                            workspaceId: context.workspace.id,
+                            runId,
+                            entity,
+                            id,
+                            created: false,
+                            text,
+                          });
+                          setDetailRevision((value) => value + 1);
+                        }}
+                        onAddPage={(target, id, form, parent) => {
+                          parentTitle.current = { id, ...parent };
+                          navigate(target, id, formPageSuffix(form));
+                        }}
+                      >
+                        {(_open, _changed, peek) => (
+                          <>
+                            <RecordDetail
+                              key={`${context.workspace.id}/${entity}/${recordId}/${String(detailRevision)}`}
+                              workspaceId={context.workspace.id}
+                              id={recordId}
+                              view={detail}
+                              schema={schema}
+                              actions={actionForms}
+                              parents={parentForms}
+                              onActed={({ runId, text }) => {
+                                stale();
+                                setSaved({
+                                  workspaceId: context.workspace.id,
+                                  runId,
+                                  entity,
+                                  id: recordId,
+                                  created: false,
+                                  text,
+                                });
+                                setDetailRevision((value) => value + 1);
+                              }}
+                              onAddPage={(form, parent) => {
+                                parentTitle.current = {
+                                  id: recordId,
+                                  ...parent,
+                                };
+                                navigate(
+                                  entity,
+                                  recordId,
+                                  formPageSuffix(form),
+                                );
+                              }}
+                              editView={editForm}
+                              onEdit={() => {
+                                navigate(entity, recordId, '/edit');
+                              }}
+                              onBack={() => {
+                                // C05-S17 AC3: back to the list as it was left,
+                                // with its filters, sort and open panel.
+                                const back = listReturn.current;
+                                listReturn.current = undefined;
+                                navigate(
+                                  entity,
+                                  undefined,
+                                  '',
+                                  back?.entity === entity ? back.search : '',
+                                );
+                              }}
+                              onOpen={navigate}
+                              onPeek={peek}
+                            />
+                            {toast}
+                          </>
+                        )}
+                      </QuickViewHost>
                     ) : (
                       <>
                         <h1>{t('admin.missing')}</h1>
@@ -1369,7 +1409,7 @@ export function WorkspaceApp({
                           navigate(target, id, formPageSuffix(form));
                         }}
                       >
-                        {(onQuick, changed) => (
+                        {(onQuick, changed, peek) => (
                           <CollectionList
                             icon={module?.icon}
                             key={`${context.workspace.id}/${entity}/${String(detailRevision)}/${gridOwner ?? ''}`}
@@ -1388,6 +1428,7 @@ export function WorkspaceApp({
                             onOpenRecord={(target, id) => {
                               navigate(target, id);
                             }}
+                            onPeek={peek}
                             changed={changed}
                             onOpen={
                               detail
