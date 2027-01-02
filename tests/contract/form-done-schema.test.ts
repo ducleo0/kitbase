@@ -525,8 +525,22 @@ describe('modules declaring none of the new keys (ca 13)', () => {
       modules,
       actor(modules.flatMap((module) => module.permissions.map((p) => p.key))),
     );
+    // related[].columns thêm ở K01-P7 ca 10, kiểm ở admin-detail-schema.test.ts.
+    const stripped = structuredClone(metadata.modules);
+    for (const module of stripped) {
+      for (const view of module.views) {
+        for (const block of view.related ?? []) delete block.columns;
+      }
+    }
     expect(
-      createHash('sha256').update(canonical(metadata.modules)).digest('hex'),
-    ).toBe('ba1d31dd699d82657b7e07526558115b05d178e213fe0c55b05eb3243f001071');
+      metadata.modules.some((module) =>
+        module.views.some((view) =>
+          view.related?.some((block) => (block.columns ?? []).length > 0),
+        ),
+      ),
+    ).toBe(true);
+    expect(createHash('sha256').update(canonical(stripped)).digest('hex')).toBe(
+      'ba1d31dd699d82657b7e07526558115b05d178e213fe0c55b05eb3243f001071',
+    );
   });
 });

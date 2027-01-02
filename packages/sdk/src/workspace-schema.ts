@@ -63,6 +63,19 @@ export const customFieldListOutput = z.object({
   fields: z.array(customFieldListItem),
 });
 export type CustomFieldListItem = z.infer<typeof customFieldListItem>;
+/**
+ * ADR-019 §5, ADR-024 §3, ADR-026 §7, §9 E: one visible column of a list or
+ * detail view, shared with the `columns` of a related block.
+ */
+const workspaceColumn = z.object({
+  field: z.string(),
+  kind: z.string(),
+  ref: z.string().optional(),
+  labelKey: z.string().optional(),
+  enumLabels: z.record(z.string(), z.string()).optional(),
+  // ADR-026 §3.1, §4, §7: `readOnly`, `derived` or `autoNumber`; no editor.
+  readOnly: z.literal(true).optional(),
+});
 export const workspaceSchemaOutput = z.object({
   schemaHash: z.string(),
   modules: z.array(
@@ -260,6 +273,9 @@ export const workspaceSchemaOutput = z.object({
                 field: z.string(),
                 titleField: z.string(),
                 labelKey: z.string(),
+                // ADR-026 §9 E (K01-P7): columns of the child table's list
+                // view, same shape as the view `columns`.
+                columns: z.array(workspaceColumn).optional(),
                 sort: z
                   .object({ field: z.string(), dir: z.enum(['asc', 'desc']) })
                   .optional(),
@@ -303,19 +319,7 @@ export const workspaceSchemaOutput = z.object({
           defaultSort: z
             .object({ field: z.string(), dir: z.enum(['asc', 'desc']) })
             .optional(),
-          columns: z
-            .array(
-              z.object({
-                field: z.string(),
-                kind: z.string(),
-                ref: z.string().optional(),
-                labelKey: z.string().optional(),
-                enumLabels: z.record(z.string(), z.string()).optional(),
-                // ADR-026 §3.1, §4, §7: `readOnly`, `derived` or `autoNumber`; no editor.
-                readOnly: z.literal(true).optional(),
-              }),
-            )
-            .optional(),
+          columns: z.array(workspaceColumn).optional(),
         }),
       ),
       // ADR-009 §6, ADR-005 C3: fields this module adds to another module's

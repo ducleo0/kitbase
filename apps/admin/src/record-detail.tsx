@@ -7,8 +7,8 @@ import {
   adminLabel,
   docRefOf,
   formatAdminValue,
-  relatedTitle,
 } from './collection-list.js';
+import { RelatedBlock } from './related-block.js';
 import { enumLabelKey } from '../../../packages/platform/registry/enum-label.js';
 import {
   customColumn,
@@ -830,22 +830,12 @@ export function RecordDetail({
               ) : related[index].items.length === 0 ? (
                 <p>{vi['admin.related_empty']}</p>
               ) : (
-                <ul>
-                  {related[index].items.map((row, n) => (
-                    <li key={typeof row.id === 'string' ? row.id : n}>
-                      <a
-                        href={`/w/${workspaceId}/collections/${block.entity}/${typeof row.id === 'string' ? encodeURIComponent(row.id) : ''}`}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          if (typeof row.id === 'string')
-                            onOpen(block.entity, row.id);
-                        }}
-                      >
-                        {relatedTitle(block.entity, block.titleField, row)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+                <RelatedBlock
+                  block={block}
+                  rows={related[index].items}
+                  workspaceId={workspaceId}
+                  onOpen={onOpen}
+                />
               )}
               {related[index]?.nextCursor && (
                 <Button
