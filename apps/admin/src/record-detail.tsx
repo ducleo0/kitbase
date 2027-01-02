@@ -286,6 +286,42 @@ export function RecordDetail({
   const editing = schema
     ? cellEditing(view, columns, editView, wide)
     : undefined;
+  // K01-S07-T05: enum columns of this entity (e.g. orders buyer) that can
+  // stand in for an empty ref column sharing their labelKey.
+  const enumColumns = useMemo(() => {
+    const found = new Map<string, SchemaColumn>();
+    for (const module of schema?.modules ?? [])
+      for (const candidate of module.views)
+        if (candidate.entity === view.entity)
+          for (const column of candidate.columns ?? [])
+            if (
+              column.kind === 'enum' &&
+              column.labelKey &&
+              !found.has(column.field)
+            )
+              found.set(column.field, column);
+    return [...found.values()];
+  }, [schema, view.entity]);
+  const refEnum = (
+    column: Column,
+    row: Record<string, unknown>,
+  ): string | undefined => {
+    if (column.kind !== 'ref' || !column.labelKey) return undefined;
+    const value = row[column.field];
+    if (value !== null && value !== undefined) return undefined;
+    for (const candidate of enumColumns) {
+      if (
+        candidate.labelKey !== column.labelKey ||
+        candidate.field === column.field
+      )
+        continue;
+      const raw = row[candidate.field];
+      if (typeof raw !== 'string' || raw === '') continue;
+      const text = formatAdminValue(candidate, row);
+      if (text !== '—') return text;
+    }
+    return undefined;
+  };
   const [problem, setProblem] = useState<CellProblem>();
   const [toast, setToast] = useState<{
     runId: string;
@@ -591,7 +627,8 @@ export function RecordDetail({
           <dl>
             {columns.map((column) => {
               const value = record[column.field];
-              const text = formatAdminValue(column, record);
+              const fallback = refEnum(column, record);
+              const text = fallback ?? formatAdminValue(column, record);
               const ref = z
                 .record(z.string(), z.object({ hidden: z.boolean() }))
                 .safeParse(record.refs);
@@ -645,6 +682,8 @@ export function RecordDetail({
                       value={row[column.field]}
                     />
                   );
+                const enumText = refEnum(column, row);
+                if (enumText !== undefined) return enumText;
                 const shown = formatAdminValue(column, row);
                 return (column.kind === 'ref' || column.kind === 'member') &&
                   shown !== vi['admin.no_access'] &&
@@ -717,6 +756,8 @@ export function RecordDetail({
                       >
                         {chip}
                       </a>
+                    ) : fallback !== undefined ? (
+                      fallback
                     ) : !column.custom &&
                       (column.kind === 'ref' || column.kind === 'member') &&
                       text !== vi['admin.no_access'] &&

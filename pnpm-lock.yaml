@@ -156,6 +156,9 @@ importers:
       '@kitbase/mod-catalog':
         specifier: workspace:^1.3.0
         version: link:../catalog
+      '@kitbase/mod-contacts':
+        specifier: workspace:^1.10.0
+        version: link:../contacts
       '@kitbase/mod-inventory':
         specifier: workspace:^1.0.0
         version: link:../inventory

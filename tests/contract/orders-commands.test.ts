@@ -63,7 +63,7 @@ const shopKit = defineKit({
   modules: {
     catalog: '^1.3.0',
     inventory: '^1.0.0',
-    orders: '^1.0.0',
+    orders: '^2.0.0',
   },
   roles: {
     staff: [

@@ -25,6 +25,20 @@ export async function lockContact(
 }
 
 /**
+ * Transaction-scoped lock on a normalized phone within the workspace. It
+ * serializes concurrent writers of the same number so the second one either
+ * gets a rejection or reuses the existing contact instead of a unique violation.
+ */
+export async function lockPhone(
+  ctx: ContactsContext,
+  phone: string,
+): Promise<void> {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`contacts.phone:${ctx.workspaceId}:${phone}`}, 0))`.execute(
+    ctx.db,
+  );
+}
+
+/**
  * Rejects when another contact of this workspace already uses the phone. The
  * transaction-scoped lock serializes concurrent writers of the same number so
  * the second one gets a rejection instead of a unique-constraint failure.
@@ -34,9 +48,7 @@ export async function assertPhoneAvailable(
   phone: string,
   contactId: string,
 ): Promise<void> {
-  await sql`select pg_advisory_xact_lock(hashtextextended(${`contacts.phone:${ctx.workspaceId}:${phone}`}, 0))`.execute(
-    ctx.db,
-  );
+  await lockPhone(ctx, phone);
   const holder = await ctx.db
     .selectFrom('contacts.contact')
     .select('id')

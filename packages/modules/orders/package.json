@@ -1,6 +1,6 @@
 {
   "name": "@kitbase/mod-orders",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@kitbase/mod-catalog": "workspace:^1.3.0",
+    "@kitbase/mod-contacts": "workspace:^1.10.0",
     "@kitbase/mod-inventory": "workspace:^1.0.0",
     "@kitbase/sdk": "workspace:*",
     "kysely": "~0.29.7",

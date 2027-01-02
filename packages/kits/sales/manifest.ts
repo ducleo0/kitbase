@@ -11,11 +11,11 @@ import { ordersPermissions } from '../../modules/orders/src/contract.js';
 // orders, products, stock, contacts, tasks (later modules join in flow order).
 export const salesKit = defineKit({
   id: 'sales',
-  version: '1.2.0',
+  version: '1.3.0',
   modules: {
     // K01-S06: orders first on the sidebar; catalog ^1.3.0 supplies the
     // sellable variant pick query; inventory ^1.0.0 supplies available counts.
-    orders: '^1.0.0',
+    orders: '^2.0.0',
     catalog: '^1.3.0',
     inventory: '^1.0.0',
     contacts: '^1.0.0',

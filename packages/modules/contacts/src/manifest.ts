@@ -10,6 +10,7 @@ import {
 } from './contract.js';
 import { createContact } from './commands/create-contact.js';
 import { updateContact } from './commands/update-contact.js';
+import { ensureContact } from './commands/ensure-contact.js';
 import { restoreContact, revertContactCreation } from './commands/undo.js';
 
 const personal = { pii: true } as const;
@@ -32,7 +33,7 @@ const editable = {
 
 export const contactsManifest = defineModule({
   id: 'contacts',
-  version: '1.9.0',
+  version: '1.10.0',
   labelKey: 'contacts.module.label',
   dependsOn: {},
   permissions: [
@@ -105,6 +106,7 @@ export const contactsManifest = defineModule({
     updateContact,
     restoreContact,
     revertContactCreation,
+    ensureContact,
   ],
   queries: [resolveContacts, listContacts, searchContacts],
   events: [
@@ -179,5 +181,6 @@ export const contactsCommands = [
   updateContact,
   restoreContact,
   revertContactCreation,
+  ensureContact,
 ] as const;
 export const contactsEvents = contactsManifest.events;

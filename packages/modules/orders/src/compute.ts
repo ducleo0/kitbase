@@ -4,6 +4,7 @@ import {
   ORDER_QUANTITY_MAX,
   ORDERS_LINES_INPUT,
   ordersRejections,
+  type OrderDiscount,
 } from './contract.js';
 
 export interface OrderVariant {
@@ -24,6 +25,15 @@ export interface OrderLineDraft {
 
 export interface OrderDraft {
   lines?: readonly OrderLineDraft[] | undefined;
+  discount?: OrderDiscount | null | undefined;
+  discountValue?: number | null | undefined;
+  shippingFee?: number | null | undefined;
+}
+
+export interface OrderMoneyDraft {
+  discount?: OrderDiscount | null | undefined;
+  discountValue?: number | null | undefined;
+  shippingFee?: number | null | undefined;
 }
 
 export interface StoredOrderLine {
@@ -50,8 +60,15 @@ export interface OrderIssue {
 
 export interface OrderComputation {
   subtotal: number;
+  discountAmount: number;
   total: number;
   lines: ComputedOrderLine[];
+  issues: OrderIssue[];
+}
+
+export interface OrderAmounts {
+  discountAmount: number;
+  total: number;
   issues: OrderIssue[];
 }
 
@@ -68,7 +85,42 @@ const validPrice = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 /**
- * Computes every line, subtotal and total (total = subtotal in K01-S06).
+ * K01-S07: the one money calculation of an order header (ADR-026 §13.2, AC5,
+ * AC6). Percent discounts are floored to the đồng using BigInt so a large
+ * subtotal cannot overflow before dividing. Shared by create, update, restore
+ * and quote.
+ */
+export function computeOrderAmounts(
+  subtotal: number,
+  draft: OrderMoneyDraft = {},
+): OrderAmounts {
+  const issues: OrderIssue[] = [];
+  const shippingFee = draft.shippingFee ?? 0;
+  const feeOk = Number.isSafeInteger(shippingFee) && shippingFee >= 0;
+  if (!feeOk) issues.push({ code: ordersRejections.fee, field: 'shippingFee' });
+  const discount = draft.discount ?? null;
+  const value = draft.discountValue ?? 0;
+  let discountAmount = 0;
+  if (discount === 'percent') {
+    if (!Number.isSafeInteger(value) || value < 0 || value > 100)
+      issues.push({ code: ordersRejections.percent, field: 'discountValue' });
+    else
+      discountAmount = Number((BigInt(subtotal) * BigInt(value)) / BigInt(100));
+  } else if (!Number.isSafeInteger(value) || value < 0 || value > subtotal)
+    issues.push({
+      code: ordersRejections.discountOver,
+      field: 'discountValue',
+    });
+  else discountAmount = value;
+
+  const total = subtotal - discountAmount + (feeOk ? shippingFee : 0);
+  if (!Number.isSafeInteger(total))
+    issues.push({ code: ordersRejections.price, field: 'total' });
+  return { discountAmount, total, issues };
+}
+
+/**
+ * Computes every line, subtotal, discount and total (ADR-026 §13.2).
  * `stored` are the order's current lines when editing; an empty list when
  * creating. Draft fields may be missing: an existing line then keeps its
  * variant, quantity, price and captured name/SKU.
@@ -163,5 +215,13 @@ export function computeOrder(
   if (!Number.isSafeInteger(subtotal))
     issues.push({ code: ordersRejections.price, field: 'total' });
 
-  return { subtotal, total: subtotal, lines, issues };
+  const amounts = computeOrderAmounts(subtotal, input);
+  issues.push(...amounts.issues);
+  return {
+    subtotal,
+    discountAmount: amounts.discountAmount,
+    total: amounts.total,
+    lines,
+    issues,
+  };
 }

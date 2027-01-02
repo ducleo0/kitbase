@@ -1,5 +1,9 @@
 # Identity contract changes
 
+## 1.3.0 · K01-S07
+
+- Add public `identity.current_member` query (permission `identity.view_members`, strict empty input `{}`, output `{ id: uuid | null }`): the active `identity.member` id of the signed-in user in the current workspace; any other actor kind or a user without an active member gets `null`.
+
 ## 1.2.0 · C06-S03
 
 - Add public `identity.resolve_members` query returning workspace-scoped member identifiers and active status under the existing member-view permission.

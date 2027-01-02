@@ -8,6 +8,10 @@ Kit chỉ có dữ liệu (C02, ADR-005, ADR-016). Mỗi story K01 sau khi merge
 
 `tests/contract/sales-kit.test.ts` đòi mọi module sản phẩm không phải lõi nằm trong kit, nên quên thêm module là test đỏ.
 
+## 1.3.0 · K01-S07
+
+- `orders` lên `^2.0.0`: Đơn hàng thêm khách, người nhận, kênh bán, giảm giá, phí giao và phụ thuộc mới vào `contacts`.
+
 ## 1.2.0 · K01-S06
 
 - Module: thêm `orders` `^1.0.0` (Đơn hàng), đầu thanh bên (flows/K01.md: Đơn hàng, Sản phẩm, Kho, Liên hệ, Công việc).

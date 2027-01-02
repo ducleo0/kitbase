@@ -1037,6 +1037,8 @@ Chữ cho các màn mới của luồng K01 (`flows/K01.md`, issue #275). Nhãn 
 | `orders.error.percent` | Nhập phần trăm từ 0 đến 100. |
 | `orders.error.fee` | Phí giao không được âm. |
 | `orders.error.address_long` | Địa chỉ không được quá 500 ký tự. |
+| `orders.error.invalid_phone` | Nhập số di động 10 số hoặc số cố định 11 số bắt đầu bằng 02. |
+| `orders.error.recipient_name_long` | Tên người nhận không được quá 200 ký tự. |
 | `orders.error.ship_missing` | Đơn còn thiếu người nhận, số điện thoại hoặc địa chỉ. Sửa đơn để điền, hoặc chọn Khách nhận tại chỗ nếu khách lấy ở shop. |
 | `orders.error.pay_over` | Số tiền vượt số còn phải thu của đơn. Xem Còn phải thu ở khối Tiền. |
 | `orders.error.amount` | Nhập số tiền lớn hơn 0, theo đồng. |
@@ -1613,3 +1615,5 @@ Chữ duyệt 25/12/2026 (quyết định trên PR #334, #335; `flows/K01.md` m�
 Khoá đổi hoặc bỏ: không bỏ khoá nào. Đổi chữ một khoá: `orders.search` thành "Tìm theo mã đơn, mã vận đơn, tên hoặc số điện thoại" (S09 ca 7 tìm theo mã vận đơn). Đã sửa cả demo `screens/K01-demo.html`.
 
 Bổ sung #245 (27/12/2026, K01-S06): thêm `orders.buyer.walk_in` ("Khách lẻ"), là alias nhãn enum của `orders.walk_in` để cột "Khách" ở danh sách đơn tra được theo dạng `<module>.<cột>.<giá trị>`, không phải chữ mới.
+
+Bổ sung K01-S07 (02/01/2027, PR #385): thêm `orders.error.invalid_phone` (alias cùng chữ với `contacts.error.invalid_phone`) và `orders.error.recipient_name_long`, vì lỗi schema của lệnh chỉ giữ khoá cùng module.

@@ -298,6 +298,22 @@ describe('form manifest validator (ADR-019 §3, §5)', () => {
     );
   });
 
+  it('rejects form hints that name a field outside view.fields', () => {
+    rejects(
+      fixture([
+        {
+          ...createView,
+          form: {
+            ...createView.form,
+            hints: { missing: 'admin.demo.name_hint' },
+          } as View['form'],
+        },
+        editView,
+      ]),
+      /admin\.views\.form\.sample\.record\.create\.hints\.missing: unknown field/,
+    );
+  });
+
   it('keeps legacy forms without ADR-019 metadata registrable', () => {
     expect(() =>
       validateModuleManifest(
@@ -460,6 +476,31 @@ describe('workspace schema projection', () => {
     expect(fields.find((field) => field.input === 'phone')?.labelKey).toBe(
       'admin.demo.phone',
     );
+  });
+
+  it('K01-S07: form.hints projects hintKey for a named field only', () => {
+    const hinted = defineModule(
+      fixture([
+        {
+          ...createView,
+          form: {
+            ...createView.form,
+            hints: { name: 'admin.demo.name_hint' },
+          } as View['form'],
+        },
+        editView,
+      ]),
+    );
+    const create = workspaceSchemaOutput
+      .parse(workspaceSchema([hinted], actor))
+      .modules[0]?.views.find((view) => view.formMode === 'create');
+    const fields = create?.form?.fields ?? [];
+    expect(fields.find((field) => field.input === 'name')?.hintKey).toBe(
+      'admin.demo.name_hint',
+    );
+    expect(
+      fields.find((field) => field.input === 'phone')?.hintKey,
+    ).toBeUndefined();
   });
 
   it('C05-S10 projects the target entity of a ref field, and only of a ref field', () => {

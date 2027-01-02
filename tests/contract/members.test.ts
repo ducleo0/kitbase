@@ -25,6 +25,8 @@ import {
 } from '../../packages/platform/identity/workspaces.js';
 import { createMemberSessionRevocation } from '../../packages/platform/identity/member-sessions.js';
 import { changeMemberRole } from '../../packages/platform/identity/commands/members.js';
+import { currentMember } from '../../packages/platform/identity/current-member.js';
+import { identityManifest } from '../../packages/platform/identity/manifest.js';
 
 const origin = 'http://localhost:5173';
 let container: StartedPostgreSqlContainer;
@@ -371,5 +373,33 @@ describe('C01-S06 members, real Postgres + sessions + HTTP', () => {
     };
     expect((await bus.applyDirect(batch)).status).toBe('rejected');
     expect((await access.membership(user(1).id, id))?.status).toBe('active');
+  });
+  it('K01-S07 identity.current_member returns the active member id and null otherwise', async () => {
+    const { id, ownerId, memberId } = await setup();
+    expect(identityManifest.queries.map((query) => query.name)).toContain(
+      'identity.current_member',
+    );
+    const read = (who: UserActor, workspaceId = id) =>
+      tenancy.withWorkspace(workspaceId, who, (db) =>
+        currentMember.execute({ actor: who, db, workspaceId }, {}),
+      );
+    const owner = await actor(id, 0);
+    expect(await read(owner)).toEqual({ id: ownerId });
+    expect(await read(await actor(id, 1))).toEqual({ id: memberId });
+    expect(await read({ ...owner, accountId: user(2).id })).toEqual({
+      id: null,
+    });
+    expect(
+      await tenancy.withWorkspace(id, owner, (db) =>
+        currentMember.execute(
+          {
+            actor: { kind: 'system', name: 'contract-test' },
+            db,
+            workspaceId: id,
+          },
+          {},
+        ),
+      ),
+    ).toEqual({ id: null });
   });
 });

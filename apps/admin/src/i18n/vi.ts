@@ -908,6 +908,8 @@ export const vi = {
   "orders.error.percent": "Nhập phần trăm từ 0 đến 100.",
   "orders.error.fee": "Phí giao không được âm.",
   "orders.error.address_long": "Địa chỉ không được quá 500 ký tự.",
+  "orders.error.invalid_phone": "Nhập số di động 10 số hoặc số cố định 11 số bắt đầu bằng 02.",
+  "orders.error.recipient_name_long": "Tên người nhận không được quá 200 ký tự.",
   "orders.error.ship_missing": "Đơn còn thiếu người nhận, số điện thoại hoặc địa chỉ. Sửa đơn để điền, hoặc chọn Khách nhận tại chỗ nếu khách lấy ở shop.",
   "orders.error.pay_over": "Số tiền vượt số còn phải thu của đơn. Xem Còn phải thu ở khối Tiền.",
   "orders.error.amount": "Nhập số tiền lớn hơn 0, theo đồng.",

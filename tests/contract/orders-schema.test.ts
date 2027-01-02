@@ -17,6 +17,7 @@ import { validateModuleManifest } from '../../packages/sdk/src/module.js';
 import { workspaceSchemaOutput } from '../../packages/sdk/src/workspace-schema.js';
 import { ordersManifest } from '../../packages/modules/orders/src/manifest.js';
 import { ordersPermissions } from '../../packages/modules/orders/src/contract.js';
+import { contactsManifest } from '../../packages/modules/contacts/src/manifest.js';
 
 const staff = {
   kind: 'user' as const,
@@ -56,7 +57,7 @@ const picker = {
 };
 
 describe('orders manifest (K01-S06-T04)', () => {
-  it('passes the validator and registry with its catalog and inventory dependencies', () => {
+  it('passes the validator and registry with its catalog, contacts and inventory dependencies', () => {
     const tableReferences = new Set(
       productModules.flatMap((module) =>
         Object.keys(module.tables).map((table) => `${module.id}.${table}`),
@@ -66,9 +67,10 @@ describe('orders manifest (K01-S06-T04)', () => {
       ordersManifest,
     );
     const registry = createProductRegistry();
-    expect(registry.get('orders', '1.0.0')).toEqual(ordersManifest);
+    expect(registry.get('orders', '2.0.0')).toEqual(ordersManifest);
     expect(ordersManifest.dependsOn).toEqual({
       catalog: '^1.3.0',
+      contacts: '^1.10.0',
       inventory: '^1.0.0',
     });
     expect(
@@ -89,9 +91,37 @@ describe('orders manifest (K01-S06-T04)', () => {
     expect(create).toMatchObject({
       entity: 'orders.sales_order',
       command: 'orders.create_order',
-      fields: ['note'],
+      fields: [
+        'channel',
+        'contactId',
+        'recipientName',
+        'recipientPhone',
+        'saveContact',
+        'address',
+        'discount',
+        'discountValue',
+        'shippingFee',
+        'assigneeMemberId',
+        'note',
+      ],
       mode: 'create',
-      bindings: { note: 'note' },
+      bindings: {
+        channel: 'channel',
+        contactId: 'contact_id',
+        recipientName: 'recipient_name',
+        recipientPhone: 'recipient_phone',
+        saveContact: 'save_contact',
+        address: 'address',
+        discount: 'discount',
+        discountValue: 'discount_value',
+        shippingFee: 'shipping_fee',
+        assigneeMemberId: 'assignee_member_id',
+        note: 'note',
+      },
+      hints: {
+        address: 'orders.address_hint',
+        saveContact: 'orders.create_contact_hint',
+      },
       idOutput: 'orderId',
       labelKey: 'orders.create',
       doneKey: 'orders.done.created',
@@ -117,7 +147,18 @@ describe('orders manifest (K01-S06-T04)', () => {
     expect(edit).toMatchObject({
       entity: 'orders.sales_order',
       query: 'orders.search_orders',
-      fields: ['note'],
+      fields: [
+        'channel',
+        'contactId',
+        'recipientName',
+        'recipientPhone',
+        'address',
+        'discount',
+        'discountValue',
+        'shippingFee',
+        'assigneeMemberId',
+        'note',
+      ],
       mode: 'edit',
       idInput: 'orderId',
       idOutput: 'orderId',
@@ -127,6 +168,135 @@ describe('orders manifest (K01-S06-T04)', () => {
       availableWhen: { field: 'status', in: ['new'] },
       lines: { picker },
     });
+  });
+
+  it('declares the new columns, search fields, screens and quote defaults', () => {
+    const columns = ordersManifest.tables.sales_order.columns;
+    expect(columns).toMatchObject({
+      contact_id: {
+        kind: 'ref',
+        ref: 'contacts.contact',
+        labelKey: 'orders.field.customer',
+      },
+      channel: { kind: 'enum', labelKey: 'orders.field.channel' },
+      recipient_name: {
+        kind: 'text',
+        labelKey: 'orders.field.recipient',
+        pii: true,
+      },
+      recipient_phone: {
+        kind: 'phone',
+        labelKey: 'orders.field.recipient_phone',
+        pii: true,
+      },
+      address: {
+        kind: 'longtext',
+        labelKey: 'orders.field.address',
+        pii: true,
+      },
+      save_contact: { kind: 'bool', labelKey: 'orders.create_contact' },
+      discount: { kind: 'enum', labelKey: 'orders.discount_unit' },
+      discount_value: { kind: 'int', labelKey: 'orders.field.discount' },
+      discount_amount: {
+        kind: 'money',
+        labelKey: 'orders.field.discount',
+        derived: true,
+      },
+      shipping_fee: { kind: 'money', labelKey: 'orders.field.shipping_fee' },
+      assignee_member_id: {
+        kind: 'member',
+        labelKey: 'orders.field.assignee',
+      },
+    });
+    expect(columns.created_by_member_id).toMatchObject({
+      kind: 'member',
+      readOnly: true,
+    });
+    expect('labelKey' in columns.created_by_member_id).toBe(false);
+    const search = ordersManifest.queries.find(
+      (query) => query.name === 'orders.search_orders',
+    );
+    expect(search?.collection?.fields).toEqual(
+      expect.arrayContaining([
+        'contact_id',
+        'channel',
+        'recipient_name',
+        'recipient_phone',
+        'address',
+        'discount',
+        'discount_value',
+        'discount_amount',
+        'shipping_fee',
+        'assignee_member_id',
+        'save_contact',
+      ]),
+    );
+    expect(search?.collection?.filters).toContain('channel');
+    const list = ordersManifest.admin.views.find(
+      (view) => view.kind === 'list' && view.entity === 'orders.sales_order',
+    );
+    expect(list?.columns).toEqual([
+      'code',
+      'recipient_name',
+      'buyer',
+      'total',
+      'status',
+      'payment',
+      'channel',
+      'placed_at',
+    ]);
+    const detail = ordersManifest.admin.views.find(
+      (view) => view.kind === 'detail' && view.entity === 'orders.sales_order',
+    );
+    expect(detail?.columns).toEqual([
+      'code',
+      'status',
+      'payment',
+      'channel',
+      'contact_id',
+      'recipient_name',
+      'recipient_phone',
+      'address',
+      'subtotal',
+      'discount_amount',
+      'shipping_fee',
+      'total',
+      'assignee_member_id',
+      'placed_at',
+      'note',
+    ]);
+    // Picker of contacts comes from the contacts module's own reference map.
+    const schema = workspaceSchemaOutput.parse(
+      workspaceSchema([contactsManifest, ordersManifest], staff),
+    );
+    expect(
+      schema.modules.find((entry) => entry.id === 'orders')?.references,
+    ).toEqual({
+      'orders.sales_order': {
+        query: 'orders.search_orders',
+        titleField: 'code',
+      },
+    });
+    expect(
+      schema.modules.find((entry) => entry.id === 'contacts')?.references,
+    ).toEqual({
+      'contacts.contact': {
+        query: 'contacts.search_contacts',
+        titleField: 'name',
+      },
+    });
+    // The create form opens with the quote's header defaults (§6.9 D).
+    const create = schema.modules
+      .find((entry) => entry.id === 'orders')
+      ?.views.find((view) => view.formMode === 'create');
+    expect(create?.form?.quoteOnOpen).toBe(true);
+    expect(
+      create?.form?.fields.find((field) => field.input === 'address')?.hintKey,
+    ).toBe('orders.address_hint');
+    expect(
+      create?.form?.fields.find((field) => field.input === 'saveContact')
+        ?.hintKey,
+    ).toBe('orders.create_contact_hint');
   });
 
   it('has clean form copy against the approved copy/vi.md', () => {

@@ -294,7 +294,7 @@ it('contains every merged product module with brief staff grants (AC3, AC5)', ()
     'tasks',
   ]);
   // K01-S06: orders reads sale price and sellable variants (catalog 1.3.0).
-  expect(salesKit.modules.orders).toBe('^1.0.0');
+  expect(salesKit.modules.orders).toBe('^2.0.0');
   expect(salesKit.modules.catalog).toBe('^1.3.0');
   expect(salesKit.modules.inventory).toBe('^1.0.0');
   expect(salesKit.roles.staff).toEqual([
@@ -426,7 +426,7 @@ it('previews modules, configuration and staff grants, then enables all in one ru
     },
     { module_id: 'tasks', version: tasksManifest.version, status: 'active' },
   ]);
-  expect(after.kits).toEqual([{ kit_id: 'sales', version: '1.2.0' }]);
+  expect(after.kits).toEqual([{ kit_id: 'sales', version: '1.3.0' }]);
   // One approval, one run: every lifecycle event carries the same run.
   const runs = (
     await sql<{
@@ -664,11 +664,11 @@ it('enables a module of the kit again with the module command, without reinstall
     }),
   ).toMatchObject({ status: 'applied' });
   expect((await state(id)).kits).toEqual([
-    { kit_id: 'sales', version: '1.2.0' },
+    { kit_id: 'sales', version: '1.3.0' },
   ]);
   // A later kit version is not a reinstall path (ADR-016 §3).
   expect(
-    await run(id, 'platform.install_kit', { kitId: 'sales', version: '1.3.0' }),
+    await run(id, 'platform.install_kit', { kitId: 'sales', version: '1.4.0' }),
   ).toMatchObject({
     status: 'rejected',
     code: 'platform.kit_change_unsupported',

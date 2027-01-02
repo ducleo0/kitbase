@@ -490,6 +490,8 @@ describe('modules declaring none of the new keys (ca 13)', () => {
   // ADR-016 §5) and `catalog.pick_variants`.
   // contacts 1.9.0 and tasks 4.8.0: #307 widened `customValuesInput` (minor),
   // a change of their own, not a K01-P6 key.
+  // contacts 1.10.0: K01-S07 added internal `contacts.ensure_contact` and
+  // optional `name`/`phone` to `contacts.resolve_contacts` (minor).
   // slip_sample: K01-P7 gave the keyed create form its required labelKey
   // (ADR-026 §6.9 C); no K01-P6 key.
   const before: Record<string, string> = {
@@ -502,7 +504,7 @@ describe('modules declaring none of the new keys (ca 13)', () => {
     ticket_mark:
       '4db68e1db6e02a11ee6bd8cbe066b6078740bae6b10aa074b0f10d49680eef3a',
     contacts:
-      'cb954c8211ce3e3885212ae69fee690db04737e424ce7fbab2a617463d56cca5',
+      '75ca7aad42f5915d7b36888c393e51fe5d9475f122a7664f2c5ce15216eba99d',
     tasks: '72b4fa27709a30eef4db2f3f7a9eecd027e05de6aea68eb262430386646a0857',
     catalog: '043a52764f6ca5be3256c4ae80ece65dadd3613377eb7bd26f8aa7c8fcc502cc',
   };

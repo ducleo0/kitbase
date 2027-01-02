@@ -355,6 +355,11 @@ export function RecordForm({
     undefined,
   );
   header.current ??= { auto: [], edited: Object.keys(values) };
+  // Inputs the form itself filled (`prefill` or quote `defaults`).
+  const filled = useRef<Set<string>>(undefined);
+  filled.current ??= new Set(
+    Object.keys(values).filter((name) => values[name] !== ''),
+  );
   const [initial, setInitial] = useState<Values>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   // ADR-026 §6.7: value lines, first data read from their query.
@@ -495,6 +500,7 @@ export function RecordForm({
         toInput,
       );
       header.current = { auto: next.auto, edited: state.edited };
+      for (const name of next.auto) filled.current?.add(name);
       nextValues = next.values;
       setValues(nextValues);
     }
@@ -626,7 +632,14 @@ export function RecordForm({
     for (const field of fields) {
       if (!accepted.has(field.input)) continue;
       const value = (valuesAt[field.input] ?? '').trim();
-      if (value !== '') input[field.input] = toWire(field, value);
+      if (value === '') {
+        // Clearing a saved nullable value sends null so the quote drops the
+        // stored discount or fee instead of falling back to it.
+        if (editing && field.nullable && (initial?.[field.input] ?? '') !== '')
+          input[field.input] = null;
+        continue;
+      }
+      input[field.input] = toWire(field, value);
     }
     if (editing && form.idInput && id && accepted.has(form.idInput))
       input[form.idInput] = id;
@@ -1032,6 +1045,10 @@ export function RecordForm({
           value === '' ? (field.nullable ? null : '') : toWire(field, value);
       } else if (value !== '' || (field.kind === 'bool' && field.required))
         input[field.input] = toWire(field, value);
+      else if (field.nullable && filled.current?.has(field.input))
+        // A prefilled nullable input the user cleared sends null; leaving it
+        // out lets the command inherit an old value (the last channel).
+        input[field.input] = null;
     }
     // ADR-026 §6.1: create sends every line; edit sends the whole current
     // array only when a line was added, removed or changed.
@@ -1618,6 +1635,10 @@ export function RecordForm({
       )}
       {fields.map((field) => {
         const htmlId = `record-field-${field.input}`;
+        const hint = field.hintKey ? adminLabel(field.hintKey) : undefined;
+        const describedBy = hint
+          ? `${htmlId}-hint ${htmlId}-error`
+          : `${htmlId}-error`;
         const fieldRef =
           reference && reference.field === field.input ? reference : undefined;
         // A sentence naming the record in use ("{name}") gets its title once
@@ -1634,7 +1655,7 @@ export function RecordForm({
             inputs.current.set(field.input, element);
           },
           value: values[field.input] ?? '',
-          'aria-describedby': `${htmlId}-error`,
+          'aria-describedby': describedBy,
           'aria-invalid': error !== undefined ? true : undefined,
           'aria-required': field.required ? true : undefined,
           className: 'input record-input',
@@ -1668,7 +1689,7 @@ export function RecordForm({
                 value={values[field.input] ?? ''}
                 choice={choices[field.input]}
                 htmlId={htmlId}
-                describedBy={`${htmlId}-error`}
+                describedBy={describedBy}
                 invalid={error !== undefined}
                 required={field.required}
                 buttonRef={(element) => {
@@ -1696,7 +1717,7 @@ export function RecordForm({
                 type="checkbox"
                 className="record-check"
                 checked={values[field.input] === 'true'}
-                aria-describedby={`${htmlId}-error`}
+                aria-describedby={describedBy}
                 aria-invalid={error !== undefined ? true : undefined}
                 onChange={(event) => {
                   change(String(event.target.checked));
@@ -1757,6 +1778,11 @@ export function RecordForm({
                   change(event.target.value);
                 }}
               />
+            )}
+            {hint && (
+              <p className="record-hint" id={`${htmlId}-hint`}>
+                {hint}
+              </p>
             )}
             <div className="record-error" id={`${htmlId}-error`}>
               {error && <p>{error}</p>}

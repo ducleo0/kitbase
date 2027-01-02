@@ -1,5 +1,11 @@
 # Thay đổi hợp đồng module Liên hệ
 
+## 1.10.0 · K01-S07
+
+- Thêm lệnh nội bộ `contacts.ensure_contact` (`visibility: 'internal'`, `inverse: { kind: 'caller' }`, `sources: ['admin', 'agent']`, `agent: 'forbidden'`, quyền `contacts.edit_contacts`, ADR-026 §3.4): input `{ name, phone }` dùng cùng quy tắc với `contacts.create_contact` (SĐT bắt buộc, không null), output `{ contactId, created }`. Lấy khoá advisory theo SĐT trong workspace như `assertPhoneAvailable`; đã có liên hệ cùng SĐT thì trả `{ contactId, created: false }` không sửa dữ liệu và không phát sự kiện; chưa có thì tạo liên hệ (custom `{}`) và phát `contacts.contact_created`, `created: true`. Audit chỉ ghi `contactId`, `created`. Thêm lệnh nội bộ: minor.
+- `contacts.resolve_contacts` trả thêm `name` và `phone` trong `items` (thêm output tuỳ chọn, cả hai mang `pii: true`): minor.
+- `normalizePhone` chuyển sang SDK dùng chung (`@kitbase/sdk`); module dùng lại, không chép logic.
+
 ## 1.9.0 · #307
 
 - Nới giới hạn độ dài giá trị `custom`: giá trị quá dài trả `invalid_<kind>` (ADR-025, #307). `contacts.create_contact` và `contacts.update_contact` nhận mọi độ dài giá trị, kiểm từng kiểu ở nền tảng trả `platform.custom_field.invalid_<kind>` tại `custom.<key>`. Nới input: minor.
